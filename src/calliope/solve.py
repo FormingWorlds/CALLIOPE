@@ -1956,28 +1956,25 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     oxides = ddict.get('silicate_oxides', KLB1)
     nbo_t = ddict.get('silicate_nbo_t', 2.6)
     p_eq, t_eq = ddict['P_eq'], ddict['T_eq']
-    fixed, modes = {}, {}
-    for el in ('O', 'Si'):
-        modes[el] = ddict.get(f'{el}_mode_core', 'fixed')
-        fixed[el] = float(ddict.get(f'w_{el}_core', 0.0))
-        if modes[el] == 'partition':
-            _warn_metal_once(
-                el,
-                'ideal',
-                f"{el}_mode_core 'partition' uses ideal activities in metal and melt; "
-                'activity coefficients are not included',
-            )
+    modes = {el: ddict.get(f'{el}_mode_core', 'fixed') for el in ('O', 'Si')}
+    fixed = {el: float(ddict.get(f'w_{el}_core', 0.0)) for el in ('O', 'Si')}
     partitioned = tuple(el for el in ('O', 'Si') if modes[el] == 'partition')
     used = ('H', 'C', 'N', 'S') + partitioned
     check_partition_table(table, used)
-    flagged = table['meta'].get(
-        'placeholder_elements', used if table['meta']['placeholder'] else ()
-    )
-    placeholders = [el for el in used if el in flagged]
+    for el in partitioned:
+        _warn_metal_once(
+            el,
+            'ideal',
+            f"{el}_mode_core 'partition' uses ideal activities in metal and melt; "
+            'activity coefficients are not included',
+        )
+    # a law without its own flag takes the flag of the table
+    flagged = table['meta']['placeholder']
+    placeholders = [el for el in used if flagged and table[el].get('placeholder', True)]
     if placeholders:
         which = '' if len(placeholders) == len(used) else f' of {", ".join(placeholders)}'
         _warn_metal_once(
-            'table', 'placeholder', f'the metal partition laws{which} are placeholders'
+            'table', 'placeholder' + which, f'the metal partition laws{which} are placeholders'
         )
     w = {**fixed, 'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 0.0}
     w_melt = {'H': 0.0, 'C': 0.0}

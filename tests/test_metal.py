@@ -1272,14 +1272,14 @@ class TestPartitionTable:
         )
 
     def test_placeholder_flag_travels_with_the_law(self):
-        """A packaged law keeps the flag of its file by name, as an entry and as a registered copy.
+        """A packaged law keeps the flag of its file by name, as an entry and as a copy.
 
         A registered callable has no flag, so it is not a placeholder.
         """
         register_law('S', 'const', _const_law, **_DECL)
         register_law('S', 'copy', get_law('S', 'suer2023_line'))
         assert get_law('S', 'suer2023_line')['placeholder'] is True
-        assert 'placeholder' not in get_law('S', 'const')
+        assert get_law('S', 'const')['placeholder'] is False
         for law in ('suer2017_eq7', get_law('S', 'suer2023_line'), 'copy'):
             assert metal.partition_table(laws={'S': law})['S']['placeholder'] is True
         mine = metal.partition_table(laws={'S': 'const'})
@@ -1297,13 +1297,13 @@ class TestPartitionTable:
         path = _write(tmp_path, _text(_as('N', basis='"mass"')))
         table = metal.partition_table(laws={'S': get_law('S', 'suer2017_eq7')}, path=path)
         assert set(table) - {'schema_version', 'meta'} == {'N', 'S'}
-        assert table['N']['placeholder'] is True and 'placeholder' not in table['S']
+        assert table['N']['placeholder'] is True and table['S']['placeholder'] is True
         with pytest.raises(PartitionTableError, match="'S'"):
             metal.partition_table(laws={'S': get_law('N', 'suer2023_line')})
 
     @pytest.mark.parametrize('laws', [{'O': 'x'}, {'Si': 'x'}, {'Fe': 'x'}, {'S': 'nope'}])
     def test_exchange_unknown_element_and_unknown_name_are_refused(self, laws):
-        """O, Si and unknown elements, and a name that is not held, raise PartitionTableError."""
+        """O, Si, unknown elements and a name that is not held raise PartitionTableError."""
         with pytest.raises(PartitionTableError, match=next(iter(laws))):
             metal.partition_table(laws=laws)
         assert ('S', 'nope') not in metal._LAWS
@@ -1315,7 +1315,7 @@ class TestPartitionTable:
         )
     )
     def test_law_of_wrong_type_is_refused(self, spec):
-        """A law that is neither a name nor an entry dict raises PartitionTableError (derandomized)."""
+        """A law that is not a name or an entry raises PartitionTableError (derandomized)."""
         with pytest.raises(PartitionTableError, match='S'):
             metal.partition_table(laws={'S': spec})
         with pytest.raises(PartitionTableError, match='laws'):
@@ -1326,7 +1326,7 @@ class TestCheckPartitionTable:
     """The check of a table that the metal reservoir runs before its first pass."""
 
     def test_checked_tables_pass_and_are_not_changed(self):
-        """Packaged and built tables pass; the check returns None and keeps each entry object."""
+        """Packaged and built tables pass; the check returns None and keeps each entry."""
         table = load_partition_table()
         before = json.dumps(table, sort_keys=True, default=str)
         ids = {k: id(v) for k, v in table.items()}
@@ -1343,7 +1343,7 @@ class TestCheckPartitionTable:
             metal.check_partition_table(table, ('H', 'C', 'N', 'S'))
 
     def test_missing_meta_missing_element_and_unread_covariance(self):
-        """No meta or a non-boolean placeholder raise; a stale covariance is not read and passes."""
+        """No meta or a non-boolean placeholder raise; a stale covariance is not read."""
         table = load_partition_table()
         for meta in (None, {'name': 'x'}, {'name': 'x', 'placeholder': 1}):
             with pytest.raises(PartitionTableError, match='meta'):
@@ -1373,7 +1373,9 @@ class TestCheckPartitionTable:
         table['S'] = dict(table['S'], a=1, P_range_GPa=[0, 100], T_range_K=[2000, 5000])
         entry = table['S']
         metal.check_partition_table(table, ('S',))
-        assert table['S'] is entry and entry['P_range_GPa'] == [0, 100] and entry['a'] == 1
+        assert table['S'] is entry
+        assert entry['P_range_GPa'] == [0, 100]
+        assert entry['a'] == 1
 
     @pytest.mark.parametrize(
         ('change', 'field'),
@@ -1381,7 +1383,7 @@ class TestCheckPartitionTable:
         ids=['no_eps', 'empty_t_range', 'no_b'],
     )
     def test_entry_that_the_evaluator_cannot_read_is_refused(self, change, field):
-        """A key the evaluator reads that is absent, or an empty range, raises naming the field."""
+        """An absent key that the evaluator reads, or an empty range, raises by field."""
         table = load_partition_table()
         entry = {k: v for k, v in table['S'].items() if change.get(k, 0) is not None}
         entry |= {k: v for k, v in change.items() if v is not None}

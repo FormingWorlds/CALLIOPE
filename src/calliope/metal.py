@@ -38,7 +38,11 @@ SILICATE_BASES = ('single_cation',)
 COEFFICIENTS = ('a', 'b', 'c', 'd', 'e', 'dIW_factor')
 RANGES = ('P_range_GPa', 'T_range_K', 'dIW_range')
 KEYS = frozenset(('form', 'quantity', 'basis', 'silicate_basis', 'P_unit', 'eps', 'covariance'))
-KEYS = KEYS | set(COEFFICIENTS) | set(RANGES) | {'source', 'doi', 'f', 'log10_C_S'}
+KEYS = (
+    KEYS | set(COEFFICIENTS) | set(RANGES) | {'source', 'doi', 'f', 'log10_C_S', 'placeholder'}
+)
+# fields that the evaluators read from an entry
+READ_KEYS = frozenset(COEFFICIENTS) | set(RANGES) | {'form', 'basis', 'eps', 'func', 'name'}
 OPTIONAL_TERMS = ('f', 'log10_C_S')
 PLACEHOLDER_FILE = 'partition_coefficients_placeholder.toml'
 CORE_LAWS_FILE = 'partition_laws_core.toml'
@@ -85,6 +89,10 @@ def _entry(el, raw):
     )
     for field in COEFFICIENTS:
         out[field] = _number(raw.get(field), el, field)
+    if 'placeholder' in raw:
+        if not isinstance(raw['placeholder'], bool):
+            raise PartitionTableError(f'{el!r}: {"placeholder"!r} must be true or false')
+        out['placeholder'] = raw['placeholder']
     for field in OPTIONAL_TERMS:
         if field in raw:
             out[field] = _number(raw[field], el, field)
@@ -213,7 +221,8 @@ def _table(raw):
     if unknown:
         raise PartitionTableError(f'unknown element sections {unknown!r}; known: {ELEMENTS}')
     table = {'schema_version': version, 'meta': dict(meta)}
-    table.update({el: _entry(el, entry) for el, entry in raw.items()})
+    flag = {'placeholder': meta['placeholder']}
+    table.update({el: flag | _entry(el, entry) for el, entry in raw.items()})
     return table
 
 
@@ -689,12 +698,10 @@ def _packaged_laws():
     files = {f for f, _ in _PACKAGED.values()}
     data = resources.files('calliope.data')
     tables = {f: _table(tomllib.loads(data.joinpath(f).read_text())) for f in files}
-    flagged = {key for key, (f, _) in _PACKAGED.items() if tables[f]['meta']['placeholder']}
-    return {key: tables[f][el] for key, (f, el) in _PACKAGED.items()}, flagged
+    return {key: tables[f][el] for key, (f, el) in _PACKAGED.items()}
 
 
-# _PLACEHOLDER_LAWS: the packaged laws of a file marked placeholder
-_LAWS, _PLACEHOLDER_LAWS = _packaged_laws()
+_LAWS = _packaged_laws()
 
 
 def law_names(element):
@@ -734,7 +741,8 @@ def check_law(entry, element):
     -------
     dict
         The checked law; a ``log10_linear`` entry is checked as an entry of a partition
-        file, a callable law keeps its function.
+        file, a callable law keeps its function. A law without a ``placeholder`` flag gets
+        False: a law that you give is not a placeholder.
 
     Raises
     ------
@@ -750,7 +758,7 @@ def check_law(entry, element):
         return _callable_entry(element, entry.get('name') or 'entry', entry['func'], entry)
     if entry.get('form') != 'log10_linear':
         raise PartitionTableError(f'{element!r}: needs a log10_linear or callable entry')
-    return _checked(entry, element)
+    return {'placeholder': False} | _checked(entry, element)
 
 
 def _checked(entry, element, skip=()):
@@ -763,9 +771,10 @@ def _checked(entry, element, skip=()):
 def check_partition_table(table, elements):
     """Check the laws of ``elements`` in a table for the metal reservoir, without a change.
 
-    Each law must be an entry of its own element that keeps the rules of a partition file
-    (its covariance, which no calculation reads, is not checked), or a callable law with its
-    function and declarations, as :func:`check_law` checks it.
+    Each law must be an entry of its own element that keeps the rules of a partition file and
+    holds every field that the evaluator reads, or a callable law with its function and
+    declarations, as :func:`check_law` checks it. O and Si need an ``exchange_KD`` entry. The
+    covariance, which no calculation reads, is not checked.
 
     Parameters
     ----------
@@ -778,13 +787,15 @@ def check_partition_table(table, elements):
     Raises
     ------
     PartitionTableError
-        No ``meta`` table with a boolean ``placeholder``, an element without a law, a law of
-        another element, or a field that breaks its rule (named with its element).
+        Not a dict with a ``meta`` table with a boolean ``placeholder`` (an empty dict
+        included), an element without a law, a law of another element or form, a field that
+        breaks its rule or that the evaluator reads and the entry lacks, or a range that is
+        neither absent nor 2 values (each named with its element).
     """
     meta = table.get('meta') if isinstance(table, dict) else None
     if not (isinstance(meta, dict) and isinstance(meta.get('placeholder'), bool)):
         raise PartitionTableError(
-            'the partition table needs a meta table with a boolean placeholder'
+            'the partition table must be a dict with a meta table with a boolean placeholder'
         )
     missing = [el for el in elements if el not in table]
     if missing:
@@ -793,14 +804,24 @@ def check_partition_table(table, elements):
         entry = table[el]
         if not isinstance(entry, dict) or entry.get('element') != el:
             raise PartitionTableError(f'{el!r}: needs a law entry of {el!r}')
+        if el in EXCHANGE_ELEMENTS and entry.get('form') != 'exchange_KD':
+            raise PartitionTableError(
+                f'{el!r}: needs an exchange_KD entry, got {entry.get("form")!r}'
+            )
         if entry.get('form') == 'callable':
-            check_law(entry, el)
+            checked = check_law(entry, el)
         else:
-            _checked(entry, el, skip=('covariance',))
+            checked = _checked(entry, el, skip=('covariance',))
+        lacks = sorted(k for k in checked if k in READ_KEYS and k not in entry)
+        short = [k for k in RANGES if entry.get(k) is not None and len(entry[k]) != 2]
+        if lacks or short:
+            raise PartitionTableError(
+                f'{el!r}: the entry lacks {lacks + short} as the solve reads them'
+            )
 
 
 def partition_table(laws=None, path=None):
-    """A table for the metal reservoir: a partition file with named laws or law entries in place.
+    """A table for the metal reservoir: a partition file with named laws or entries in place.
 
     ``ddict['partition_table'] = partition_table(laws={'S': name})`` gives the metal reservoir
     the law that ``split_core_mantle(..., laws={'S': name})`` uses.
@@ -816,10 +837,10 @@ def partition_table(laws=None, path=None):
     Returns
     -------
     dict
-        The table. ``meta['placeholder_elements']`` lists the elements whose law is a
-        placeholder: a law of a file marked placeholder, or a packaged law of such a file. A
-        registered law and a given entry are not. ``meta['placeholder']`` is True when the
-        list is not empty.
+        The table. Each law entry keeps its ``placeholder`` flag: a law of a file marked
+        placeholder has it, also by name, as a given entry or as a registered copy; a
+        registered callable has none. ``meta['placeholder']`` is True when the file or a
+        given law is a placeholder.
 
     Raises
     ------
@@ -827,12 +848,10 @@ def partition_table(laws=None, path=None):
         ``laws`` not a dict, an element outside H, C, N and S, a name that is not held, a law
         of another element or form, or a file that breaks the schema.
     """
-    if laws is None:
-        laws = {}
+    laws = {} if laws is None else laws
     if not isinstance(laws, dict):
         raise PartitionTableError(f'laws must be a dict of element to law, got {laws!r:.60}')
     table = load_partition_table(path)
-    flagged = {el for el in table if el in ELEMENTS} if table['meta']['placeholder'] else set()
     for el, law in laws.items():
         if el not in ELEMENTS or el in EXCHANGE_ELEMENTS:
             raise PartitionTableError(
@@ -846,16 +865,15 @@ def partition_table(laws=None, path=None):
             raise PartitionTableError(
                 f'laws[{el!r}] must be a law name or entry, got {law!r:.60}'
             )
-        flagged.discard(el)
-        if isinstance(law, str) and (el, law) in _PLACEHOLDER_LAWS:
-            flagged.add(el)
-    table['meta'] |= {'placeholder': bool(flagged), 'placeholder_elements': sorted(flagged)}
+    flagged = any(table[el].get('placeholder', False) for el in laws)
+    table['meta']['placeholder'] = table['meta']['placeholder'] or flagged
     return table
 
 
 def _callable_entry(element, name, func, decl):
     """The entry of a callable law, with its declarations checked."""
     entry = {'element': element, 'name': name, 'form': 'callable', 'func': func}
+    entry['placeholder'] = bool(decl.get('placeholder', False))
     entry |= {'quantity': 'D', 'basis': _choice(decl, element, 'basis', BASES)}
     entry['silicate_basis'] = (
         _choice(decl, element, 'silicate_basis', SILICATE_BASES)
@@ -892,7 +910,8 @@ def register_law(
 
     After the call, ``get_law(element, name)`` returns the law,
     ``split_core_mantle(..., laws={element: name})`` uses it, and
-    ``partition_table(laws={element: name})`` puts it into a table of the metal reservoir. The guide
+    ``partition_table(laws={element: name})`` puts it into a table of the metal reservoir. The
+    guide
     ``docs/How-to/core_split_law.md`` gives a worked example of each kind of law.
 
     Parameters

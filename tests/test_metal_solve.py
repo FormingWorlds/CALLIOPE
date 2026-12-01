@@ -21,8 +21,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import calliope.solve as solve_mod
+from calliope import metal
 from calliope.constants import volatile_species
-from calliope.metal import load_partition_table
+from calliope.metal import PartitionTableError, get_law, load_partition_table, register_law
 from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
@@ -977,8 +979,6 @@ def test_solve_outputs_match_the_stored_reference(case):
 
 def test_solve_refuses_a_law_in_the_slot_of_another_element():
     """A hand-built table with the H law as the S law raises before the first pass."""
-    from calliope.metal import PartitionTableError
-
     table = load_partition_table()
     table['S'] = table['H']
     with pytest.raises(PartitionTableError, match="'S'"):
@@ -987,18 +987,15 @@ def test_solve_refuses_a_law_in_the_slot_of_another_element():
 
 def test_solve_refuses_a_nan_coefficient_by_element_and_field():
     """A NaN coefficient raises PartitionTableError naming C and 'b', not a solver failure."""
-    from calliope.metal import PartitionTableError
-
     table = load_partition_table()
     table['C'] = dict(table['C'], b=math.nan)
     with pytest.raises(PartitionTableError, match="'C'.*'b'"):
         _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
 
 
+@pytest.mark.physics_invariant
 def test_registered_law_reaches_the_reservoir_as_in_the_hand_recipe(monkeypatch):
     """partition_table(laws=) and table['S'] = get_law(...) give the same solve, D_S = 10."""
-    from calliope import metal
-    from calliope.metal import get_law, register_law
 
     monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
     decl = {'basis': 'mass', 'P_range_GPa': (0.0, 100.0), 'source': 's', 'doi': 'd'}
@@ -1014,6 +1011,7 @@ def test_registered_law_reaches_the_reservoir_as_in_the_hand_recipe(monkeypatch)
     assert closure == pytest.approx(TARGET['S'], rel=1e-8)
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('o_mode', ['fixed', 'partition'])
 def test_default_table_is_unchanged_by_the_check(caplog, monkeypatch, o_mode):
     """No table, the packaged table and partition_table() give equal results and one warning.
@@ -1022,41 +1020,33 @@ def test_default_table_is_unchanged_by_the_check(caplog, monkeypatch, o_mode):
     registered does not warn in 'fixed' mode; in 'partition' mode its O law is the
     placeholder and it warns for O.
     """
-    import calliope.solve as solve_mod
-    from calliope import metal
-    from calliope.metal import register_law
-
     monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
     base = {**_ddict(), **_metal(30.0, 1.9e24), 'O_mode_core': o_mode, 'w_O_core': 0.01}
     del base['partition_table']
-    outs, warned = [], []
-    for tab in (None, load_partition_table(), metal.partition_table()):
+
+    def run(tab):
         monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
         caplog.clear()
         with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
-            outs.append(_solve(base if tab is None else {**base, 'partition_table': tab}))
-        warned.append([m for m in caplog.messages if 'placeholder' in m])
-    assert outs[0] == outs[1] == outs[2]
-    assert warned[0] == warned[1] == warned[2] == ['the metal partition laws are placeholders']
+            out = _solve(base if tab is None else {**base, 'partition_table': tab})
+        return out, [m for m in caplog.messages if 'placeholder' in m]
+
+    (o0, w0), (o1, w1), (o2, w2) = (
+        run(t) for t in (None, load_partition_table(), metal.partition_table())
+    )
+    assert o0 == o1 == o2
+    assert w0 == w1 == w2 == ['the metal partition laws are placeholders']
     decl = {'basis': 'mass', 'P_range_GPa': (0.0, 100.0), 'source': 's', 'doi': 'd'}
     for el in ELEMS:
         register_law(el, 'ten', lambda *a: 1.0, **decl)
-    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
-    caplog.clear()
-    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
-        _solve(
-            {**base, 'partition_table': metal.partition_table(laws=dict.fromkeys(ELEMS, 'ten'))}
-        )
-    mine = [m for m in caplog.messages if 'placeholder' in m]
+    mine = run(metal.partition_table(laws=dict.fromkeys(ELEMS, 'ten')))[1]
     assert mine == (
         [] if o_mode == 'fixed' else ['the metal partition laws of O are placeholders']
     )
 
 
 def test_empty_partition_table_is_refused_not_replaced():
-    """An empty table raises PartitionTableError about meta; it does not fall back to the file."""
-    from calliope.metal import PartitionTableError
-
+    """An empty table raises PartitionTableError about meta, with no fall back to the file."""
     with pytest.raises(PartitionTableError, match='meta'):
         _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': {}})
 
@@ -1068,9 +1058,6 @@ def test_placeholder_warning_names_each_set_once(caplog, monkeypatch):
     The S law is registered, so the warning names the placeholder laws H, C and N; the
     packaged table then warns for all its laws. Each solve closes its S budget.
     """
-    import calliope.solve as solve_mod
-    from calliope import metal
-    from calliope.metal import register_law
 
     monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
     monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
@@ -1093,9 +1080,6 @@ def test_placeholder_warning_names_each_set_once(caplog, monkeypatch):
 
 def test_authoritative_o_solve_refuses_a_bad_table_before_any_warning(caplog, monkeypatch):
     """The authoritative-O solve runs the same check, before the 'partition' mode warning."""
-    import calliope.solve as solve_mod
-    from calliope.metal import PartitionTableError
-
     monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
     table = load_partition_table()
     table['S'] = table['H']
