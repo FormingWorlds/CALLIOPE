@@ -6,6 +6,7 @@ This page checks the iron-wüstite (IW) buffer in CALLIOPE.
 The oxygen fugacity $f\mathrm{O_2}$ \[bar\] measures how oxidising the melt is, in the form of an effective O$_2$ pressure.
 The IW buffer is the $f\mathrm{O_2}$ at which iron metal and wüstite (FeO) are in equilibrium, and CALLIOPE gives the $f\mathrm{O_2}$ of a run as a shift $\Delta\mathrm{IW}$ from it in log10 units.
 `OxygenFugacity` gives $\log_{10} f\mathrm{O_2}$ of the buffer from one of 3 published fits: Hirschmann (2021)[^cite-hirschmann2021], the default, Fischer et al. (2011)[^cite-fischer2011] and O'Neill & Eggins (2002)[^cite-oneilleggins2002].
+Above 100 GPa, `sastre27` extends the Hirschmann buffer with the volume term of the Fe-FeO reaction; the second half of the page checks it.
 Validation means that a test runs the code on a case where another source gives the right answer, and checks the result within a stated tolerance.
 If the buffer is wrong, every reaction with O$_2$ and every solubility law that depends on $f\mathrm{O_2}$ gets a wrong value.
 Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and a box "Test details" ends it.
@@ -107,6 +108,123 @@ Each case below says why the check exists, what it tests, how we know the right 
     - Test id: `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_hirschmann_low_pressure_slope_matches_volume_change`
     - Command: `pytest tests/test_oxygen_fugacity.py -k low_pressure_slope`
 
+## The high-pressure buffer `sastre27`: summary of the cases
+
+`OxygenFugacity.sastre27` extends the Hirschmann buffer above its 100 GPa limit with the pressure term of Fe + 1/2 O$_2$ = FeO. The [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27) gives the method. The cases below check the volumes that the term uses, the iron melting curve that switches solid and liquid, the link to the Hirschmann fit, and the continuity of the result. Three properties hold without a plot, because they are exact identities of the code: `hirschmann` returns, bit for bit, a stored array of 110 of its values, `OxygenFugacity('sastre27')` at 1 bar is the `hirschmann` dispatcher, and `sastre27` equals `hirschmann` below its anchor pressure.
+
+??? info "Test details (identities)"
+    - Reference: a stored array of `hirschmann` values (`tests/data/hirschmann_reference_values.json`).
+    - Tolerance: bit for bit.
+    - Test ids: `tests/test_iw_pressure.py::test_hirschmann_and_its_dispatcher_equal_the_stored_values`, `::test_sastre27_dispatcher_is_the_hirschmann_dispatcher_at_1_bar`, `::test_sastre27_equals_hirschmann_below_the_anchor_and_departs_above`
+    - Command: `pytest tests/test_iw_pressure.py -k "unchanged or dispatcher or below_the_anchor"`
+
+## FeO volumes at core pressures
+
+**Why this check exists.** Above its anchor, `sastre27` takes the FeO volume from the equation of state (EOS) of Komabayashi (2014)[^cite-komabayashi2014]. A typing error in a parameter, or a missing thermal expansion, changes the volume and so the slope of the buffer.
+
+**What it tests.** The volume of liquid FeO at 136 GPa and 4000 K and at 330 GPa and 5000 K, and the density of solid (B1) FeO at 330 GPa and 5000 K, against the values in the paper. Guards: the solid volume and a volume without thermal expansion must both miss the liquid value.
+
+**How we know the right answer.** Komabayashi (2014) lists these volumes in his Table 3 and gives 11.11 g/cm$^3$ for solid FeO at 330 GPa and 5000 K.
+
+**Why it matters.** The term is $2\,(V_\mathrm{FeO} - V_\mathrm{Fe}) / (R\,T \ln 10)$ per GPa, so an error in $V_\mathrm{FeO}$ moves $\log_{10} f\mathrm{O_2}$ by an amount that grows with depth.
+
+![FeO volumes against pressure at 4000 and 5000 K with the 3 values of Komabayashi 2014](../assets/validation/iw_pressure_feo_volumes_k14.svg#only-light){ width="80%" }
+![FeO volumes against pressure at 4000 and 5000 K with the 3 values of Komabayashi 2014](../assets/validation/iw_pressure_feo_volumes_k14_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Solid lines are liquid FeO and dashed lines solid FeO, at 4000 and 5000 K. The crosses are the 2 liquid volumes of the paper and the plus sign its solid density, as a volume. A pass means each mark sits on its curve within 0.005 cm$^3$/mol, too small to see.
+
+??? info "Test details"
+    - Reference: Komabayashi (2014) Table 3 (p. 4174) and p. 4173.
+    - Tolerance: 0.005 cm$^3$/mol (half the printed digit); 0.006 g/cm$^3$ for the density.
+    - Test id: `tests/test_iw_pressure.py::test_feo_volumes_match_komabayashi_2014_table_3`
+    - Command: `pytest tests/test_iw_pressure.py -k komabayashi_2014_table_3`
+
+## Iron melting curve
+
+**Why this check exists.** `sastre27` uses solid volumes below the iron melting curve and liquid volumes above it. A wrong curve puts the switch at the wrong pressure.
+
+**What it tests.** The melting temperature $T_\mathrm{melt}$ at 330 GPa against the paper, and the whole curve against the PALEOS curve stored with the iron table. Guard: the low-pressure branch of the curve misses the 330 GPa value by more than 100 K.
+
+**How we know the right answer.** Anzellini et al. (2013)[^cite-anzellini2013] fit their melting points, measured to 205 GPa, with 2 Simon equations and extrapolate to 6230 K at 330 GPa. PALEOS uses the same 2 equations.
+
+**Why it matters.** The melting curve decides where the buffer changes from the solid to the liquid volume change.
+
+![Iron melting temperature against pressure from Anzellini et al. 2013, with the PALEOS curve and the 330 GPa value](../assets/validation/iw_pressure_iron_melting.svg#only-light){ width="80%" }
+![Iron melting temperature against pressure from Anzellini et al. 2013, with the PALEOS curve and the 330 GPa value](../assets/validation/iw_pressure_iron_melting_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The line is the curve in CALLIOPE, the circles are the PALEOS curve and the cross is 6230 K at 330 GPa. The shaded band is the pressure range of the experiments; above it the curve is an extrapolation. A pass means the circles and the cross lie on the line.
+
+??? info "Test details"
+    - Reference: Anzellini et al. (2013) Eq. 2 and 3 and their 6230 K at 330 GPa; PALEOS `T_melt_Fe`.
+    - Tolerance: 5 K at 330 GPa (the paper rounds to 10 K); relative 1e-12 against PALEOS.
+    - Test id: `tests/test_iw_pressure.py::test_iron_melting_curve_matches_anzellini_2013_and_the_paleos_table`
+    - Command: `pytest tests/test_iw_pressure.py -k melting_curve_matches`
+
+## Hirschmann slope and the volume term below 3000 K
+
+**Why this check exists.** At the anchor the buffer changes from the Hirschmann fit to the volume term. The two must describe the same reaction, or the anchor joins two different quantities.
+
+**What it tests.** At 75 to 100 GPa and 1500 to 3000 K, the pressure slope of the fit must equal $2\,(V_\mathrm{FeO} - V_\mathrm{Fe}) / (R\,T \ln 10)$ with the solid volumes of Komabayashi (2014) within 1 %. Guard: with liquid volumes the slope misses by more than 3 % at 3000 K.
+
+**How we know the right answer.** Hirschmann (2021)[^cite-hirschmann2021] builds the fit from the Komabayashi (2014) volumes of solid Fe and FeO (p. 78), so in its calibrated range its slope is this volume term.
+
+**Why it matters.** This shows that the volume term continues the fit in the same frame, the frame of solid Fe and FeO (IW), and not of the liquids (IW*, Hirschmann 2022[^cite-hirschmann2022]).
+
+![Ratio of the Hirschmann slope to the volume term with solid and with liquid volumes, at 3 temperatures](../assets/validation/iw_pressure_h21_slope_vs_k14.svg#only-light){ width="80%" }
+![Ratio of the Hirschmann slope to the volume term with solid and with liquid volumes, at 3 temperatures](../assets/validation/iw_pressure_h21_slope_vs_k14_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Each point is the slope of the fit divided by the volume term, at one pressure and temperature. Filled points use solid volumes and must lie in the 1 % band. Open squares use liquid volumes and lie 4 to 7 % below it.
+
+??? info "Test details"
+    - Reference: Hirschmann (2021) Table 1 and p. 78; Komabayashi (2014) Table 2.
+    - Tolerance: relative 0.01; liquid guard at least 0.03 at 3000 K.
+    - Test id: `tests/test_iw_pressure.py::test_hirschmann_slope_equals_the_komabayashi_solid_volume_term_below_3000_k`
+    - Command: `pytest tests/test_iw_pressure.py -k komabayashi_solid_volume_term`
+
+## Iron volumes from PALEOS against other data
+
+**Why this check exists.** The iron volume comes from a table of the PALEOS EOS. A table built from the wrong phase, the wrong units or a coarse grid gives a wrong volume.
+
+**What it tests.** The solid (hcp) iron volume against Komabayashi (2014) from 70 to 350 GPa within 3 %, and against the ramp-compression isentrope of Smith et al. (2018)[^cite-smith2018] at 300 to 1400 GPa within 4 %. The liquid iron volume against Xie et al. (2025)[^cite-xie2025] at 136 to 330 GPa and 4000 to 6000 K within 4 %.
+
+**How we know the right answer.** These are 3 independent sources: a thermodynamic database fitted to static experiments, a laser ramp-compression experiment, and molecular dynamics of liquid iron. Xie et al. (2025) state a largest deviation of 3.67 % from experiment.
+
+**Why it matters.** $V_\mathrm{Fe}$ enters the term as directly as $V_\mathrm{FeO}$.
+
+![Solid iron volume against pressure from PALEOS, Komabayashi 2014 and Smith et al. 2018, and liquid iron from PALEOS and Xie et al. 2025](../assets/validation/iw_pressure_fe_volumes.svg#only-light){ width="100%" }
+![Solid iron volume against pressure from PALEOS, Komabayashi 2014 and Smith et al. 2018, and liquid iron from PALEOS and Xie et al. 2025](../assets/validation/iw_pressure_fe_volumes_dark.svg#only-dark){ width="100%" }
+
+**How to read the plot.** Left: solid iron at 2000 K; the 3 lines must agree within the tolerances above. Right: liquid iron at 4000 and 6000 K; the lines are PALEOS and the points Xie et al. (2025). PALEOS is 1 to 2 % denser than Xie et al. here.
+
+??? info "Test details"
+    - Reference: Komabayashi (2014) Table 2; Smith et al. (2018) p. 453 (Vinet, 8.43 g/cm$^3$, 177.7 GPa, 5.64); Xie et al. (2025) Eq. 1-5 and Table 1.
+    - Tolerance: 3 % (Komabayashi), 4 % (Smith et al.), 4 % (Xie et al.).
+    - Test id: `tests/test_iw_pressure.py::test_paleos_iron_against_komabayashi_smith_and_xie`
+    - Command: `pytest tests/test_iw_pressure.py -k komabayashi_smith_and_xie`
+
+## Continuity and monotonicity of `sastre27`
+
+**Why this check exists.** Three smooth blends join the parts of the buffer: at the anchor pressure, between the two anchors in temperature, and across the melting curve. A missing blend leaves a kink or a step that a solver or a plot would see.
+
+**What it tests.** Across each blend the value and the slope are continuous: the slopes on the 2 sides agree within 1e-5 per GPa or per K. Each blend has a check that fails without it. The buffer rises with pressure from the anchor to 4 TPa at 1000 to 30000 K, where the Hirschmann fit turns over.
+
+**How we know the right answer.** These are properties of the construction: a blend with a C1 smoothstep is continuous in value and slope, and $V_\mathrm{FeO} > V_\mathrm{Fe}$ below 4 TPa.
+
+**Why it matters.** A profile of $\Delta\mathrm{IW}$ through a magma ocean must not jump because of the method.
+
+![sastre27 against pressure at 3 temperatures with and without the blends, and the effect of the blends](../assets/validation/iw_pressure_sastre27_profiles.svg#only-light){ width="100%" }
+![sastre27 against pressure at 3 temperatures with and without the blends, and the effect of the blends](../assets/validation/iw_pressure_sastre27_profiles_dark.svg#only-dark){ width="100%" }
+
+**How to read the plot.** Left: `sastre27` (solid), the same without blends (dashed) and `hirschmann` (dotted) at 3 temperatures. Right: `sastre27` minus the version without blends. The blends change the buffer by less than 0.3 log units; the small wiggles near 200 GPa come from the version without blends, whose integrand jumps at the melting curve.
+
+??? info "Test details"
+    - Reference: construction (C1 smoothstep); the sign of $V_\mathrm{FeO} - V_\mathrm{Fe}$.
+    - Tolerance: slope jump below 1e-5 per GPa (1e-4 at the melting curve, step 0.01 GPa); value jump in T below 1e-6.
+    - Test ids: `tests/test_iw_pressure.py::test_slope_continuous_across_the_anchor_blend_and_kinked_without_it`, `::test_value_and_temperature_slope_continuous_across_the_anchor_t_blend`, `::test_slope_continuous_across_the_melting_curve_blend`, `::test_sastre27_rises_with_pressure_to_4_tpa_and_is_flagged_above`, `::test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t`
+    - Command: `pytest tests/test_iw_pressure.py -k "continuous or rises or blends_move"`
+
+**Known limit.** Above 4 TPa the extrapolated FeO EOS becomes denser than iron and the buffer can fall with pressure; values there carry the flag `FLAG_NOT_MONOTONIC`.
+
 ## Default buffer
 
 The default IW buffer of CALLIOPE is Hirschmann (2021), `DEFAULT_FO2_MODEL` in `src/calliope/oxygen_fugacity.py`. A test that pins an IW value must check it against the other buffers, so that a change of the default, or a config that silently selects another buffer, does not move the reference of the test. The Fischer case checks against O'Neill & Eggins, and the Hirschmann case at 1473 K against both other buffers.
@@ -123,3 +241,8 @@ The default IW buffer of CALLIOPE is Hirschmann (2021), `DEFAULT_FO2_MODEL` in `
 [^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: a revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
 [^cite-oneilleggins2002]: H. St. C. O'Neill, S. M. Eggins, *[The effect of melt composition on trace element partitioning: an experimental investigation of the activity coefficients of FeO, NiO, CoO, MoO$_2$ and MoO$_3$ in silicate melts](https://doi.org/10.1016/S0009-2541(01)00414-4)*, Chemical Geology, 186, 151-181, 2002. [SciX](https://scixplorer.org/abs/2002ChGeo.186..151O/abstract). The IW expression of the code uses the free energy of Fe + 0.5 O$_2$ = FeO(liquid) in their Table 6, p. 163.
 [^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov/)*, Journal of Physical and Chemical Reference Data Monograph 9, 1998.
+[^cite-komabayashi2014]: T. Komabayashi, *[Thermodynamics of melting relations in the system Fe-FeO at high pressure: Implications for oxygen in the Earth's core](https://doi.org/10.1002/2014JB010980)*, Journal of Geophysical Research: Solid Earth, 119, 4164-4177, 2014. [SciX](https://scixplorer.org/abs/2014JGRB..119.4164K/abstract).
+[^cite-anzellini2013]: S. Anzellini, A. Dewaele, M. Mezouar, P. Loubeyre, G. Morard, *[Melting of Iron at Earth’s Inner Core Boundary Based on Fast X-ray Diffraction](https://doi.org/10.1126/science.1233514)*, Science, 340, 464-466, 2013. [SciX](https://scixplorer.org/abs/2013Sci...340..464A/abstract).
+[^cite-hirschmann2022]: M. M. Hirschmann, *[Magma oceans, iron and chromium redox, and the origin of comparatively oxidized planetary mantles](https://doi.org/10.1016/j.gca.2022.04.005)*, Geochimica et Cosmochimica Acta, 328, 221-241, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.328..221H/abstract).
+[^cite-smith2018]: R. F. Smith, D. E. Fratanduono, D. G. Braun, T. S. Duffy, J. K. Wicks, P. M. Celliers, S. J. Ali, A. Fernandez-Pañella, R. G. Kraus, D. C. Swift, G. W. Collins, J. H. Eggert, *[Equation of state of iron under core conditions of large rocky exoplanets](https://doi.org/10.1038/s41550-018-0437-9)*, Nature Astronomy, 2, 452-458, 2018. [SciX](https://scixplorer.org/abs/2018NatAs...2..452S/abstract).
+[^cite-xie2025]: M. Xie, J. Fu, A. B. Belonoshko, *[Equation of state and thermodynamic properties of liquid Fe-O in the Earth's outer core](https://doi.org/10.1016/j.gsf.2024.101847)*, Geoscience Frontiers, 16, 101847, 2025. [SciX](https://scixplorer.org/abs/2025GeoFr..1601847X/abstract).

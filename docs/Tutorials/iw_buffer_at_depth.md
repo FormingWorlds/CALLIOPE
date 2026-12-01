@@ -1,0 +1,73 @@
+# The IW buffer at depth
+
+The iron-wüstite (IW) buffer of Hirschmann (2021) is calibrated to 100 GPa. This tutorial evaluates the buffer along a deep mantle profile with `sastre27`, which extends it above 100 GPa, reads the flags of the values, and shows that a solve with `sastre27` equals a solve with `hirschmann`. The [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27) gives the method.
+
+By the end of it you will:
+
+- have evaluated `sastre27` and `hirschmann` on a profile of pressure and temperature;
+- know how to read the flags of a value with `sastre27_flags`;
+- know when the choice of the two buffers changes a result.
+
+## Step 1: the buffer along a profile
+
+`OxygenFugacity.sastre27` takes the temperature in K and the pressure in bar, as `OxygenFugacity.hirschmann` does. The profile below runs from 50 GPa to the base of the magma ocean of an 8.6 Earth-mass planet.
+
+```python
+import numpy as np
+
+from calliope.oxygen_fugacity import OxygenFugacity
+
+of = OxygenFugacity('sastre27')
+P_gpa = np.array([50.0, 100.0, 136.0, 330.0, 1230.0])
+T = np.array([3500.0, 4200.0, 5000.0, 6500.0, 8428.0])  # a hot super-Earth mantle profile
+deep = of.sastre27(T, P_gpa * 1e4)  # P in bar, as for hirschmann
+poly = of.hirschmann(T, P_gpa * 1e4)
+for p, t, d, h in zip(P_gpa, T, deep, poly):
+    print(f'{p:7.0f} GPa {t:6.0f} K  sastre27 {d:8.2f}  hirschmann {h:10.2f}')
+```
+
+The first value with a flag logs one warning per process, then the values follow:
+
+```text
+sastre27 IW buffer used outside its well-constrained range (flag bits [1, 2, 4, 8, 16]); see calliope.iw_pressure.sastre27_flags
+     50 GPa   3500 K  sastre27     5.98  hirschmann       5.98
+    100 GPa   4200 K  sastre27    11.44  hirschmann      10.97
+    136 GPa   5000 K  sastre27    13.78  hirschmann      12.38
+    330 GPa   6500 K  sastre27    22.15  hirschmann     -64.70
+   1230 GPa   8428 K  sastre27    37.85  hirschmann  -14455.09
+```
+
+At 50 GPa the two buffers are equal (below the anchor pressure). At 330 and 1230 GPa the Hirschmann polynomial falls to unphysical values, while `sastre27` keeps rising with pressure.
+
+## Step 2: the flags
+
+```python
+from calliope.iw_pressure import sastre27_flags
+
+for p, t, f in zip(P_gpa, T, sastre27_flags(T, P_gpa)):
+    print(f'{p:7.0f} GPa {t:6.0f} K  flags {int(f):3d}  bits {[b for b in (1, 2, 4, 8, 16, 32, 64) if f & b]}')
+```
+
+```text
+     50 GPa   3500 K  flags   1  bits [1]
+    100 GPa   4200 K  flags   1  bits [1]
+    136 GPa   5000 K  flags   1  bits [1]
+    330 GPa   6500 K  flags  23  bits [1, 2, 4, 16]
+   1230 GPa   8428 K  flags  31  bits [1, 2, 4, 8, 16]
+```
+
+Bit 1 marks a temperature above the calibration of the Hirschmann fit (3000 K), bits 2 and 4 the depths where the melt data end (136 GPa) and where Fe$_2$O is stable (288 GPa), bit 8 the FeO volume above the database of Komabayashi (2014), and bit 16 FeO above its B1 range (255 GPa). The [explanation](../Explanations/oxygen_fugacity.md#limits-and-flags) lists all 7 bits. A profile that you show in a figure should mark or leave out the flagged depths that matter for its claim.
+
+## Step 3: `sastre27` in a solve
+
+A solve uses the buffer at the 1 bar reference only, where `sastre27` is `hirschmann`:
+
+```python
+print(OxygenFugacity('sastre27')(2000.0, 1.5) == OxygenFugacity('hirschmann')(2000.0, 1.5))
+```
+
+```text
+True
+```
+
+So `fO2_model='sastre27'` gives the same partial pressures as the default. The two differ only when you ask for the buffer at depth, for example for a $\Delta\mathrm{IW}$ profile through the mantle.

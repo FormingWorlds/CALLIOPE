@@ -37,7 +37,8 @@ src/calliope/
 
 ### Oxygen fugacity
 
-- [`calliope.oxygen_fugacity`](calliope.oxygen_fugacity.md) - `OxygenFugacity` class with three model methods (`hirschmann` default, `fischer`, `oneill`). Returns $\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) + \Delta\mathrm{IW}$.
+- [`calliope.oxygen_fugacity`](calliope.oxygen_fugacity.md) - `OxygenFugacity` class with four model methods (`hirschmann` default, `fischer`, `oneill`, `sastre27`). Returns $\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) + \Delta\mathrm{IW}$.
+- [`calliope.iw_pressure`](calliope.iw_pressure.md) - the `sastre27` IW buffer above 100 GPa: the Fe-FeO volume term on the Hirschmann (2021) anchor, the PALEOS Fe and Komabayashi (2014) FeO volumes, the Anzellini et al. (2013) melting curve, and the flags of the limits a value passes.
 
 ### Metal and core split
 
