@@ -1051,3 +1051,11 @@ def test_default_table_is_unchanged_by_the_check(caplog, monkeypatch, o_mode):
     assert mine == (
         [] if o_mode == 'fixed' else ['the metal partition laws of O are placeholders']
     )
+
+
+def test_empty_partition_table_is_refused_not_replaced():
+    """An empty table raises PartitionTableError about meta; it does not fall back to the file."""
+    from calliope.metal import PartitionTableError
+
+    with pytest.raises(PartitionTableError, match='meta'):
+        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': {}})
