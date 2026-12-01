@@ -1147,7 +1147,7 @@ class TestRegistry:
         """A 1-D numpy array of 2 values is stored as a tuple; a 2-D array raises by name."""
         register_law('N', 'arr', _const_law, **{**_DECL, 'T_range_K': np.array([1.0, 2.0])})
         assert get_law('N', 'arr')['T_range_K'] == (1.0, 2.0)
-        with pytest.raises(PartitionTableError, match='T_range_K'):
+        with pytest.raises(PartitionTableError, match=r"'T_range_K' must be \[low, high\]"):
             register_law('N', 'arr2', _const_law, **{**_DECL, 'T_range_K': np.ones((2, 2))})
         assert ('N', 'arr2') not in metal._LAWS
 
@@ -1402,6 +1402,9 @@ class TestCheckPartitionTable:
         table['S'] = {k: v for k, v in get_law('S', 'const').items() if k != 'name'}
         assert metal.check_partition_table(table, ('S',)) is None
         assert 10 ** log10_D(table['S'], 50.0, 3500.0, -1.0) == pytest.approx(10.0, rel=1e-12)
+        nan_law = dict(table['S'], func=lambda *a: math.nan)
+        with pytest.raises(ValueError, match='function law of S returned nan'):
+            log10_D(nan_law, 50.0, 3500.0, -1.0)
 
     def test_coefficient_beyond_the_float_range_is_refused_by_name(self):
         """An int coefficient of 10**400 raises PartitionTableError naming the field."""
