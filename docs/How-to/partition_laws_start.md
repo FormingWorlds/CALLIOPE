@@ -27,7 +27,7 @@ Run the code blocks on this page in order, in one Python session. Each block use
 | Default laws | `DEFAULT_LAWS` in `calliope/core_split.py` | the packaged file `partition_coefficients_placeholder.toml` |
 | Point of evaluation | `P_eq` and `T_eq` (default 60 GPa and 4000 K) and `dIW` | `P_eq` and `T_eq` of `ddict` (required), and `dIW_eq` (required unless `dIW_eq_mode = 'from_FeO'`, which takes the $\Delta\mathrm{IW}$ of the melt FeO and the metal) |
 
-The default S law is not the same in the 2 places. The core split uses `suer2017_eq7` by default, which has a pressure and a temperature term. The metal reservoir uses `suer2023_line`, a linear function of $\Delta\mathrm{IW}$ at one pressure and one temperature. The [core split explanation](../Explanations/core_split.md#the-laws) gives the reason. The packaged laws are placeholders, which CALLIOPE uses until better laws replace them: published fits, or lines through published table values (the N and S laws of the metal reservoir). To print the defaults:
+The default S law is not the same in the 2 places. The core split uses `suer2017_eq7` by default, which has a pressure and a temperature term. The metal reservoir uses `suer2023_line`, a linear function of $\Delta\mathrm{IW}$ at one pressure and one temperature. The [core split explanation](../Explanations/core_split.md#the-laws) gives the reason. The packaged laws are placeholders. Each is a published fit, or a line through published table values (the N and S laws of the metal reservoir). CALLIOPE uses them until better laws replace them. To print the defaults:
 
 ```python
 from calliope.core_split import DEFAULT_LAWS
@@ -86,7 +86,7 @@ Write the law as a Python function when it has a term that this form cannot expr
 
 The steps are short here; [the guide](core_split_law.md) shows each one in full.
 
-1. From the paper or your fit, write down the element, what the fit gives ($D$ or the exchange coefficient $K_D$), the basis, the units, the ranges of the data, and the source with its DOI. For H, C, N and S the entry gives $D$: write a $K_D$ fit as a law for $D$ (the $\Delta\mathrm{IW}$ term carries the conversion), because CALLIOPE does not read `quantity` for these elements.
+1. From the paper or your fit, write down the element, what the fit gives ($D$ or the exchange coefficient $K_D$), the basis, the units, the ranges of the data, and the source with its DOI. Set `quantity` to what the source fits. For H, C, N and S the law always returns $D$: write a $K_D$ fit as a law for $D$ (the $\Delta\mathrm{IW}$ term carries the conversion), because CALLIOPE does not read `quantity` for these elements.
 2. Write the law as a partition file entry (a dict, or a table in a TOML file that `load_partition_table` reads), or as a function.
 3. Register it under a name with `calliope.metal.register_law`. The name lasts for one Python session: run the registration again in each new session.
 4. Compute the law by hand at one point and compare the result with the value that `log10_D` returns. A wrong number in a file entry loads without an error, so you need a check by hand or against the paper to find it.
@@ -95,7 +95,7 @@ The steps are short here; [the guide](core_split_law.md) shows each one in full.
 An example law on the mass basis, as a partition file entry, registered and checked:
 
 ```python
-from calliope.metal import log10_D, register_law
+from calliope.metal import get_law, log10_D, register_law
 
 law = {
     'element': 'S',
@@ -121,6 +121,8 @@ print(f'by hand {by_hand:.6f}, by the law {by_law:.6f}')
 ```console
 by hand 1.785714, by the law 1.785714
 ```
+
+A law on the `mole` or `mole_xprime_noHC` basis also needs `'silicate_basis': 'single_cation'`.
 
 Use it in the core split, at the point of the check. `w_fixed` gives the metal mass fractions of O and Si, which the core split does not compute:
 
@@ -150,6 +152,7 @@ The metal reservoir reads its laws only from `ddict['partition_table']`. A regis
 import numpy as np
 
 from calliope.constants import M_core_earth, volatile_species
+from calliope.metal import get_law, load_partition_table
 from calliope.solve import equilibrium_atmosphere, get_target_from_params
 
 ddict = {
@@ -190,7 +193,7 @@ A law with a mole basis or an $\varepsilon_j$ term, a partly molten mantle, or a
 Note:
 
 - The other elements keep the packaged laws. The solve logs a placeholder warning once per process when the `meta` table of the partition table marks it as a placeholder. A copy of the packaged table keeps this mark.
-- The solve checks only that each element it needs has an entry of the right form. It does not check the coefficients, ranges or source of an entry. Use laws that `load_partition_table` or `register_law` checked; a changed copy of a law is not checked again.
+- The solve checks that each element it needs has an entry, and it refuses a form other than `log10_linear` or a function law. It does not check the fields of an entry: a missing field raises `KeyError`, a wrong type raises `TypeError`, and a wrong number, range or source is not found. Use laws that `load_partition_table` or `register_law` checked; a changed copy of a law is not checked again.
 
 ## What works and what does not
 
