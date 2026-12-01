@@ -936,10 +936,11 @@ def test_the_hot_slope_match_leaves_values_outside_3000_to_3165_k_bit_for_bit():
 def test_no_slope_jump_in_p_at_any_blend_edge():
     """At every edge of a blend in P the one-sided P-slopes agree to 1e-6 per GPa, on dense T
     grids: the hot anchor and the top of its blend (3001 to 30000 K), the cold anchor and the
-    top of its blend (1000 to 3195 K), both edges of the fcc/hcp window (1000 to 3195 K), and both
-    edges of the melting blend (3500 to 20000 K). Steps: 3e-3 GPa at the anchors, 1e-3 GPa at
-    the window edges, 1e-2 GPa at the melting edges; a smaller step resolves the about 1e-9 dex
-    quadrature noise of the value, not a slope."""
+    top of its blend (1000 to 3195 K), both edges of the fcc/hcp window (1000 to 3195 K), and
+    both edges of the melting blend (3500 to 20000 K). Instrument check: without the anchor
+    blend the same scan sees a kink above 1e-3 per GPa at the hot anchor. Steps: 3e-3 GPa at the
+    anchors, 1e-3 GPa at the window edges, 1e-2 GPa at the melting edges; a smaller step
+    resolves the about 1e-9 dex quadrature noise of the value, not a slope."""
     Th = np.concatenate([np.arange(3001.0, 3200.0, 2.0), np.geomspace(3200.0, 3.0e4, 20)])
     Tc = np.arange(1000.0, 3200.0, 5.0)
     Tm = np.geomspace(3500.0, 2.0e4, 30)
@@ -953,6 +954,9 @@ def test_no_slope_jump_in_p_at_any_blend_edge():
         (Tm, np.array([_melt_edge_p(t, -1.0) for t in Tm]), 1e-2),
         (Tm, np.array([_melt_edge_p(t, 1.0) for t in Tm]), 1e-2),
     ]
+    no_blend = lambda q: iw.sastre27(Th[:, None], q, dp_anchor=0.0)  # noqa: E731
+    bare = _slope_jump(no_blend, cases[0][1], 3e-3)
+    assert np.max(np.abs(bare)) > 1e-3
     for T, P, d in cases:
         jump = _slope_jump(lambda q: iw.sastre27(T[:, None], q), P, d)
         assert np.max(np.abs(jump)) < 1e-6, (T[np.argmax(np.abs(jump))], np.max(np.abs(jump)))
