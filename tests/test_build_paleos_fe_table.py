@@ -175,12 +175,14 @@ def test_build_checks_one_full_dt_melt_beyond_each_band(
     The melting curve is set so that the grid node at 3000 K (hot) or 949 K (cold) lies at that
     distance."""
     lt = np.linspace(np.log10(300.0), np.log10(3.0e4), 5)
-    node = 10 ** lt[2] if gap == 'hot' else 10 ** lt[1]
+    T2 = 10 ** lt[None, :]  # the expression of the tool: a scalar power can differ by 1 ulp
+    node = T2[0, 2] if gap == 'hot' else T2[0, 1]
     tm = node - edge if gap == 'hot' else node + edge
     assert (
         (tm + edge == node) if gap == 'hot' else (tm - edge == node)
     )  # exact in floating point
-    fails = (lambda p, t: t >= node) if gap == 'hot' else (lambda p, t: t <= node)
+    near = 1e-12 * node  # only the guard needs the exact edge; this picks the node
+    fails = (lambda p, t: t >= node - near) if gap == 'hot' else (lambda p, t: t <= node + near)
     eos = {'solid-epsilon': _Eos(6.5), 'liquid': _Eos(7.0)}
     eos[phase] = _Eos(eos[phase].v0, fails)
     stub = SimpleNamespace(get_iron_eos=eos.get, T_melt_Fe=lambda p: tm)
@@ -201,11 +203,16 @@ def test_build_reads_the_melting_curve_at_the_pressure_of_each_row(monkeypatch, 
     3000 K node at 10 TPa, a missing hcp volume at that node stops the build: the curve is read
     at the pressure of each row, in Pa. A curve read too low would pass it."""
     lt = np.linspace(np.log10(300.0), np.log10(3.0e4), 5)
-    node = 10 ** lt[2]
+    lp = np.linspace(np.log10(60.0), np.log10(1.0e4), 3)
+    node = (10 ** lt[None, :])[0, 2]  # the expressions of the tool, so the edge is exact
+    p_top = (10**lp)[-1] * 1e9
     top = node - 200.0
     assert top + 200.0 == node  # the 10 TPa row sits exactly at the edge
-    eos = {'solid-epsilon': _Eos(6.5, lambda p, t: t >= node), 'liquid': _Eos(7.0)}
-    stub = SimpleNamespace(get_iron_eos=eos.get, T_melt_Fe=lambda p: top * (p / 1e9) / 1e4)
+    eos = {
+        'solid-epsilon': _Eos(6.5, lambda p, t: t >= node * (1 - 1e-12)),
+        'liquid': _Eos(7.0),
+    }
+    stub = SimpleNamespace(get_iron_eos=eos.get, T_melt_Fe=lambda p: top * p / p_top)
     monkeypatch.setattr(tool, 'paleos', lambda path: (stub, 'abc1234'))
     with pytest.raises(SystemExit, match='no volume where the buffer needs one'):
         tool.build(None, 3, 5, tmp_path / 'x')
