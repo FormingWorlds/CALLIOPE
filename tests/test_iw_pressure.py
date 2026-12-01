@@ -275,7 +275,7 @@ OZAWA = Path(__file__).parent / 'validation' / 'data' / 'ozawa2010_feo_b1_b8.csv
 
 def test_top_of_the_b1_feo_field_is_the_lower_of_the_ozawa_lines():
     """`p_feo_b1_top`: the B1/B8 line of Ozawa et al. (2010, p. 161), 65 GPa at 1000 K with 63
-    MPa/K, held at 65 GPa below 1000 K, and the B1/B2 line of Ozawa et al. (2011, p. 793), 230
+    MPa/K, held at 65 GPa below 1000 K, and the B1/B2 line of Ozawa et al. (2011, p. 792), 230
     GPa at 3690 K with -6.2 MPa/K, whichever is lower; they cross at 3625.4 K and 230.4 GPa. The
     abstract of the 2010 paper puts the boundary at 200 GPa and 3200 K."""
     top = iw.p_feo_b1_top

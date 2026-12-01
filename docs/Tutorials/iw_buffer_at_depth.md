@@ -52,11 +52,11 @@ for p, t, f in zip(P_gpa, T, sastre27_flags(T, P_gpa)):
      50 GPa   3500 K  flags   1  bits [1]
     100 GPa   4200 K  flags   1  bits [1]
     136 GPa   5000 K  flags   1  bits [1]
-    330 GPa   6500 K  flags  23  bits [1, 2, 4, 16]
+    330 GPa   6500 K  flags   7  bits [1, 2, 4]
    1230 GPa   8428 K  flags  31  bits [1, 2, 4, 8, 16]
 ```
 
-Bit 1 marks a temperature outside the calibration of the Hirschmann fit (1000 to 3000 K), bits 2 and 4 the depths where the melt data end (136 GPa) and where Fe$_2$O is stable (288 GPa), bit 8 the FeO volume above the database of Komabayashi (2014)[^cite-komabayashi2014], and bit 16 FeO above its B1 range (255 GPa). The [explanation](../Explanations/oxygen_fugacity.md#limits-and-flags) lists all 7 bits. A profile that you show in a figure should mark or leave out the flagged depths that matter for its claim.
+Bit 1 marks a temperature outside the calibration of the Hirschmann fit (1000 to 3000 K), bits 2 and 4 the depths where the melt data end (136 GPa) and where Fe$_2$O is stable (288 GPa), bit 8 the FeO volume above the database of Komabayashi (2014)[^cite-komabayashi2014], and bit 16 a B1 FeO volume where B8 or B2 FeO is stable. At 330 GPa and 6500 K the term uses the volumes of liquid iron and liquid FeO, so bit 16 is clear there. The [explanation](../Explanations/oxygen_fugacity.md#limits-and-flags) lists all 7 bits. A profile that you show in a figure should mark or leave out the flagged depths that matter for its claim.
 
 ## Step 3: why a solve gives the same result
 

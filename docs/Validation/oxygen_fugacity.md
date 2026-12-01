@@ -112,7 +112,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## The high-pressure buffer `sastre27`: summary of the cases
 
-`sastre27` extends the Hirschmann buffer above its 100 GPa limit with the pressure term of Fe + 1/2 O$_2$ = FeO. The [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27) gives the method. The cases below check the volumes that the term uses, the iron melting curve that switches solid and liquid, the link to the Hirschmann fit, and the continuity of the result.
+`sastre27` extends the Hirschmann buffer above its 100 GPa limit with the pressure term of Fe + 1/2 O$_2$ = FeO. The [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27) gives the method. The cases below check the volumes that the term uses, the field of the B1 FeO it uses, the iron melting curve that switches solid and liquid, the link to the Hirschmann fit, and the continuity of the result.
 
 ## `sastre27` leaves `hirschmann` and the solve unchanged
 
@@ -158,9 +158,30 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
     - Test id: `tests/test_iw_pressure.py::test_feo_volumes_match_komabayashi_2014_table_3`
     - Command: `pytest tests/test_iw_pressure.py -k komabayashi_2014_table_3`
 
+## Top of the B1 FeO field
+
+**Why this check exists.** The Komabayashi (2014) EOS that the volume term uses has only the B1 structure of solid FeO. Flag `FLAG_FEO_B1` marks the points where the term uses it outside the B1 field, so the boundary of that field must match the phases seen in experiments.
+
+**What it tests.** `p_feo_b1_top` and bit 16 against the 18 heated points of Ozawa et al. (2010)[^cite-ozawa2010] Table 1, at 183 to 208 GPa and 2130 to 3800 K, each B1 or B8. Bit 16 is set at every B8 point and clear at every B1 point, except one B8 point at 206.1 GPa and 3270 K, 1.9 GPa below the line and inside its pressure error of 3.8 GPa. Guard: the rule $P > 255$ GPa misses all 9 B8 points. Two more tests pin the values of the line and the switch of the bit at the anchor in use and at the iron melting curve.
+
+**How we know the right answer.** Ozawa et al. (2010) identified the structure by X-ray diffraction in a laser-heated diamond-anvil cell, with the pressure from the equation of state of hcp iron. They draw the B1/B8 line through these points with a slope of 63 ± 13 MPa/K from the triple point near 65 GPa and 1000 K (p. 161) and place it at 200 GPa and 3200 K; `p_feo_b1_top` gives 203.6 GPa there. Ozawa et al. (2011)[^cite-ozawa2011] found B2 FeO above 240 GPa at 4000 K and the B1, B2 and B8 phases together at 230 GPa and 3690 K, near the triple point. They derive the B1/B2 slope, -6.2 MPa/K, from the other 2 lines and state that the B1/B2 boundary is not tightly constrained.
+
+**Why it matters.** Where bit 16 is set, the FeO volume of the term belongs to the wrong phase. Below 1556 K the B1/B8 line lies under the 100 GPa anchor, so every value above the anchor has bit 16 there.
+
+![Pressure against temperature from 2000 to 6000 K: the top of the B1 FeO field, the B1/B8 and B1/B2 lines of Ozawa et al., the iron melting curve and the B1 and B8 observations of Ozawa et al. 2010](../assets/validation/iw_pressure_feo_b1_field.svg#only-light){ width="80%" }
+![Pressure against temperature from 2000 to 6000 K: the top of the B1 FeO field, the B1/B8 and B1/B2 lines of Ozawa et al., the iron melting curve and the B1 and B8 observations of Ozawa et al. 2010](../assets/validation/iw_pressure_feo_b1_field_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The solid line is the top of the B1 field, the lower of the B1/B8 line (dashed) and the B1/B2 line (dotted). Bit 16 is set above it, left of the iron melting curve (dash-dot) plus `DT_MELT` / 2. Filled points are B8 and open points B1, with their pressure errors; the cross is the triple point of Ozawa et al. (2011). Below 2000 K, outside the plot, the B1/B8 line falls to 65 GPa at 1000 K and stays there below 1000 K.
+
+??? info "Test details"
+    - Reference: Ozawa et al. (2010) Table 1 (p. 159), stored in `tests/validation/data/ozawa2010_feo_b1_b8.csv`; B1/B8 line p. 161; B1/B2 line Ozawa et al. (2011) p. 792.
+    - Tolerance: each point on its side of the line, or within its stated pressure error of it.
+    - Test ids: `tests/test_iw_pressure.py::test_bit_16_against_the_ozawa_2010_b1_and_b8_observations`, `::test_top_of_the_b1_feo_field_is_the_lower_of_the_ozawa_lines`, `::test_bit_16_marks_b1_feo_outside_its_field_where_the_volume_term_uses_it`
+    - Command: `pytest tests/test_iw_pressure.py -k "ozawa or bit_16"`
+
 ## B1 FeO against B2 FeO data above 300 GPa
 
-**Why this check exists.** Above 255 GPa FeO is no longer in the B1 structure that the Komabayashi (2014) EOS describes. `sastre27` still uses that EOS there (flag `FLAG_FEO_B1`), so the size of the error needs a number.
+**Why this check exists.** At 357 to 664 GPa FeO is B2, not the B1 structure that the Komabayashi (2014) EOS describes ([previous case](#top-of-the-b1-feo-field)). `sastre27` still uses that EOS there (flag `FLAG_FEO_B1`), so the size of the error needs a number.
 
 **What it tests.** The B1 FeO volume against the 6 measured B2 FeO volumes of Coppari et al. (2021)[^cite-coppari2021] at 357 to 664 GPa, at 2000, 4000 and 6000 K. Guard: a volume 5 % larger leaves the band.
 
@@ -321,6 +342,8 @@ The default IW buffer of CALLIOPE is Hirschmann (2021), `DEFAULT_FO2_MODEL` in `
 [^cite-hirschmann2022]: M. M. Hirschmann, *[Magma oceans, iron and chromium redox, and the origin of comparatively oxidized planetary mantles](https://doi.org/10.1016/j.gca.2022.04.005)*, Geochimica et Cosmochimica Acta, 328, 221-241, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.328..221H/abstract).
 [^cite-smith2018]: R. F. Smith, D. E. Fratanduono, D. G. Braun, T. S. Duffy, J. K. Wicks, P. M. Celliers, S. J. Ali, A. Fernandez-Pañella, R. G. Kraus, D. C. Swift, G. W. Collins, J. H. Eggert, *[Equation of state of iron under core conditions of large rocky exoplanets](https://doi.org/10.1038/s41550-018-0437-9)*, Nature Astronomy, 2, 452-458, 2018. [SciX](https://scixplorer.org/abs/2018NatAs...2..452S/abstract).
 [^cite-xie2025]: M. Xie, J. Fu, A. B. Belonoshko, *[Equation of state and thermodynamic properties of liquid Fe-O in the Earth's outer core](https://doi.org/10.1016/j.gsf.2024.101847)*, Geoscience Frontiers, 16, 101847, 2025. [SciX](https://scixplorer.org/abs/2025GeoFr..1601847X/abstract).
+[^cite-ozawa2010]: H. Ozawa, K. Hirose, S. Tateno, N. Sata, Y. Ohishi, *[Phase transition boundary between B1 and B8 structures of FeO up to 210 GPa](https://doi.org/10.1016/j.pepi.2009.11.005)*, Physics of the Earth and Planetary Interiors, 179, 157-163, 2010. [SciX](https://scixplorer.org/abs/2010PEPI..179..157O/abstract).
+[^cite-ozawa2011]: H. Ozawa, F. Takahashi, K. Hirose, Y. Ohishi, N. Hirao, *[Phase transition of FeO and stratification in Earth’s outer core](https://doi.org/10.1126/science.1208265)*, Science, 334, 792-794, 2011. [SciX](https://scixplorer.org/abs/2011Sci...334..792O/abstract).
 [^cite-coppari2021]: F. Coppari, R. F. Smith, J. Wang, M. Millot, D. Kim, J. R. Rygg, S. Hamel, J. H. Eggert, T. S. Duffy, *[Implications of the iron oxide phase transition on the interiors of rocky exoplanets](https://doi.org/10.1038/s41561-020-00684-y)*, Nature Geoscience, 14, 121-126, 2021. [SciX](https://scixplorer.org/abs/2021NatGe..14..121C/abstract).
 [^cite-coppari2021data]: F. Coppari, R. Smith, J. Wang, M. Millot, D. Kim, R. Rygg, S. Hamel, J. Eggert, T. Duffy, *[Processed data file for article "Implications of the iron oxide phase transition on the interiors of rocky exoplanets"](https://doi.org/10.5061/dryad.pg4f4qrn8)*, Dryad, 2021.
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy & Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).

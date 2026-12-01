@@ -49,7 +49,7 @@ T_H21_MIN, T_H21_MAX = 1000.0, 3000.0  # T range of the Hirschmann (2021) calibr
 P_MELT_DATA = 136.0  # top of the melt data that constrain Delta-IW
 P_FE2O = 288.0  # onset of stable Fe2O
 # Top of the B1 FeO field, (P [GPa], T [K], dP/dT [GPa/K]) per line: B1/B8 from the triple point
-# of Fei and Mao (1994) (Ozawa et al. 2010, p. 161), B1/B2 (Ozawa et al. 2011, p. 793).
+# of Fei and Mao (1994) (Ozawa et al. 2010, p. 161), B1/B2 (Ozawa et al. 2011, p. 792).
 FEO_B1_B8 = (65.0, 1000.0, 0.063)
 FEO_B1_B2 = (230.0, 3690.0, -0.0062)
 P_MONOTONIC = 4.0e3  # above, the extrapolated K14 FeO turns denser than Fe
