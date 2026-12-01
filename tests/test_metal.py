@@ -1279,7 +1279,7 @@ class TestPartitionTable:
         """
         register_law('S', 'const', _const_law, **_DECL)
         register_law('S', 'copy', get_law('S', 'suer2023_line'))
-        assert get_law('S', 'suer2023_line')['placeholder'] is True
+        assert get_law('S', 'suer2023_line').get('placeholder') is True
         assert get_law('S', 'const')['placeholder'] is False
         for law in ('suer2017_eq7', get_law('S', 'suer2023_line'), 'copy'):
             assert metal.partition_table(laws={'S': law})['S']['placeholder'] is True
@@ -1292,14 +1292,17 @@ class TestPartitionTable:
         path = _write(tmp_path, _text(_as('N', basis='"mass"')))
         table = metal.partition_table(laws={'S': get_law('S', 'suer2017_eq7')}, path=path)
         assert set(table) - {'schema_version', 'meta'} == {'N', 'S'}
-        assert table['N']['placeholder'] is True and table['S']['placeholder'] is True
+        assert table['N'].get('placeholder') is True
+        assert table['S'].get('placeholder') is True
         with pytest.raises(PartitionTableError, match="'S'"):
             metal.partition_table(laws={'S': get_law('N', 'suer2023_line')})
 
     @pytest.mark.parametrize('laws', [{'O': 'x'}, {'Si': 'x'}, {'Fe': 'x'}, {'S': 'nope'}])
     def test_exchange_unknown_element_and_unknown_name_are_refused(self, laws):
         """O, Si, unknown elements and a name that is not held raise PartitionTableError."""
-        with pytest.raises(PartitionTableError, match=next(iter(laws))):
+        el = next(iter(laws))
+        rule = 'laws takes H, C, N and S' if el in ('O', 'Si', 'Fe') else 'no law'
+        with pytest.raises(PartitionTableError, match=f'{rule}.*{el}|{el}.*{rule}'):
             metal.partition_table(laws=laws)
         assert ('S', 'nope') not in metal._LAWS
 
@@ -1342,6 +1345,20 @@ class TestCheckPartitionTable:
         law = dict(get_law('S', 'const'), placeholder=True)
         assert check_law(law, 'S')['placeholder'] is True
         assert metal.partition_table(laws={'S': law})['S']['placeholder'] is True
+
+    def test_entry_registered_without_a_flag_is_not_a_placeholder(self):
+        """A law entry given without placeholder is stored with placeholder False."""
+        entry = {k: v for k, v in get_law('S', 'suer2023_line').items() if k != 'placeholder'}
+        register_law('S', 'mine', entry)
+        assert get_law('S', 'mine').get('placeholder') is False
+        assert check_law(entry, 'S').get('placeholder') is False
+
+    def test_none_pressure_range_is_refused_as_given(self):
+        """A None pressure range has no unknown state and is refused with its own value."""
+        table = load_partition_table()
+        table['S'] = dict(table['S'], P_range_GPa=None)
+        with pytest.raises(PartitionTableError, match="'P_range_GPa'.*got None"):
+            metal.check_partition_table(table, ('S',))
 
     def test_coefficient_beyond_the_float_range_is_refused_by_name(self):
         """An int coefficient of 10**400 raises PartitionTableError naming the field."""
