@@ -733,7 +733,7 @@ def test_sastre27_values_at_the_documented_points_and_against_adaptive_quadratur
 
 @pytest.mark.physics_invariant
 def test_sastre27_keeps_the_hirschmann_fcc_hcp_step():
-    """`hirschmann` steps at its Eq. 18 boundary Pb(T) (0.009 to 0.036 dex at 1500-3200 K).
+    """`hirschmann` steps at its Eq. 18 boundary Pb(T) (above 0.005 dex at each tested T).
     Below the anchor `sastre27` keeps that step unchanged; at 3000-3200 K Pb lies above the hot
     anchor and `sastre27` keeps the fraction 1 - w of it, w the weight of the hot anchor."""
     h = OxygenFugacity('hirschmann').hirschmann
