@@ -145,7 +145,6 @@ def build(path, n_p, n_t, out=OUT):
     try:
         with os.fdopen(fd, 'wb') as fh:
             np.savez_compressed(fh, **arrays)
-        os.chmod(tmp, 0o644)
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):

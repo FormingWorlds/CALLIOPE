@@ -249,3 +249,21 @@ def test_build_stops_on_a_melting_temperature_that_is_not_finite(monkeypatch, tm
     with pytest.raises(SystemExit, match='melting temperature'):
         tool.build(None, 4, 3, tmp_path / 'x')
     assert not (tmp_path / 'x').exists()
+
+
+def test_a_failed_write_removes_its_temporary_file(monkeypatch, tmp_path):
+    """A write that fails after the temporary file exists leaves the output unchanged and
+    removes the temporary file."""
+    monkeypatch.setattr(tool, 'paleos', lambda path: (_stub(), 'abc1234'))
+
+    def broken(fh, **arrays):
+        fh.write(b'part')
+        raise OSError('disk full')
+
+    monkeypatch.setattr(tool.np, 'savez_compressed', broken)
+    out = tmp_path / 'table.npz'
+    out.write_bytes(b'the packaged table')
+    with pytest.raises(OSError, match='disk full'):
+        tool.build(None, 4, 3, out)
+    assert out.read_bytes() == b'the packaged table'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['table.npz']
