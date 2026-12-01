@@ -718,19 +718,21 @@ def test_anchor_and_blend_widths_are_the_documented_values():
     """The hot anchor is Hirschmann (2021) Eq. 18 at 3000 K (66.509 GPa), and the blend widths
     give the sensitivity table of the validation page: at 8428 K and 1230 GPa DP_ANCHOR 5 or 20
     GPa changes log10 fO2 by -0.078 or +0.175, no blends at all by -0.151; at 3100 K and 300 GPa
-    a T blend 100 or 400 K wide changes it by +0.102 or -0.070 (half the last printed digit as
-    tolerance)."""
+    a T blend 100 or 400 K wide changes it by +0.100 or -0.069; an fcc/hcp blend 2 or 8 GPa wide
+    instead of 4 changes it by up to 0.0066 or 0.0099 dex, both at 1000 K (half the last printed
+    digit as tolerance)."""
     assert iw.P_ANCHOR_HOT == pytest.approx(66.509, abs=5e-4)
     assert iw.P_ANCHOR_COLD == pytest.approx(100.0, abs=1e-12)
     assert (iw.DP_ANCHOR, iw.DT_MELT) == pytest.approx((10.0, 200.0), abs=1e-12)
     assert iw.T_ANCHOR_BLEND == pytest.approx((3000.0, 3200.0), abs=1e-12)
+    assert iw.DP_FCC_HCP == pytest.approx(4.0, abs=1e-12)
     base = float(iw.sastre27(8428.0, 1230.0))
     change = [
         float(iw.sastre27(8428.0, 1230.0, **kw)) - base
         for kw in (
             {'dp_anchor': 5.0},
             {'dp_anchor': 20.0},
-            {'dp_anchor': 0.0, 'dt_melt': 0.0, 't_blend': (3000.0, 3000.0)},
+            {'dp_anchor': 0.0, 'dt_melt': 0.0, 't_blend': (3000.0, 3000.0), 'dp_fcc_hcp': 0.0},
         )
     ]
     assert change == pytest.approx([-0.078, 0.175, -0.151], abs=5e-4)
@@ -739,7 +741,10 @@ def test_anchor_and_blend_widths_are_the_documented_values():
         float(iw.sastre27(3100.0, 300.0, t_blend=b)) - base
         for b in ((3000.0, 3100.0), (3000.0, 3400.0))
     ]
-    assert tb == pytest.approx([0.102, -0.070], abs=5e-4)
+    assert tb == pytest.approx([0.100, -0.069], abs=5e-4)
+    for w, P, d in ((2.0, 20.74, 0.0066), (8.0, 21.65, 0.0099)):
+        moved = float(iw.sastre27(1000.0, P, dp_fcc_hcp=w)) - float(iw.sastre27(1000.0, P))
+        assert abs(moved) == pytest.approx(d, abs=5e-5)
 
 
 def test_melt_blend_is_centred_on_the_iron_melting_curve():
@@ -782,7 +787,7 @@ def test_method_path_is_hirschmann_bit_for_bit_below_the_anchor():
     for T, top in ((1500.0, 1.0e6), (2500.0, 1.0e6), (3500.0, iw.P_ANCHOR_HOT * 1e4)):
         Pb = rng.uniform(1.0, top, 4000)
         out = _outside_window(T, Pb * 1e-4)
-        assert 0 < np.sum(~out) < len(Pb)
+        assert T > 3000.0 or 0 < np.sum(~out) < len(Pb)  # at 3500 K the window is above
         np.testing.assert_array_equal(s.sastre27(T, Pb)[out], h.hirschmann(T, Pb)[out])
         np.testing.assert_array_equal(s.sastre27(T, Pb)[~out], iw.sastre27(T, Pb * 1e-4)[~out])
     for T, Pb in ((1944.72, 469597.98), (2979.90, 662421.08)):
@@ -905,11 +910,11 @@ def test_the_fcc_hcp_blend_changes_sastre27_by_the_documented_amounts():
         d = np.abs(iw.sastre27(T, P) - iw.sastre27(T, P, dp_fcc_hcp=0.0))
         assert np.max(d) == pytest.approx(top, abs=2e-4)
         if hi <= 3000:
-            assert np.max(d[np.abs(P - _pb(T)) >= 2.0]) == 0.0
+            assert np.max(d[np.abs(P - _pb(T)) >= 2.0]) < 1e-12  # the edge to round-off
     T = np.arange(3000.0, 3201.0, 10.0)[:, None]
     P = np.array([75.0, 100.0, 300.0, 1230.0])
     shift = iw.sastre27(T, P) - iw.sastre27(T, P, dp_fcc_hcp=0.0)
-    np.testing.assert_allclose(shift, shift[:, :1], rtol=0, atol=1e-12)  # one offset per T
+    assert np.max(np.abs(shift - shift[:, :1])) < 1e-12  # one offset per T
     assert np.max(np.abs(shift)) == pytest.approx(0.0014, abs=1e-4)
     P = _pb(1000.0) + np.linspace(-3.0, 3.0, 601)
     step = np.abs(iw.sastre27(1000.0, P) - iw.sastre27(np.nextafter(1000.0, 0.0), P))
@@ -1014,14 +1019,16 @@ def test_the_b1_feo_bias_and_the_rise_that_the_docs_quote():
 
 @pytest.mark.physics_invariant
 def test_the_anchor_blend_leaves_values_below_the_hot_anchor_alone():
-    """In the 3000-3200 K blend, values at or below the hot anchor are `hirschmann` bit for bit
-    (the blend (1 - w) h + w h of 2 equal parts can differ from h by 1 ulp), and the method path
+    """In the 3000-3200 K blend, values at or below the hot anchor and outside the fcc/hcp
+    window are `hirschmann` bit for bit (the blend (1 - w) h + w h of 2 equal parts can differ
+    from h by 1 ulp), and the method path
     above the anchor equals the GPa function to round-off."""
     T = np.linspace(3001.0, 3199.0, 60)[:, None]
     P = np.linspace(1.0, iw.P_ANCHOR_HOT, 40)[None, :]
     T, P = np.broadcast_arrays(T, P)
+    out = _outside_window(T, P)
     hirsch = OxygenFugacity('hirschmann').hirschmann(T, P * 1e4)
-    np.testing.assert_array_equal(iw.sastre27(T, P), hirsch)
+    np.testing.assert_array_equal(iw.sastre27(T, P)[out], hirsch[out])
     of = OxygenFugacity('sastre27')
     for t, p in ((3100.0, 300.0), (5000.0, 136.0), (8428.0, 1230.0)):
         assert of.sastre27(t, p * 1e4) == pytest.approx(float(iw.sastre27(t, p)), rel=1e-12)

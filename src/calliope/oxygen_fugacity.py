@@ -123,7 +123,8 @@ class OxygenFugacity:
         """Hirschmann (2021) IW extended above its 100 GPa limit with the Fe-FeO volume term.
 
         Equal to `hirschmann` at the 1 bar reference and wherever P <= 66.509 GPa (and
-        P <= 100 GPa below 3000 K); above, see `calliope.iw_pressure.sastre27`, which also
+        P <= 100 GPa below 3000 K), except within 2 GPa of its fcc/hcp boundary at T >= 1000 K;
+        above, see `calliope.iw_pressure.sastre27`, which also
         gives the flags (`sastre27_flags`) of the limits a value passes. P in bar.
         """
         from .iw_pressure import _as_float, _sastre27

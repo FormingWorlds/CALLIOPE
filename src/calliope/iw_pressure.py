@@ -2,7 +2,8 @@
 
 Below the anchor pressure Pa(T) the buffer is `OxygenFugacity.hirschmann` itself: Pa = 100 GPa
 at T <= 3000 K, and the Eq. 18 fcc/hcp pressure at 3000 K (66.509 GPa) above, where the
-Hirschmann (2021) fit is still on its fcc/bcc set. Above Pa the pressure term of
+Hirschmann (2021) fit is still on its fcc/bcc set. From 1000 K the step of the fit at its Eq. 18
+boundary is blended over `DP_FCC_HCP`; below 1000 K it is kept. Above Pa the pressure term of
 Fe + 1/2 O2 = FeO is added,
 
     d log10 fO2 / dP = 2 (V_FeO - V_Fe) / (R T ln 10),
@@ -11,7 +12,8 @@ with Fe volumes from PALEOS (hcp from Miozzi et al. 2020 and Hakim et al. 2018, 
 et al. 2024), FeO volumes from Komabayashi (2014, B1 and liquid), and the phase switch at the
 Anzellini et al. (2013) iron melting curve. Three C1 smoothstep blends remove the steps and
 kinks of this rule: solid to liquid across `DT_MELT` around the melting curve, the Hirschmann
-slope to the volume term over `DP_ANCHOR` above Pa, and the two anchors over `T_ANCHOR_BLEND`.
+slope to the volume term over `DP_ANCHOR` above Pa, and the two anchors over `T_ANCHOR_BLEND`;
+a fourth blends the fcc/bcc and hcp sets of the fit over `DP_FCC_HCP`.
 The blend widths are a smoothing choice, not physics. Pressures are in GPa, temperatures in K,
 volumes in cm3/mol. `docs/Explanations/oxygen_fugacity.md` gives the derivation and the limits.
 """
@@ -26,7 +28,13 @@ import numpy as np
 from scipy.interpolate import RectBivariateSpline
 
 from .constants import R_gas
-from .oxygen_fugacity import _H21_FCC_BCC, _H21_FCC_HCP, _H21_HCP, OxygenFugacity
+from .oxygen_fugacity import (
+    _H21_FCC_BCC,
+    _H21_FCC_HCP,
+    _H21_FCC_HCP_T_RANGE,
+    _H21_HCP,
+    OxygenFugacity,
+)
 
 log = logging.getLogger('fwl.' + __name__)
 _hirsch = OxygenFugacity('hirschmann').hirschmann
@@ -61,6 +69,7 @@ P_ANCHOR_HOT = sum(c * T_H21_MAX**k for k, c in enumerate(_H21_FCC_HCP))  # Eq. 
 T_ANCHOR_BLEND = (T_H21_MAX, 3200.0)  # K
 DP_ANCHOR = 10.0  # GPa
 DT_MELT = 200.0  # K
+DP_FCC_HCP = 4.0  # GPa, the fcc/hcp blend of the Hirschmann fit, from T_H21_MIN up
 
 # Flag bits of `sastre27_flags`.
 FLAG_T_EXTRAPOLATED = 1  # T outside 1000-3000 K: the Hirschmann (2021) fit is extrapolated in T
@@ -173,6 +182,18 @@ def _h21_set(T, P, coeffs):
     return a + b * T + c * T * np.log(T) + d / T
 
 
+def _smooth_fcc_hcp(T, P, h, width=DP_FCC_HCP):
+    """`h`, the `hirschmann` value at T [K] and P [GPa], with its fcc/hcp step blended over
+    `width` [GPa] around Eq. 18 at T >= 1000 K; unchanged elsewhere, and everywhere at width 0."""
+    T, P = np.broadcast_arrays(T, P)
+    x = P - sum(c * np.clip(T, *_H21_FCC_HCP_T_RANGE) ** k for k, c in enumerate(_H21_FCC_HCP))
+    m = (T >= T_H21_MIN) & (np.abs(x) < width / 2)
+    if np.any(m):
+        s = smoothstep(x[m] / width + 0.5)
+        h[m] = (1 - s) * _h21_set(T[m], P[m], _H21_FCC_BCC) + s * _h21_set(T[m], P[m], _H21_HCP)
+    return h
+
+
 def _h21_slope(T, P, coeffs, h=1e-4):
     """d log10 fO2 / dP [1/GPa] of one Hirschmann (2021) set, central difference."""
     return (_h21_set(T, P + h, coeffs) - _h21_set(T, P - h, coeffs)) / (2 * h)
@@ -221,11 +242,14 @@ def _as_float(T, P):
     return T, P
 
 
-def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND):
+def sastre27(
+    T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND, dp_fcc_hcp=DP_FCC_HCP
+):
     """log10 fO2 [bar] of the `sastre27` IW buffer at T [K] and P [GPa].
 
     Equal to `OxygenFugacity.hirschmann` (bit for bit) at P <= 66.509 GPa, and at P <= 100 GPa
-    for T <= 3000 K; above, the anchor value plus the blended pressure term (module docstring).
+    for T <= 3000 K, except within `dp_fcc_hcp` / 2 of its fcc/hcp boundary at T >= 1000 K;
+    above, the anchor value plus the blended pressure term (module docstring).
     The keyword arguments exist for the continuity tests; callers use the defaults.
     `OxygenFugacity.sastre27(T, P_bar)` is the same buffer with P in bar.
 
@@ -240,7 +264,7 @@ def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND)
         nearest table edge and carry FLAG_OUTSIDE_TABLE.
     """
     T, P = _as_float(T, P)
-    return _sastre27(T, P, _hirsch(T, P * 1e4), dp_anchor, dt_melt, t_blend)
+    return _sastre27(T, P, _hirsch(T, P * 1e4), dp_anchor, dt_melt, t_blend, dp_fcc_hcp)
 
 
 def _weight(T, t_blend=T_ANCHOR_BLEND):
@@ -249,18 +273,20 @@ def _weight(T, t_blend=T_ANCHOR_BLEND):
     return smoothstep((T - t_blend[0]) / span) if span > 0 else (T > t_blend[0]).astype(float)
 
 
-def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND):
+def _sastre27(
+    T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND, dp_fcc_hcp=DP_FCC_HCP
+):
     """`sastre27` on checked float arrays T [K], P [GPa], with `h` the `hirschmann` value at
-    the same points, which is returned unchanged below the anchor."""
+    the same points, which is returned below the anchor outside the fcc/hcp blend."""
     global _WARNED
     if len(t_blend) != 2:
         raise ValueError(f'sastre27 needs t_blend = (T_low, T_high), got {t_blend}.')
-    widths = (dp_anchor, dt_melt, *t_blend)
-    if not np.all(np.isfinite(widths)) or min(dp_anchor, dt_melt, *np.diff((0, *t_blend))) < 0:
+    widths = (dp_anchor, dt_melt, dp_fcc_hcp, *t_blend)
+    if not np.all(np.isfinite(widths)) or min(*widths[:3], *np.diff((0, *t_blend))) < 0:
         raise ValueError(
             f'sastre27 blend widths must be finite and >= 0 from 0 K, got {widths}.'
         )
-    h = np.array(h, dtype=float)
+    h = _smooth_fcc_hcp(T, P, np.array(h, dtype=float), dp_fcc_hcp)
     w = _weight(T, t_blend)
     parts = []
     for Pa, coeffs, need in (
@@ -270,9 +296,8 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
         f = h.copy()
         m = (P > Pa) & need
         if np.any(m):
-            f[m] = _above_anchor(
-                T[m], P[m], Pa, coeffs, _hirsch(T[m], Pa * 1e4), dp_anchor, dt_melt
-            )
+            a = _smooth_fcc_hcp(T[m], Pa, np.array(_hirsch(T[m], Pa * 1e4)), dp_fcc_hcp)
+            f[m] = _above_anchor(T[m], P[m], Pa, coeffs, a, dp_anchor, dt_melt)
         parts.append(f)
     deep = P > P_ANCHOR_HOT
     blend = np.where(
