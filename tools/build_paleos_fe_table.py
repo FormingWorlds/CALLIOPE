@@ -101,9 +101,9 @@ def build(path, n_p, n_t, out=OUT):
     Raises
     ------
     SystemExit
-        PALEOS gives no finite melting temperature at a grid pressure, or no volume where the
-        buffer needs one (the 2 checked bands cover every T, so each grid point has at least
-        one phase). The file at `out` changes only when the build succeeds.
+        PALEOS gives no finite melting temperature at a grid or stored pressure, or no
+        volume where the buffer needs one (the 2 checked bands cover every T, so each grid
+        point has at least one phase). The file at `out` changes only when the build succeeds.
     """
     fe, sha = paleos(path)
     from calliope.iw_pressure import DT_MELT
@@ -112,8 +112,10 @@ def build(path, n_p, n_t, out=OUT):
     lt = np.linspace(np.log10(T_LO), np.log10(T_HI), n_t)
     vh, vl = volumes(fe, 10**lp, 10**lt)
     tm = np.array([fe.T_melt_Fe(p * 1e9) for p in 10**lp])
-    if not np.all(np.isfinite(tm)):  # a NaN would pass both band checks below
-        raise SystemExit('PALEOS gives no finite melting temperature at some grid pressure')
+    p_tm = np.geomspace(P_LO, P_HI, 200)
+    tm_store = np.array([fe.T_melt_Fe(p * 1e9) for p in p_tm])
+    if not np.isfinite(np.r_[tm, tm_store]).all():  # a NaN would pass both band checks below
+        raise SystemExit('PALEOS gives no finite melting temperature at some pressure')
     # The buffer weights hcp below T_m + DT_MELT/2 and liquid above T_m - DT_MELT/2; check one
     # full DT_MELT beyond each, and fill a missing cell outside it by extrapolation in log T.
     T2 = 10 ** lt[None, :]
@@ -124,14 +126,13 @@ def build(path, n_p, n_t, out=OUT):
         raise SystemExit('PALEOS gives no volume where the buffer needs one')
     vh, vl = _extend(vh, lt), _extend(vl, lt)
     bad = bad_h | bad_l
-    p_tm = np.geomspace(P_LO, P_HI, 200)
     arrays = {
         'log10_P': lp,
         'log10_T': lt,
         'log10_V_hcp': np.log10(vh).astype(np.float32),
         'log10_V_liq': np.log10(vl).astype(np.float32),
         'tmelt_P': p_tm,
-        'tmelt_T': np.array([fe.T_melt_Fe(p * 1e9) for p in p_tm]),
+        'tmelt_T': tm_store,
         'provenance': np.array(
             f'PALEOS https://github.com/maraattia/PALEOS commit {sha}; '
             f'tools/build_paleos_fe_table.py --n-p {n_p} --n-t {n_t}; '
