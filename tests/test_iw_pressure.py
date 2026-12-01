@@ -425,7 +425,7 @@ def test_sastre27_rejects_invalid_inputs(T, P):
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     'T, P',
-    [(3000.0, 2.0e4), (200.0, 100.0), (4.0e4, 100.0)],
+    [(3000.0, 2.0e4), (200.0, 150.0), (4.0e4, 100.0)],
     ids=['above-table', 'cold-deep', 'hot-deep'],
 )
 def test_sastre27_computes_and_flags_outside_the_fe_table(T, P):
@@ -555,7 +555,7 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
         (32, 2500.0, 4000.0, 'P', 1),
         (64, 2500.0, 1.0e4, 'P', 1),
         (64, 30000.0, 100.0, 'T', 1),
-        (64, 300.0, 100.0, 'T', -1),
+        (64, 300.0, 150.0, 'T', -1),
     ],
     ids=[
         'T3000',
@@ -634,3 +634,42 @@ def test_fe_volume_reproduces_the_stored_nodes_and_holds_the_edge_outside(phase,
     for t_out, t_edge in ((200.0, 10 ** lt[0]), (4.0e4, 10 ** lt[-1])):
         got = float(iw.fe_volume(500.0, t_out, phase))
         assert got == pytest.approx(float(iw.fe_volume(500.0, t_edge, phase)), rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_method_path_is_hirschmann_bit_for_bit_below_the_anchor():
+    """`OxygenFugacity.sastre27(T, P_bar)` returns `hirschmann(T, P_bar)` bit for bit below the
+    anchor, also where a bar to GPa to bar round trip would cross the Eq. 18 boundary."""
+    h, s = OxygenFugacity('hirschmann'), OxygenFugacity('sastre27')
+    rng = np.random.default_rng(7)
+    for T, top in ((1500.0, 1.0e6), (2500.0, 1.0e6), (3500.0, iw.P_ANCHOR_HOT * 1e4)):
+        Pb = rng.uniform(1.0, top, 4000)
+        np.testing.assert_array_equal(s.sastre27(T, Pb), h.hirschmann(T, Pb))
+    for T, Pb in ((1944.72, 469597.98), (2979.90, 662421.08)):
+        assert s.sastre27(T, Pb) == h.hirschmann(T, Pb)
+
+
+@pytest.mark.physics_invariant
+def test_flags_use_the_anchor_in_use():
+    """At T <= 3000 K the anchor is 100 GPa, so a point between 66.509 and 100 GPa is
+    `hirschmann` and carries no table or K14 bit; above 100 GPa it does."""
+    assert int(iw.sastre27_flags(200.0, 80.0)) == 0
+    assert int(iw.sastre27_flags(250.0, 100.0)) == 0
+    assert int(iw.sastre27_flags(200.0, 150.0)) == iw.FLAG_OUTSIDE_TABLE | iw.FLAG_MELT_SIDE
+    assert int(iw.sastre27_flags(3100.0, 80.0)) & iw.FLAG_T_EXTRAPOLATED
+
+
+def test_class_path_flags_in_bar_and_input_checks():
+    """`OxygenFugacity.sastre27_flags(T, P_bar)` is the flag mask in bar; the class path refuses
+    a bool, and the module refuses complex input and a `t_blend` that is not 2 values."""
+    of = OxygenFugacity('sastre27')
+    P_bar = np.array([5.0e5, 1.5e6, 1.23e7])
+    np.testing.assert_array_equal(
+        of.sastre27_flags(5000.0, P_bar), iw.sastre27_flags(5000.0, P_bar * 1e-4)
+    )
+    with pytest.raises(TypeError, match='bool'):
+        of.sastre27(5000.0, True)
+    with pytest.raises(TypeError, match='complex'):
+        iw.sastre27(3000.0 + 0j, 100.0)
+    with pytest.raises(ValueError, match='t_blend'):
+        iw.sastre27(5000.0, 300.0, t_blend=(3000.0,))
