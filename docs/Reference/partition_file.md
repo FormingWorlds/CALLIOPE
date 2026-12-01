@@ -4,11 +4,11 @@ With `metal_mass` above zero, `equilibrium_atmosphere` and `equilibrium_atmosphe
 
 This page has 5 parts:
 
-- [Inputs in `ddict`](#inputs-in-ddict): the keys, the checks before the first pass, the placeholder warning and the fixed point on the metal composition;
+- [Inputs in `ddict`](#inputs-in-ddict): the keys, the checks before the first pass, the placeholder warning, the fixed point on the metal composition, and dIW, the IW buffer and the masses from the caller;
 - [Outputs](#outputs);
 - [File schema](#file-schema): the fields of a partition file;
 - [Placeholder laws](#placeholder-laws): the laws that come with CALLIOPE;
-- [Named laws and the core split](#named-laws-and-the-core-split): the registry, `partition_table` and `split_core_mantle`.
+- [Named laws and the core split](#named-laws-and-the-core-split): the registry, `split_core_mantle` and `partition_table`.
 
 ## Inputs in `ddict`
 
@@ -31,27 +31,29 @@ Every key of the table above except `partition_table` is checked before the firs
 
 `calliope.metal.check_partition_table(table, elements)` checks `partition_table` once per solve, before the first pass and before any warning of the metal reservoir. `elements` are the elements whose laws the solve uses: H, C, N and S, and O or Si in `'partition'` mode. The check raises `PartitionTableError` with the element and the field when:
 
-- `table` is not a dict, or its `meta` table is missing or has no `placeholder` that is true or false (an empty dict fails here);
-- an element has no law, or its entry is for another element;
+- `table` is not None and not a dict (`False`, `0` or `''` included), or its `meta` table is missing or has no `placeholder` that is true or false (an empty dict fails here);
+- an element has no law, or its entry does not carry `element` set to that element (a law of another element, or an entry built by hand without `element`);
 - O or Si has an entry that is not `exchange_KD`;
-- a field breaks the rules of a partition file ([File schema](#file-schema)), or an entry lacks a field that the solve reads;
+- an entry lacks a range field, or a `log10_linear` or exchange entry lacks `eps` (reported as missing), or a field breaks the rules of a partition file ([File schema](#file-schema));
 - `P_range_GPa` is not 2 values, or `T_range_K` or `dIW_range` is neither `None` nor 2 values. A loaded table holds `None` for an unknown T or dIW range, so write `None` in a table that you build by hand, not `[]`.
 
-The check does not change the table and does not read `covariance`.
+The check does not change the table and does not read `covariance`. A callable law is checked as `check_law` checks it: its function, `basis`, `silicate_basis`, ranges, `source`, `doi` and `placeholder`; its other keys are not checked. A number may be a numpy scalar, and a range a 1-D numpy array of 2 values.
 
 ### Placeholder warning
 
 A placeholder law is a law that CALLIOPE uses until a better one replaces it. Each law entry carries a `placeholder` flag, true or false:
 
 - `load_partition_table` sets the flag of each law from the `meta` table of the file.
-- A law keeps its flag when you take it by name (`get_law`), as an entry and as a registered copy. A copy of a packaged law that you change keeps `placeholder = true` until you set it to false.
+- A law keeps its flag when you take it with `get_law`, when you pass that entry or its name to `partition_table`, and when you register a copy of it under a new name. A copy of a packaged law that you change keeps `placeholder = true` until you set it to false.
 - A law that you give to `register_law` or `partition_table` without the flag, a callable law included, gets `placeholder = false`.
 
-The solve warns for the laws that it uses whose entry has `placeholder = true`. For an entry without the flag (built by hand), `meta['placeholder']` of the table decides. When all laws used are placeholders, the warning reads "the metal partition laws are placeholders" and comes once per process; when only some are, it names them and comes once per process for each such set of elements.
+The solve warns for the laws that it uses whose entry has `placeholder = true`; an entry without the flag, also one built by hand, is not a placeholder. The `placeholder` of the `meta` table of a partition table does not decide, so changing it on a loaded table has no effect on the warning. When all laws used are placeholders, the warning reads "the metal partition laws are placeholders"; when only some are, it names them. The solve logs each of these warnings once per process.
 
 ### The fixed point on the metal composition
 
 The solve runs a fixed point: it evaluates $D$ on the metal and melt of the previous pass with the O and Si of the present pass, solves at fixed $D$, and stops when each metal mass fraction moves by at most `tol_w_core` of its value plus 1e-15 (at most 30 passes). A partitioned O or Si moves by $1/(1 - s)$ of its exchange step, with $s$ the secant slope of the exchange value against the metal value of the last 2 passes when $s < 0$, and 1 otherwise: with dIW from FeO, more metal Si raises dIW and lowers the exchange Si, and whole steps alternate about the solution; with O and Si both partitioned each secant also holds the move of the other element. The moves of a pass are halved until they take at most half of the iron left in the metal. A first exchange from pure Fe metal may leave no iron (Si at 4800 K with dIW from FeO, x_Si 1.10); the pass then takes its step, and with O and Si at 5000 K the halving keeps the metal in the range of the laws. An exchange that leaves no iron and does not fall from the previous pass raises `ValueError` naming the partitioned elements and their mode fields: no fixed point was reached from the start metal (`w_O_core`, `w_Si_core`), and another start metal can reach one; with Si from FeO at 6500 K the sum stays above 1 for 2 passes while it falls to its fixed point. This refusal is a stop rule, not a proof that no metal with iron solves the exchange; with dIW from FeO and the input of the worked example on the [metal reservoir page](../Explanations/metal.md#worked-example) (`metal_mass` 1.94e24 kg, P_eq 50 GPa, KLB-1 melt), O and Si both partitioned converge at 5500 K and raise this `ValueError` at 6000, 6500, 7000 and 7500 K. O alone partitioned converges up to 8480 K, ends at the 30-pass cap with `RuntimeError` from 8490 to 9700 K, and raises the `ValueError` from 9720 K (at 9720, 9740, 9780 and 9800-10000 K; other solves between 9710 and 9790 K ran longer than 300 s). For O alone the exchange asks for $x_\mathrm{O} = K_D(\mathrm{O})\,x_\mathrm{FeO}/(1 - x_\mathrm{O})$, which has a root only while $K_D(\mathrm{O})\,x_\mathrm{FeO} \le 1/4$ (here up to 9470 K); the passes stop converging already at $K_D(\mathrm{O})\,x_\mathrm{FeO} = 0.228$. For these elements the stop reads the whole step. A law whose $D$ or $K_D$ is beyond the float range raises `ValueError` that names the law and gives its P, T and dIW; an O and Si exchange that is not finite raises its own `ValueError`. The dIW term of each pass uses the metal before the O and Si of that pass move, one pass behind, which is below `tol_w_core` at convergence. `tol_w_core` bounds the last step of the passes, not the error of the result; when the passes contract slowly the error can be larger than the last step. The metal takes the H, C, N and S of the melt in proportion to `metal_mass`, so the caller sets `metal_mass` to the metal that equilibrates with the present melt.
+
+### dIW, the IW buffer and the masses from the caller
 
 `dIW_eq` and the `'from_FeO'` dIW enter only the partition laws and the O and Si exchange, and neither is converted to an absolute fO2. The IW buffer of the solve (`fO2_model`) turns `fO2_shift_IW` into the absolute fO2 of the gas and melt chemistry. It reaches the metal through the metal and melt composition that the solve returns, so a solved `'from_FeO'` dIW changes with the buffer, and with it the $D$ of each law with a dIW term; the $D$ of a law with a composition term or a mole basis changes with the buffer in either mode. With a fixed composition the dIW is the same on every buffer.
 
@@ -158,17 +160,6 @@ Rules of the registry:
 - A function must raise `ValueError` for a point that it cannot evaluate. The core split handles that error; inside the damped passes of the iron-rich root rule it keeps the first root. Any other exception from the function ends the split, also inside the damped passes.
 - `calliope.metal.check_law(entry, element)` gives the same check for an entry passed to the split.
 
-### Use a registered law in the metal reservoir
-
-The metal reservoir does not read the registry. `calliope.metal.partition_table(laws=None, path=None)` returns the table of a partition file with your laws in place, for `ddict['partition_table']` ([Start here](../How-to/partition_laws_start.md#use-the-same-law-in-the-metal-reservoir)).
-
-| Argument | Rule |
-|---|---|
-| `laws` | a dict of element (H, C, N or S) to a law name of `get_law` or a law entry, which `check_law` checks; the other elements keep the law of the file; O and Si take the laws of the file |
-| `path` | a partition file; None reads the packaged file |
-
-Each law keeps its `placeholder` flag ([Placeholder warning](#placeholder-warning)). A name that is not held, an element other than H, C, N and S, a law of another element or form, `laws` that is not a dict, or a file that breaks the schema raises `PartitionTableError`. A table built by hand from `load_partition_table` and `get_law` works the same way.
-
 `calliope.core_split.split_core_mantle(bulk_kg, M_metal, M_silicate, *, dIW, P_eq=60.0, T_eq=4000.0, laws=None, w_fixed=None, oxides=KLB1, nbo_t=2.6)` returns `(core_kg, mantle_kg, flags)`.
 
 | Input | Unit | Rule |
@@ -199,6 +190,17 @@ Errors of the split (the [core split solver](core_split_solver.md) gives the ste
 - The split raises `ValueError` (the iron runs out) when the common passes leave Fe below $10^{-8}$, or when they do not settle after the first passes ran out of iron.
 - A relaxed return with more S than Fe in moles runs up to 20000 damped passes from the start metal (20000 more evaluations of the laws when they do not settle). The split takes their root when it holds more Fe and is another metal.
 - A metal composition that does not settle in 50 plain and 2 x 1000 relaxed passes, or a broken ledger, raises `RuntimeError`.
+
+### Use a registered law in the metal reservoir
+
+The metal reservoir does not read the registry. `calliope.metal.partition_table(laws=None, path=None)` returns the table of a partition file with your laws in place, for `ddict['partition_table']` ([Start here](../How-to/partition_laws_start.md#use-the-same-law-in-the-metal-reservoir)).
+
+| Argument | Rule |
+|---|---|
+| `laws` | a dict of element (H, C, N or S) to a law name of `get_law` or a law entry, which `check_law` checks; the other elements keep the law of the file; O and Si take the laws of the file |
+| `path` | a partition file; None reads the packaged file |
+
+Each law keeps its `placeholder` flag ([Placeholder warning](#placeholder-warning)). A name that is not held, an element other than H, C, N and S, a law of another element or form, `laws` that is not a dict, or a file that breaks the schema raises `PartitionTableError`. A table built by hand from `load_partition_table` and `get_law` works the same way.
 
 [^cite-takahashi1986]: E. Takahashi, *[Melting of a dry peridotite KLB-1 up to 14 GPa: implications on the origin of peridotitic upper mantle](https://doi.org/10.1029/JB091iB09p09367)*, Journal of Geophysical Research: Solid Earth, 91(B9), 9367-9382, 1986. [SciX](https://scixplorer.org/abs/1986JGR....91.9367T/abstract).
 [^cite-tagawa2021]: S. Tagawa, N. Sakamoto, K. Hirose, S. Yokoo, J. Hernlund, Y. Ohishi, H. Yurimoto, *[Experimental evidence for hydrogen incorporation into Earth's core](https://doi.org/10.1038/s41467-021-22035-0)*, Nature Communications, 12, 2588, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12.2588T/abstract).
