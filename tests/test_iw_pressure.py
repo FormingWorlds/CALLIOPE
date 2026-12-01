@@ -1140,7 +1140,7 @@ def test_the_b1_feo_bias_and_the_rise_that_the_docs_quote():
     """The docs give the B1 FeO bias against the Coppari et al. (2021) data in log10 fO2: a
     linear fit of V_data - V_B1 integrated from 300 to 664 GPa gives 3.537, 1.125 and 0.315 dex
     at 2000, 4000 and 6000 K (quoted as 0.3 to 3.5 dex), against a rise of `sastre27` over the
-    same range of 18.4 and 12.4 dex at 4000 and 6000 K."""
+    same range of 36.3, 18.4 and 12.4 dex at 2000, 4000 and 6000 K."""
     P, _, _, rho, _ = np.loadtxt(COPPARI, delimiter=',', skiprows=4).T
     V, q = M_FEO / rho, np.linspace(300.0, 664.0, 400)
     est = []
@@ -1148,8 +1148,10 @@ def test_the_b1_feo_bias_and_the_rise_that_the_docs_quote():
         dv = np.polyval(np.polyfit(P, V - iw.feo_volume(P, T, 'solid'), 1), q)
         est.append(trapezoid(2e3 * dv / (iw.R_gas * T * np.log(10.0)), q))
     assert est == pytest.approx([3.537, 1.125, 0.315], abs=1e-3)
-    rise = [float(iw.sastre27(T, 664.0) - iw.sastre27(T, 300.0)) for T in (4000.0, 6000.0)]
-    assert rise == pytest.approx([18.4, 12.4], abs=0.05)
+    rise = [
+        float(iw.sastre27(T, 664.0) - iw.sastre27(T, 300.0)) for T in (2000.0, 4000.0, 6000.0)
+    ]
+    assert rise == pytest.approx([36.3, 18.4, 12.4], abs=0.05)
 
 
 @pytest.mark.physics_invariant

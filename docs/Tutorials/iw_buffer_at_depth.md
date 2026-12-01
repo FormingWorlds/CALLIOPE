@@ -37,7 +37,7 @@ sastre27 IW buffer used outside its well-constrained range (flag bits [1, 2, 4, 
    1230 GPa   8428 K  sastre27    37.85  hirschmann  -14455.09
 ```
 
-At 50 GPa the two buffers are equal (below the anchor pressure). At 330 and 1230 GPa the Hirschmann polynomial falls to unphysical values, while `sastre27` keeps rising with pressure.
+At 50 GPa the two buffers are equal, because 50 GPa is below the anchor pressure. Above 3000 K the anchor is 66.509 GPa, not 100 GPa, so at 100 and 136 GPa `sastre27` already adds the volume term and differs from `hirschmann` by about 0.5 and 1.4 dex. At 330 and 1230 GPa the Hirschmann polynomial falls to unphysical values, while `sastre27` keeps rising with pressure.
 
 ## Step 2: the flags
 
@@ -60,7 +60,7 @@ Bit 1 marks a temperature outside the calibration of the Hirschmann fit (1000 to
 
 ## Step 3: why a solve gives the same result
 
-A solve uses the buffer at the 1 bar reference only, where `sastre27` is `hirschmann`:
+A solve uses the buffer at the 1 bar reference only, where `sastre27` is `hirschmann`. A call of the object itself takes the temperature in K and the shift $\Delta\mathrm{IW}$, here 2000 K and +1.5, and evaluates the buffer at 1 bar:
 
 ```python
 print(OxygenFugacity('sastre27')(2000.0, 1.5) == OxygenFugacity('hirschmann')(2000.0, 1.5))
@@ -72,5 +72,5 @@ True
 
 The 2 buffers are bit-for-bit equal there, and `tests/test_iw_pressure_solve.py` runs a solve with each name. So `fO2_model='sastre27'` gives the same partial pressures as the default. The two differ only when you ask for the buffer at depth, for example for a $\Delta\mathrm{IW}$ profile through the mantle.
 
-[^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: A revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
+[^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: a revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
 [^cite-komabayashi2014]: T. Komabayashi, *[Thermodynamics of melting relations in the system Fe-FeO at high pressure: Implications for oxygen in the Earth's core](https://doi.org/10.1002/2014JB010980)*, Journal of Geophysical Research: Solid Earth, 119, 4164-4177, 2014. [SciX](https://scixplorer.org/abs/2014JGRB..119.4164K/abstract).

@@ -47,7 +47,7 @@ Pure data; no side effects, no logic.
 
 ### `oxygen_fugacity.py`
 
-Single class `OxygenFugacity` with three model methods (`hirschmann` default, `fischer`, `oneill` legacy). Stateless: instantiate once, call repeatedly with `(T, fO2_shift)`. See [Oxygen fugacity](oxygen_fugacity.md) for the equations.
+Single class `OxygenFugacity` with four model methods (`hirschmann` default, `fischer`, `oneill` legacy, `sastre27`, which is `hirschmann` at 1 bar and, with a pressure, the buffer of `iw_pressure.sastre27`). Stateless: instantiate once, call repeatedly with `(T, fO2_shift)`. See [Oxygen fugacity](oxygen_fugacity.md) for the equations.
 
 ### `chemistry.py`
 

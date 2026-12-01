@@ -906,7 +906,9 @@ def equilibrium_atmosphere(
         >= ``P_GUESS_MIN_BAR``.
     fO2_model : str or None, default None
         IW buffer the shift is referenced to: one of ``FO2_MODELS``
-        ('hirschmann', 'fischer', 'oneill', 'sastre27'). Sets the O2 partial pressure,
+        ('hirschmann', 'fischer', 'oneill', 'sastre27'). A solve evaluates the buffer
+        at the 1 bar reference, where 'sastre27' equals 'hirschmann', so these 2 names
+        give the same solve. Sets the O2 partial pressure,
         the modified equilibrium constants and the S2 solubility. The
         Dasgupta N2 solubility takes the shift itself as its Delta-IW on
         any buffer, so it is not converted. ``None`` uses
@@ -923,7 +925,8 @@ def equilibrium_atmosphere(
         True when the returned state misses the tolerance of an element and was
         returned with a warning; a polished state that closes every element is
         returned with ``fallback`` False. ``fO2_model`` names the IW buffer of the
-        solve.
+        solve; 'sastre27' records the name of a solve with the 1 bar buffer of
+        'hirschmann'.
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
@@ -1362,7 +1365,9 @@ def equilibrium_atmosphere_authoritative_O(
         >= ``P_GUESS_MIN_BAR``.
     fO2_model : str or None, default None
         IW buffer that ``fO2_shift_derived`` is referenced to: one of ``FO2_MODELS``
-        ('hirschmann', 'fischer', 'oneill', 'sastre27'). Sets the O2 partial pressure,
+        ('hirschmann', 'fischer', 'oneill', 'sastre27'). A solve evaluates the buffer
+        at the 1 bar reference, where 'sastre27' equals 'hirschmann', so these 2 names
+        give the same solve. Sets the O2 partial pressure,
         the modified equilibrium constants and the S2 solubility. The
         Dasgupta N2 solubility takes the shift itself as its Delta-IW on
         any buffer, so it is not converted. ``None`` uses
@@ -1388,7 +1393,7 @@ def equilibrium_atmosphere_authoritative_O(
             existing ``H_res``/``C_res``/``N_res``/``S_res`` keys.
 
         As in ``equilibrium_atmosphere``, ``fO2_model`` names the IW buffer
-        that ``fO2_shift_derived`` is referenced to.
+        that ``fO2_shift_derived`` is referenced to, at 1 bar.
 
     Raises
     ------

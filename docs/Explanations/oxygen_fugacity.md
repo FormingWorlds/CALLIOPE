@@ -58,7 +58,7 @@ with $R = 8.31441$ J K$^{-1}$ mol$^{-1}$. Bower et al. (2022)[^cite-bower2022] a
 
 ## The IW buffer above 100 GPa: `sastre27`
 
-How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated? Above 100 GPa the fit is a polynomial outside its data, and its pressure slope turns negative at a pressure that falls as the temperature rises: about 300 GPa at 1000 K, 250 GPa at 2000 K, 165 GPa at 5000 K and 120 GPa at 8428 K. The buffer `sastre27` keeps the Hirschmann fit where it is calibrated. Above it, `sastre27` adds the pressure term of the reaction itself, so its slope follows the volume change of the reaction; that slope is positive up to 4 TPa ([limits](#limits-and-flags)).
+How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated? Above 100 GPa the fit is a polynomial outside its data, and its pressure slope turns negative at a pressure that falls as the temperature rises: about 300 GPa at 1000 K, 250 GPa at 2000 K, 165 GPa at 5000 K and 120 GPa at 8428 K. The buffer `sastre27` keeps the Hirschmann fit where it is calibrated. Above the calibrated range, `sastre27` adds the pressure term of the reaction itself, so its slope follows the volume change of the reaction; that slope is positive up to 4 TPa ([limits](#limits-and-flags)).
 
 ### The pressure term
 
@@ -68,20 +68,22 @@ $$
 \frac{\partial \log_{10} f_{\mathrm{O}_2}}{\partial P} = \frac{2\,(V_\mathrm{FeO} - V_\mathrm{Fe})}{R\,T \ln 10},
 $$
 
-with the molar volumes $V$ \[cm$^3$/mol\] at pressure $P$ \[GPa\] and temperature $T$ \[K\] (1 cm$^3$ GPa = 1000 J). Above an anchor pressure $P_a$, `sastre27` adds the integral of this slope to the Hirschmann value at $P_a$. The FeO volumes come from Komabayashi (2014)[^cite-komabayashi2014], the equation of state (EOS) that the Hirschmann fit itself is built on. The iron volumes come from PALEOS (Attia et al. (2026)[^cite-attia2026], [tables](https://doi.org/10.5281/zenodo.19000315)), whose liquid iron is from Luo et al. (2024)[^cite-luo2024]. Below the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] the term uses solid iron and solid FeO; above it, liquid iron and liquid FeO.
+with the molar volumes $V$ \[cm$^3$/mol\] at pressure $P$ \[GPa\] and temperature $T$ \[K\] (1 cm$^3$ GPa = 1000 J). Above an anchor pressure $P_a$, `sastre27` adds the integral of this slope to the Hirschmann value at $P_a$. The FeO volumes come from Komabayashi (2014)[^cite-komabayashi2014], the equation of state (EOS) that the Hirschmann fit itself is built on. The iron volumes come from PALEOS (Attia et al. (2026)[^cite-attia2026], [tables](https://doi.org/10.5281/zenodo.19000315)), whose liquid iron is from Luo et al. (2024)[^cite-luo2024]. Below the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] the term uses solid iron and solid FeO; above it, liquid iron and liquid FeO. The solid FeO is B1 FeO, the rock-salt crystal structure; at higher pressure FeO takes the B8 and B2 structures, which the Komabayashi (2014) EOS does not include. FeO changes to liquid at the iron melting curve, because the code has no FeO melting curve. Where the 2 curves differ, solid FeO would give a lower slope: by 7.5 % at 100 GPa, 6.8 % at 136 GPa and 4.9 % at 330 GPa, at the iron melting temperature.
+
+Above the melting curve the term mixes 2 frames. The anchor is the buffer of solid Fe and FeO (IW), but the volumes are of the liquids. The buffer of the liquids (IW*, Hirschmann (2022)[^cite-hirschmann2022]) differs from IW by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
 
 ### Anchor and blends
 
 The anchor is $P_a$ = 100 GPa at $T \le 3000$ K, and 66.509 GPa above 3000 K.
 
-The reason for the lower anchor is the iron phase boundary in the fit. The fit has one branch for fcc/bcc iron (the low-pressure cubic phases) and one for hcp iron (the hexagonal phase). Above 4300 K CALLIOPE holds the boundary between them at 75 GPa. There the fit drops by 0.4 dex at 5000 K and by 2.6 dex at 8000 K. At 66.509 GPa the fit is still on its fcc/bcc branch, so this drop stays out of `sastre27`.
+The reason for the lower anchor is the iron phase boundary in the fit. The fit has one branch for fcc/bcc iron (the low-pressure cubic phases) and one for hcp iron (the hexagonal phase). Above 4300 K CALLIOPE holds the boundary between them at 75 GPa. There the fit has a step down (0.4 dex at 5000 K, 2.6 dex at 8000 K), the [fcc/hcp step](#the-fcchcp-step-of-the-hirschmann-fit) at the held boundary. At 66.509 GPa the fit is still on its fcc/bcc branch, so this step stays out of `sastre27`.
 
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step.svg#only-light){ width="80%" }
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step_dark.svg#only-dark){ width="80%" }
 
-The plot shows `hirschmann` from 50 to 150 GPa: above 4300 K each line drops at 75 GPa, between the hot anchor (dotted) and the cold anchor (dashed). [Validation](../Validation/oxygen_fugacity.md#the-drop-of-the-hirschmann-fit-at-75-gpa-above-4300-k) gives the tested values.
+The plot shows `hirschmann` from 50 to 150 GPa: above 4300 K each line has a step down at 75 GPa, between the hot anchor (dotted) and the cold anchor (dashed). [Validation](../Validation/oxygen_fugacity.md#the-drop-of-the-hirschmann-fit-at-75-gpa-above-4300-k) gives the tested values.
 
-Four blends remove the kinks and steps of the 2-anchor rule, of the melting curve and of the Hirschmann fit at its fcc/hcp boundary. Each is a C1 smoothstep: a blend that keeps both the value and the slope continuous.
+Four blends remove the kinks and steps of the 2-anchor rule, of the melting curve and of the Hirschmann fit at its fcc/hcp boundary. The first 3 are C1 smoothsteps (value and slope continuous); the fcc/hcp blend is C2 (also the curvature), because the part above the hot anchor uses its slope, and it starts at 1000 K with a small step in $T$.
 
 - The slope changes from the fit to the volume term over the 10 GPa above the anchor (`DP_ANCHOR`).
 - The 2 anchors blend over 3000 to 3200 K (`T_ANCHOR_BLEND`).
@@ -94,9 +96,9 @@ The widths are a smoothing choice, not physics; their effect on the buffer is ch
 
 Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`, except near the boundary between the fcc/bcc and hcp sets of the fit (Eq. 18), where `hirschmann` has a step:
 
-- From 1000 K `sastre27` blends the 2 sets over 2 GPa on each side of the boundary, so it has no step there. The blend changes it by at most 0.0094 dex between 1000 and 2000 K, 0.0093 dex between 2000 and 3000 K and 0.0105 dex between 3000 and 3200 K. Between 3000 and 3200 K the boundary lies just above the hot anchor, so the anchor value moves too, and every value above the window moves by at most 0.0014 dex.
+- From 1000 K `sastre27` blends the 2 coefficient sets over 2 GPa on each side of the boundary, so it has no step there. The blend changes the buffer by about 0.01 dex at most. Between 3000 and about 3165 K the window covers the hot anchor: the part above the anchor then starts from the value and the slope of the blend at the anchor, so its slope matches, and every value above the anchor blend moves by up to 0.013 dex. [Validation](../Validation/oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27) gives the tested bounds.
 - Below 1000 K the boundary is held at 19.9 GPa, and `sastre27` keeps the step of the fit, a rise that grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values carry the flag `FLAG_T_EXTRAPOLATED` (bit 1, see [Limits and flags](#limits-and-flags)).
-- At 1000 K the change from the kept step to the blend is a step in $T$ of at most 0.0094 dex, within 2 GPa of 19.9 GPa.
+- At 1000 K the change from the kept step to the blend is a step in $T$ of at most 0.0090 dex, within 2 GPa of 19.9 GPa.
 
 ### Limits and flags
 
@@ -110,11 +112,11 @@ Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFu
 - 32, `FLAG_NOT_MONOTONIC`, $P > 4$ TPa: the extrapolated FeO becomes denser than iron, and the buffer can fall with pressure.
 - 64, `FLAG_OUTSIDE_TABLE`: the point is above the anchor and outside the iron table (above 10 TPa, or outside 300 to 30000 K). The iron volume of the nearest table edge is used.
 
-The bits 8, 16 and 64 apply only above the anchor in use: 100 GPa at $T \le 3000$ K and 66.509 GPa above 3000 K. The [API reference](../Reference/api/calliope.iw_pressure.md) lists the input checks. The term mixes frames above the melting curve: the anchor is the solid buffer (IW) and the volumes are of liquids, whose own buffer (IW*, Hirschmann (2022)[^cite-hirschmann2022]) differs from it by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
+The bits 8, 16 and 64 apply only above the anchor in use: 100 GPa at $T \le 3000$ K and 66.509 GPa above 3000 K. The [API reference](../Reference/api/calliope.iw_pressure.md) lists the input checks.
 
 ### Example
 
-At the base of the magma ocean of an 8.6 Earth-mass planet, 1230 GPa and 8428 K, `OxygenFugacity('sastre27').sastre27(8428.0, 1.23e7)` gives 37.85, where `hirschmann` gives -14455. Its flags are 31 (bits 1 to 16). At the Earth's core-mantle boundary, 136 GPa and 5000 K, it gives 13.78 against 12.38.
+At the base of the magma ocean of an 8.6 Earth-mass planet, 1230 GPa and 8428 K, `OxygenFugacity('sastre27').sastre27(8428.0, 1.23e7)` gives 37.85, where `hirschmann` gives -14455. Its flag mask is 31, the sum of the bits 1, 2, 4, 8 and 16 (see [Limits and flags](#limits-and-flags)). At the Earth's core-mantle boundary, 136 GPa and 5000 K, it gives 13.78 against 12.38.
 
 **Where this is checked.** [Validation: the high-pressure buffer](../Validation/oxygen_fugacity.md#the-high-pressure-buffer-sastre27-summary-of-the-cases). The tutorial [The IW buffer at depth](../Tutorials/iw_buffer_at_depth.md) evaluates `sastre27` along a profile and reads its flags.
 
