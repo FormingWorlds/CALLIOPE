@@ -268,3 +268,23 @@ def test_a_failed_write_removes_its_temporary_file(monkeypatch, tmp_path):
         tool.build(None, 4, 3, out)
     assert out.read_bytes() == b'the packaged table'
     assert sorted(p.name for p in tmp_path.iterdir()) == ['table.npz']
+
+
+def test_a_build_replaces_an_existing_table_from_a_file_in_its_directory(monkeypatch, tmp_path):
+    """A rebuild replaces the old file at `out` with the new table, through a temporary file in
+    the same directory, so that the move never crosses a file system."""
+    monkeypatch.setattr(tool, 'paleos', lambda path: (_stub(), 'abc1234'))
+    dirs, mkstemp = [], tool.tempfile.mkstemp
+
+    def spy(**kw):
+        dirs.append(kw.get('dir'))
+        return mkstemp(**kw)
+
+    monkeypatch.setattr(tool.tempfile, 'mkstemp', spy)
+    out = tmp_path / 'table.npz'
+    out.write_bytes(b'the packaged table')
+    tool.build(None, 4, 3, out)
+    assert dirs == [tmp_path]
+    assert out.read_bytes()[:2] == b'PK'  # a zip archive, not the old bytes
+    with np.load(out) as d:
+        assert d['log10_V_hcp'].shape == (4, 3)
