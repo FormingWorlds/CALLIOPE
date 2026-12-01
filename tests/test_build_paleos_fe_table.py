@@ -70,12 +70,13 @@ def _stub(hcp_fails=lambda p, t: False, k=1.0):
 
 
 def test_build_writes_the_table_to_the_given_path(monkeypatch, tmp_path):
-    """`build` writes to `out` as given, also without the .npz suffix, with the PALEOS commit,
-    the grid and the count of filled cells in the provenance."""
+    """`build` writes to `out` as given, also without the .npz suffix, with mode 0644,
+    the PALEOS commit, the grid and the count of filled cells in the provenance."""
     monkeypatch.setattr(tool, 'paleos', lambda path: (_stub(), 'abc1234'))
     out = tmp_path / 'table'
     tool.build(None, 4, 3, out)
     assert out.is_file() and not (tmp_path / 'table.npz').exists()
+    assert out.stat().st_mode & 0o777 == 0o644  # readable by all
     with np.load(out) as d:
         prov = str(d['provenance'])
         assert d['log10_V_hcp'].shape == d['log10_V_liq'].shape == (4, 3)
