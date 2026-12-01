@@ -897,6 +897,73 @@ def test_sastre27_keeps_the_fcc_hcp_step_below_1000_k_and_removes_it_above():
             assert abs(jump_s) < 1e-5
 
 
+def _slope_jump(f, x0, d):
+    """Slope of f just above x0 minus the slope just below (one-sided, second order, step d)."""
+    y = f(np.asarray(x0)[..., None] + d * np.array([-2.0, -1.0, 0.0, 1.0, 2.0]))
+    up = (-3 * y[..., 2] + 4 * y[..., 3] - y[..., 4]) / (2 * d)
+    down = (3 * y[..., 2] - 4 * y[..., 1] + y[..., 0]) / (2 * d)
+    return up - down
+
+
+def _melt_edge_p(T, side):
+    """Pressure [GPa] above the hot anchor where T = T_m(P) + side * DT_MELT / 2."""
+    return brentq(lambda p: float(iw.t_melt_fe(p)) + side * iw.DT_MELT / 2 - T, 66.6, 1.0e4)
+
+
+@pytest.mark.physics_invariant
+def test_no_slope_jump_in_p_at_any_blend_edge():
+    """At every edge of a blend in P the one-sided P-slopes agree to 1e-6 per GPa, on dense T
+    grids: the hot anchor and the top of its blend (3001 to 30000 K), the cold anchor and the
+    top of its blend (1000 to 3195 K), both edges of the fcc/hcp window (1000 to 3195 K), and both
+    edges of the melting blend (3500 to 20000 K). Steps: 1e-3 GPa, 1e-2 GPa at the melting
+    edges, where the value carries about 1e-9 dex of quadrature noise."""
+    Th = np.concatenate([np.arange(3001.0, 3200.0, 2.0), np.geomspace(3200.0, 3.0e4, 20)])
+    Tc = np.arange(1000.0, 3200.0, 5.0)
+    Tm = np.geomspace(3500.0, 2.0e4, 30)
+    cases = [
+        (Th, np.full_like(Th, iw.P_ANCHOR_HOT), 1e-3),
+        (Th, np.full_like(Th, iw.P_ANCHOR_HOT + iw.DP_ANCHOR), 1e-3),
+        (Tc, np.full_like(Tc, iw.P_ANCHOR_COLD), 1e-3),
+        (Tc, np.full_like(Tc, iw.P_ANCHOR_COLD + iw.DP_ANCHOR), 1e-3),
+        (Tc, _pb(Tc) - 2.0, 1e-3),
+        (Tc, _pb(Tc) + 2.0, 1e-3),
+        (Tm, np.array([_melt_edge_p(t, -1.0) for t in Tm]), 1e-2),
+        (Tm, np.array([_melt_edge_p(t, 1.0) for t in Tm]), 1e-2),
+    ]
+    for T, P, d in cases:
+        jump = _slope_jump(lambda q: iw.sastre27(T[:, None], q), P, d)
+        assert np.max(np.abs(jump)) < 1e-6, (T[np.argmax(np.abs(jump))], np.max(np.abs(jump)))
+
+
+@pytest.mark.physics_invariant
+def test_no_slope_jump_in_t_at_any_blend_edge():
+    """At every edge of a blend in T the one-sided T-slopes agree to 1e-6 per K, on a dense P
+    grid above the hot anchor: both edges of the anchor blend (3000 and 3200 K), the temperature
+    where the fcc/hcp window leaves the hot anchor (Pb - 2 GPa = 66.509 GPa, near 3165 K, where
+    the slope match of the hot part ends), and both edges of the melting blend. Step 0.03 K (a
+    smaller step resolves the 1e-9 dex quadrature noise of the value, not a slope). The switch
+    of the fcc/hcp blend at 1000 K is a documented step and is left out."""
+    x0, x1, x2 = _H21_FCC_HCP
+    t_leave = brentq(lambda t: x0 + x1 * t + x2 * t * t - 2.0 - iw.P_ANCHOR_HOT, 3000.0, 3300.0)
+    P = np.geomspace(66.6, 2000.0, 40)
+    for t in (3000.0, 3200.0, t_leave):
+        jump = _slope_jump(lambda q: iw.sastre27(q, P[:, None]), np.full_like(P, t), 0.03)
+        assert np.max(np.abs(jump)) < 1e-6, (
+            t,
+            P[np.argmax(np.abs(jump))],
+            np.max(np.abs(jump)),
+        )
+    Pm = np.geomspace(70.0, 2000.0, 30)
+    for side in (-1.0, 1.0):
+        T = iw.t_melt_fe(Pm) + side * iw.DT_MELT / 2
+        jump = _slope_jump(lambda q: iw.sastre27(q, Pm[:, None]), T, 0.03)
+        assert np.max(np.abs(jump)) < 1e-6, (
+            side,
+            Pm[np.argmax(np.abs(jump))],
+            np.max(np.abs(jump)),
+        )
+
+
 @pytest.mark.physics_invariant
 def test_the_fcc_hcp_blend_follows_the_held_boundary_and_ends_at_its_window():
     """Above 4300 K the boundary of `hirschmann` is held at 75 GPa, so the blend is too: near
