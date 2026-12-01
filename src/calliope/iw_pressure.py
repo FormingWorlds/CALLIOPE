@@ -187,7 +187,7 @@ def _window(T, P, width):
     return x, (T >= T_H21_MIN) & (np.abs(x) < width / 2)
 
 
-def _smooth_fcc_hcp(T, P, h, width=DP_FCC_HCP):
+def _smooth_fcc_hcp(T, P, h, width):
     """`h`, the `hirschmann` value at T [K] and P [GPa], with its fcc/hcp step blended over
     `width` [GPa] around Eq. 18 at T >= 1000 K; unchanged elsewhere, and everywhere at width
     0."""
@@ -198,7 +198,7 @@ def _smooth_fcc_hcp(T, P, h, width=DP_FCC_HCP):
     return h
 
 
-def _slope_offset(T, Pa, coeffs, width=DP_FCC_HCP):
+def _slope_offset(T, Pa, coeffs, width):
     """P-slope [1/GPa] of the fcc/hcp blend at Pa minus that of the set `coeffs`, per T: the
     slope that the part above the anchor adds so that its slope matches the blend below. It
     includes the s'(P) (hcp - fcc) term and is exactly 0 where the window does not reach Pa."""
@@ -222,20 +222,19 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, offset, dp_anchor, dt_melt):
     per-row slope `offset`) into the volume term over `dp_anchor`; T, P arrays of one shape with
     P > Pa."""
     x, w = np.polynomial.legendre.leggauss(_N_QUAD)
-    out = np.array(anchor_value, dtype=float, copy=True)
+    out = np.array(anchor_value, dtype=float)
     edges = [Pa, Pa + dp_anchor] if dp_anchor > 0 else [Pa]
     for lo, hi in zip(edges, edges[1:] + [None]):
-        top = P if hi is None else np.minimum(P, hi)
-        if hi is None:  # fixed 0.05 dex segments, cut at each point's own top
-            n_seg = int(np.ceil(np.max(np.log10(top / lo)) / 0.05)) + 1
+        if hi is None:  # fixed 0.05 dex segments, cut at each point's own P
+            n_seg = int(np.ceil(np.max(np.log10(P / lo)) / 0.05)) + 1
             cuts = [(lo * 10 ** (0.05 * k), lo * 10 ** (0.05 * (k + 1))) for k in range(n_seg)]
         else:
             cuts = [(lo, hi)]
         for e0, e1 in cuts:
-            r = top > e0  # rows that reach this segment; the others add exactly 0
+            r = P > e0  # rows that reach this segment; the others add exactly 0
             if not np.any(r):
                 continue
-            a, b = e0, np.minimum(e1, top[r])  # e0 lies in [lo, top) for every row in r
+            a, b = e0, np.minimum(e1, P[r])  # e0 lies in [lo, P) for every row in r
             q = 0.5 * (b - a)[..., None] * x + 0.5 * (b + a)[..., None]
             g = volume_slope(q, T[r][..., None], dt_melt)
             if hi is not None:
@@ -289,7 +288,7 @@ def _evaluate(T, P, **widths):
     return _sastre27(T, P, _hirsch(T, P * 1e4), **widths)
 
 
-def _weight(T, t_blend=T_ANCHOR_BLEND):
+def _weight(T, t_blend):
     """Weight of the hot anchor: 0 at T <= t_blend[0], 1 at T >= t_blend[1]."""
     span = t_blend[1] - t_blend[0]
     return smoothstep((T - t_blend[0]) / span) if span > 0 else (T > t_blend[0]).astype(float)
