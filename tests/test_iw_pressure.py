@@ -316,7 +316,7 @@ def test_bit_16_marks_b1_feo_outside_its_field_where_the_volume_term_uses_it():
     assert not int(f(7000.0, 300.0)) & b  # liquid: the volume term has no B1 part
     assert int(f(7000.0, 600.0)) & b  # solid again at 600 GPa
     Tm = float(iw.t_melt_fe(250.0))
-    assert (Tm + 100.0) - Tm == 100.0  # the limit itself is exact in floating point here
+    assert (Tm + 100.0) - Tm == pytest.approx(100.0, rel=0, abs=0)  # the limit itself, exactly
     assert int(f(Tm + 95.0, 250.0)) & b and not int(f(Tm + 100.0, 250.0)) & b
 
 

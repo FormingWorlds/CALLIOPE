@@ -170,9 +170,12 @@ def test_buffer_name_outside_the_list_raises(name):
 @settings(derandomize=True, deadline=None, max_examples=80)
 def test_bit_16_once_set_stays_set_at_higher_pressure(T, P, dP):
     """The anchor in use does not move with P, the iron melting curve rises with P and the top
-    of the B1 field does not depend on P, so bit 16 never clears as P grows."""
-    if int(iw.sastre27_flags(T, P)) & iw.FLAG_FEO_B1:
-        assert int(iw.sastre27_flags(T, P + dP)) & iw.FLAG_FEO_B1
+    of the B1 field does not depend on P, so bit 16 never clears as P grows; nor do the bits of
+    the fixed pressure limits (2, 4 and 32)."""
+    lo, hi = int(iw.sastre27_flags(T, P)), int(iw.sastre27_flags(T, P + dP))
+    assert not (lo & iw.FLAG_FEO_B1) or hi & iw.FLAG_FEO_B1
+    fixed = iw.FLAG_MELT_SIDE | iw.FLAG_FE2O | iw.FLAG_NOT_MONOTONIC
+    assert lo & fixed & ~hi == 0
 
 
 @pytest.mark.physics_invariant

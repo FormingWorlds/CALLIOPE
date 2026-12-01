@@ -17,7 +17,7 @@ from calliope.constants import volatile_species
 from calliope.oxygen_fugacity import OxygenFugacity
 from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O
 
-pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
+pytestmark = [pytest.mark.smoke, pytest.mark.timeout(420)]  # 4 x about 104 s in the nightly
 
 NAMES = ('hirschmann', 'sastre27', 'fischer')
 
