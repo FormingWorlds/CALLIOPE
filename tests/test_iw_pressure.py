@@ -764,3 +764,31 @@ def test_packaged_fe_table_is_complete_and_matches_its_provenance():
     assert (10 ** lt[0], 10 ** lt[-1]) == pytest.approx(iw.T_RANGE, rel=1e-12)
     assert f'--n-p {lp.size} --n-t {lt.size}' in prov
     assert 'PALEOS' in prov and 'commit' in prov
+
+
+def test_volume_slope_takes_lists_and_scalars_like_arrays():
+    """`volume_slope` takes lists and scalars as `t_melt_fe`, `fe_volume` and `feo_volume` do."""
+    P, T = [300.0, 400.0], [5000.0, 6000.0]
+    ref = iw.volume_slope(np.array(P), np.array(T))
+    np.testing.assert_array_equal(iw.volume_slope(P, T), ref)
+    np.testing.assert_array_equal(
+        iw.volume_slope(300.0, T), iw.volume_slope(np.array(300.0), np.array(T))
+    )
+
+
+@pytest.mark.physics_invariant
+def test_a_value_does_not_depend_on_the_other_points_of_the_call():
+    """The value at one point is the same alone and in an array with deeper points, bit for bit,
+    so a profile evaluated whole or in parts gives the same numbers."""
+    alone = float(iw.sastre27(5000.0, 300.0))
+    assert float(iw.sastre27(5000.0, np.array([300.0, 9000.0]))[0]) == alone
+    assert float(iw.sastre27(np.array([5000.0, 2500.0]), np.array([300.0, 1000.0]))[0]) == alone
+
+
+def test_flags_follow_the_blend_of_the_value():
+    """With a custom anchor blend the table bit follows the anchor that the value uses: at 250 K
+    and 80 GPa the default blend uses the 100 GPa anchor (no bit 64), a blend over 100-200 K the
+    66.509 GPa anchor (bit 64, below the table)."""
+    assert not int(iw._flags(250.0, 80.0)) & iw.FLAG_OUTSIDE_TABLE
+    assert int(iw._flags(250.0, 80.0, t_blend=(100.0, 200.0))) & iw.FLAG_OUTSIDE_TABLE
+    assert int(iw._flags(250.0, 80.0)) == int(iw.sastre27_flags(250.0, 80.0))
