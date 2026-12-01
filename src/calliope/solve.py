@@ -906,7 +906,7 @@ def equilibrium_atmosphere(
         >= ``P_GUESS_MIN_BAR``.
     fO2_model : str or None, default None
         IW buffer the shift is referenced to: one of ``FO2_MODELS``
-        ('hirschmann', 'fischer', 'oneill'). Sets the O2 partial pressure,
+        ('hirschmann', 'fischer', 'oneill', 'sastre27'). Sets the O2 partial pressure,
         the modified equilibrium constants and the S2 solubility. The
         Dasgupta N2 solubility takes the shift itself as its Delta-IW on
         any buffer, so it is not converted. ``None`` uses
@@ -1362,7 +1362,7 @@ def equilibrium_atmosphere_authoritative_O(
         >= ``P_GUESS_MIN_BAR``.
     fO2_model : str or None, default None
         IW buffer that ``fO2_shift_derived`` is referenced to: one of ``FO2_MODELS``
-        ('hirschmann', 'fischer', 'oneill'). Sets the O2 partial pressure,
+        ('hirschmann', 'fischer', 'oneill', 'sastre27'). Sets the O2 partial pressure,
         the modified equilibrium constants and the S2 solubility. The
         Dasgupta N2 solubility takes the shift itself as its Delta-IW on
         any buffer, so it is not converted. ``None`` uses

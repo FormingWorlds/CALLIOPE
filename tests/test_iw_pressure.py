@@ -2,8 +2,8 @@
 
 Invariants and contract clauses:
 
-- `hirschmann` is unchanged at every pressure: bit-for-bit equal to the values of CALLIOPE main
-  cc8b6e9 (`tests/data/hirschmann_main_cc8b6e9.json`), and the `sastre27` 1 bar dispatcher is the
+- `hirschmann` is unchanged at every pressure: bit-for-bit equal to a stored array of its values
+  (`tests/data/hirschmann_reference_values.json`), and the `sastre27` 1 bar dispatcher is the
   `hirschmann` one.
 - `sastre27` equals `hirschmann` bit for bit at P <= 66.509 GPa (all T) and at P <= 100 GPa for
   T <= 3000 K, and departs from it above.
@@ -39,7 +39,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 HCP_K14 = (6.753, 163.4, 5.38, 5.8e-5, 5.1, 1.4)  # Komabayashi (2014) Table 2, hcp Fe
 LIQ_FE_K14 = (6.88, 148.0, 5.8, 9.0e-5, 5.1, 0.56)  # Komabayashi (2014) Table 2, liquid Fe
 M_FE, M_FEO = 55.845, 71.844  # g/mol
-FROZEN = Path(__file__).parent / 'data' / 'hirschmann_main_cc8b6e9.json'
+FROZEN = Path(__file__).parent / 'data' / 'hirschmann_reference_values.json'
 
 
 def _slopes(f, x, h):
@@ -48,9 +48,9 @@ def _slopes(f, x, h):
 
 
 @pytest.mark.physics_invariant
-def test_hirschmann_and_its_dispatcher_unchanged_against_main():
-    """`hirschmann` keeps every value of CALLIOPE main cc8b6e9, bit for bit, from 1 bar to
-    2000 GPa and 500 to 10000 K (the frozen array), so adding `sastre27` changed no caller."""
+def test_hirschmann_and_its_dispatcher_equal_the_stored_values():
+    """`hirschmann` keeps every stored value, bit for bit, from 1 bar to
+    2000 GPa and 500 to 10000 K, so any change to `hirschmann` or its dispatcher fails here."""
     ref = json.loads(FROZEN.read_text())
     of = OxygenFugacity('hirschmann')
     got = [[float(of.hirschmann(t, p)) for p in ref['P_bar']] for t in ref['T_K']]
@@ -88,7 +88,11 @@ def test_sastre27_equals_hirschmann_below_the_anchor_and_departs_above():
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('T, Pa', [(2500.0, 100.0), (5000.0, iw.P_ANCHOR_HOT), (8428.0, iw.P_ANCHOR_HOT)], ids=['cold-anchor', 'hot-anchor', 'super-earth-base-T'])
+@pytest.mark.parametrize(
+    'T, Pa',
+    [(2500.0, 100.0), (5000.0, iw.P_ANCHOR_HOT), (8428.0, iw.P_ANCHOR_HOT)],
+    ids=['cold-anchor', 'hot-anchor', 'super-earth-base-T'],
+)
 def test_slope_continuous_across_the_anchor_blend_and_kinked_without_it(T, Pa):
     """The slope is continuous at the anchor and at the top of the anchor blend: one-sided
     slopes (step 1e-3 GPa) agree within 1e-5 per GPa, the finite-difference error; without the
@@ -112,7 +116,9 @@ def test_value_and_temperature_slope_continuous_across_the_anchor_t_blend(P):
         assert abs(f(Tb + 1e-6) - f(Tb - 1e-6)) < 1e-6
         lo, hi = _slopes(f, Tb, 1e-2)
         assert abs(hi - lo) < 1e-5
-    step = f(3000.0 + 1e-6, t_blend=(3000.0, 3000.0)) - f(3000.0 - 1e-6, t_blend=(3000.0, 3000.0))
+    step = f(3000.0 + 1e-6, t_blend=(3000.0, 3000.0)) - f(
+        3000.0 - 1e-6, t_blend=(3000.0, 3000.0)
+    )
     assert abs(step) > 1e-3
 
 
@@ -132,21 +138,29 @@ def test_slope_continuous_across_the_melting_curve_blend():
 
 
 @pytest.mark.physics_invariant
-def test_sastre27_rises_with_pressure_over_the_whole_table():
-    """log10 fO2 rises with P from the anchor to 10 TPa at every T from 1000 to 30000 K
-    (V_FeO > V_Fe everywhere), where the polynomial turns over above ~150 GPa."""
-    P = np.geomspace(iw.P_ANCHOR_HOT, iw.P_MAX, 60)
+def test_sastre27_rises_with_pressure_to_4_tpa_and_is_flagged_above():
+    """log10 fO2 rises with P from the anchor to 4 TPa at every T from 1000 to 30000 K
+    (V_FeO > V_Fe there), where the polynomial turns over above ~150 GPa. Above 4 TPa the
+    extrapolated K14 FeO becomes denser than Fe: at 1000 K the buffer peaks near 7.8 TPa and
+    falls toward 10 TPa, which FLAG_NOT_MONOTONIC marks."""
+    P = np.geomspace(iw.P_ANCHOR_HOT, iw.P_MONOTONIC, 60)
     for T in (1000.0, 2000.0, 3000.0, 3100.0, 5000.0, 8428.0, 15000.0, 30000.0):
         y = iw.sastre27(T, P)
         assert np.all(np.diff(y) > 0)
         assert np.all(np.isfinite(y))
     poly = OxygenFugacity('hirschmann').hirschmann(5000.0, P * 1e4)
     assert np.any(np.diff(poly) < 0)  # discrimination: the polynomial is not monotonic
+    top = iw.sastre27(1000.0, np.array([8.0e3, 1.0e4]))
+    assert top[1] < top[0]
+    assert np.all(
+        iw.sastre27_flags(1000.0, np.array([3.9e3, 4.1e3])) & iw.FLAG_NOT_MONOTONIC
+        == [0, iw.FLAG_NOT_MONOTONIC]
+    )
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_feo_volumes_match_komabayashi_2014_table_3():
+def test_feo_volumes_match_komabayashi_2014_table_3(validation_plot):
     """Komabayashi (2014) Table 3 (p.4174): liquid FeO 8.63 cm3/mol at 136 GPa and 4000 K, 6.59
     at 330 GPa and 5000 K; p.4173: solid FeO 11.11 g/cm3 at 330 GPa and 5000 K. Tolerance 0.005
     cm3/mol (half the printed digit). Guards: the solid differs from the liquid, and a volume
@@ -157,10 +171,45 @@ def test_feo_volumes_match_komabayashi_2014_table_3():
     assert abs(iw.feo_volume(136.0, 4000.0, 'solid') - 8.63) > 0.1
     assert abs(iw.feo_volume(136.0, 298.0, 'liquid') - 8.63) > 0.1
 
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.0))
+        P = np.linspace(100.0, 350.0, 30)
+        for T, mk in ((4000.0, 'o'), (5000.0, 's')):
+            (line,) = ax.plot(P, iw.feo_volume(P, T, 'liquid'), label=f'liquid FeO, {T:.0f} K')
+            ax.plot(
+                P,
+                iw.feo_volume(P, T, 'solid'),
+                ls='--',
+                color=line.get_color(),
+                label=f'B1 FeO, {T:.0f} K',
+            )
+        pts = (
+            (136.0, 8.63, 'K14 Table 3, liquid'),
+            (330.0, 6.59, 'K14 Table 3, liquid'),
+            (330.0, M_FEO / 11.11, 'K14 p.4173, solid'),
+        )
+        for i, (p, v, lab) in enumerate(pts):
+            ax.plot(
+                p,
+                v,
+                'x' if i < 2 else '+',
+                color=plt.rcParams['text.color'],
+                ms=9,
+                label=lab if i != 1 else None,
+            )
+        ax.set(xlabel='P [GPa]', ylabel='V [cm3/mol]')
+        ax.legend(fontsize='small', loc='upper right')
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'iw_pressure_feo_volumes_k14')
+
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_iron_melting_curve_matches_anzellini_2013_and_the_paleos_table():
+def test_iron_melting_curve_matches_anzellini_2013_and_the_paleos_table(validation_plot):
     """Anzellini et al. (2013, p.3) extrapolate their Eq. 3 to 6230 K at 330 GPa (tolerance 5 K:
     the paper rounds to 10 K). The re-typed curve equals the PALEOS `T_melt_Fe` stored with the
     table on 200 pressures (rel 1e-12). Guard: the low-pressure branch (Eq. 2) at 330 GPa
@@ -171,60 +220,179 @@ def test_iron_melting_curve_matches_anzellini_2013_and_the_paleos_table():
     with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
         np.testing.assert_allclose(iw.t_melt_fe(d['tmelt_P']), d['tmelt_T'], rtol=1e-12)
         assert 'PALEOS' in str(d['provenance'])
+        P_tab, T_tab = d['tmelt_P'], d['tmelt_T']
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.0))
+        P = np.geomspace(60.0, 1.0e4, 60)
+        ax.plot(P, iw.t_melt_fe(P), label='Anzellini et al. 2013, Eq. 2 and 3')
+        ax.plot(P_tab[::10], T_tab[::10], 'o', mfc='none', label='PALEOS T_melt_Fe (packaged)')
+        ax.plot(
+            330.0,
+            6230.0,
+            'x',
+            color=plt.rcParams['text.color'],
+            ms=10,
+            label='6230 K at 330 GPa (paper)',
+        )
+        ax.axvspan(50.0, 205.0, alpha=0.12, label='range of the experiments')
+        ax.set(xscale='log', yscale='log', xlabel='P [GPa]', ylabel='T_melt [K]')
+        ax.legend(fontsize='small', loc='upper left')
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'iw_pressure_iron_melting')
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_hirschmann_slope_equals_the_komabayashi_solid_volume_term_below_3000_k():
+def test_hirschmann_slope_equals_the_komabayashi_solid_volume_term_below_3000_k(
+    validation_plot,
+):
     """Hirschmann (2021, p.78) builds the fit on the Komabayashi (2014) Fe and FeO volumes, so at
     70-100 GPa and 1000-3000 K its pressure slope equals 2 (V_FeO - V_hcp) / (R T ln10) within
     1 %; the same with liquid volumes misses by more than 3 % (the frame guard)."""
     of = OxygenFugacity('hirschmann')
-    for T in (1500.0, 2000.0, 3000.0):
+    ratios = {}
+    for T, guard in ((1500.0, False), (2000.0, False), (3000.0, True)):
         for P in (75.0, 90.0, 100.0):
-            fit = (float(of.hirschmann(T, (P + 0.01) * 1e4)) - float(of.hirschmann(T, (P - 0.01) * 1e4))) / 0.02
+            fit = (
+                float(of.hirschmann(T, (P + 0.01) * 1e4))
+                - float(of.hirschmann(T, (P - 0.01) * 1e4))
+            ) / 0.02
             k = 2.0e3 / (iw.R_gas * T * np.log(10.0))
             solid = k * (iw.feo_volume(P, T, 'solid') - iw.k14_volume(P, T, HCP_K14))
             liquid = k * (iw.feo_volume(P, T, 'liquid') - iw.k14_volume(P, T, LIQ_FE_K14))
             assert fit == pytest.approx(float(solid), rel=0.01)
-            if T == 3000.0:
+            ratios.setdefault(T, []).append((P, fit / float(solid), fit / float(liquid)))
+            if guard:  # 3000 K: liquids and solids differ most in the fit range
                 assert abs(liquid / fit - 1.0) > 0.03
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.0))
+        ax.axhspan(0.99, 1.01, alpha=0.15, label='tolerance, 1 %')
+        for T, rows in ratios.items():
+            P, r_s, r_l = np.array(rows).T
+            (line,) = ax.plot(P, r_s, 'o-', label=f'solid volumes, {T:.0f} K')
+            ax.plot(
+                P,
+                r_l,
+                's:',
+                color=line.get_color(),
+                mfc='none',
+                label=f'liquid volumes, {T:.0f} K',
+            )
+        ax.set(xlabel='P [GPa]', ylabel='H21 slope / volume term', ylim=(0.9, 1.04))
+        ax.legend(fontsize='small', loc='upper left', bbox_to_anchor=(1.02, 1.0))
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'iw_pressure_h21_slope_vs_k14')
+
+
+def _v_liquid_fe_xie2025(P, T):
+    """Liquid Fe volume [cm3/mol] of Xie et al. (2025, Geosci. Front. 16, 101847) Eq. 1-5 with
+    their Table 1 at 0 wt% O: Murnaghan at T0 = 6000 K plus the Mie-Grueneisen thermal pressure."""
+    K0, Kp, e0, g, gam0, b, T0 = 119.63, 3.50, 4.63e-5, 1.24, 1.83, 0.35, 6000.0
+    V0 = 13.94e-24 * 6.02214076e23  # 13.94 A^3/atom in cm3/mol
+
+    def pressure(V):
+        x = V / V0
+        eth = lambda t: 3 * iw.R_gas * (t + e0 * x**g * t * t)  # noqa: E731
+        return K0 / Kp * (x**-Kp - 1.0) + gam0 * x**b / (V * 1e-6) * (eth(T) - eth(T0)) * 1e-9
+
+    return brentq(lambda V: pressure(V) - P, 0.3 * V0, 1.2 * V0)
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_paleos_iron_against_komabayashi_and_smith_2018():
+def test_paleos_iron_against_komabayashi_smith_and_xie(validation_plot):
     """Cross-code check of the Fe volume: the packaged PALEOS hcp volume is within 3 % of the
     Komabayashi (2014) hcp volume from 70 to 350 GPa at 1500-3000 K (the two EOS the anchor
     joins), and within 4 % of the Smith et al. (2018, p.453) ramp-compression isentrope
-    (Vinet, rho0 8.43 g/cm3, K0 177.7 GPa, K' 5.64) at 2000 K from 300 to 1400 GPa."""
+    (Vinet, rho0 8.43 g/cm3, K0 177.7 GPa, K' 5.64) at 2000 K from 300 to 1400 GPa. The PALEOS
+    liquid is within 4 % of Xie et al. (2025) liquid Fe at 136-330 GPa and 4000-6000 K (their
+    largest stated deviation from experiment is 3.67 %, p.3)."""
     for T in (1500.0, 3000.0):
         P = np.linspace(70.0, 350.0, 8)
-        np.testing.assert_allclose(iw.fe_volume(P, T, 'solid'), iw.k14_volume(P, T, HCP_K14), rtol=0.03)
+        np.testing.assert_allclose(
+            iw.fe_volume(P, T, 'solid'), iw.k14_volume(P, T, HCP_K14), rtol=0.03
+        )
     rho = np.linspace(11.0, 21.0, 200)
     X = (8.43 / rho) ** (1 / 3)
     P_s = 3 * 177.7 * X**-2 * (1 - X) * np.exp((1.5 * 5.64 - 1.5) * (1 - X))
     m = (P_s > 300.0) & (P_s < 1400.0)
     np.testing.assert_allclose(iw.fe_volume(P_s[m], 2000.0, 'solid'), M_FE / rho[m], rtol=0.04)
-    assert np.all(iw.fe_volume(P_s[m], 2000.0, 'liquid') > iw.fe_volume(P_s[m], 2000.0, 'solid'))
+    assert np.all(
+        iw.fe_volume(P_s[m], 2000.0, 'liquid') > iw.fe_volume(P_s[m], 2000.0, 'solid')
+    )
+    P_x = np.array([136.0, 200.0, 260.0, 330.0])
+    xie = {T: np.array([_v_liquid_fe_xie2025(p, T) for p in P_x]) for T in (4000.0, 6000.0)}
+    for T, v in xie.items():
+        np.testing.assert_allclose(iw.fe_volume(P_x, T, 'liquid'), v, rtol=0.04)
+    assert np.all(abs(iw.fe_volume(P_x, 4000.0, 'solid') / xie[4000.0] - 1) < 0.1)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, (a1, a2) = plt.subplots(1, 2, figsize=(9, 3.6))
+        P = np.geomspace(70.0, 1400.0, 30)
+        a1.plot(P, iw.fe_volume(P, 2000.0, 'solid'), label='PALEOS')
+        k14 = P <= 350.0
+        a1.plot(P[k14], iw.k14_volume(P[k14], 2000.0, HCP_K14), ls='--', label='K14')
+        a1.plot(P_s[m][::6], M_FE / rho[m][::6], ls=':', label='Smith 2018')
+        a1.set(xscale='log', xlabel='P [GPa]', ylabel='V [cm3/mol]', title='hcp Fe, 2000 K')
+        for T, v in xie.items():
+            (line,) = a2.plot(P_x, iw.fe_volume(P_x, T, 'liquid'), label=f'PALEOS {T:.0f} K')
+            a2.plot(P_x, v, 'o', color=line.get_color(), label=f'Xie 2025 {T:.0f} K')
+        a2.set(xlabel='P [GPa]', ylabel='V [cm3/mol]', title='liquid Fe')
+        for ax in (a1, a2):
+            ax.legend(fontsize='small', loc='upper right')
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'iw_pressure_fe_volumes')
 
 
 @pytest.mark.parametrize(
     'T, P',
-    [(np.nan, 100.0), (3000.0, np.inf), (0.0, 1.0), (-5.0, 1.0), (3000.0, -1.0), (3000.0, 2.0e4), (200.0, 100.0), (4.0e4, 100.0)],
-    ids=['nan-T', 'inf-P', 'zero-T', 'negative-T', 'negative-P', 'above-table', 'cold-deep', 'hot-deep'],
+    [(np.nan, 100.0), (3000.0, np.inf), (0.0, 1.0), (-5.0, 1.0), (3000.0, -1.0)],
+    ids=['nan-T', 'inf-P', 'zero-T', 'negative-T', 'negative-P'],
 )
-def test_sastre27_rejects_inputs_outside_its_domain(T, P):
-    """Non-finite input, T <= 0, P < 0, P above 10 TPa and, above 66.509 GPa, T outside
-    300-30000 K raise ValueError; a cold or hot point below the anchor stays valid."""
+def test_sastre27_rejects_invalid_inputs(T, P):
+    """Non-finite input, T <= 0 and P < 0 raise ValueError; a cold point below the anchor
+    stays valid."""
     with pytest.raises(ValueError, match='sastre27'):
         iw.sastre27(T, P)
     assert np.isfinite(iw.sastre27(200.0, 50.0))
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'T, P',
+    [(3000.0, 2.0e4), (200.0, 100.0), (4.0e4, 100.0)],
+    ids=['above-table', 'cold-deep', 'hot-deep'],
+)
+def test_sastre27_computes_and_flags_outside_the_fe_table(T, P):
+    """Outside the Fe table (P > 10 TPa, or T outside 300-30000 K above the anchor) the buffer is
+    still computed, finite, with the Fe volume of the nearest table edge, and carries
+    FLAG_OUTSIDE_TABLE; inside the table the bit is clear."""
+    assert np.isfinite(iw.sastre27(T, P))
+    assert int(iw.sastre27_flags(T, P)) & iw.FLAG_OUTSIDE_TABLE
+    assert not int(iw.sastre27_flags(3000.0, 1.0e3)) & iw.FLAG_OUTSIDE_TABLE
+    assert iw.fe_volume(2.0e4, 3000.0, 'solid') == pytest.approx(
+        float(iw.fe_volume(iw.P_MAX, 3000.0, 'solid')), rel=1e-12
+    )
+
+
 def test_flags_mark_each_limit():
     """Flag bits: T > 3000 K (1), P > 136 GPa (2), P > 288 GPa (4), K14 FeO above 350 GPa or
-    7000 K where the volume term is used (8), P > 255 GPa (16); none in the calibrated range."""
+    7000 K where the volume term is used (8), P > 255 GPa (16), P > 4 TPa (32), outside the Fe
+    table (64); none in the calibrated range."""
     f = iw.sastre27_flags
     assert int(f(2000.0, 50.0)) == 0
     assert int(f(3500.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED
@@ -246,3 +414,78 @@ def test_one_warning_per_process_for_flagged_values(monkeypatch, caplog):
         iw.sastre27(5000.0, 400.0)
     assert len(caplog.records) == 1
     assert '[1, 2, 4, 16]' in caplog.records[0].getMessage()
+
+
+@pytest.mark.physics_invariant
+def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(validation_plot):
+    """The blends are a smoothing choice: at the reference points (4000-10000 K, 136-1230 GPa)
+    they change log10 fO2 by less than 0.3 but not by zero. The step of `hirschmann` at its held
+    fcc/hcp boundary (75.07 GPa above 4300 K), which the hot anchor at 66.509 GPa avoids, is a
+    drop that grows with T (bound: below -0.1 at 5000 K, below -2 at 8000 K)."""
+    pts = [
+        (4000.0, 136.0),
+        (5000.0, 136.0),
+        (6500.0, 500.0),
+        (8428.0, 1230.0),
+        (10000.0, 1230.0),
+    ]
+    raw = dict(dp_anchor=0.0, dt_melt=0.0, t_blend=(3000.0, 3000.0))
+    change = np.array(
+        [float(iw.sastre27(t, p)) - float(iw.sastre27(t, p, **raw)) for t, p in pts]
+    )
+    assert np.all(abs(change) < 0.3)
+    assert np.all(abs(change) > 1e-4)
+    of = OxygenFugacity('hirschmann')
+    steps = [
+        float(of.hirschmann(t, 75.08e4)) - float(of.hirschmann(t, 75.06e4))
+        for t in (5000.0, 6500.0, 8000.0)
+    ]
+    assert steps[0] < -0.1 and steps[2] < -2.0
+    assert steps[0] > steps[1] > steps[2]
+
+    def profiles():
+        import matplotlib.pyplot as plt
+        from matplotlib.lines import Line2D
+
+        fig, (ax, dx) = plt.subplots(1, 2, figsize=(10, 4.2))
+        ink = plt.rcParams['text.color']
+        P = np.geomspace(50.0, 1500.0, 28)
+        for T in (3000.0, 5000.0, 8428.0):
+            y, y0 = iw.sastre27(T, P), iw.sastre27(T, P, **raw)
+            (line,) = ax.plot(P, y, label=f'{T:.0f} K')
+            c = line.get_color()
+            ax.plot(P, y0, ls='--', color=c, alpha=0.7)
+            h = of.hirschmann(T, P * 1e4)
+            ax.plot(P[h > -10.0], h[h > -10.0], ls=':', color=c, alpha=0.5)
+            Pd = np.linspace(50.0, 400.0, 40)
+            dx.plot(Pd, iw.sastre27(T, Pd) - iw.sastre27(T, Pd, **raw), color=c)
+        kinds = (('-', 'sastre27'), ('--', 'no blends'), (':', 'hirschmann'))
+        styles = [Line2D([], [], color=ink, alpha=0.6, ls=k, label=t) for k, t in kinds]
+        handles = ax.get_legend_handles_labels()[0] + styles
+        fig.legend(handles=handles, fontsize='small', loc='upper center', ncol=6, frameon=False)
+        ax.set(xscale='log', xlabel='P [GPa]', ylabel='log10 fO2 [bar]', ylim=(-10.0, 50.0))
+        dx.set(xlabel='P [GPa]', ylabel='blend effect [log units]')
+        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.9))
+        return fig
+
+    def step():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(7, 4.2))
+        P = np.linspace(50.0, 150.0, 401)
+        for T in (3000.0, 4500.0, 6000.0, 7500.0, 8500.0):
+            ax.plot(P, of.hirschmann(T, P * 1e4), label=f'{T:.0f} K')
+        ink = plt.rcParams['text.color']
+        ax.axvline(
+            iw.P_ANCHOR_HOT, ls=':', color=ink, alpha=0.6, label='hot anchor, 66.509 GPa'
+        )
+        ax.axvline(
+            iw.P_ANCHOR_COLD, ls='--', color=ink, alpha=0.6, label='cold anchor, 100 GPa'
+        )
+        ax.set(xlabel='P [GPa]', ylabel='hirschmann log10 fO2 [bar]')
+        ax.legend(fontsize='small', loc='upper left', bbox_to_anchor=(1.02, 1.0))
+        fig.tight_layout()
+        return fig
+
+    validation_plot(profiles, 'iw_pressure_sastre27_profiles')
+    validation_plot(step, 'iw_pressure_hirschmann_held_boundary_step')
