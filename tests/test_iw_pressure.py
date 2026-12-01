@@ -270,6 +270,87 @@ def test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa(validation_plo
     validation_plot(figure, 'iw_pressure_feo_b2_coppari')
 
 
+OZAWA = Path(__file__).parent / 'validation' / 'data' / 'ozawa2010_feo_b1_b8.csv'
+
+
+def test_top_of_the_b1_feo_field_is_the_lower_of_the_ozawa_lines():
+    """`p_feo_b1_top`: the B1/B8 line of Ozawa et al. (2010, p. 161), 65 GPa at 1000 K with 63
+    MPa/K, held at 65 GPa below 1000 K, and the B1/B2 line of Ozawa et al. (2011, p. 793), 230
+    GPa at 3690 K with -6.2 MPa/K, whichever is lower; they cross at 3625.4 K and 230.4 GPa. The
+    abstract of the 2010 paper puts the boundary at 200 GPa and 3200 K."""
+    top = iw.p_feo_b1_top
+    T = np.array([300.0, 1000.0, 2000.0, 3000.0, 3690.0, 4000.0, 5000.0])
+    np.testing.assert_allclose(
+        top(T), [65.0, 65.0, 128.0, 191.0, 230.0, 228.078, 221.878], rtol=0, atol=1e-9
+    )
+    Tx = 250.878 / 0.0692
+    assert float(top(Tx)) == pytest.approx(230.4, abs=0.01)
+    assert float(top(Tx - 1.0)) < float(top(Tx)) > float(top(Tx + 1.0))
+    assert abs(float(top(3200.0)) - 200.0) < 5.0
+
+
+def test_bit_16_marks_b1_feo_outside_its_field_where_the_volume_term_uses_it():
+    """Bit 16 is set above `p_feo_b1_top` only above the anchor in use and on the solid side
+    (T < iron melting + DT_MELT / 2), where the volume term has a B1 FeO part."""
+    f = iw.sastre27_flags
+    b = iw.FLAG_FEO_B1
+    assert int(f(1500.0, 101.0)) & b  # B8 from 96.5 GPa at 1500 K
+    assert int(f(700.0, 101.0)) & b  # line held at 65 GPa below 1000 K
+    assert not int(f(1200.0, 90.0)) & b  # B8 at 77.6 GPa, but hirschmann below the anchor
+    assert not int(f(2000.0, 127.0)) & b and int(f(2000.0, 129.0)) & b
+    assert not int(f(4000.0, 227.0)) & b and int(f(4000.0, 229.0)) & b
+    assert not int(f(7000.0, 300.0)) & b  # liquid: the volume term has no B1 part
+    assert int(f(7000.0, 600.0)) & b  # solid again at 600 GPa
+
+
+@pytest.mark.reference_pinned
+def test_bit_16_against_the_ozawa_2010_b1_and_b8_observations(validation_plot, legend_clear):
+    """Ozawa et al. (2010) Table 1: 18 heated points at 183 to 208 GPa and 2130 to 3800 K, each
+    B1 or B8. Bit 16 is set at every B8 point and clear at every B1 point, except one B8 point
+    (206.1 GPa, 3270 K), 1.9 GPa below the line and inside its 3.8 GPa pressure error. Guard:
+    the rule P > 255 GPa misses all 9 B8 points."""
+    P, err, T = np.loadtxt(OZAWA, delimiter=',', skiprows=4, usecols=(0, 1, 2)).T
+    b8 = np.loadtxt(OZAWA, delimiter=',', skiprows=4, usecols=3, dtype=str) == 'B8'
+    flagged = (iw.sastre27_flags(T, P) & iw.FLAG_FEO_B1) > 0
+    wrong = flagged != b8
+    assert len(P) == 18 and np.sum(b8) == 9
+    assert np.sum(wrong) == 1
+    assert np.all(np.abs(P - iw.p_feo_b1_top(T))[wrong] < err[wrong])
+    assert not np.any((P > 255.0) & b8)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(7.4, 4.2))
+        ink = plt.rcParams['text.color']
+        t = np.linspace(1000.0, 6000.0, 501)
+        ax.plot(t, iw.p_feo_b1_top(t), color=ink, lw=1.6, label='top of the B1 field (bit 16)')
+        ax.plot(t, 65.0 + 0.063 * (t - 1000.0), ls='--', lw=1.0, label='B1/B8, Ozawa 2010')
+        ax.plot(t, 230.0 - 0.0062 * (t - 3690.0), ls=':', lw=1.2, label='B1/B2, Ozawa 2011')
+        q = np.linspace(100.0, 320.0, 221)
+        ax.plot(iw.t_melt_fe(q), q, ls='-.', lw=1.0, label='iron melting, Anzellini 2013')
+        for sel, name, face in ((b8, 'B8', ink), (~b8, 'B1', 'none')):
+            ax.errorbar(
+                T[sel],
+                P[sel],
+                yerr=err[sel],
+                fmt='o',
+                ms=4,
+                mfc=face,
+                mec=ink,
+                ecolor=ink,
+                label=f'{name}, Ozawa 2010 Table 1',
+            )
+        ax.plot([3690.0], [230.0], 'x', ms=7, color=ink, label='triple point, Ozawa 2011')
+        ax.set(xlabel='T [K]', ylabel='P [GPa]', xlim=(1000.0, 6000.0), ylim=(50.0, 320.0))
+        ax.legend(fontsize='small', loc='upper left', bbox_to_anchor=(1.02, 1.0))
+        fig.tight_layout()
+        return fig
+
+    legend_clear(figure())
+    validation_plot(figure, 'iw_pressure_feo_b1_field')
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_iron_melting_curve_matches_anzellini_2013_and_the_paleos_table(validation_plot):
@@ -455,13 +536,14 @@ def test_sastre27_computes_and_flags_outside_the_fe_table(T, P):
 
 def test_flags_mark_each_limit():
     """Flag bits: T outside 1000-3000 K (1), P > 136 GPa (2), P > 288 GPa (4), K14 FeO above 350
-    GPa or 7000 K where the volume term is used (8), P > 255 GPa (16), P > 4 TPa (32), outside
-    the Fe table (64); none in the calibrated range."""
+    GPa or 7000 K where the volume term is used (8), B1 FeO outside its field where the volume
+    term uses it (16), P > 4 TPa (32), outside the Fe table (64); none in the calibrated range."""
     f = iw.sastre27_flags
     assert int(f(2000.0, 50.0)) == 0
     assert int(f(700.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED  # below the H21 calibration too
     assert int(f(3500.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED
-    assert int(f(2500.0, 200.0)) == iw.FLAG_MELT_SIDE
+    assert int(f(2500.0, 200.0)) == iw.FLAG_MELT_SIDE | iw.FLAG_FEO_B1  # B8 above 159.5 GPa
+    assert int(f(2500.0, 140.0)) == iw.FLAG_MELT_SIDE
     assert int(f(2500.0, 300.0)) == iw.FLAG_MELT_SIDE | iw.FLAG_FE2O | iw.FLAG_FEO_B1
     assert int(f(8000.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED  # K14 not used below the anchor
     assert int(f(8000.0, 70.0)) == iw.FLAG_T_EXTRAPOLATED | iw.FLAG_K14_RANGE
@@ -563,7 +645,10 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
         (1, 1000.0, 50.0, 'T', -1),
         (2, 2500.0, 136.0, 'P', 1),
         (4, 2500.0, 288.0, 'P', 1),
-        (16, 2500.0, 255.0, 'P', 1),
+        (16, 2000.0, 128.0, 'P', 1),
+        (16, 5000.0, 221.878, 'P', 1),
+        (16, 1200.0, 100.0, 'P', 1),
+        (16, 5556.48, 250.0, 'T', -1),
         (8, 2500.0, 350.0, 'P', 1),
         (8, 7000.0, 100.0, 'T', 1),
         (8, 8000.0, iw.P_ANCHOR_HOT, 'P', 1),
@@ -577,7 +662,10 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
         'T1000',
         'P136',
         'P288',
-        'P255',
+        'B1-B8',
+        'B1-B2',
+        'B1-anchor',
+        'B1-melt',
         'K14-P350',
         'K14-T7000',
         'K14-anchor',
@@ -591,7 +679,10 @@ def test_each_flag_switches_at_its_documented_limit(bit, T, P, axis, sign):
     """Each bit is clear at its documented limit and 1 % on the inner side, and set 1 % on the
     outer side (the limits are typed here, not read from the module, except the hot anchor,
     which test_anchor_and_blend_widths_are_the_documented_values pins). K14-anchor: bit 8 is
-    clear at the hot anchor pressure itself, where the volume term is not used."""
+    clear at the hot anchor pressure itself, where the volume term is not used. B1-B8 and B1-B2:
+    the Ozawa et al. (2010, 2011) lines at 2000 and 5000 K; B1-anchor: at 1200 K the B1/B8 line
+    (77.6 GPa) is below the cold anchor, so bit 16 starts there; B1-melt: at 250 GPa the B1
+    volume has no weight above the iron melting curve plus DT_MELT / 2 (5556.472 K)."""
 
     def flag(scale):
         t, p = (T * scale, P) if axis == 'T' else (T, P * scale)
