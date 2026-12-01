@@ -919,16 +919,18 @@ SASTRE27_REF = Path(__file__).parent / 'data' / 'sastre27_reference_values.json'
 
 
 @pytest.mark.physics_invariant
-def test_the_hot_slope_match_leaves_values_outside_3000_to_3165_k_bit_for_bit():
+def test_the_hot_slope_match_leaves_values_outside_3000_to_3165_k_unchanged():
     """The slope match of the part above the hot anchor acts only where the fcc/hcp window
     covers the anchor (3000 to about 3165 K), and the window shape only within 2 GPa of Pb. At
     19 temperatures outside that band and 17 pressures from 1 GPa to 10 TPa, every value
-    outside the window equals the stored value bit for bit."""
+    outside the window equals the stored value to 1e-14 relative (a few ulp: numpy versions
+    differ in the last bits; the change inside the band is above 1e-10)."""
     ref = json.loads(SASTRE27_REF.read_text())
     T, P = np.broadcast_arrays(np.array(ref['T_K'])[:, None], np.array(ref['P_GPa'])[None, :])
     out = _outside_window(T, P)
     assert np.sum(out) > 0.9 * out.size
-    np.testing.assert_array_equal(iw.sastre27(T, P)[out], np.array(ref['log10_fO2'])[out])
+    ref_v = np.array(ref['log10_fO2'])[out]
+    np.testing.assert_allclose(iw.sastre27(T, P)[out], ref_v, rtol=1e-14, atol=0)
 
 
 @pytest.mark.physics_invariant
