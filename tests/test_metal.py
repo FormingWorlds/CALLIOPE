@@ -25,6 +25,7 @@ from calliope import metal
 from calliope.metal import (
     ELEMENTS,
     PartitionTableError,
+    check_law,
     core_light_elements,
     exchange_metal,
     get_law,
@@ -1324,6 +1325,29 @@ class TestPartitionTable:
 
 class TestCheckPartitionTable:
     """The check of a table that the metal reservoir runs before its first pass."""
+
+    @pytest.fixture(autouse=True)
+    def _own_registry(self, monkeypatch):
+        monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+
+    @pytest.mark.parametrize('value', ['no', 'false', None, 1])
+    def test_placeholder_of_a_callable_law_must_be_a_bool(self, value):
+        """A callable law with a placeholder that is not true or false raises, as an entry does."""
+        register_law('S', 'const', _const_law, **_DECL)
+        law = dict(get_law('S', 'const'), placeholder=value)
+        with pytest.raises(PartitionTableError, match='placeholder'):
+            check_law(law, 'S')
+        table = load_partition_table()
+        table['S'] = law
+        with pytest.raises(PartitionTableError, match='placeholder'):
+            metal.check_partition_table(table, ('S',))
+
+    def test_coefficient_beyond_the_float_range_is_refused_by_name(self):
+        """An int coefficient of 10**400 raises PartitionTableError naming the field."""
+        table = load_partition_table()
+        table['S'] = dict(table['S'], a=10**400)
+        with pytest.raises(PartitionTableError, match="'S'.*'a'"):
+            metal.check_partition_table(table, ('S',))
 
     def test_checked_tables_pass_and_are_not_changed(self):
         """Packaged and built tables pass; the check returns None and keeps each entry."""

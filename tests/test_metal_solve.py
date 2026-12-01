@@ -647,15 +647,15 @@ def test_user_silicate_oxides_set_the_exchange_feo_and_diw():
 
 
 def test_placeholder_table_warns_once(caplog, monkeypatch):
-    """A table whose meta says placeholder warns once per process; a real table does not."""
-    import calliope.solve as solve_mod
-
+    """A table of placeholder laws warns once per process; a table of real laws does not."""
     monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
     ddict = {**_ddict(), **_metal(30.0, 1.9e24)}
+    laws = {el: dict(ddict['partition_table'][el], placeholder=False) for el in ELEMS}
     real = dict(
         ddict,
         partition_table={
             **ddict['partition_table'],
+            **laws,
             'meta': {'name': 'x', 'placeholder': False},
         },
     )
@@ -1095,3 +1095,31 @@ def test_authoritative_o_solve_refuses_a_bad_table_before_any_warning(caplog, mo
             equilibrium_atmosphere_authoritative_O(target, ddict, print_result=False)
     assert not caplog.messages
     assert solve_mod._METAL_WARNED == set()
+
+
+@pytest.mark.parametrize(
+    ('meta', 'flag', 'warned'),
+    [(False, True, ['S']), (True, None, ['H', 'C', 'N', 'S']), (False, None, [])],
+    ids=['flagged_law_in_real_table', 'no_flag_placeholder_table', 'no_flag_real_table'],
+)
+def test_flag_of_the_law_decides_and_meta_covers_a_law_without_one(
+    caplog, monkeypatch, meta, flag, warned
+):
+    """A law flagged placeholder warns in any table; meta['placeholder'] covers a law
+    without a flag. The other laws are marked real, so the warning names S alone or all."""
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    table = load_partition_table()
+    for el in ('H', 'C', 'N'):
+        table[el] = dict(table[el], placeholder=meta if flag is None else False)
+    table['S'] = {k: v for k, v in table['S'].items() if k != 'placeholder'}
+    table['S'] |= {} if flag is None else {'placeholder': flag}
+    table['meta'] = {'name': 'x', 'placeholder': meta}
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
+    names = {'S': ' of S', 'H, C, N, S': ''}
+    expect = (
+        [f'the metal partition laws{names[", ".join(warned)]} are placeholders']
+        if warned
+        else []
+    )
+    assert [m for m in caplog.messages if 'placeholder' in m] == expect
