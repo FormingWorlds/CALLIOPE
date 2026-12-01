@@ -1935,9 +1935,9 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     melt and excludes the core; the bulk inventory is ``<e>_kg_total + <e>_kg_core``.
     ``<e>_D_out_of_range`` is 1 for each element whose law runs outside its (P, T, dIW)
     range or on an unknown range (O and Si only in 'partition' mode); such a law and the
-    ideal activities of 'partition' mode each warn once per process. The placeholder laws
-    used (each entry's ``placeholder``, else ``meta['placeholder']``) warn once per process
-    and set of elements.
+    ideal activities of 'partition' mode each warn once per process. The used laws whose
+    entry has ``placeholder`` true (an entry without the flag is not a placeholder) warn
+    once per process and set of elements.
 
     Raises
     ------
@@ -1972,9 +1972,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
             f"{el}_mode_core 'partition' uses ideal activities in metal and melt; "
             'activity coefficients are not included',
         )
-    # a law without its own flag takes the flag of the table
-    flagged = table['meta']['placeholder']
-    placeholders = [el for el in used if table[el].get('placeholder', flagged)]
+    placeholders = [el for el in used if table[el].get('placeholder', False)]
     if placeholders:
         which = '' if len(placeholders) == len(used) else f' of {", ".join(placeholders)}'
         _warn_metal_once(

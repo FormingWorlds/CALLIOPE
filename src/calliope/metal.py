@@ -14,7 +14,11 @@ order a, b, c, d, e and the eps terms by element name, and the source and DOI. T
 keys add ``f log10 X_FeO - log10_C_S``, with X_FeO the melt FeO on the single-cation basis
 (a sulfide capacity law). The packaged file ``data/partition_coefficients_placeholder.toml``
 holds placeholder laws; :func:`get_law` returns a law by element and name, and
-:func:`register_law` adds a TOML entry or a callable under a new name.
+:func:`register_law` adds a TOML entry or a callable under a new name. Each law entry
+carries a ``placeholder`` flag, set from the ``[meta]`` table of its file and False for a law
+given without it. :func:`partition_table` builds the table of the metal reservoir with named
+laws or entries in place, and :func:`check_partition_table` checks a table before the solve
+uses it.
 """
 
 from __future__ import annotations
@@ -41,8 +45,6 @@ COEFFICIENTS = ('a', 'b', 'c', 'd', 'e', 'dIW_factor')
 RANGES = ('P_range_GPa', 'T_range_K', 'dIW_range')
 KEYS = frozenset(('form', 'quantity', 'basis', 'silicate_basis', 'P_unit', 'eps', 'covariance'))
 KEYS |= {*COEFFICIENTS, *RANGES, 'source', 'doi', 'f', 'log10_C_S', 'placeholder'}
-# fields that the evaluators read from an entry
-READ_KEYS = frozenset(COEFFICIENTS) | set(RANGES) | {'form', 'basis', 'eps', 'func', 'name'}
 OPTIONAL_TERMS = ('f', 'log10_C_S')
 PLACEHOLDER_FILE = 'partition_coefficients_placeholder.toml'
 CORE_LAWS_FILE = 'partition_laws_core.toml'
@@ -53,12 +55,21 @@ class PartitionTableError(ValueError):
 
 
 def _number(value, el, field):
-    """Return a finite float; a boolean, string, non-finite or too large value raises."""
-    if not (isinstance(value, int | float) and _real(value)):
+    """Return a finite float of a real number (numpy scalars included); a boolean, string,
+    non-finite or too large value raises."""
+    if not _real(value):
         raise PartitionTableError(
-            f'{el!r}: {field!r} must be a finite number, got {value!r:.60}'
+            f'{el!r}: {field!r} must be a finite number, got {_short(value)}'
         )
     return float(value)
+
+
+def _short(value):
+    """At most 60 characters of repr(value), also for an int too long to convert."""
+    try:
+        return repr(value)[:60]
+    except ValueError:
+        return f'an int of {value.bit_length()} bits'
 
 
 def _choice(entry, el, field, options):
@@ -109,13 +120,15 @@ def _entry(el, raw):
 
 def _flag(raw, el):
     """The ``placeholder`` flag of an entry: true or false, else PartitionTableError."""
-    if not isinstance(raw['placeholder'], bool):
+    if not isinstance(raw['placeholder'], bool | np.bool_):
         raise PartitionTableError(f'{el!r}: {"placeholder"!r} must be true or false')
-    return raw['placeholder']
+    return bool(raw['placeholder'])
 
 
 def _range(pair, el, field):
     """A checked (low, high) range; an empty T or dIW range is None (unknown)."""
+    if isinstance(pair, np.ndarray) and pair.ndim == 1:
+        pair = pair.tolist()
     if isinstance(pair, list | tuple) and not pair and field != 'P_range_GPa':
         return None  # not given by the source: every use is out of range
     if not isinstance(pair, list | tuple) or len(pair) != 2:
@@ -292,7 +305,8 @@ def log10_D(entry, p_gpa, t_k, d_iw, x_metal=None, nbo_t=2.6, x_silicate=None):
         val = entry['func'](p_gpa, t_k, d_iw, x_metal, x_silicate or {}, nbo_t)
         if not _real(val):
             raise ValueError(
-                f'{entry["name"]} law of {entry["element"]} returned {val!r} at P {p_gpa:g} GPa, '
+                f'{entry.get("name", "function")} law of {entry["element"]} returned {val!r} '
+                f'at P {p_gpa:g} GPa, '
                 f'T {t_k:g} K, dIW {d_iw:g}'
             )
         return float(val)
@@ -790,10 +804,11 @@ def check_partition_table(table, elements):
     Raises
     ------
     PartitionTableError
-        Not a dict with a ``meta`` table with a boolean ``placeholder`` (an empty dict
-        included), an element without a law, a law of another element or form, a field that
-        breaks its rule or that the evaluator reads and the entry lacks, or a T or dIW range
-        that is neither None (unknown) nor 2 values (each named with its element).
+        Not a dict with a ``meta`` table with a boolean ``placeholder`` (an empty dict and a
+        falsy value included), an element without a law, a law of another element or form, an
+        absent range or (for a ``log10_linear`` or exchange entry) ``eps``, a field that
+        breaks its rule, or a T or dIW range that is neither None (unknown) nor 2 values (each
+        named with its element). A callable law is checked as :func:`check_law` checks it.
     """
     meta = table.get('meta') if isinstance(table, dict) else None
     if not (isinstance(meta, dict) and isinstance(meta.get('placeholder'), bool)):
@@ -811,14 +826,12 @@ def check_partition_table(table, elements):
             raise PartitionTableError(
                 f'{el!r}: needs an exchange_KD entry, got {entry.get("form")!r}'
             )
-        if entry.get('form') == 'callable':
-            checked = check_law(entry, el)
-        else:
-            checked = _checked(entry, el, skip=('covariance',))
-        lacks = sorted(k for k in checked if k in READ_KEYS and k not in entry)
-        short = [k for k in RANGES if entry.get(k) is not None and len(entry[k]) != 2]
+        func = entry.get('form') == 'callable'
+        lacks = [k for k in RANGES + (() if func else ('eps',)) if k not in entry]
         if lacks:
             raise PartitionTableError(f'{el!r}: the entry lacks {lacks}, which the solve reads')
+        check_law(entry, el) if func else _checked(entry, el, skip=('covariance',))
+        short = [k for k in RANGES if entry.get(k) is not None and len(entry[k]) != 2]
         if short:
             raise PartitionTableError(f'{el!r}: {short} must be None or 2 values')
 
@@ -859,14 +872,7 @@ def partition_table(laws=None, path=None):
             raise PartitionTableError(
                 f'laws takes H, C, N and S, got {el!r} (O and Si take the laws of the file)'
             )
-        if isinstance(law, str):
-            table[el] = get_law(el, law)
-        elif isinstance(law, dict):
-            table[el] = check_law(law, el)
-        else:
-            raise PartitionTableError(
-                f'laws[{el!r}] must be a law name or entry, got {law!r:.60}'
-            )
+        table[el] = get_law(el, law) if isinstance(law, str) else check_law(law, el)
     return table
 
 

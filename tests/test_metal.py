@@ -1143,11 +1143,13 @@ class TestRegistry:
             assert val == pytest.approx(float(ret), rel=1e-7)
             assert type(val) is float
 
-    def test_array_range_is_refused_by_name(self):
-        """A numpy array as a declared range raises PartitionTableError, not a broadcast error."""
+    def test_array_range_of_2_values_is_a_range_and_2d_is_refused(self):
+        """A 1-D numpy array of 2 values is stored as a tuple; a 2-D array raises by name."""
+        register_law('N', 'arr', _const_law, **{**_DECL, 'T_range_K': np.array([1.0, 2.0])})
+        assert get_law('N', 'arr')['T_range_K'] == (1.0, 2.0)
         with pytest.raises(PartitionTableError, match='T_range_K'):
-            register_law('N', 'arr', _const_law, **{**_DECL, 'T_range_K': np.array([1.0, 2.0])})
-        assert ('N', 'arr') not in metal._LAWS
+            register_law('N', 'arr2', _const_law, **{**_DECL, 'T_range_K': np.ones((2, 2))})
+        assert ('N', 'arr2') not in metal._LAWS
 
     def test_packaged_law_cannot_be_replaced_and_entries_are_stored_as_copies(self):
         """replace on a packaged name raises; changing a registered entry later leaves the registry."""
@@ -1374,7 +1376,7 @@ class TestCheckPartitionTable:
         """numpy scalars and a 1-D numpy range of 2 values pass the check and check_law."""
         table = load_partition_table()
         table['S'] = dict(table['S'], **{field: value})
-        metal.check_partition_table(table, ('S',))
+        assert metal.check_partition_table(table, ('S',)) is None
         law = check_law(table['S'], 'S')
         assert type(law[field]) in (float, bool, tuple)
 
@@ -1398,7 +1400,7 @@ class TestCheckPartitionTable:
         register_law('S', 'const', _const_law, **_DECL)
         table = load_partition_table()
         table['S'] = {k: v for k, v in get_law('S', 'const').items() if k != 'name'}
-        metal.check_partition_table(table, ('S',))
+        assert metal.check_partition_table(table, ('S',)) is None
         assert 10 ** log10_D(table['S'], 50.0, 3500.0, -1.0) == pytest.approx(10.0, rel=1e-12)
 
     def test_coefficient_beyond_the_float_range_is_refused_by_name(self):

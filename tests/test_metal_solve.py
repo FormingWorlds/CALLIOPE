@@ -1245,7 +1245,8 @@ def test_falsy_partition_table_is_refused(table):
 
 
 def test_hand_table_with_numpy_values_gives_the_plain_result():
-    """numpy scalars and a numpy range in a hand-built entry give the solve of plain floats."""
+    """numpy scalars and a numpy range in a hand-built entry give the solve of plain floats,
+    to float32 precision: a float32 coefficient evaluates in float32."""
     plain = load_partition_table()
     plain['S'] = dict(plain['S'], a=1.0, P_range_GPa=(0.0, 100.0))
     numpyish = load_partition_table()
@@ -1258,5 +1259,5 @@ def test_hand_table_with_numpy_values_gives_the_plain_result():
     base = {**_ddict(), **_metal(30.0, 1.9e24)}
     a = _solve({**base, 'partition_table': plain})
     b = _solve({**base, 'partition_table': numpyish})
-    assert b['S_D_metal'] == pytest.approx(a['S_D_metal'], rel=1e-12)
-    assert b['S_kg_core'] == pytest.approx(a['S_kg_core'], rel=1e-10)
+    assert b['S_D_metal'] == pytest.approx(a['S_D_metal'], rel=1e-6)
+    assert b['S_kg_core'] == pytest.approx(a['S_kg_core'], rel=1e-6)
