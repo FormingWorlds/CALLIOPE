@@ -888,10 +888,11 @@ def register_law(
     doi=None,
     replace=False,
 ):
-    """Add a D law of H, C, N or S under a name, for use in the core split.
+    """Add a D law of H, C, N or S under a name, for the core split and the metal reservoir.
 
-    After the call, ``get_law(element, name)`` returns the law, and
-    ``split_core_mantle(..., laws={element: name})`` uses it. The guide
+    After the call, ``get_law(element, name)`` returns the law,
+    ``split_core_mantle(..., laws={element: name})`` uses it, and
+    ``partition_table(laws={element: name})`` puts it into a table of the metal reservoir. The guide
     ``docs/How-to/core_split_law.md`` gives a worked example of each kind of law.
 
     Parameters
