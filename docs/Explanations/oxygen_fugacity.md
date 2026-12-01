@@ -29,7 +29,7 @@ $$
 \qquad m = m_0 + m_1 P + m_2 P^2 + m_3 P^3 + m_4 P^{1/2},
 $$
 
-for each parameter $m \in \{a, b, c, d\}$, with $P$ in GPa. Separate coefficient sets apply in the fcc/bcc and hcp iron fields, divided by $P_\mathrm{GPa} = -18.64 + 0.04359\,T - 5.069 \times 10^{-6}\,T^2$ (their Eq. 18). CALLIOPE evaluates this boundary at $T$ held to 1000-4300 K: the parabola falls below 1 bar under about 451 K and above about 8148 K, which would otherwise put the 1 bar buffer on the hcp branch. The boundary is unchanged between the calibration floor (1000 K) and the parabola's vertex (4300 K, 75 GPa).
+for each parameter $m \in \{a, b, c, d\}$, with $P$ in GPa. Separate coefficient sets apply in the fcc/bcc and hcp iron fields (fcc and bcc are the cubic phases of iron at low pressure, hcp the hexagonal phase at high pressure), divided by $P_\mathrm{GPa} = -18.64 + 0.04359\,T - 5.069 \times 10^{-6}\,T^2$ (their Eq. 18). CALLIOPE evaluates this boundary at $T$ held to 1000-4300 K: the parabola falls below 1 bar under about 451 K and above about 8148 K, which would otherwise put the 1 bar buffer on the hcp branch. The boundary is unchanged between the calibration floor (1000 K) and the parabola's vertex (4300 K, 75 GPa).
 
 Implemented as `OxygenFugacity.hirschmann(T, P_bar=1.0)`. The `OxygenFugacity('hirschmann')` dispatcher evaluates the buffer at the 1 bar reference, like the other two buffers, so that $\Delta\mathrm{IW}$ keeps the same meaning. To get the buffer at a given pressure, call the method directly with `P_bar`. Below 1000 K and above 100 GPa the fit is an extrapolation that the paper advises against. Above 3000 K it is not calibrated, though the paper finds that it extrapolates smoothly; magma-ocean runs hotter than 3000 K use the default buffer outside its calibrated range. Above 30 to 50 GPa, the effects of FeO metallisation and low-spin Fe$^{2+}$ are not included, so the buffer there should be treated as a metastable reference.
 
@@ -58,7 +58,11 @@ with $R = 8.31441$ J K$^{-1}$ mol$^{-1}$. Bower et al. (2022)[^cite-bower2022] a
 
 ## The IW buffer above 100 GPa: `sastre27`
 
-How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated? Above 100 GPa the fit is a polynomial outside its data, and its pressure slope turns negative at a pressure that falls as the temperature rises: about 300 GPa at 1000 K, 250 GPa at 2000 K, 165 GPa at 5000 K and 120 GPa at 8428 K. The buffer `sastre27` keeps the Hirschmann fit where it is calibrated. Above the calibrated range, `sastre27` adds the pressure term of the reaction itself, so its slope follows the volume change of the reaction; that slope is positive up to 4 TPa ([limits](#limits-and-flags)).
+How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated?
+
+The buffer `sastre27` keeps the Hirschmann fit where it is calibrated. Above that range it adds the pressure term of the reaction itself, so its slope follows the volume change of the reaction. That slope is positive up to 4 TPa ([limits](#limits-and-flags)).
+
+The fit alone is a polynomial outside its data above 100 GPa. Its pressure slope turns negative at a pressure that falls as the temperature rises: about 300 GPa at 1000 K, 250 GPa at 2000 K, 165 GPa at 5000 K and 120 GPa at 8428 K.
 
 ### The pressure term
 
@@ -68,9 +72,17 @@ $$
 \frac{\partial \log_{10} f_{\mathrm{O}_2}}{\partial P} = \frac{2\,(V_\mathrm{FeO} - V_\mathrm{Fe})}{R\,T \ln 10},
 $$
 
-with the molar volumes $V$ \[cm$^3$/mol\] at pressure $P$ \[GPa\] and temperature $T$ \[K\] (1 cm$^3$ GPa = 1000 J). Above an anchor pressure $P_a$, `sastre27` adds the integral of this slope to the Hirschmann value at $P_a$. The FeO volumes come from Komabayashi (2014)[^cite-komabayashi2014], the equation of state (EOS) that the Hirschmann fit itself is built on. The iron volumes come from PALEOS (Attia et al. (2026)[^cite-attia2026], [tables](https://doi.org/10.5281/zenodo.19000315)), whose liquid iron is from Luo et al. (2024)[^cite-luo2024]. Below the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] the term uses solid iron and solid FeO; above it, liquid iron and liquid FeO. The solid FeO is B1 FeO, the rock-salt crystal structure; at higher pressure FeO takes the B8 and B2 structures, which the Komabayashi (2014) EOS does not include. FeO changes to liquid at the iron melting curve, because the code has no FeO melting curve. Where the 2 curves differ, solid FeO with liquid iron would give a lower slope: by 7.5 % at 100 GPa, 6.8 % at 136 GPa and 4.9 % at 330 GPa, at the iron melting temperature.
+Here $V$ is the molar volume \[cm$^3$/mol\] at pressure $P$ \[GPa\] and temperature $T$ \[K\] (1 cm$^3$ GPa = 1000 J). Above an anchor pressure $P_a$, `sastre27` adds the integral of this slope to the Hirschmann value at $P_a$.
 
-Above the melting curve the term mixes 2 frames. The anchor is the buffer of solid Fe and FeO (IW), but the volumes are of the liquids. The buffer of the liquids (IW*, Hirschmann (2022)[^cite-hirschmann2022]) differs from IW by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
+The volumes come from 3 sources:
+
+- FeO: the equation of state (EOS) of Komabayashi (2014)[^cite-komabayashi2014], the EOS that the Hirschmann fit itself is built on. Its solid FeO is B1 FeO, the rock-salt crystal structure. At higher pressure FeO takes the B8 and B2 structures, which this EOS does not include.
+- Iron: PALEOS (Attia et al. (2026)[^cite-attia2026], [tables](https://doi.org/10.5281/zenodo.19000315)), whose liquid iron is from Luo et al. (2024)[^cite-luo2024].
+- The change from solid to liquid: the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013]. Below it the term uses solid iron and solid FeO; above it, liquid iron and liquid FeO.
+
+The code has no FeO melting curve, so FeO also changes to liquid at the iron melting curve. Where the 2 curves differ, solid FeO with liquid iron would give a lower slope: by 7.5 % at 100 GPa, 6.8 % at 136 GPa and 4.9 % at 330 GPa, at the iron melting temperature.
+
+Above the melting curve the term combines 2 references. The anchor value is the buffer of solid Fe and solid FeO (IW), but the slope above it uses the volumes of the liquids. The buffer of liquid Fe and liquid FeO, which Hirschmann (2022)[^cite-hirschmann2022] calls IW*, differs from IW by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
 
 ### Anchor and blends
 
@@ -83,7 +95,7 @@ The reason for the lower anchor is the iron phase boundary in the fit. The fit h
 
 The plot shows `hirschmann` from 50 to 150 GPa: above 4300 K each line has a step down at 75 GPa, between the hot anchor (dotted) and the cold anchor (dashed). [Validation](../Validation/oxygen_fugacity.md#the-step-of-the-hirschmann-fit-at-75-gpa-above-4300-k) gives the tested values.
 
-### The 4 blends
+#### The 4 blends
 
 Four blends remove the kinks and steps of the 2-anchor rule, of the melting curve and of the Hirschmann fit at its fcc/hcp boundary. The first 3 are C1 smoothsteps: the value and the slope stay continuous. The fcc/hcp blend is a C2 smoothstep, which also keeps the curvature continuous. It is C2 because the part above the hot anchor starts from the slope of this blend. It starts at 1000 K, where it leaves a small step in $T$.
 
@@ -96,14 +108,13 @@ The widths are a smoothing choice, not physics; their effect on the buffer is ch
 
 ### The fcc/hcp step of the Hirschmann fit
 
-Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`, except near the boundary between the fcc/bcc and hcp sets of the fit (Eq. 18), where `hirschmann` has a step:
+The Hirschmann fit has a step where it changes from its fcc/bcc coefficients to its hcp coefficients (their Eq. 18). Below the anchor, `sastre27` equals `hirschmann` bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`, except near this step:
 
-- From 1000 K `sastre27` blends the 2 coefficient sets over 2 GPa on each side of the boundary, so it has no step there. The blend changes the buffer by about 0.01 dex at most.
-- Between 3000 and about 3162 K the blend window covers the hot anchor. The part above the anchor then starts from the value and the slope of the blend, and every value above the anchor blend moves by up to 0.013 dex.
-- Below 1000 K the boundary is held at 19.9 GPa, and `sastre27` keeps the step of the fit, a rise that grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values carry the flag `FLAG_T_EXTRAPOLATED` (bit 1, see [Limits and flags](#limits-and-flags)).
+- From 1000 K, `sastre27` blends the 2 coefficient sets over 2 GPa on each side of the boundary, so it has no step there. The blend changes the buffer by about 0.01 dex at most.
+- Below 1000 K the boundary is held at 19.9 GPa, and `sastre27` keeps the step of the fit. It is a rise that grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values carry the flag `FLAG_T_EXTRAPOLATED` (bit 1, see [Limits and flags](#limits-and-flags)).
 - Above 4300 K the boundary is held at 75 GPa, above the hot anchor, so that step does not reach `sastre27` ([Anchor and blends](#anchor-and-blends)).
 
-[Validation](../Validation/oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27) gives the tested bounds, including the step in $T$ of at most 0.0090 dex at 1000 K.
+Between 3000 and about 3162 K the blend window covers the hot anchor, and every value above the anchor blend moves by up to 0.013 dex. [Validation](../Validation/oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27) gives the tested bounds, including the step in $T$ of at most 0.0090 dex at 1000 K.
 
 ### Limits and flags
 
@@ -113,7 +124,7 @@ Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFu
 - 2, `FLAG_MELT_SIDE`, $P > 136$ GPa: no melt data constrain $\Delta\mathrm{IW}$ there. The FeO to FeO$_{1.5}$ volume change of the melt is measured to about 100 GPa.
 - 4, `FLAG_FE2O`, $P > 288$ GPa: Fe$_2$O is stable (Zheng et al. (2022)[^cite-zheng2022] and the earlier prediction cited there), so solid Fe + FeO is a metastable reference.
 - 8, `FLAG_K14_RANGE`: the FeO volume is used above the Komabayashi database (350 GPa or 7000 K).
-- 16, `FLAG_FEO_B1`: the volume term uses B1 FeO where B8 or B2 FeO is stable, above `p_feo_b1_top(T)`, the lower of the B1/B8 line of Ozawa et al. (2010)[^cite-ozawa2010] and the B1/B2 line of Ozawa et al. (2011)[^cite-ozawa2011]. The bit is clear more than `DT_MELT` / 2 above the iron melting curve, where the term has no B1 part. Where the bit is set, `sastre27` rises too slowly: from 300 to 664 GPa by 0.3 to 3.5 dex less than with B2 FeO data of Coppari et al. (2021)[^cite-coppari2021] ([field](../Validation/oxygen_fugacity.md#top-of-the-b1-feo-field), [error](../Validation/oxygen_fugacity.md#b1-feo-against-b2-feo-data-above-300-gpa)).
+- 16, `FLAG_FEO_B1`: the volume term uses B1 FeO where B8 or B2 FeO is stable, above `p_feo_b1_top(T)`, the lower of the B1/B8 line of Ozawa et al. (2010)[^cite-ozawa2010] and the B1/B2 line of Ozawa et al. (2011)[^cite-ozawa2011]. The bit is clear more than 100 K (half of `DT_MELT`) above the iron melting curve, where the term has no B1 part. Where the bit is set, `sastre27` rises too slowly: from 300 to 664 GPa by 0.3 to 3.5 dex less than with B2 FeO data of Coppari et al. (2021)[^cite-coppari2021] ([field](../Validation/oxygen_fugacity.md#top-of-the-b1-feo-field), [error](../Validation/oxygen_fugacity.md#b1-feo-against-b2-feo-data-above-300-gpa)).
 - 32, `FLAG_NOT_MONOTONIC`, $P > 4$ TPa: the extrapolated FeO becomes denser than iron, and the buffer can fall with pressure.
 - 64, `FLAG_OUTSIDE_TABLE`: the point is above the anchor and outside the iron table (above 10 TPa, or outside 300 to 30000 K). The iron volume of the nearest table edge is used.
 
@@ -133,7 +144,13 @@ Both solver entry points take the buffer as an argument:
 out = equilibrium_atmosphere(target, ddict, fO2_model='fischer')
 ```
 
-The same choice can be made with the `ddict['fO2_model']` key, which is also what the lower-level helpers (`get_partial_pressures`, `atmosphere_mass`, `dissolved_mass`) read. The buffer applies to the whole solve: the O$_2$ partial pressure, every modified equilibrium constant and the S$_2$ solubility use it, so a solve never mixes two buffers. The Dasgupta N$_2$ law is the exception: it takes the shift itself as its $\Delta\mathrm{IW}$ without converting it (see [Solubility](solubility.md)), so at a fixed absolute $f_{\mathrm{O}_2}$ the dissolved N depends on the buffer chosen. Without either, the solve uses the default `DEFAULT_FO2_MODEL = 'hirschmann'`. An unknown name, or an argument that contradicts `ddict['fO2_model']`, raises `ValueError` from the solver entry points; a `None` argument or `ddict['fO2_model']` there selects the default. The helpers raise `ValueError` for an unknown name or a `None` in `ddict['fO2_model']`. `fO2_model='sastre27'` gives the same solve as `'hirschmann'`, because the two are equal at the 1 bar reference; it differs only when a caller asks for the buffer at depth with `OxygenFugacity.sastre27(T, P_bar)`.
+The same choice can be made with the `ddict['fO2_model']` key, which the lower-level helpers (`get_partial_pressures`, `atmosphere_mass`, `dissolved_mass`) also read. The rules:
+
+- The buffer applies to the whole solve: the O$_2$ partial pressure, every modified equilibrium constant and the S$_2$ solubility use it, so a solve never mixes two buffers.
+- The Dasgupta N$_2$ law is the exception. It takes the shift itself as its $\Delta\mathrm{IW}$ without converting it (see [Solubility](solubility.md)), so at a fixed absolute $f_{\mathrm{O}_2}$ the dissolved N depends on the buffer chosen.
+- Without the argument and the key, the solve uses the default `DEFAULT_FO2_MODEL = 'hirschmann'`. A `None` argument or a `None` in `ddict['fO2_model']` also selects the default at the solver entry points.
+- The solver entry points raise `ValueError` for an unknown name, or for an argument that contradicts `ddict['fO2_model']`. The helpers raise `ValueError` for an unknown name or a `None` in `ddict['fO2_model']`.
+- `fO2_model='sastre27'` gives the same solve as `'hirschmann'`, because the two are equal at the 1 bar reference. It differs only when a caller asks for the buffer at depth with `OxygenFugacity.sastre27(T, P_bar)`.
 
 ## How $\Delta\mathrm{IW}$ enters the chemistry
 

@@ -933,8 +933,8 @@ def test_the_hot_slope_match_leaves_values_outside_3000_to_3162_k_unchanged():
     19 temperatures outside that band and 17 pressures from 1 GPa to 10 TPa, every value
     outside the window equals the stored value to 1e-11 relative: the Hirschmann slope is a
     central difference with a step of 1e-4 GPa, which turns a 1 ulp change of a set (a numpy
-    version, a platform) into about 2e-12, while the slope match changes values in the band by
-    up to 0.0114 dex."""
+    version, a platform) into about 2e-12, while the blend changes values in the band by up to
+    0.0127 dex against no blend."""
     ref = json.loads(SASTRE27_REF.read_text())
     T, P = np.broadcast_arrays(np.array(ref['T_K'])[:, None], np.array(ref['P_GPa'])[None, :])
     out = _outside_window(T, P)
