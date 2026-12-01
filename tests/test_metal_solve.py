@@ -1018,9 +1018,9 @@ def test_registered_law_reaches_the_reservoir_as_in_the_hand_recipe(monkeypatch)
 def test_default_table_is_unchanged_by_the_check(caplog, monkeypatch, o_mode):
     """No table, the packaged table and partition_table() give equal results and one warning.
 
-    The default warning names the placeholder laws as on the base. A table whose H, C, N
-    and S laws are registered does not warn in 'fixed' mode; in 'partition' mode its O law
-    is the placeholder and it warns.
+    The default table warns for all its laws. A table whose H, C, N and S laws are
+    registered does not warn in 'fixed' mode; in 'partition' mode its O law is the
+    placeholder and it warns for O.
     """
     import calliope.solve as solve_mod
     from calliope import metal
@@ -1059,3 +1059,55 @@ def test_empty_partition_table_is_refused_not_replaced():
 
     with pytest.raises(PartitionTableError, match='meta'):
         _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': {}})
+
+
+@pytest.mark.physics_invariant
+def test_placeholder_warning_names_each_set_once(caplog, monkeypatch):
+    """Two solves with different placeholder laws warn twice; the same table warns once.
+
+    The S law is registered, so the warning names the placeholder laws H, C and N; the
+    packaged table then warns for all its laws. Each solve closes its S budget.
+    """
+    import calliope.solve as solve_mod
+    from calliope import metal
+    from calliope.metal import register_law
+
+    monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    decl = {'basis': 'mass', 'P_range_GPa': (0.0, 100.0), 'source': 's', 'doi': 'd'}
+    register_law('S', 'ten', lambda *a: 1.0, **decl)
+    base = {**_ddict(), **_metal(30.0, 1.9e24)}
+    del base['partition_table']
+    mine = {**base, 'partition_table': metal.partition_table(laws={'S': 'ten'})}
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        outs = [_solve(d) for d in (mine, mine, base)]
+    warned = [m for m in caplog.messages if 'placeholder' in m]
+    assert warned == [
+        'the metal partition laws of H, C, N are placeholders',
+        'the metal partition laws are placeholders',
+    ]
+    for out in outs:
+        closure = out['S_kg_atm'] + out['S_kg_liquid'] + out['S_kg_core']
+        assert closure == pytest.approx(TARGET['S'], rel=1e-8)
+
+
+def test_authoritative_o_solve_refuses_a_bad_table_before_any_warning(caplog, monkeypatch):
+    """The authoritative-O solve runs the same check, before the 'partition' mode warning."""
+    import calliope.solve as solve_mod
+    from calliope.metal import PartitionTableError
+
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    table = load_partition_table()
+    table['S'] = table['H']
+    ddict = {
+        **_ddict(),
+        **_metal(30.0, 1.9e24),
+        'partition_table': table,
+        'O_mode_core': 'partition',
+    }
+    target = {**TARGET, 'O': 1.0e21}
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        with pytest.raises(PartitionTableError, match="'S'"):
+            equilibrium_atmosphere_authoritative_O(target, ddict, print_result=False)
+    assert not caplog.messages
+    assert solve_mod._METAL_WARNED == set()

@@ -1271,22 +1271,33 @@ class TestPartitionTable:
             and table['meta']['name'] == base['meta']['name']
         )
 
-    def test_placeholder_elements_follow_the_law_of_each_element(self):
-        """Registered laws are not placeholders; packaged laws keep the flag of their file."""
-        for el in ('H', 'C', 'N', 'S'):
-            register_law(el, 'const', _const_law, **_DECL)
-        mine = metal.partition_table(laws=dict.fromkeys(('H', 'C', 'N', 'S'), 'const'))
-        assert mine['meta']['placeholder_elements'] == ['O', 'Si']
-        packaged = metal.partition_table(laws={'S': 'suer2017_eq7'})
-        assert packaged['meta']['placeholder_elements'] == ['C', 'H', 'N', 'O', 'S', 'Si']
-        assert metal.partition_table()['meta']['placeholder_elements'] == sorted(ELEMENTS)
+    def test_placeholder_flag_travels_with_the_law(self):
+        """A packaged law keeps the flag of its file by name, as an entry and as a registered copy.
+
+        A registered callable has no flag, so it is not a placeholder.
+        """
+        register_law('S', 'const', _const_law, **_DECL)
+        register_law('S', 'copy', get_law('S', 'suer2023_line'))
+        assert get_law('S', 'suer2023_line')['placeholder'] is True
+        assert 'placeholder' not in get_law('S', 'const')
+        for law in ('suer2017_eq7', get_law('S', 'suer2023_line'), 'copy'):
+            assert metal.partition_table(laws={'S': law})['S']['placeholder'] is True
+        mine = metal.partition_table(laws={'S': 'const'})
+        assert [el for el in ELEMENTS if mine[el].get('placeholder')] == [
+            'H',
+            'C',
+            'N',
+            'O',
+            'Si',
+        ]
+        assert mine['meta']['placeholder'] is True  # the flag of the file stays
 
     def test_entry_law_and_user_file_are_checked(self, tmp_path):
         """An entry goes through check_law; a user file with one element loads with its laws."""
         path = _write(tmp_path, _text(_as('N', basis='"mass"')))
         table = metal.partition_table(laws={'S': get_law('S', 'suer2017_eq7')}, path=path)
         assert set(table) - {'schema_version', 'meta'} == {'N', 'S'}
-        assert table['meta']['placeholder_elements'] == ['N']  # the test file is a placeholder
+        assert table['N']['placeholder'] is True and 'placeholder' not in table['S']
         with pytest.raises(PartitionTableError, match="'S'"):
             metal.partition_table(laws={'S': get_law('N', 'suer2023_line')})
 
@@ -1315,11 +1326,13 @@ class TestCheckPartitionTable:
     """The check of a table that the metal reservoir runs before its first pass."""
 
     def test_checked_tables_pass_and_are_not_changed(self):
-        """Packaged and built tables pass; the check returns None and leaves the table equal."""
+        """Packaged and built tables pass; the check returns None and keeps each entry object."""
         table = load_partition_table()
         before = json.dumps(table, sort_keys=True, default=str)
+        ids = {k: id(v) for k, v in table.items()}
         assert metal.check_partition_table(table, ('H', 'C', 'N', 'S', 'O', 'Si')) is None
         assert json.dumps(table, sort_keys=True, default=str) == before
+        assert {k: id(v) for k, v in table.items()} == ids
         metal.check_partition_table(metal.partition_table(), ('H', 'C', 'N', 'S'))
 
     def test_law_in_the_slot_of_another_element_is_refused(self):
@@ -1353,3 +1366,47 @@ class TestCheckPartitionTable:
         table[el] = dict(table[el], **{field: value})
         with pytest.raises(PartitionTableError, match=repr(el)):
             metal.check_partition_table(table, (el,))
+
+    def test_hand_built_entry_with_lists_and_ints_passes(self):
+        """List ranges and int coefficients, which the evaluator reads, pass unchanged."""
+        table = load_partition_table()
+        table['S'] = dict(table['S'], a=1, P_range_GPa=[0, 100], T_range_K=[2000, 5000])
+        entry = table['S']
+        metal.check_partition_table(table, ('S',))
+        assert table['S'] is entry and entry['P_range_GPa'] == [0, 100] and entry['a'] == 1
+
+    @pytest.mark.parametrize(
+        ('change', 'field'),
+        [({'eps': None}, 'eps'), ({'T_range_K': []}, 'T_range_K'), ({'b': None}, 'b')],
+        ids=['no_eps', 'empty_t_range', 'no_b'],
+    )
+    def test_entry_that_the_evaluator_cannot_read_is_refused(self, change, field):
+        """A key the evaluator reads that is absent, or an empty range, raises naming the field."""
+        table = load_partition_table()
+        entry = {k: v for k, v in table['S'].items() if change.get(k, 0) is not None}
+        entry |= {k: v for k, v in change.items() if v is not None}
+        table['S'] = entry
+        with pytest.raises(PartitionTableError, match=f"'S'.*{field}"):
+            metal.check_partition_table(table, ('S',))
+
+    def test_callable_law_without_a_range_key_and_in_an_exchange_slot_is_refused(self):
+        """A callable law needs every range key, and O and Si need an exchange_KD entry."""
+        register_law('S', 'const', _const_law, **_DECL)
+        table = load_partition_table()
+        table['S'] = {k: v for k, v in get_law('S', 'const').items() if k != 'T_range_K'}
+        with pytest.raises(PartitionTableError, match="'S'.*T_range_K"):
+            metal.check_partition_table(table, ('S',))
+        table = load_partition_table()
+        table['O'] = dict(get_law('S', 'const'), element='O')
+        with pytest.raises(PartitionTableError, match="'O'.*exchange_KD"):
+            metal.check_partition_table(table, ('O',))
+
+    @pytest.mark.parametrize(
+        'field', ['doi', 'form', 'quantity', 'P_unit', 'T_range_K', 'dIW_range', 'eps', 'foo']
+    )
+    def test_further_fields_that_break_the_file_rules_are_refused(self, field):
+        """A bad value of each other field, or an unknown key, raises naming the element."""
+        table = load_partition_table()
+        table['N'] = dict(table['N'], **{field: '' if field == 'doi' else 'x'})
+        with pytest.raises(PartitionTableError, match="'N'"):
+            metal.check_partition_table(table, ('N',))
