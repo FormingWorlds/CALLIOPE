@@ -133,7 +133,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 ??? info "Test details (identities)"
     - Reference: a stored array of `hirschmann` values (`tests/data/hirschmann_reference_values.json`).
-    - Tolerance: bit for bit.
+    - Tolerance: bit for bit; the `fischer` guard: 1e-3 relative in the partial pressures, 1e-4 dex in the derived shift.
     - Test ids: `tests/test_iw_pressure.py::test_hirschmann_and_its_dispatcher_equal_the_stored_values`, `::test_sastre27_dispatcher_is_the_hirschmann_dispatcher_at_1_bar`, `::test_sastre27_equals_hirschmann_below_the_anchor_and_departs_above`, `::test_method_path_is_hirschmann_bit_for_bit_below_the_anchor`, `tests/test_iw_pressure_solve.py::test_a_solve_with_sastre27_equals_a_solve_with_hirschmann`
     - Command: `pytest tests/test_iw_pressure.py tests/test_iw_pressure_solve.py -k "stored_values or dispatcher_is or below_the_anchor or a_solve"`
 
@@ -166,7 +166,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **How we know the right answer.** Coppari et al. (2021) measured the B2 lattice with X-ray diffraction under ramp compression. The experiment gives no temperature; the paper bounds it to 2000 to 6000 K. The densities assume stoichiometric FeO, so they convert back to the measured volume per formula unit.
 
-**Why it matters.** At 664 GPa the B1 volume is smaller than the data by 5 to 7 %, more than twice the stated density error. A smaller $V_\mathrm{FeO}$ gives a smaller volume change, so `sastre27` rises too slowly above 300 GPa. A linear fit of the difference gives about +1.1 dex at 4000 K and +0.3 dex at 6000 K between 300 and 664 GPa, against a rise of 18.4 and 12.4 dex over that range.
+**Why it matters.** At 664 GPa the B1 volume is smaller than the data by 5 to 7 %, more than twice the stated density error. A smaller $V_\mathrm{FeO}$ gives a smaller volume change, so `sastre27` rises too slowly above 300 GPa. A linear fit of the difference gives about +3.5 dex at 2000 K, +1.1 dex at 4000 K and +0.3 dex at 6000 K between 300 and 664 GPa, against a rise of 18.4 and 12.4 dex over that range at 4000 and 6000 K.
 
 ![FeO volume against pressure from 300 to 720 GPa: Komabayashi 2014 B1 FeO at 3 temperatures and the B2 FeO data of Coppari et al. 2021](../assets/validation/iw_pressure_feo_b2_coppari.svg#only-light){ width="80%" }
 ![FeO volume against pressure from 300 to 720 GPa: Komabayashi 2014 B1 FeO at 3 temperatures and the B2 FeO data of Coppari et al. 2021](../assets/validation/iw_pressure_feo_b2_coppari_dark.svg#only-dark){ width="80%" }
@@ -176,7 +176,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 ??? info "Test details"
     - Reference: Coppari et al. (2021) Supplementary Table 3 (Supplementary Information p. 16), from the Dryad file `Coppari_Paper_ProcessedData.xlsx`[^cite-coppari2021data], stored in `tests/validation/data/coppari2021_b2_feo.csv`; temperature bounds p. 3; molar mass p. 4.
     - Tolerance: -8 % to +2 % in volume at each point; at 664 GPa the gap must exceed twice the stated density error.
-    - Test id: `tests/test_iw_pressure.py::test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa`
+    - Test ids: `tests/test_iw_pressure.py::test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa`, `::test_the_b1_feo_bias_and_the_rise_that_the_docs_quote`
     - Command: `pytest tests/test_iw_pressure.py -k coppari`
 
 ## Iron melting curve
@@ -248,8 +248,8 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **Why this check exists.** Three smooth blends join the parts of the buffer: at the anchor pressure, between the two anchors in temperature, and across the melting curve. A missing blend leaves a kink or a step that a solver or a plot would see.
 
-**What it tests.** Across each blend the value and the slope are continuous. At the anchor pressure the slopes on the 2 sides agree within 1e-5 per GPa, and across the temperature blend within 1e-5 per K. At the melting curve they agree within 1e-4 per GPa, at a step of 0.01 GPa. Each blend has a check that fails without it. The integral of the slope equals an adaptive quadrature of the same slope within 1e-6 dex at the tested points (to 1.3 TPa); on random points it agrees within 1e-7 dex below 1 TPa and within about 1e-5 dex near 10 TPa. The values that the explanation quotes are pinned.
-The buffer also rises with pressure from the anchor to 4 TPa, at every temperature from 1000 to 30000 K. Over the same range the Hirschmann fit does not rise everywhere: its pressure slope turns negative far below 4 TPa, at a pressure that falls as the temperature rises (about 300 GPa at 1000 K and 120 GPa at 8428 K, see the [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27)). A separate check fixes the one step that `sastre27` keeps: the step of `hirschmann` at its fcc/hcp boundary, unchanged below the anchor and reduced by the anchor blend at 3000 to 3200 K.
+**What it tests.** Across each blend the value and the slope are continuous. At the anchor pressure the slopes on the 2 sides agree to 1e-5 per GPa, and across the temperature blend to 1e-5 per K. At the melting curve they agree to 1e-4 per GPa, at a step of 0.01 GPa. Each blend has a check that fails without it. The integral of the slope equals an adaptive quadrature of the same slope to 1e-6 dex at 3 tested points, up to 1.3 TPa. A one-off comparison on random points, which no test repeats, gave agreement to 1e-7 dex below 1 TPa and to about 1e-5 dex near 10 TPa. The values that the explanation quotes are pinned.
+The buffer also rises with pressure from the anchor to 4 TPa, at every temperature from 1000 to 30000 K, except for a drop of at most 0.02 dex at the fcc/hcp boundary at 3000 to 3200 K. Over the same range the Hirschmann fit does not rise everywhere: its pressure slope turns negative far below 4 TPa, at a pressure that falls as the temperature rises (about 300 GPa at 1000 K and 120 GPa at 8428 K, see the [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27)). A separate check fixes the one step that `sastre27` keeps below the anchor (not the drop at 75 GPa of the [next case](#the-drop-of-the-hirschmann-fit-at-75-gpa-above-4300-k)): the step of `hirschmann` at its fcc/hcp boundary, unchanged below the anchor and reduced by the anchor blend at 3000 to 3200 K.
 
 The widths of the blends are a smoothing choice. The table gives their effect, as the change of $\log_{10} f\mathrm{O_2}$ against the default widths, at 1230 GPa and 8428 K, and for the temperature blend inside its band, at 300 GPa and 3100 K:
 
@@ -269,7 +269,7 @@ The widths of the blends are a smoothing choice. The table gives their effect, a
 
 **How to read the plot.** Left: `sastre27` (solid), the same without blends (dashed) and `hirschmann` (dotted) at 3 temperatures. Right: `sastre27` minus the version without blends. The blends change the buffer by less than 0.3 dex; the small wiggles near 200 GPa come from the version without blends, whose integrand jumps at the melting curve.
 
-**Known limit.** `sastre27` keeps the step of `hirschmann` at its fcc/hcp boundary, up to 0.02 dex between 1000 and 3200 K, and more below 1000 K (0.19 dex at 800 K, 1.5 dex at 300 K), where the values have flag bit 1. Above 4 TPa the extrapolated FeO EOS becomes denser than iron and the buffer can fall with pressure; values there have the flag `FLAG_NOT_MONOTONIC`.
+**Known limit.** `sastre27` keeps the step of `hirschmann` at its fcc/hcp boundary, up to 0.02 dex between 1000 and 3200 K, and more below 1000 K (0.19 dex at 800 K, 1.5 dex at 300 K), where the values have the flag `FLAG_T_EXTRAPOLATED`. Above 4 TPa the extrapolated FeO EOS becomes denser than iron and the buffer can fall with pressure; values there have the flag `FLAG_NOT_MONOTONIC`.
 
 ??? info "Test details"
     - Reference: construction (C1 smoothstep); the sign of $V_\mathrm{FeO} - V_\mathrm{Fe}$.
@@ -278,20 +278,20 @@ The widths of the blends are a smoothing choice. The table gives their effect, a
     - Command: `pytest tests/test_iw_pressure.py -k "continuous or rises or blends_move or documented_points or fcc_hcp_step or blend_widths"`
 
 
-## The step at the fcc/hcp boundary of the Hirschmann fit
+## The drop of the Hirschmann fit at 75 GPa above 4300 K
 
-**Why this check exists.** Above 4300 K the Hirschmann fit changes from its fcc/bcc branch to its hcp branch at 75 GPa with a drop. With an anchor above 75 GPa, `sastre27` would have that drop too.
+**Why this check exists.** Above 4300 K the Hirschmann fit changes from its fcc/bcc branch to its hcp branch at 75 GPa, and the value drops there. With an anchor above 75 GPa, `sastre27` would have that drop too. This check fails if a change of the fit or of its held boundary makes the drop small, and the hot anchor then needs a new reason.
 
-**What it tests.** The drop of `hirschmann` at 75 GPa is larger than 0.1 dex at 5000 K and larger than 2 dex at 8000 K, and it grows from 5000 to 6500 to 8000 K.
+**What it tests.** The drop of `hirschmann` at 75 GPa is larger than 0.1 dex at 5000 K and larger than 2 dex at 8000 K, and it grows from 5000 to 6500 to 8000 K. The test evaluates `hirschmann` only, not `sastre27`.
 
-**How we know the right answer.** This is a property of the coded fit; the bounds only show that the drop is large, so the hot anchor at 66.509 GPa is needed.
+**How we know the right answer.** There is no outside reference: the drop is a property of the coded fit. The bounds only show that the drop is too large to keep, so the hot anchor at 66.509 GPa lies below it.
 
-**Why it matters.** It is the reason for the hot anchor below the boundary ([explanation](../Explanations/oxygen_fugacity.md#anchor-and-blends)).
+**Why it matters.** It is the reason for the hot anchor ([explanation](../Explanations/oxygen_fugacity.md#anchor-and-blends)).
 
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step.svg#only-light){ width="80%" }
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each line is `hirschmann` at one temperature from 50 to 150 GPa; the y-axis is $\log_{10} f\mathrm{O_2}$ in bar. The dotted vertical line is the hot anchor (66.509 GPa) and the dashed line the cold anchor (100 GPa). Above 4300 K each line drops at 75 GPa, right of the hot anchor; the test asserts the drops at 5000, 6500 and 8000 K.
+**How to read the plot.** Each line is `hirschmann` at one temperature from 50 to 150 GPa; the y-axis is $\log_{10} f\mathrm{O_2}$ in bar. The dotted vertical line is the hot anchor (66.509 GPa) and the dashed line the cold anchor (100 GPa). Above 4300 K each line drops at 75 GPa, right of the hot anchor. The test asserts the drops at 5000, 6500 and 8000 K; the 3000 and 4500 K lines are context.
 
 ??? info "Test details"
     - Reference: construction (the coded Hirschmann (2021) Table 1 branches and Eq. 18 held at 4300 K).
