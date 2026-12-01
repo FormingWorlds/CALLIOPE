@@ -1946,7 +1946,8 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         A metal field that breaks its rule, or metal with no melt (Phi_global 0).
     """
     check_metal_fields(ddict)
-    table = ddict.get('partition_table') or load_partition_table()
+    table = ddict.get('partition_table')
+    table = load_partition_table() if table is None else table
     m_metal, m_melt = ddict['metal_mass'], ddict['M_mantle'] * ddict['Phi_global']
     if not m_melt > 0:
         raise ValueError(
