@@ -1,8 +1,8 @@
 # Start here: add your own partition laws
 
-This page is for you if you have fitted metal-silicate partition coefficients and want to use the fits in CALLIOPE. A partition coefficient $D$ is the ratio of the concentration of an element in the liquid metal to its concentration in the silicate melt. A partition law gives $D$ as a function of pressure, temperature, oxygen fugacity and, for some laws, the composition of the metal and the melt. In the example of this page, a law of your own with $D_\mathrm{S}$ = 61 instead of the packaged 173 lowers the share of S in the core of an Earth-like case from 0.9881 to 0.9671. This page lists the pages to read, says what a law must look like, shows how to add and check one, and states what CALLIOPE cannot do.
+This page is for you if you have fitted metal-silicate partition coefficients and want to use the fits in CALLIOPE. A partition coefficient $D$ is the ratio of the concentration of an element in the liquid metal to its concentration in the silicate melt. A partition law gives $D$ as a function of pressure, temperature, oxygen fugacity and, for some laws, the composition of the metal and the melt. In the example of this page, a law of your own with $D_\mathrm{S}$ = 61 instead of the 173 of the packaged S law of the metal reservoir lowers the share of S in the core of an Earth-like case from 0.9881 to 0.9671. This page lists the pages to read, says what a law must look like, shows how to add and check one, and states what CALLIOPE cannot do.
 
-**The short answer.** You can add a law for H, C, N or S as a partition file entry or as a Python function. You do not edit the CALLIOPE source code. The core split (`split_core_mantle`) uses a registered law by its name. The metal reservoir uses the same law through its partition table; it is part of the equilibrium solve (`equilibrium_atmosphere`, a call named "the solve" below). For O and Si, this page gives no law of your own: see [What works and what does not](#what-works-and-what-does-not).
+**The short answer.** You can add a law for H, C, N or S as a partition file entry or as a Python function. You do not edit the CALLIOPE source code. The core split (`split_core_mantle`) uses a registered law by its name. The metal reservoir uses the same law through its partition table; it is part of the equilibrium solve (`equilibrium_atmosphere`, a call named "the solve" below). An O or Si fit goes into the metal reservoir only, as an exchange law of your own partition file: see [What works and what does not](#what-works-and-what-does-not).
 
 Run the code blocks on this page in order, in one Python session. Each block uses the names of the blocks before it.
 
@@ -30,7 +30,7 @@ The default S law is not the same in the 2 places. The core split uses `suer2017
 
 ```python
 from calliope.core_split import DEFAULT_LAWS
-from calliope.metal import get_law, law_names, load_partition_table
+from calliope.metal import law_names, load_partition_table
 
 table = load_partition_table()  # the packaged file of the metal reservoir
 print('core split:', DEFAULT_LAWS)
@@ -67,7 +67,7 @@ The law declares the metal basis of its $D$:
 
 CALLIOPE converts a mole-basis $D$ to the mass basis with the moles per kg of the metal and of the melt. The melt composition for this conversion is `oxides` in the core split and `silicate_oxides` in the metal reservoir, both in oxide wt%.
 
-A law also declares the ranges of $P$, $T$ and $\Delta\mathrm{IW}$ of the data of its fit. Outside these ranges CALLIOPE still evaluates the law and flags the result as out of range: `flags[el]['out_of_range']` in the core split, `<el>_D_out_of_range` in the solve. It also logs a warning once per process: in the core split once per law, in the metal reservoir once per element, so a second law of the same element can run out of range without a new warning. Read the flags, not the log.
+A law also declares the ranges of $P$, $T$ and $\Delta\mathrm{IW}$ of the data of its fit. Outside these ranges CALLIOPE still evaluates the law and flags the result as out of range: `flags[el]['out_of_range']` in the core split, `<el>_D_out_of_range` in the solve. It also logs a warning, once per process. The core split logs once per law. The metal reservoir logs once per element, so a second law of the same element can run out of range there without a new warning. Read the flags, not the log.
 
 ## The standard form, and what a function can add
 
@@ -83,9 +83,16 @@ Write the law as a Python function when it has a term that this form cannot expr
 
 ## Add a law and check it
 
-The steps are short here; [the guide](core_split_law.md) shows each one in full.
+The steps are short here; [Add a partition law to the core split](core_split_law.md) shows each one in full.
 
-1. From the paper or your fit, write down the element, what the fit gives ($D$ or the exchange coefficient $K_D$), the basis, the units, the ranges of the data, and the source with its DOI. Set `quantity` to what the source fits. For H, C, N and S the law always returns $D$, and CALLIOPE does not read `quantity`. So write a $K_D$ fit as a law for $D$, with the relation between $K_D$ and $D$ that the paper of the fit gives. The packaged H law is an example: it fits $K_D$ on the mole basis without H and C, and its $d = -0.25$ gives $\log_{10} D_\mathrm{H} = \log_{10} K_D - 0.25\,\Delta\mathrm{IW}$.
+1. From the paper or your fit, write down:
+    - the element;
+    - what the fit gives, $D$ or the exchange coefficient $K_D$ (set `quantity` to it);
+    - the basis and the units;
+    - the ranges of the data;
+    - the source with its DOI.
+
+    For H, C, N and S the law always returns $D$, and CALLIOPE does not read `quantity`. So write a $K_D$ fit as a law for $D$, with the relation between $K_D$ and $D$ that the paper of the fit gives. The packaged H law is an example: it fits $K_D$ on the mole basis without H and C, and its $d = -0.25$ gives $\log_{10} D_\mathrm{H} = \log_{10} K_D - 0.25\,\Delta\mathrm{IW}$.
 2. Write the law as a partition file entry (a dict, or a table in a TOML file that `load_partition_table` reads), or as a function.
 3. Register it under a name with `calliope.metal.register_law`. The name lasts for one Python session: run the registration again in each new session.
 4. Compute the law by hand at one point and compare the result with the value that `log10_D` returns. A wrong number in a file entry loads without an error, so you need a check by hand or against the paper to find it.
@@ -147,6 +154,9 @@ At this point only the default N law is outside its range, so the core split log
 
 The metal reservoir reads its laws only from `ddict['partition_table']`. A registered name alone does not reach it. Load the packaged table, replace the entry of one element with your law, and pass the table:
 
+!!! warning "Check a law that you build by hand"
+    The solve does not check the fields of an entry. Check every entry that you build or change by hand with `calliope.metal.check_law(entry, 'S')` (with its element), and put the law that `check_law` returns into the table, `table['S'] = check_law(entry, 'S')`: it fills in the fields that the solve reads. The raw entry can still fail inside the solve, for example without `eps` (`KeyError`) or with an empty range `[]` (`IndexError` after the solve). Laws from `load_partition_table`, `get_law` and `register_law` are checked.
+
 ```python
 import numpy as np
 
@@ -181,7 +191,11 @@ packaged: D_S 173.000, S core share 0.9881
 example_s: D_S 61.054, S core share 0.9671
 ```
 
-The example law is on the mass basis, so `S_D_metal` is $10^{1.785714} = 61.054$, where 1.785714 is the $\log_{10} D$ of the check above. The packaged S law gives `D_S 173.000`; it is outside its range at this point, as is the packaged N law. The point (50 GPa, 3500 K, `dIW_eq` = -1) is a free choice for the check, and `fO2_shift_IW` = +0.5 sets only the gas and the melt at the surface. With `dIW_eq_mode = 'from_FeO'`, the KLB-1 melt and this metal give $\Delta\mathrm{IW}$ = -2.48 instead. The S core share of the solve and of the core split agree for 3 reasons:
+The example law is on the mass basis, so `S_D_metal` is $10^{1.785714} = 61.054$, where 1.785714 is the $\log_{10} D$ of the check above. The packaged S law gives `D_S 173.000`. It is outside its range at this point, and so is the packaged N law.
+
+The point (50 GPa, 3500 K, `dIW_eq` = -1) is a free choice for the check. `fO2_shift_IW` = +0.5 sets only the gas and the melt at the surface. With `dIW_eq_mode = 'from_FeO'`, the default melt `silicate_oxides` (the KLB-1 peridotite) and this metal give $\Delta\mathrm{IW}$ = -2.48 instead.
+
+The S core share of the solve and of the core split agree for 3 reasons:
 
 - the example law is on the mass basis and has no metal or melt term, so its $D$ does not change with the O and Si of the metal (2 and 3 wt% in the core split, 0 in the solve);
 - both use 1.94e24 kg of metal and 4.03e24 kg of molten silicate;
@@ -189,15 +203,14 @@ The example law is on the mass basis, so `S_D_metal` is $10^{1.785714} = 61.054$
 
 A law with a mole basis or an $\varepsilon_j$ term, a partly molten mantle, or a large share of S in the gas gives different shares.
 
-Note:
+The other elements keep the packaged laws. The solve logs a placeholder warning once per process when the `meta` table of the partition table marks it as a placeholder. A copy of the packaged table keeps this mark.
 
-- The other elements keep the packaged laws. The solve logs a placeholder warning once per process when the `meta` table of the partition table marks it as a placeholder. A copy of the packaged table keeps this mark.
-- The solve checks only that each element it needs has an entry, and it refuses a form other than `log10_linear` or a function law. It does not check the fields of an entry. A misspelt basis, a coefficient of the wrong type or the law of another element runs without an error and gives a wrong $D$; some other faults raise `KeyError`, `TypeError` or `AttributeError`. So check every entry that you build or change by hand with `calliope.metal.check_law(entry, 'S')` (with its element) before you put it into the table. Laws from `load_partition_table`, `get_law` and `register_law` are checked.
+The solve checks only that each element it needs has an entry, and it refuses a form other than `log10_linear` or a function law. A misspelt basis or the law of another element runs without an error and gives a wrong $D$. A coefficient given as `True` or `False` runs as 1 or 0. A missing field, a coefficient that is a string or `None`, or an `eps` that is not a dict raises `KeyError`, `TypeError` or `AttributeError` from inside the solve.
 
 ## What works and what does not
 
 - H, C, N and S take a law in the standard form or as a function, in the core split and in the metal reservoir.
-- O and Si: CALLIOPE has no $D$ law for O or Si, and `register_law` does not take them. What you can do: give their metal mass fractions as fixed numbers (`w_fixed` in the core split, `w_O_core` and `w_Si_core` in the metal reservoir), or use the exchange laws of the metal reservoir (`O_mode_core` or `Si_mode_core` = `'partition'`). An exchange law is an `exchange_KD` entry of a partition file: $K_D$ of the exchange with FeO or SiO$_2$ on the mole basis, with only the $a$, $b$ and $c$ terms and activity coefficients of 1; the [partition file reference](../Reference/partition_file.md#file-schema) gives the reactions. A law of your own for O or Si is not covered yet.
+- O and Si: CALLIOPE has no $D$ law for O or Si, and `register_law` and the core split do not take one. An O or Si fit goes into the metal reservoir as an `exchange_KD` entry of your own partition file, read with `load_partition_table(path)`: $\log_{10} K_D = a + b/T + c\,P/T$ of the exchange with FeO or SiO$_2$, on the mole basis, with activity coefficients of 1. Set `O_mode_core` or `Si_mode_core` to `'partition'` to use it; the [partition file reference](../Reference/partition_file.md#file-schema) gives the reactions, and [Add a new partition law](../Tutorials/partition_law.md) shows how to write your own file. This page has no worked example for O or Si. Otherwise, give their metal mass fractions as fixed numbers (`w_fixed` in the core split, `w_O_core` and `w_Si_core` in the metal reservoir).
 - The core split does not divide O and Si between core and mantle. Their bulk is the O and Si of the rock, and CALLIOPE has no silicate FeO and SiO$_2$ inventory of the mantle. The core split receives their metal mass fractions as `w_fixed`, and an O or Si in the bulk raises `ValueError`.
 
 A law that comes with CALLIOPE as a default needs changes to the code: [Make a law a default of CALLIOPE](../Tutorials/partition_law.md#make-a-law-a-default-of-calliope) lists them.
@@ -232,7 +245,7 @@ With a full covariance matrix, sample all its coefficients together with `rng.mu
 
 PROTEUS does not call the core split, and it does not pass `metal_mass`, so its runs have no CALLIOPE metal reservoir. No PROTEUS config option selects a metal-silicate partition law, so a law that you register has no effect in a PROTEUS run.
 
-The user sets the core composition by hand. Since PROTEUS 26.10.16, the config section `interior_energetics.aragog.core_module` holds 2 numbers for it, which PROTEUS passes to aragog only when `core_bc = 'core_module'`:
+The user sets the core composition by hand. In PROTEUS 26.10.16 and later, the config section `interior_energetics.aragog.core_module` holds 2 numbers for it, which PROTEUS passes to aragog only when `core_bc = 'core_module'`:
 
 - `light_element_fraction`: the mole fraction of light elements in the iron core. It lowers the melting curve by the factor $1 - \mathrm{depression} \cdot x$, so it acts only with `melting_curve = 'iron'` and `depression` above 0 (default 0); the `'quadratic'` curve does not read it.
 - `c_light`: the light-element mass fraction of the outer core. It sets the compositional buoyancy at the inner-core boundary, multiplied by `alpha_c`, so it acts only with `alpha_c` above 0 (default 0).
