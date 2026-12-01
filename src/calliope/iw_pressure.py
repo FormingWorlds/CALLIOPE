@@ -184,7 +184,8 @@ def _h21_set(T, P, coeffs):
 
 def _smooth_fcc_hcp(T, P, h, width=DP_FCC_HCP):
     """`h`, the `hirschmann` value at T [K] and P [GPa], with its fcc/hcp step blended over
-    `width` [GPa] around Eq. 18 at T >= 1000 K; unchanged elsewhere, and everywhere at width 0."""
+    `width` [GPa] around Eq. 18 at T >= 1000 K; unchanged elsewhere, and everywhere at width
+    0."""
     T, P = np.broadcast_arrays(T, P)
     x = P - sum(c * np.clip(T, *_H21_FCC_HCP_T_RANGE) ** k for k, c in enumerate(_H21_FCC_HCP))
     m = (T >= T_H21_MIN) & (np.abs(x) < width / 2)
@@ -317,9 +318,10 @@ def _sastre27(
 
 def sastre27_flags(T, P):
     """Bit mask per point of the limits that `sastre27` passes at T [K] and P [GPa] (FLAG_*).
-    The table, K14 and B1 bits apply only above the anchor in use: 100 GPa at T <= 3000 K, 66.509
-    GPa above. The B1 bit also needs a B1 part in the volume term, T < iron melting + DT_MELT / 2;
-    the melting curve rises with P, so the end point decides it for the whole integral."""
+    The table, K14 and B1 bits apply only above the anchor in use: 100 GPa at T <= 3000 K,
+    66.509 GPa above. The B1 bit also needs a B1 part in the volume term, T < iron melting +
+    DT_MELT / 2; the melting curve rises with P, so the end point decides it for the whole
+    integral."""
     T, P = _as_float(T, P)
     return _flags(T, P)
 

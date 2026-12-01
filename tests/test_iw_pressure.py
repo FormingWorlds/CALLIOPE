@@ -170,8 +170,7 @@ def test_slope_continuous_across_the_melting_curve_blend():
 @pytest.mark.physics_invariant
 def test_sastre27_rises_with_pressure_to_4_tpa_and_is_flagged_above():
     """log10 fO2 rises with P from the anchor to 4 TPa at every T from 1000 to 30000 K (V_FeO >
-    V_Fe there; the grid steps over the fcc/hcp step of 3000-3200 K, which
-    test_sastre27_keeps_the_hirschmann_fcc_hcp_step checks), where the polynomial turns over.
+    V_Fe there), where the polynomial turns over.
     Above 4 TPa the extrapolated K14 FeO becomes denser than Fe: at 1000 K the buffer peaks near
     7.8 TPa and falls toward 10 TPa, which FLAG_NOT_MONOTONIC marks."""
     P = np.geomspace(iw.P_ANCHOR_HOT, iw.P_MONOTONIC, 60)
@@ -558,7 +557,8 @@ def test_sastre27_computes_and_flags_outside_the_fe_table(T, P):
 def test_flags_mark_each_limit():
     """Flag bits: T outside 1000-3000 K (1), P > 136 GPa (2), P > 288 GPa (4), K14 FeO above 350
     GPa or 7000 K where the volume term is used (8), B1 FeO outside its field where the volume
-    term uses it (16), P > 4 TPa (32), outside the Fe table (64); none in the calibrated range."""
+    term uses it (16), P > 4 TPa (32), outside the Fe table (64); none in the calibrated
+    range."""
     f = iw.sastre27_flags
     assert int(f(2000.0, 50.0)) == 0
     assert int(f(700.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED  # below the H21 calibration too
@@ -897,9 +897,9 @@ def test_sastre27_keeps_the_fcc_hcp_step_below_1000_k_and_removes_it_above():
 def test_the_fcc_hcp_blend_changes_sastre27_by_the_documented_amounts():
     """Against `dp_fcc_hcp=0` (no blend) the blend changes `sastre27` by at most 0.0094 dex at
     1000-2000 K, 0.0093 at 2000-3000 K and 0.0105 at 3000-3200 K (grids of 10 K and 0.01 GPa),
-    and only within 2 GPa of Pb(T), except at 3000-3200 K: there the anchor value of the hot part
-    moves, which shifts every value above the window by the same amount, at most 0.0014 dex. At
-    1000 K the switch is a step in T of at most 0.0094 dex, inside the window only."""
+    and only within 2 GPa of Pb(T), except at 3000-3200 K: there the anchor value of the hot
+    part moves, which shifts every value above the window by the same amount, at most 0.0014
+    dex. At 1000 K the switch is a step in T of at most 0.0094 dex, inside the window only."""
     for (lo, hi), top in (
         ((1000, 2000), 0.0094),
         ((2000, 3000), 0.0093),

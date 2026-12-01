@@ -4,12 +4,13 @@ Invariants and contract clauses:
 
 - Every test runs with `derandomize=True`, so the examples repeat across runs.
 - Valid input (T in (0, 30000] K, P in [0, 12000] GPa): a finite value, flags in [0, 127], and
-  `hirschmann` itself at P <= 66.509 GPa, except within 2 GPa of its fcc/hcp boundary at T >= 1000 K.
+  `hirschmann` itself at P <= 66.509 GPa, except within 2 GPa of its fcc/hcp boundary at
+  T >= 1000 K.
 - Monotonic in P from the hot anchor to 4 TPa at 1000 to 30000 K, over steps of 1 GPa or more.
 - Invalid input raises for both `sastre27` and `sastre27_flags`: NaN, inf, T <= 0, P < 0
   (ValueError) and a bool where a number belongs (TypeError).
-- The blend widths `dp_anchor`, `dt_melt`, `dp_fcc_hcp` and `t_blend` accept finite values >= 0 (ascending for
-  `t_blend`) and raise ValueError for NaN, inf or a negative width.
+- The blend widths `dp_anchor`, `dt_melt`, `dp_fcc_hcp` and `t_blend` accept finite values >= 0
+  (ascending for `t_blend`) and raise ValueError for NaN, inf or a negative width.
 - `OxygenFugacity` accepts only the names in `FO2_MODELS`.
 - Bit 16 (B1 FeO outside its field) never clears as P grows at fixed T, and `p_feo_b1_top` is
   continuous with a slope of at most 63 MPa/K and lies below both Ozawa et al. lines.

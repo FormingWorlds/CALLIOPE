@@ -81,22 +81,22 @@ The reason for the lower anchor is the iron phase boundary in the fit. The fit h
 
 The plot shows `hirschmann` from 50 to 150 GPa: above 4300 K each line drops at 75 GPa, between the hot anchor (dotted) and the cold anchor (dashed). [Validation](../Validation/oxygen_fugacity.md#the-drop-of-the-hirschmann-fit-at-75-gpa-above-4300-k) gives the tested values.
 
-Three blends remove the kinks and steps of the 2-anchor rule and of the melting curve. Each is a C1 smoothstep: a blend that keeps both the value and the slope continuous.
+Four blends remove the kinks and steps of the 2-anchor rule, of the melting curve and of the Hirschmann fit at its fcc/hcp boundary. Each is a C1 smoothstep: a blend that keeps both the value and the slope continuous.
 
 - The slope changes from the fit to the volume term over the 10 GPa above the anchor (`DP_ANCHOR`).
 - The 2 anchors blend over 3000 to 3200 K (`T_ANCHOR_BLEND`).
 - Solid changes to liquid over 200 K around the melting curve (`DT_MELT`).
+- From 1000 K the fcc/bcc and hcp sets of the Hirschmann fit blend over 4 GPa around its fcc/hcp boundary (`DP_FCC_HCP`).
 
 The widths are a smoothing choice, not physics; their effect on the buffer is checked in [Validation](../Validation/oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27).
 
-### The step that `sastre27` keeps below the anchor
+### The fcc/hcp step of the Hirschmann fit
 
-Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`. So `sastre27` also keeps the step of the fit at its fcc/hcp boundary:
+Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`, except near the boundary between the fcc/bcc and hcp sets of the fit (Eq. 18), where `hirschmann` has a step:
 
-- Below 1000 K the boundary is held at 19.9 GPa, and the step is a rise that grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values have the flag `FLAG_T_EXTRAPOLATED` (bit 1, see [Limits and flags](#limits-and-flags)).
-- Between 1000 and 3000 K the step is up to 0.019 dex, a rise at the cool end and a drop at the hot end.
-- Between 3000 and 3200 K the boundary lies just above the hot anchor, at 66.5 to 69 GPa. `sastre27` keeps the step times the weight of the cold anchor in the blend, a drop of at most 0.02 dex (at 3030 K), 0.005 dex at 3150 K and none at 3200 K.
-- Above 3200 K the boundary lies above the hot anchor, and `sastre27` has no step.
+- From 1000 K `sastre27` blends the 2 sets over 2 GPa on each side of the boundary, so it has no step there. The blend changes it by at most 0.0094 dex between 1000 and 2000 K, 0.0093 dex between 2000 and 3000 K and 0.0105 dex between 3000 and 3200 K. Between 3000 and 3200 K the boundary lies just above the hot anchor, so the anchor value moves too, and every value above the window moves by at most 0.0014 dex.
+- Below 1000 K the boundary is held at 19.9 GPa, and `sastre27` keeps the step of the fit, a rise that grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values carry the flag `FLAG_T_EXTRAPOLATED` (bit 1, see [Limits and flags](#limits-and-flags)).
+- At 1000 K the change from the kept step to the blend is a step in $T$ of at most 0.0094 dex, within 2 GPa of 19.9 GPa.
 
 ### Limits and flags
 
