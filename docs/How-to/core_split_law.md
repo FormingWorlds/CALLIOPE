@@ -264,6 +264,7 @@ Any other exception from the function ends the split at once.
 
 ## Where to go next
 
+- [Start here: partition laws](partition_laws_start.md): the reading order, how the same law reaches the metal reservoir, and what works for O and Si.
 - [Partition file reference](../Reference/partition_file.md#named-laws-and-the-core-split): every argument of `register_law` and `split_core_mantle`.
 - [Add a new partition law](../Tutorials/partition_law.md): a new law for the metal reservoir of the solve, and what to change in the code for a law in a new form.
 - [Core and mantle split](../Explanations/core_split.md): the physics of the split.
