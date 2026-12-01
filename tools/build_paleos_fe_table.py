@@ -1,16 +1,18 @@
-"""Build `src/calliope/data/paleos_fe_volumes.npz`: PALEOS Fe volumes for the `sastre27` IW buffer.
+"""Build `src/calliope/data/paleos_fe_volumes.npz`: PALEOS Fe volumes for the `sastre27` buffer.
 
 The table holds log10 of the molar volume [cm3/mol] of hcp Fe (`HcpIronEos`: Miozzi et al. 2020
 and Hakim et al. 2018) and of liquid Fe (`Luo24`: Luo et al. 2024) on a (log10 P [GPa],
 log10 T [K]) grid, both phases at every point (metastable where the other is stable), and the
 PALEOS melting curve `T_melt_Fe` on a pressure grid, which a test compares with the re-typed
-Anzellini et al. (2013) curve of `calliope.iw_pressure`. A volume that PALEOS cannot give (hcp far
-above melting, liquid at low T) is filled by linear extrapolation of log V in log T
-where the buffer gives that phase zero weight; the build stops if one is missing within DT_MELT of where the buffer uses it.
+Anzellini et al. (2013) curve of `calliope.iw_pressure`. A volume that PALEOS cannot give
+(hcp far above melting, liquid at low T) is filled by linear extrapolation of log V in log T
+where the buffer gives that phase zero weight; the build stops if one is missing within DT_MELT
+of where the buffer uses it, inside a row, or in a row with fewer than 2 valid cells.
 
 Usage (PALEOS checked out at the commit recorded in the file):
     python tools/build_paleos_fe_table.py --paleos /path/to/PALEOS --n-p 41 --n-t 31
-    python tools/build_paleos_fe_table.py --paleos /path/to/PALEOS --check   # interpolation error
+    python tools/build_paleos_fe_table.py --paleos /path/to/PALEOS --check  # interpolation
+    python tools/build_paleos_fe_table.py --paleos /path/to/PALEOS --out x.npz  # elsewhere
 """
 
 from __future__ import annotations
@@ -22,15 +24,27 @@ from pathlib import Path
 
 import numpy as np
 
-OUT = (
-    Path(__file__).resolve().parents[1] / 'src' / 'calliope' / 'data' / 'paleos_fe_volumes.npz'
-)
+SRC = Path(__file__).resolve().parents[1] / 'src'
+OUT = SRC / 'calliope' / 'data' / 'paleos_fe_volumes.npz'
 M_FE = 55.845  # g/mol, as PALEOS
 P_LO, P_HI = 60.0, 1.0e4  # GPa: below the lowest anchor (66.509 GPa) to the top of the buffer
 T_LO, T_HI = 300.0, 30000.0  # K
 
 
 def paleos(path):
+    """Import `paleos.iron_eos` from a PALEOS checkout and this CALLIOPE tree.
+
+    Parameters
+    ----------
+    path : Path
+        PALEOS checkout.
+
+    Returns
+    -------
+    module, str
+        `paleos.iron_eos` and the commit of the checkout.
+    """
+    sys.path.insert(0, str(SRC))
     sys.path.insert(0, str(path))
     from paleos import iron_eos
 
@@ -44,7 +58,7 @@ def paleos(path):
 
 
 def _v(eos, p, t):
-    """PALEOS molar volume [cm3/mol] at p [GPa], t [K], or NaN where the EOS has no solution."""
+    """PALEOS molar volume [cm3/mol] of `eos` at p [GPa] and t [K], or NaN where it has none."""
     try:
         with np.errstate(all='ignore'):
             return M_FE / eos.density(p * 1e9, t) * 1e3
@@ -53,11 +67,19 @@ def _v(eos, p, t):
 
 
 def _extend(v, lt):
-    """Fill missing cells of each pressure row by linear extrapolation of log V in log T from
-    the 2 nearest valid cells, so the cubic spline stays smooth next to the gap."""
+    """Fill the missing cells at the ends of each pressure row of `v` by linear extrapolation
+    of log V in log T (`lt`) from the 2 nearest valid cells, so the cubic spline stays smooth.
+
+    Raises
+    ------
+    SystemExit
+        A row has fewer than 2 valid cells, or a missing cell between 2 valid ones.
+    """
     lv = np.log10(v)
-    for row in lv:
+    for i, row in enumerate(lv):
         ok = np.flatnonzero(np.isfinite(row))
+        if ok.size < 2 or ok[-1] - ok[0] + 1 != ok.size:
+            raise SystemExit(f'pressure row {i}: fewer than 2 PALEOS volumes, or a gap inside')
         for k in np.flatnonzero(~np.isfinite(row)):
             a, b = ok[:2] if k < ok[0] else ok[-2:]
             row[k] = row[a] + (row[b] - row[a]) * (lt[k] - lt[a]) / (lt[b] - lt[a])
@@ -65,13 +87,21 @@ def _extend(v, lt):
 
 
 def volumes(fe, P, T):
+    """hcp and liquid Fe volumes [cm3/mol] of `fe` on the grid P [GPa] x T [K], NaN where PALEOS
+    has none."""
     hcp, liq = fe.get_iron_eos('solid-epsilon'), fe.get_iron_eos('liquid')
     return (np.array([[_v(e, p, t) for t in T] for p in P]) for e in (hcp, liq))
 
 
-def build(path, n_p, n_t):
+def build(path, n_p, n_t, out=OUT):
+    """Write the table of PALEOS at `path` on an `n_p` x `n_t` (log P, log T) grid to `out`.
+
+    Raises
+    ------
+    SystemExit
+        PALEOS gives no volume where the buffer needs one, or neither phase at a grid point.
+    """
     fe, sha = paleos(path)
-    sys.path.insert(0, str(OUT.parents[2] / 'src'))
     from calliope.iw_pressure import DT_MELT
 
     lp = np.linspace(np.log10(P_LO), np.log10(P_HI), n_p)
@@ -92,7 +122,7 @@ def build(path, n_p, n_t):
     bad = bad_h | bad_l
     p_tm = np.geomspace(P_LO, P_HI, 200)
     np.savez_compressed(
-        OUT,
+        out,
         log10_P=lp,
         log10_T=lt,
         log10_V_hcp=np.log10(vh).astype(np.float32),
@@ -102,20 +132,21 @@ def build(path, n_p, n_t):
         provenance=np.array(
             f'PALEOS https://github.com/maraattia/PALEOS commit {sha}; '
             f'tools/build_paleos_fe_table.py --n-p {n_p} --n-t {n_t}; '
-            f'{int(bad_l.sum())} liquid and {int(bad_h.sum())} hcp cells without a PALEOS solution, filled by extrapolation in log T where the buffer gives them zero weight'
+            f'{int(bad_l.sum())} liquid and {int(bad_h.sum())} hcp cells without a PALEOS '
+            'solution, filled by extrapolation in log T where the buffer gives them zero weight'
         ),
     )
-    print(
-        f'wrote {OUT} ({OUT.stat().st_size} bytes), grid {n_p} x {n_t}, filled {int(bad.sum())}'
-    )
+    size = Path(out).stat().st_size
+    print(f'wrote {out} ({size} bytes), grid {n_p} x {n_t}, filled {int(bad.sum())}')
 
 
 def check(path):
-    """Interpolation error of the table: volumes and sastre27 against PALEOS evaluated directly."""
+    """Print the interpolation error of the table: volumes and `sastre27` against PALEOS
+    evaluated directly at random points."""
     fe, _ = paleos(path)
-    sys.path.insert(0, str(OUT.parents[2] / 'src'))
     import calliope.iw_pressure as iw
 
+    print('calliope from', iw.__file__)
     rng = np.random.default_rng(0)
     P = 10 ** rng.uniform(np.log10(66.6), np.log10(P_HI), 400)
     T = 10 ** rng.uniform(np.log10(1000.0), np.log10(T_HI), 400)
@@ -123,18 +154,16 @@ def check(path):
         np.array([_v(e, p, t) for p, t in zip(P, T)])
         for e in (fe.get_iron_eos('solid-epsilon'), fe.get_iron_eos('liquid'))
     )
-    print(
-        'max rel V error hcp %.2e liquid %.2e (where PALEOS has a solution)'
-        % (
-            np.nanmax(abs(iw.fe_volume(P, T, 'solid') / vh - 1)),
-            np.nanmax(abs(iw.fe_volume(P, T, 'liquid') / vl - 1)),
+    used = {
+        'solid': T < iw.t_melt_fe(P) + iw.DT_MELT / 2,
+        'liquid': T > iw.t_melt_fe(P) - iw.DT_MELT / 2,
+    }
+    for ph, ref_v in (('solid', vh), ('liquid', vl)):
+        err = abs(iw.fe_volume(P, T, ph) / ref_v - 1)
+        print(
+            'max rel V error %s %.2e where the buffer uses it, %.2e at all solved points'
+            % (ph, np.nanmax(np.where(used[ph], err, np.nan)), np.nanmax(err))
         )
-    )
-    table_fe = iw.fe_volume
-    direct = {'solid': fe.get_iron_eos('solid-epsilon'), 'liquid': fe.get_iron_eos('liquid')}
-    iw.fe_volume = lambda p, t, ph: np.nan_to_num(
-        np.vectorize(lambda a, b: _v(direct[ph], a, b))(p, t), nan=1.0
-    )  # NaN only at zero weight
     pts = [
         (4000.0, 136.0),
         (5000.0, 136.0),
@@ -152,8 +181,15 @@ def check(path):
             10 ** rng.uniform(np.log10(66.6), np.log10(P_HI), 30),
         )
     ]
-    ref = [float(iw.sastre27(t, p)) for t, p in pts]
-    iw.fe_volume = table_fe
+    table_fe = iw.fe_volume
+    direct = {'solid': fe.get_iron_eos('solid-epsilon'), 'liquid': fe.get_iron_eos('liquid')}
+    iw.fe_volume = lambda p, t, ph: np.nan_to_num(
+        np.vectorize(lambda a, b: _v(direct[ph], a, b))(p, t), nan=1.0
+    )  # NaN only at zero weight
+    try:
+        ref = [float(iw.sastre27(t, p)) for t, p in pts]
+    finally:
+        iw.fe_volume = table_fe
     err = [abs(float(iw.sastre27(t, p)) - r) for (t, p), r in zip(pts, ref)]
     print(
         'max |sastre27 table - direct| = %.2e log units at %s'
@@ -167,5 +203,6 @@ if __name__ == '__main__':
     ap.add_argument('--n-p', type=int, default=41)
     ap.add_argument('--n-t', type=int, default=31)
     ap.add_argument('--check', action='store_true')
+    ap.add_argument('--out', type=Path, default=OUT)
     a = ap.parse_args()
-    check(a.paleos) if a.check else build(a.paleos, a.n_p, a.n_t)
+    check(a.paleos) if a.check else build(a.paleos, a.n_p, a.n_t, a.out)

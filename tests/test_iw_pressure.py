@@ -1058,6 +1058,27 @@ def test_packaged_fe_table_is_complete_and_matches_its_provenance():
     assert 'PALEOS' in prov and 'commit' in prov
 
 
+PALEOS_OFFGRID = Path(__file__).parent / 'data' / 'paleos_fe_offgrid.csv'
+
+
+def test_packaged_fe_table_matches_paleos_off_its_grid():
+    """At 11 points between the grid nodes, where `sastre27` uses the phase (6 hcp below and 5
+    liquid above the melting curve, 100 GPa to 8 TPa, 1500 to 29000 K), the spline of the table
+    equals PALEOS evaluated directly at the pinned commit within 1e-4 relative."""
+    rows = np.loadtxt(PALEOS_OFFGRID, delimiter=',', skiprows=3, dtype=str)
+    phase, (P, T, V) = rows[:, 0], rows[:, 1:].astype(float).T
+    with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
+        lp, lt = d['log10_P'], d['log10_T']
+    assert np.min(np.abs(np.log10(P)[:, None] - lp)) > 1e-3  # off the grid in P and T
+    assert np.min(np.abs(np.log10(T)[:, None] - lt)) > 1e-3
+    melt = iw.t_melt_fe(P)
+    solid = phase == 'solid'
+    assert np.all(T[solid] < melt[solid]) and np.all(T[~solid] > melt[~solid])
+    for ph in ('solid', 'liquid'):
+        m = phase == ph
+        np.testing.assert_allclose(iw.fe_volume(P[m], T[m], ph), V[m], rtol=1e-4, atol=0)
+
+
 def test_volume_slope_takes_lists_and_scalars_like_arrays():
     """`volume_slope` takes lists and scalars as `t_melt_fe`, `fe_volume` and `feo_volume`
     do."""
