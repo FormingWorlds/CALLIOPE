@@ -51,7 +51,7 @@ When CALLIOPE is called from PROTEUS, the wrapper in `proteus.outgas.calliope` s
 
 ### Optional: metal reservoir
 
-These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). Without the key `metal_mass`, the solve has no metal and does not read the other keys. With `metal_mass` present, also with 0, the solve checks every metal key that is present, except `partition_table`, and raises `ValueError` for a bad value; with 0 it adds no metal. The [partition file reference](../Reference/partition_file.md#inputs-in-ddict) gives the default, the allowed range and the rules of each key.
+These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). Without the key `metal_mass`, the solve has no metal and does not read the other keys. With `metal_mass` present, also with 0, the solve checks every metal key that is present, except `partition_table`, and raises `ValueError` for a bad value; with 0 it adds no metal. With `metal_mass` above 0 it checks the laws of `partition_table` that it uses before the first pass, and raises `PartitionTableError` for a bad law. The [partition file reference](../Reference/partition_file.md#inputs-in-ddict) gives the default, the allowed range and the rules of each key.
 
 | Key | Type | Units | Meaning |
 |---|---|---|---|
@@ -63,7 +63,7 @@ These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir]
 | `w_O_core`, `w_Si_core` | float | mass fraction | O and Si of the metal in `'fixed'` mode, and the start metal in `'partition'` mode. Default 0. |
 | `silicate_oxides` | dict | wt% | Melt composition by oxide. Default KLB-1. |
 | `silicate_nbo_t` | float | n/a | NBO/T of the melt. Default 2.6. |
-| `partition_table` | dict | n/a | A table from `calliope.metal.load_partition_table`. Default: the packaged placeholder file. |
+| `partition_table` | dict | n/a | A table from `calliope.metal.partition_table` or `load_partition_table`, checked before the first pass. Default: the packaged placeholder file. |
 | `tol_w_core` | float | n/a | Relative change of each metal mass fraction between 2 passes at which the loop on the metal composition stops. Default 1e-6. |
 
 ## The `target` dictionary
