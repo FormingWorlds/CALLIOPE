@@ -70,6 +70,7 @@ def test_sastre27_dispatcher_is_the_hirschmann_dispatcher_at_1_bar():
     for T in (700.0, 1473.0, 3000.0, 8149.0, 12000.0):
         for shift in (-4.0, 0.0, 2.5):
             assert s(T, shift) == h(T, shift)
+    assert s.callmodel.__func__ is OxygenFugacity._hirschmann_1bar  # not the P-dependent method
     assert s(2000.0, 1.0) - s(2000.0, 0.0) == pytest.approx(1.0, abs=1e-12)
 
 
@@ -539,3 +540,97 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
 
     validation_plot(profiles, 'iw_pressure_sastre27_profiles')
     validation_plot(step, 'iw_pressure_hirschmann_held_boundary_step')
+
+
+@pytest.mark.parametrize(
+    'bit, T, P, axis, sign',
+    [
+        (1, 3000.0, 50.0, 'T', 1),
+        (2, 2500.0, 136.0, 'P', 1),
+        (4, 2500.0, 288.0, 'P', 1),
+        (16, 2500.0, 255.0, 'P', 1),
+        (8, 2500.0, 350.0, 'P', 1),
+        (8, 7000.0, 100.0, 'T', 1),
+        (8, 8000.0, iw.P_ANCHOR_HOT, 'P', 1),
+        (32, 2500.0, 4000.0, 'P', 1),
+        (64, 2500.0, 1.0e4, 'P', 1),
+        (64, 30000.0, 100.0, 'T', 1),
+        (64, 300.0, 100.0, 'T', -1),
+    ],
+    ids=[
+        'T3000',
+        'P136',
+        'P288',
+        'P255',
+        'K14-P350',
+        'K14-T7000',
+        'K14-anchor',
+        'P4000',
+        'table-P',
+        'table-Thi',
+        'table-Tlo',
+    ],
+)
+def test_each_flag_switches_at_its_documented_limit(bit, T, P, axis, sign):
+    """Each bit is clear at its documented limit and 1 % on the inner side, and set 1 % on the
+    outer side (the limits are typed here, not read from the module, except the hot anchor,
+    which test_anchor_and_blend_widths_are_the_documented_values pins). K14-anchor: bit 8 is
+    clear at the hot anchor pressure itself, where the volume term is not used."""
+
+    def flag(scale):
+        t, p = (T * scale, P) if axis == 'T' else (T, P * scale)
+        return int(iw.sastre27_flags(t, p)) & bit
+
+    assert flag(1.0) == 0
+    assert flag(1.0 - 0.01 * sign) == 0
+    assert flag(1.0 + 0.01 * sign) == bit
+
+
+def test_anchor_and_blend_widths_are_the_documented_values():
+    """The hot anchor is Hirschmann (2021) Eq. 18 at 3000 K (66.509 GPa), and the blend widths
+    give the sensitivity table of the explanation page at 8428 K and 1230 GPa: DP_ANCHOR 5 or
+    20 GPa changes log10 fO2 by -0.078 or +0.175, no blends at all by -0.151 (half the last
+    printed digit as tolerance)."""
+    assert iw.P_ANCHOR_HOT == pytest.approx(66.509, abs=5e-4)
+    assert iw.P_ANCHOR_COLD == pytest.approx(100.0, abs=1e-12)
+    assert (iw.DP_ANCHOR, iw.DT_MELT) == pytest.approx((10.0, 200.0), abs=1e-12)
+    assert iw.T_ANCHOR_BLEND == pytest.approx((3000.0, 3200.0), abs=1e-12)
+    base = float(iw.sastre27(8428.0, 1230.0))
+    change = [
+        float(iw.sastre27(8428.0, 1230.0, **kw)) - base
+        for kw in (
+            {'dp_anchor': 5.0},
+            {'dp_anchor': 20.0},
+            {'dp_anchor': 0.0, 'dt_melt': 0.0, 't_blend': (3000.0, 3000.0)},
+        )
+    ]
+    assert change == pytest.approx([-0.078, 0.175, -0.151], abs=5e-4)
+
+
+def test_melt_blend_is_centred_on_the_iron_melting_curve():
+    """The solid-to-liquid blend spans T_m - 100 K to T_m + 100 K: pure solid volumes at the
+    lower end, pure liquid at the upper end, and the mean of the two at T_m itself."""
+    P = 330.0
+    Tm = float(iw.t_melt_fe(P))
+    step = lambda T: float(iw.volume_slope(P, T, dt_melt=0.0))  # noqa: E731
+    assert float(iw.volume_slope(P, Tm - 100.0)) == pytest.approx(step(Tm - 100.0), rel=1e-9)
+    assert float(iw.volume_slope(P, Tm + 100.0)) == pytest.approx(step(Tm + 100.0), rel=1e-9)
+    solid, liquid = step(Tm), step(Tm * (1 + 1e-12))
+    assert float(iw.volume_slope(P, Tm)) == pytest.approx(0.5 * (solid + liquid), rel=1e-6)
+    assert abs(liquid / solid - 1) > 0.01  # the two phases differ, so the checks discriminate
+
+
+@pytest.mark.parametrize('phase, key', [('solid', 'log10_V_hcp'), ('liquid', 'log10_V_liq')])
+def test_fe_volume_reproduces_the_stored_nodes_and_holds_the_edge_outside(phase, key):
+    """At the corner and an inner node of the packaged PALEOS table, `fe_volume` returns the
+    stored value; outside the table it returns the value of the nearest edge."""
+    with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
+        lp, lt, lv = d['log10_P'], d['log10_T'], d[key].astype(float)
+    for i, j in ((0, 0), (-1, -1), (-1, 0), (0, -1), (20, 15)):
+        got = float(iw.fe_volume(10 ** lp[i], 10 ** lt[j], phase))
+        assert got == pytest.approx(10 ** lv[i, j], rel=1e-9)
+    edge = float(iw.fe_volume(10 ** lp[-1], 3000.0, phase))
+    assert float(iw.fe_volume(2.0e4, 3000.0, phase)) == pytest.approx(edge, rel=1e-12)
+    for t_out, t_edge in ((200.0, 10 ** lt[0]), (4.0e4, 10 ** lt[-1])):
+        got = float(iw.fe_volume(500.0, t_out, phase))
+        assert got == pytest.approx(float(iw.fe_volume(500.0, t_edge, phase)), rel=1e-12)
