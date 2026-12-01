@@ -54,6 +54,18 @@ M_FE, M_FEO = 55.845, 71.844  # g/mol
 FROZEN = Path(__file__).parent / 'data' / 'hirschmann_reference_values.json'
 
 
+def _pb(T):
+    """Eq. 18 fcc/hcp boundary of `hirschmann` [GPa], with T held to 1000-4300 K as it does."""
+    Tb = np.clip(T, *_H21_FCC_HCP_T_RANGE)
+    return _H21_FCC_HCP[0] + _H21_FCC_HCP[1] * Tb + _H21_FCC_HCP[2] * Tb * Tb
+
+
+def _outside_window(T, P):
+    """True where `sastre27` leaves the fcc/hcp step of `hirschmann` alone: below 1000 K, or
+    2 GPa or more from Pb(T)."""
+    return (np.asarray(T) < 1000.0) | (np.abs(P - _pb(T)) >= 2.0)
+
+
 def _slopes(f, x, h):
     """One-sided slopes of f below and above x."""
     return (f(x) - f(x - h)) / h, (f(x + h) - f(x)) / h
@@ -88,12 +100,14 @@ def test_sastre27_dispatcher_is_the_hirschmann_dispatcher_at_1_bar():
 @pytest.mark.physics_invariant
 def test_sastre27_equals_hirschmann_below_the_anchor_and_departs_above():
     """Below the anchor the new buffer is `hirschmann` itself (bit for bit): P <= 66.509 GPa at
-    any T, P <= 100 GPa at T <= 3000 K. Above, it departs; at 1230 GPa the polynomial gives
-    about -14455 and the new buffer a positive log10 fO2 (scale window)."""
+    any T, P <= 100 GPa at T <= 3000 K, except within 2 GPa of the fcc/hcp boundary at T >= 1000
+    K. Above, it departs; at 1230 GPa the polynomial gives about -14455 and the new buffer a
+    positive log10 fO2 (scale window)."""
     of = OxygenFugacity('hirschmann')
     for T in (1000.0, 2500.0, 3000.0, 3100.0, 5000.0, 8428.0):
         top = 100.0 if T <= 3000.0 else iw.P_ANCHOR_HOT
         P = np.linspace(1e-4, top, 9)
+        P = P[_outside_window(T, P)]
         np.testing.assert_array_equal(iw.sastre27(T, P), of.hirschmann(T, P * 1e4))
     assert of.sastre27(5000.0, 1.0e6) != of.hirschmann(5000.0, 1.0e6)  # 100 GPa, above 66.509
     deep = float(of.sastre27(8428.0, 1.23e7))
@@ -760,14 +774,20 @@ def test_fe_volume_reproduces_the_stored_nodes_and_holds_the_edge_outside(phase,
 @pytest.mark.physics_invariant
 def test_method_path_is_hirschmann_bit_for_bit_below_the_anchor():
     """`OxygenFugacity.sastre27(T, P_bar)` returns `hirschmann(T, P_bar)` bit for bit below the
-    anchor, also where a bar to GPa to bar round trip would cross the Eq. 18 boundary."""
+    anchor outside the window of the fcc/hcp blend, and the module value inside it. At the 2
+    points where a bar to GPa to bar round trip crosses the Eq. 18 boundary the value is
+    continuous."""
     h, s = OxygenFugacity('hirschmann'), OxygenFugacity('sastre27')
     rng = np.random.default_rng(7)
     for T, top in ((1500.0, 1.0e6), (2500.0, 1.0e6), (3500.0, iw.P_ANCHOR_HOT * 1e4)):
         Pb = rng.uniform(1.0, top, 4000)
-        np.testing.assert_array_equal(s.sastre27(T, Pb), h.hirschmann(T, Pb))
+        out = _outside_window(T, Pb * 1e-4)
+        assert 0 < np.sum(~out) < len(Pb)
+        np.testing.assert_array_equal(s.sastre27(T, Pb)[out], h.hirschmann(T, Pb)[out])
+        np.testing.assert_array_equal(s.sastre27(T, Pb)[~out], iw.sastre27(T, Pb * 1e-4)[~out])
     for T, Pb in ((1944.72, 469597.98), (2979.90, 662421.08)):
-        assert s.sastre27(T, Pb) == h.hirschmann(T, Pb)
+        y = s.sastre27(T, np.array([Pb * (1 - 1e-12), Pb, Pb * (1 + 1e-12)]))
+        assert np.ptp(y) < 1e-9
 
 
 @pytest.mark.physics_invariant
@@ -850,20 +870,51 @@ def test_sastre27_values_at_the_documented_points_and_against_adaptive_quadratur
 
 
 @pytest.mark.physics_invariant
-def test_sastre27_keeps_the_hirschmann_fcc_hcp_step():
+def test_sastre27_keeps_the_fcc_hcp_step_below_1000_k_and_removes_it_above():
     """`hirschmann` steps at its Eq. 18 boundary Pb(T) (above 0.005 dex at each tested T; below
-    1000 K the boundary is held at 19.88 GPa and the step grows, 0.19 dex at 800 K).
-    Below the anchor `sastre27` keeps that step unchanged; at 3000-3200 K Pb lies above the hot
-    anchor and `sastre27` keeps the fraction 1 - w of it, w the weight of the hot anchor."""
+    1000 K the boundary is held at 19.88 GPa and the step grows, 0.19 dex at 800 K). Below 1000
+    K `sastre27` keeps that step bit for bit; from 1000 K it blends the 2 sets over
+    DP_FCC_HCP = 4 GPa around Pb, so the step is gone, also at 3000-3200 K, where Pb lies above
+    the hot anchor."""
     h = OxygenFugacity('hirschmann').hirschmann
-    x0, x1, x2 = _H21_FCC_HCP
-    for T in (450.0, 800.0, 1500.0, 2500.0, 3000.0, 3050.0, 3100.0, 3150.0):
-        Tb = np.clip(T, *_H21_FCC_HCP_T_RANGE)  # hirschmann holds Eq. 18 to 1000-4300 K
-        Pb = x0 + x1 * Tb + x2 * Tb * Tb
+    for T in (450.0, 800.0, 999.0, 1000.0, 1500.0, 2500.0, 3000.0, 3050.0, 3100.0, 3150.0):
+        Pb = float(_pb(T))
         jump_h = float(h(T, (Pb + 1e-6) * 1e4) - h(T, (Pb - 1e-6) * 1e4))
         jump_s = float(iw.sastre27(T, Pb + 1e-6) - iw.sastre27(T, Pb - 1e-6))
         assert abs(jump_h) > 5e-3
-        assert jump_s == pytest.approx((1 - float(iw._weight(T))) * jump_h, abs=1e-5)
+        if T < 1000.0:
+            assert jump_s == jump_h
+        else:
+            assert abs(jump_s) < 1e-5
+
+
+@pytest.mark.physics_invariant
+def test_the_fcc_hcp_blend_changes_sastre27_by_the_documented_amounts():
+    """Against `dp_fcc_hcp=0` (no blend) the blend changes `sastre27` by at most 0.0094 dex at
+    1000-2000 K, 0.0093 at 2000-3000 K and 0.0105 at 3000-3200 K (grids of 10 K and 0.01 GPa),
+    and only within 2 GPa of Pb(T), except at 3000-3200 K: there the anchor value of the hot part
+    moves, which shifts every value above the window by the same amount, at most 0.0014 dex. At
+    1000 K the switch is a step in T of at most 0.0094 dex, inside the window only."""
+    for (lo, hi), top in (
+        ((1000, 2000), 0.0094),
+        ((2000, 3000), 0.0093),
+        ((3000, 3200), 0.0105),
+    ):
+        T = np.arange(lo, hi + 1, 10.0)[:, None]
+        P = _pb(T) + np.linspace(-2.5, 2.5, 501)
+        d = np.abs(iw.sastre27(T, P) - iw.sastre27(T, P, dp_fcc_hcp=0.0))
+        assert np.max(d) == pytest.approx(top, abs=2e-4)
+        if hi <= 3000:
+            assert np.max(d[np.abs(P - _pb(T)) >= 2.0]) == 0.0
+    T = np.arange(3000.0, 3201.0, 10.0)[:, None]
+    P = np.array([75.0, 100.0, 300.0, 1230.0])
+    shift = iw.sastre27(T, P) - iw.sastre27(T, P, dp_fcc_hcp=0.0)
+    np.testing.assert_allclose(shift, shift[:, :1], rtol=0, atol=1e-12)  # one offset per T
+    assert np.max(np.abs(shift)) == pytest.approx(0.0014, abs=1e-4)
+    P = _pb(1000.0) + np.linspace(-3.0, 3.0, 601)
+    step = np.abs(iw.sastre27(1000.0, P) - iw.sastre27(np.nextafter(1000.0, 0.0), P))
+    assert np.max(step) == pytest.approx(0.0094, abs=2e-4)
+    assert np.max(step[np.abs(P - _pb(1000.0)) >= 2.0]) < 1e-9
 
 
 def test_iron_melting_curve_at_the_triple_point():

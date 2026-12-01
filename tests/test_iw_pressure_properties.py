@@ -4,12 +4,11 @@ Invariants and contract clauses:
 
 - Every test runs with `derandomize=True`, so the examples repeat across runs.
 - Valid input (T in (0, 30000] K, P in [0, 12000] GPa): a finite value, flags in [0, 127], and
-  `hirschmann` itself at P <= 66.509 GPa.
-- Monotonic in P from the hot anchor to 4 TPa at 1000 to 30000 K, over steps of 1 GPa or more
-  (the inherited fcc/hcp step at 3000-3200 K is at most 0.02 dex).
+  `hirschmann` itself at P <= 66.509 GPa, except within 2 GPa of its fcc/hcp boundary at T >= 1000 K.
+- Monotonic in P from the hot anchor to 4 TPa at 1000 to 30000 K, over steps of 1 GPa or more.
 - Invalid input raises for both `sastre27` and `sastre27_flags`: NaN, inf, T <= 0, P < 0
   (ValueError) and a bool where a number belongs (TypeError).
-- The blend widths `dp_anchor`, `dt_melt` and `t_blend` accept finite values >= 0 (ascending for
+- The blend widths `dp_anchor`, `dt_melt`, `dp_fcc_hcp` and `t_blend` accept finite values >= 0 (ascending for
   `t_blend`) and raise ValueError for NaN, inf or a negative width.
 - `OxygenFugacity` accepts only the names in `FO2_MODELS`.
 - Bit 16 (B1 FeO outside its field) never clears as P grows at fixed T, and `p_feo_b1_top` is
@@ -56,7 +55,12 @@ def test_valid_input_gives_a_finite_value_and_flags(T, P):
     assert math.isfinite(y)
     f = int(iw.sastre27_flags(T, P))
     assert 0 <= f <= 127
-    if P <= iw.P_ANCHOR_HOT:
+    x0, x1, x2 = iw._H21_FCC_HCP
+    Tb = min(max(T, 1000.0), -x1 / (2 * x2))
+    far = (
+        T < 1000.0 or abs(P - (x0 + x1 * Tb + x2 * Tb * Tb)) >= 2.0
+    )  # outside the fcc/hcp blend
+    if P <= iw.P_ANCHOR_HOT and far:
         assert y == float(OxygenFugacity('hirschmann').hirschmann(T, P * 1e4))
 
 
@@ -70,8 +74,7 @@ def test_valid_input_gives_a_finite_value_and_flags(T, P):
 @settings(derandomize=True, deadline=None, max_examples=40)
 def test_rises_with_pressure_between_any_two_pressures(T, P1, P2):
     """log10 fO2 at the higher of 2 pressures (1 GPa apart or more) is the larger, and
-    neither carries FLAG_NOT_MONOTONIC (the 0.02 dex fcc/hcp step at 3000-3200 K is smaller
-    than the rise over 1 GPa)."""
+    neither carries FLAG_NOT_MONOTONIC."""
     lo, hi = sorted((P1, P2))
     lo = min(lo, hi - 1.0)
     y = iw.sastre27(T, np.array([lo, hi]))
@@ -111,7 +114,9 @@ def test_bool_input_raises_type_error(bad, first):
 
 
 @given(
-    name=st.sampled_from(['dp_anchor', 'dt_melt', 't_blend_lo', 't_blend_hi', 't_blend_order']),
+    name=st.sampled_from(
+        ['dp_anchor', 'dt_melt', 'dp_fcc_hcp', 't_blend_lo', 't_blend_hi', 't_blend_order']
+    ),
     bad=BAD_WIDTH,
 )
 @settings(derandomize=True, deadline=None, max_examples=40)
@@ -121,6 +126,7 @@ def test_invalid_blend_width_raises(name, bad):
     kw = {
         'dp_anchor': {'dp_anchor': bad},
         'dt_melt': {'dt_melt': bad},
+        'dp_fcc_hcp': {'dp_fcc_hcp': bad},
         't_blend_lo': {'t_blend': (bad, 3200.0)},
         't_blend_hi': {'t_blend': (3000.0, bad)},
         't_blend_order': {'t_blend': (3200.0, 3000.0)},
@@ -132,15 +138,16 @@ def test_invalid_blend_width_raises(name, bad):
 @given(
     dp=st.floats(min_value=0.0, max_value=50.0),
     dt=st.floats(min_value=0.0, max_value=1000.0),
+    dw=st.floats(min_value=0.0, max_value=40.0),
     t0=st.floats(min_value=2000.0, max_value=4000.0),
     span=st.floats(min_value=0.0, max_value=1000.0),
 )
-@example(dp=0.0, dt=0.0, t0=3000.0, span=0.0)
+@example(dp=0.0, dt=0.0, dw=0.0, t0=3000.0, span=0.0)
 @settings(derandomize=True, deadline=None, max_examples=30)
-def test_valid_blend_widths_give_a_finite_value(dp, dt, t0, span):
+def test_valid_blend_widths_give_a_finite_value(dp, dt, dw, t0, span):
     """Every finite width >= 0, including 0 (no blend), gives a finite value, and no width
     changes the value below the hot anchor."""
-    kw = {'dp_anchor': dp, 'dt_melt': dt, 't_blend': (t0, t0 + span)}
+    kw = {'dp_anchor': dp, 'dt_melt': dt, 'dp_fcc_hcp': dw, 't_blend': (t0, t0 + span)}
     assert math.isfinite(float(iw.sastre27(5000.0, 300.0, **kw)))
     assert iw.sastre27(5000.0, 50.0, **kw) == iw.sastre27(5000.0, 50.0)
 
