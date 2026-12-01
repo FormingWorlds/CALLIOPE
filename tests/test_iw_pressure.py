@@ -804,9 +804,14 @@ def test_volume_slope_takes_lists_and_scalars_like_arrays():
 def test_a_value_does_not_depend_on_the_other_points_of_the_call():
     """The value at one point is the same alone and in an array with deeper points, bit for bit,
     so a profile evaluated whole or in parts gives the same numbers."""
-    alone = float(iw.sastre27(5000.0, 300.0))
-    assert float(iw.sastre27(5000.0, np.array([300.0, 9000.0]))[0]) == alone
-    assert float(iw.sastre27(np.array([5000.0, 2500.0]), np.array([300.0, 1000.0]))[0]) == alone
+    for T in (5000.0, 2500.0, 3100.0):  # hot anchor, cold anchor, both in the T blend
+        alone = float(iw.sastre27(T, 300.0))
+        assert float(iw.sastre27(T, np.array([300.0, 9000.0]))[0]) == alone
+    lo = iw.P_ANCHOR_HOT + iw.DP_ANCHOR  # 1 ulp around each 0.05 dex edge of the segment ladder
+    for e in lo * 10 ** (0.05 * np.arange(1, 40)):
+        for p in (np.nextafter(e, 0.0), e, np.nextafter(e, np.inf)):
+            if p < 9000.0:
+                assert iw.sastre27(5000.0, np.array([p, 9500.0]))[0] == iw.sastre27(5000.0, p)
 
 
 def test_flags_follow_the_blend_of_the_value():
@@ -816,3 +821,24 @@ def test_flags_follow_the_blend_of_the_value():
     assert not int(iw._flags(250.0, 80.0)) & iw.FLAG_OUTSIDE_TABLE
     assert int(iw._flags(250.0, 80.0, t_blend=(100.0, 200.0))) & iw.FLAG_OUTSIDE_TABLE
     assert int(iw._flags(250.0, 80.0)) == int(iw.sastre27_flags(250.0, 80.0))
+
+
+def test_sastre27_stays_finite_at_absurd_pressure():
+    """At 1e103 GPa `hirschmann` overflows to NaN; the part that a temperature gives zero weight
+    must not turn the value into NaN (2500 K: hot anchor unused; 5000 K: cold anchor unused)."""
+    for T in (2500.0, 5000.0, 3100.0):
+        assert np.isfinite(iw.sastre27(T, 1.0e103))
+    assert not np.isfinite(OxygenFugacity('hirschmann').hirschmann(2500.0, 1.0e107))
+
+
+def test_the_warning_uses_the_blend_of_the_value(monkeypatch, caplog):
+    """The one warning lists the flags of the anchor the value uses: with a T blend over
+    100-200 K a point at 250 K and 80 GPa is above the hot anchor and below the iron table (bit
+    64); with the default blend the same point is below the 100 GPa anchor (no bit 64)."""
+    for t_blend, has_64 in (((100.0, 200.0), True), (iw.T_ANCHOR_BLEND, False)):
+        monkeypatch.setattr(iw, '_WARNED', False)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger='fwl.calliope.iw_pressure'):
+            iw.sastre27(250.0, 80.0, t_blend=t_blend)
+        assert len(caplog.records) == 1
+        assert ('64' in caplog.records[0].getMessage()) == has_64
