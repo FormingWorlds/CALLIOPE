@@ -722,9 +722,10 @@ def test_anchor_and_blend_widths_are_the_documented_values():
     """The hot anchor is Hirschmann (2021) Eq. 18 at 3000 K (66.509 GPa), and the blend widths
     give the sensitivity table of the validation page: at 8428 K and 1230 GPa DP_ANCHOR 5 or 20
     GPa changes log10 fO2 by -0.078 or +0.175, no blends at all by -0.151; at 3100 K and 300 GPa
-    a T blend 100 or 400 K wide changes it by +0.100 or -0.069; an fcc/hcp blend 2 or 8 GPa wide
-    instead of 4 changes it by up to 0.0066 or 0.0099 dex, both at 1000 K (half the last printed
-    digit as tolerance)."""
+    a T blend 100 or 400 K wide changes it by +0.0894 or -0.0615; an fcc/hcp blend 2 or 8 GPa
+    wide instead of 4 changes it by up to 0.0056 or 0.0081 dex at 1000-3000 K (both at 1000 K)
+    and by up to 0.0112 or 0.0212 dex at 3000-3200 K, where the slope match above the hot anchor
+    follows the window (half the last printed digit as tolerance)."""
     assert iw.P_ANCHOR_HOT == pytest.approx(66.509, abs=5e-4)
     assert iw.P_ANCHOR_COLD == pytest.approx(100.0, abs=1e-12)
     assert (iw.DP_ANCHOR, iw.DT_MELT) == pytest.approx((10.0, 200.0), abs=1e-12)
@@ -745,9 +746,14 @@ def test_anchor_and_blend_widths_are_the_documented_values():
         float(iw.sastre27(3100.0, 300.0, t_blend=b)) - base
         for b in ((3000.0, 3100.0), (3000.0, 3400.0))
     ]
-    assert tb == pytest.approx([0.100, -0.069], abs=5e-4)
-    for w, P, d in ((2.0, 20.74, 0.0066), (8.0, 21.65, 0.0099)):
-        moved = float(iw.sastre27(1000.0, P, dp_fcc_hcp=w)) - float(iw.sastre27(1000.0, P))
+    assert tb == pytest.approx([0.0894, -0.0615], abs=5e-5)
+    for w, T, P, d in (
+        (2.0, 1000.0, 20.571, 0.0056),
+        (8.0, 1000.0, 21.341, 0.0081),
+        (2.0, 3090.0, 72.154, 0.0112),
+        (8.0, 3160.0, 72.987, 0.0212),
+    ):
+        moved = float(iw.sastre27(T, P, dp_fcc_hcp=w)) - float(iw.sastre27(T, P))
         assert abs(moved) == pytest.approx(d, abs=5e-5)
 
 
@@ -910,21 +916,38 @@ def _melt_edge_p(T, side):
     return brentq(lambda p: float(iw.t_melt_fe(p)) + side * iw.DT_MELT / 2 - T, 66.6, 1.0e4)
 
 
+SASTRE27_REF = Path(__file__).parent / 'data' / 'sastre27_reference_values.json'
+
+
+@pytest.mark.physics_invariant
+def test_the_hot_slope_match_leaves_values_outside_3000_to_3165_k_bit_for_bit():
+    """The slope match of the part above the hot anchor acts only where the fcc/hcp window
+    covers the anchor (3000 to about 3165 K), and the window shape only within 2 GPa of Pb. At
+    19 temperatures outside that band and 17 pressures from 1 GPa to 10 TPa, every value
+    outside the window equals the stored value bit for bit."""
+    ref = json.loads(SASTRE27_REF.read_text())
+    T, P = np.broadcast_arrays(np.array(ref['T_K'])[:, None], np.array(ref['P_GPa'])[None, :])
+    out = _outside_window(T, P)
+    assert np.sum(out) > 0.9 * out.size
+    np.testing.assert_array_equal(iw.sastre27(T, P)[out], np.array(ref['log10_fO2'])[out])
+
+
 @pytest.mark.physics_invariant
 def test_no_slope_jump_in_p_at_any_blend_edge():
     """At every edge of a blend in P the one-sided P-slopes agree to 1e-6 per GPa, on dense T
     grids: the hot anchor and the top of its blend (3001 to 30000 K), the cold anchor and the
     top of its blend (1000 to 3195 K), both edges of the fcc/hcp window (1000 to 3195 K), and both
-    edges of the melting blend (3500 to 20000 K). Steps: 1e-3 GPa, 1e-2 GPa at the melting
-    edges, where the value carries about 1e-9 dex of quadrature noise."""
+    edges of the melting blend (3500 to 20000 K). Steps: 3e-3 GPa at the anchors, 1e-3 GPa at
+    the window edges, 1e-2 GPa at the melting edges; a smaller step resolves the about 1e-9 dex
+    quadrature noise of the value, not a slope."""
     Th = np.concatenate([np.arange(3001.0, 3200.0, 2.0), np.geomspace(3200.0, 3.0e4, 20)])
     Tc = np.arange(1000.0, 3200.0, 5.0)
     Tm = np.geomspace(3500.0, 2.0e4, 30)
     cases = [
-        (Th, np.full_like(Th, iw.P_ANCHOR_HOT), 1e-3),
-        (Th, np.full_like(Th, iw.P_ANCHOR_HOT + iw.DP_ANCHOR), 1e-3),
-        (Tc, np.full_like(Tc, iw.P_ANCHOR_COLD), 1e-3),
-        (Tc, np.full_like(Tc, iw.P_ANCHOR_COLD + iw.DP_ANCHOR), 1e-3),
+        (Th, np.full_like(Th, iw.P_ANCHOR_HOT), 3e-3),
+        (Th, np.full_like(Th, iw.P_ANCHOR_HOT + iw.DP_ANCHOR), 3e-3),
+        (Tc, np.full_like(Tc, iw.P_ANCHOR_COLD), 3e-3),
+        (Tc, np.full_like(Tc, iw.P_ANCHOR_COLD + iw.DP_ANCHOR), 3e-3),
         (Tc, _pb(Tc) - 2.0, 1e-3),
         (Tc, _pb(Tc) + 2.0, 1e-3),
         (Tm, np.array([_melt_edge_p(t, -1.0) for t in Tm]), 1e-2),
@@ -984,15 +1007,16 @@ def test_the_fcc_hcp_blend_follows_the_held_boundary_and_ends_at_its_window():
 
 @pytest.mark.physics_invariant
 def test_the_fcc_hcp_blend_changes_sastre27_by_the_documented_amounts():
-    """Against `dp_fcc_hcp=0` (no blend) the blend changes `sastre27` by at most 0.0094 dex at
-    1000-2000 K, 0.0093 at 2000-3000 K and 0.0105 at 3000-3200 K (grids of 10 K and 0.01 GPa),
-    and only within 2 GPa of Pb(T), except at 3000-3200 K: there the anchor value of the hot
-    part moves, which shifts every value above the window by the same amount, at most 0.0014
-    dex. At 1000 K the switch is a step in T of at most 0.0094 dex, inside the window only."""
+    """Against `dp_fcc_hcp=0` (no blend) the blend changes `sastre27` by at most 0.0090 dex at
+    1000-2000 K, 0.0093 at 2000-3000 K and 0.0115 at 3000-3200 K (grids of 10 K and 0.01 GPa),
+    and only within 2 GPa of Pb(T), except at 3000-3200 K: there the anchor value and the slope
+    of the hot part follow the blend, which shifts every value above the anchor blend (76.509
+    GPa) by one amount per T, at most 0.0127 dex. At 1000 K the switch is a step in T of at
+    most 0.0090 dex, inside the window only."""
     for (lo, hi), top in (
-        ((1000, 2000), 0.0094),
+        ((1000, 2000), 0.0090),
         ((2000, 3000), 0.0093),
-        ((3000, 3200), 0.0105),
+        ((3000, 3200), 0.0115),
     ):
         T = np.arange(lo, hi + 1, 10.0)[:, None]
         P = _pb(T) + np.linspace(-2.5, 2.5, 501)
@@ -1001,13 +1025,13 @@ def test_the_fcc_hcp_blend_changes_sastre27_by_the_documented_amounts():
         if hi <= 3000:
             assert np.max(d[np.abs(P - _pb(T)) >= 2.0]) < 1e-12  # the edge to round-off
     T = np.arange(3000.0, 3201.0, 10.0)[:, None]
-    P = np.array([75.0, 100.0, 300.0, 1230.0])
+    P = np.array([80.0, 100.0, 300.0, 1230.0])
     shift = iw.sastre27(T, P) - iw.sastre27(T, P, dp_fcc_hcp=0.0)
     assert np.max(np.abs(shift - shift[:, :1])) < 1e-12  # one offset per T
-    assert np.max(np.abs(shift)) == pytest.approx(0.0014, abs=1e-4)
+    assert np.max(np.abs(shift)) == pytest.approx(0.0127, abs=1e-4)
     P = _pb(1000.0) + np.linspace(-3.0, 3.0, 601)
     step = np.abs(iw.sastre27(1000.0, P) - iw.sastre27(np.nextafter(1000.0, 0.0), P))
-    assert np.max(step) == pytest.approx(0.0094, abs=2e-4)
+    assert np.max(step) == pytest.approx(0.0090, abs=2e-4)
     assert np.max(step[np.abs(P - _pb(1000.0)) >= 2.0]) < 1e-9
 
 

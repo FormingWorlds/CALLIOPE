@@ -99,6 +99,13 @@ def smoothstep(x):
     return x * x * (3.0 - 2.0 * x)
 
 
+def smootherstep(x):
+    """C2 smoothstep 6x^5 - 15x^4 + 10x^3 of x clipped to [0, 1] (zero slope and curvature at
+    both ends)."""
+    x = np.clip(x, 0.0, 1.0)
+    return x**3 * (x * (6.0 * x - 15.0) + 10.0)
+
+
 def t_melt_fe(P):
     """Iron melting temperature [K] at P [GPa]: Anzellini et al. (2013) Eq. 2 below the
     gamma-epsilon-liquid triple point, Eq. 3 above it."""
@@ -182,17 +189,38 @@ def _h21_set(T, P, coeffs):
     return a + b * T + c * T * np.log(T) + d / T
 
 
+def _window(T, P, width):
+    """Distance [GPa] of P from the Eq. 18 boundary that `hirschmann` holds, and the mask of the
+    fcc/hcp blend window (T >= 1000 K, within `width` / 2 of the boundary)."""
+    x = P - sum(c * np.clip(T, *_H21_FCC_HCP_T_RANGE) ** k for k, c in enumerate(_H21_FCC_HCP))
+    return x, (T >= T_H21_MIN) & (np.abs(x) < width / 2)
+
+
 def _smooth_fcc_hcp(T, P, h, width=DP_FCC_HCP):
     """`h`, the `hirschmann` value at T [K] and P [GPa], with its fcc/hcp step blended over
     `width` [GPa] around Eq. 18 at T >= 1000 K; unchanged elsewhere, and everywhere at width
     0."""
     T, P = np.broadcast_arrays(T, P)
-    x = P - sum(c * np.clip(T, *_H21_FCC_HCP_T_RANGE) ** k for k, c in enumerate(_H21_FCC_HCP))
-    m = (T >= T_H21_MIN) & (np.abs(x) < width / 2)
+    x, m = _window(T, P, width)
     if np.any(m):
-        s = smoothstep(x[m] / width + 0.5)
+        s = smootherstep(x[m] / width + 0.5)
         h[m] = (1 - s) * _h21_set(T[m], P[m], _H21_FCC_BCC) + s * _h21_set(T[m], P[m], _H21_HCP)
     return h
+
+
+def _slope_offset(T, Pa, coeffs, width=DP_FCC_HCP):
+    """P-slope [1/GPa] of the fcc/hcp blend at Pa minus that of the set `coeffs`, per T: the
+    slope that the part above the anchor adds so that its slope matches the blend below. It
+    includes the s'(P) (hcp - fcc) term and is exactly 0 where the window does not reach Pa."""
+    x, m = _window(T, Pa, width)
+    out = np.zeros(np.shape(T))
+    if np.any(m):
+        t, u = T[m], x[m] / width + 0.5
+        s, ds = smootherstep(u), 30.0 * (u * (1.0 - u)) ** 2 / width
+        f, g = (_h21_set(t, Pa, c) for c in (_H21_FCC_BCC, _H21_HCP))
+        df, dg = (_h21_slope(t, Pa, c) for c in (_H21_FCC_BCC, _H21_HCP))
+        out[m] = (1 - s) * df + s * dg + ds * (g - f) - _h21_slope(t, Pa, coeffs)
+    return out
 
 
 def _h21_slope(T, P, coeffs, h=1e-4):
@@ -200,9 +228,10 @@ def _h21_slope(T, P, coeffs, h=1e-4):
     return (_h21_set(T, P + h, coeffs) - _h21_set(T, P - h, coeffs)) / (2 * h)
 
 
-def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
-    """anchor_value + int_Pa^P of the slope that blends the Hirschmann set `coeffs` into the
-    volume term over `dp_anchor`; T, P arrays of one shape with P > Pa."""
+def _above_anchor(T, P, Pa, coeffs, anchor_value, offset, dp_anchor, dt_melt):
+    """anchor_value + int_Pa^P of the slope that blends the Hirschmann set `coeffs` (plus the
+    per-row slope `offset`) into the volume term over `dp_anchor`; T, P arrays of one shape with
+    P > Pa."""
     x, w = np.polynomial.legendre.leggauss(_N_QUAD)
     out = np.array(anchor_value, dtype=float, copy=True)
     edges = [Pa, Pa + dp_anchor] if dp_anchor > 0 else [Pa]
@@ -222,7 +251,8 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
             g = volume_slope(q, T[r][..., None], dt_melt)
             if hi is not None:
                 s = smoothstep((q - Pa) / dp_anchor)
-                g = (1 - s) * _h21_slope(T[r][..., None], q, coeffs) + s * g
+                h21 = _h21_slope(T[r][..., None], q, coeffs) + offset[r][..., None]
+                g = (1 - s) * h21 + s * g
             out[r] = out[r] + np.sum(w * g, axis=-1) * 0.5 * (b - a)
     return out
 
@@ -298,7 +328,8 @@ def _sastre27(
         m = (P > Pa) & need
         if np.any(m):
             a = _smooth_fcc_hcp(T[m], Pa, np.array(_hirsch(T[m], Pa * 1e4)), dp_fcc_hcp)
-            f[m] = _above_anchor(T[m], P[m], Pa, coeffs, a, dp_anchor, dt_melt)
+            ds = _slope_offset(T[m], Pa, coeffs, dp_fcc_hcp)
+            f[m] = _above_anchor(T[m], P[m], Pa, coeffs, a, ds, dp_anchor, dt_melt)
         parts.append(f)
     deep = P > P_ANCHOR_HOT
     blend = np.where(
