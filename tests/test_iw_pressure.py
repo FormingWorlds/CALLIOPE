@@ -445,11 +445,12 @@ def test_sastre27_computes_and_flags_outside_the_fe_table(T, P):
 
 
 def test_flags_mark_each_limit():
-    """Flag bits: T > 3000 K (1), P > 136 GPa (2), P > 288 GPa (4), K14 FeO above 350 GPa or
+    """Flag bits: T outside 1000-3000 K (1), P > 136 GPa (2), P > 288 GPa (4), K14 FeO above 350 GPa or
     7000 K where the volume term is used (8), P > 255 GPa (16), P > 4 TPa (32), outside the Fe
     table (64); none in the calibrated range."""
     f = iw.sastre27_flags
     assert int(f(2000.0, 50.0)) == 0
+    assert int(f(700.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED  # below the H21 calibration too
     assert int(f(3500.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED
     assert int(f(2500.0, 200.0)) == iw.FLAG_MELT_SIDE
     assert int(f(2500.0, 300.0)) == iw.FLAG_MELT_SIDE | iw.FLAG_FE2O | iw.FLAG_FEO_B1
@@ -550,6 +551,7 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
     'bit, T, P, axis, sign',
     [
         (1, 3000.0, 50.0, 'T', 1),
+        (1, 1000.0, 50.0, 'T', -1),
         (2, 2500.0, 136.0, 'P', 1),
         (4, 2500.0, 288.0, 'P', 1),
         (16, 2500.0, 255.0, 'P', 1),
@@ -563,6 +565,7 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
     ],
     ids=[
         'T3000',
+        'T1000',
         'P136',
         'P288',
         'P255',
