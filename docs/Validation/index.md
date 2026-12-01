@@ -11,7 +11,7 @@ The table below lists every tested case once, so you can find a case and open it
 
 **How the case pages are laid out.** On each page, every case says why the check exists, what it tests, how we know the right answer and why it matters, with the test details in a box. Where a case has worked numbers, a second box gives them.
 
-Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. The one exception is the [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs), a recorded run with no test. Each page names the test ids and the references of its process.
+Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. There are 2 exceptions. The [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs) is a recorded run with no test. The [continuity and monotonicity checks of `sastre27`](oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27) and its identities check properties of the construction, not a reference value; their tests have the `physics_invariant` marker only, so they are not in the table below. Each page names the test ids and the references of its process.
 
 This command runs every case:
 
@@ -34,7 +34,7 @@ pytest -m reference_pinned tests
 | [Oxygen fugacity](oxygen_fugacity.md#b1-feo-against-b2-feo-data-above-300-gpa) | B1 FeO of `sastre27` against B2 FeO data | `tests/test_iw_pressure.py::test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa` | Coppari et al. (2021)[^cite-coppari2021], Supplementary Table 3 | unit tier; plot pair |
 | [Oxygen fugacity](oxygen_fugacity.md#iron-melting-curve) | Iron melting curve of `sastre27` | `tests/test_iw_pressure.py::test_iron_melting_curve_matches_anzellini_2013_and_the_paleos_table` | Anzellini et al. (2013)[^cite-anzellini2013]; PALEOS curve (cross-code check) | unit tier; plot pair |
 | [Oxygen fugacity](oxygen_fugacity.md#hirschmann-slope-and-the-volume-term-below-3000-k) | Hirschmann slope against the volume term | `tests/test_iw_pressure.py::test_hirschmann_slope_equals_the_komabayashi_solid_volume_term_below_3000_k` | Hirschmann (2021)[^cite-hirschmann2021] p. 78; Komabayashi (2014) Table 2 | unit tier; plot pair |
-| [Oxygen fugacity](oxygen_fugacity.md#iron-volumes-from-paleos-against-other-data) | PALEOS iron volumes | `tests/test_iw_pressure.py::test_paleos_iron_against_komabayashi_smith_and_xie` | Komabayashi (2014); Smith et al. (2018)[^cite-smith2018]; Xie et al. (2025)[^cite-xie2025] (cross-code check) | unit tier; plot pair |
+| [Oxygen fugacity](oxygen_fugacity.md#iron-volumes-from-paleos-against-other-data) | PALEOS (Attia et al. (2026)[^cite-attia2026]) iron volumes | `tests/test_iw_pressure.py::test_paleos_iron_against_komabayashi_smith_and_xie` | Komabayashi (2014); Smith et al. (2018)[^cite-smith2018]; Xie et al. (2025)[^cite-xie2025] (cross-code check) | unit tier; plot pair |
 | [Solubility](solubility.md) | H2O in peridotite | `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_matches_sossi_2023_fit` | Sossi et al. (2023)[^cite-sossi2023] | unit tier; plot pair |
 | [Solubility](solubility.md) | S2 with the Earth-mantle FeO | `tests/test_solubility.py::TestSolubilityS2_xFeO::test_default_call_matches_gaillard_2022_earth_mantle_value` | Gaillard et al. (2022)[^cite-gaillard2022] | unit tier; plot pair |
 | [Solubility](solubility.md) | Noble gas Henry constants | `tests/test_solubility.py::TestSolubilityNobleGas::test_every_gas_constant_pinned_to_independent_literal`, `::test_helium_constant_matches_jambon_1986` | Jambon et al. (1986)[^cite-jambon1986] | unit tier; plot pair |
@@ -57,10 +57,16 @@ The CI job of the pull requests runs the unit and smoke tiers. The nightly workf
 
 ## Plots written by the tests
 
-A case with a plot pair shows the tested values against their reference in a light and a dark version. The test writes the pair with the same numbers it asserts, through the `validation_plot` fixture of proteus-mpl. This command writes all pairs to `docs/assets/validation/`:
+A case with a plot pair shows the tested values against their reference in a light and a dark version. The test writes the pair with the same numbers it asserts, through the `validation_plot` fixture of proteus-mpl. This command writes all pairs to `docs/assets/validation/` except 2:
 
 ```console
 pytest -m reference_pinned tests --validation-plots
+```
+
+The test of the `sastre27` blends is not `reference_pinned`, so this command writes its 2 pairs (`iw_pressure_sastre27_profiles`, `iw_pressure_hirschmann_held_boundary_step`):
+
+```console
+pytest tests/test_iw_pressure.py -k blends_move --validation-plots
 ```
 
 Without `--validation-plots` the tests write nothing: each compares the data of its plot with the committed pair, and a missing or stale file fails the test.
@@ -82,3 +88,4 @@ Without `--validation-plots` the tests write nothing: each compares the data of 
 [^cite-smith2018]: R. F. Smith, D. E. Fratanduono, D. G. Braun, T. S. Duffy, J. K. Wicks, P. M. Celliers, S. J. Ali, A. Fernandez-Pañella, R. G. Kraus, D. C. Swift, G. W. Collins, J. H. Eggert, *[Equation of state of iron under core conditions of large rocky exoplanets](https://doi.org/10.1038/s41550-018-0437-9)*, Nature Astronomy, 2, 452-458, 2018. [SciX](https://scixplorer.org/abs/2018NatAs...2..452S/abstract).
 [^cite-xie2025]: M. Xie, J. Fu, A. B. Belonoshko, *[Equation of state and thermodynamic properties of liquid Fe-O in the Earth's outer core](https://doi.org/10.1016/j.gsf.2024.101847)*, Geoscience Frontiers, 16, 101847, 2025. [SciX](https://scixplorer.org/abs/2025GeoFr..1601847X/abstract).
 [^cite-coppari2021]: F. Coppari, R. F. Smith, J. Wang, M. Millot, D. Kim, J. R. Rygg, S. Hamel, J. H. Eggert, T. S. Duffy, *[Implications of the iron oxide phase transition on the interiors of rocky exoplanets](https://doi.org/10.1038/s41561-020-00684-y)*, Nature Geoscience, 14, 121-126, 2021. [SciX](https://scixplorer.org/abs/2021NatGe..14..121C/abstract).
+[^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy & Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).

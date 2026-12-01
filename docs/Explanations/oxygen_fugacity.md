@@ -56,55 +56,63 @@ with $R = 8.31441$ J K$^{-1}$ mol$^{-1}$. Bower et al. (2022)[^cite-bower2022] a
 
 ## The IW buffer above 100 GPa: `sastre27`
 
-How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated? Above 100 GPa the fit is a polynomial whose pressure slope turns negative between about 150 and 210 GPa; at 1230 GPa and 8428 K it gives $\log_{10} f\mathrm{O_2} = -14455$. The buffer `sastre27` keeps the Hirschmann fit where it is calibrated and adds, above it, the pressure term of the reaction itself, so it rises with pressure as thermodynamics requires.
+How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated? Above 100 GPa the fit is a polynomial outside its data, and its pressure slope turns negative above 120 to 250 GPa, depending on temperature (about 250 GPa at 2000 K, 165 GPa at 5000 K and 120 GPa at 8428 K). At 1230 GPa and 8428 K it gives $\log_{10} f_{\mathrm{O}_2} = -14455$. The buffer `sastre27` keeps the Hirschmann fit where it is calibrated. Above it, `sastre27` adds the pressure term of the reaction itself, so its slope follows the volume change of the reaction; that slope is positive up to 4 TPa ([limits](#limits-and-flags)).
 
 ### The pressure term
 
 For Fe + 1/2 O$_2$ = FeO with pure phases, the pressure acts only on the condensed phases, because the O$_2$ standard state is the gas at 1 bar. The slope of the buffer is
 
 $$
-\frac{\partial \log_{10} f\mathrm{O_2}}{\partial P} = \frac{2\,(V_\mathrm{FeO} - V_\mathrm{Fe})}{R\,T \ln 10},
+\frac{\partial \log_{10} f_{\mathrm{O}_2}}{\partial P} = \frac{2\,(V_\mathrm{FeO} - V_\mathrm{Fe})}{R\,T \ln 10},
 $$
 
-with the molar volumes $V$ \[cm$^3$/mol\] at pressure $P$ \[GPa\] and temperature $T$ \[K\] (1 cm$^3$ GPa = 1000 J). Above an anchor pressure $P_a$, `sastre27` adds the integral of this slope to the Hirschmann value at $P_a$. The FeO volumes come from Komabayashi (2014)[^cite-komabayashi2014], the equation of state (EOS) that the Hirschmann fit itself is built on. The iron volumes come from PALEOS ([tables](https://doi.org/10.5281/zenodo.19000315)), whose liquid iron is from Luo et al. (2024)[^cite-luo2024]. Below the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] the term uses solid iron and solid FeO; above it, liquid iron and liquid FeO.
+with the molar volumes $V$ \[cm$^3$/mol\] at pressure $P$ \[GPa\] and temperature $T$ \[K\] (1 cm$^3$ GPa = 1000 J). Above an anchor pressure $P_a$, `sastre27` adds the integral of this slope to the Hirschmann value at $P_a$. The FeO volumes come from Komabayashi (2014)[^cite-komabayashi2014], the equation of state (EOS) that the Hirschmann fit itself is built on. The iron volumes come from PALEOS (Attia et al. (2026)[^cite-attia2026], [tables](https://doi.org/10.5281/zenodo.19000315)), whose liquid iron is from Luo et al. (2024)[^cite-luo2024]. Below the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] the term uses solid iron and solid FeO; above it, liquid iron and liquid FeO.
 
 ### Anchor and blends
 
-The anchor is $P_a$ = 100 GPa at $T \le 3000$ K. Above 3000 K it is 66.509 GPa, where the fit is still on its fcc/bcc branch: CALLIOPE holds the fcc/hcp boundary at 75 GPa above 4300 K, and the fit drops there by 0.4 log units at 5000 K and 2.6 at 8000 K. A lower anchor keeps this drop out of `sastre27`.
+The anchor is $P_a$ = 100 GPa at $T \le 3000$ K, and 66.509 GPa above 3000 K.
+
+The reason for the lower anchor is the iron phase boundary in the fit. The fit has one branch for fcc/bcc iron (the low-pressure cubic phases) and one for hcp iron (the hexagonal phase). Above 4300 K CALLIOPE holds the boundary between them at 75 GPa. There the fit drops by 0.4 dex at 5000 K and by 2.6 dex at 8000 K. At 66.509 GPa the fit is still on its fcc/bcc branch, so this drop stays out of `sastre27`.
 
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step.svg#only-light){ width="80%" }
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step_dark.svg#only-dark){ width="80%" }
 
-Three blends with a smooth step (a C1 smoothstep) remove the kinks and steps of this rule: the slope changes from the fit to the volume term over the 10 GPa above the anchor (`DP_ANCHOR`), the two anchors blend over 3000 to 3200 K (`T_ANCHOR_BLEND`), and solid changes to liquid over 200 K around the melting curve (`DT_MELT`). The widths are a smoothing choice, not physics. Their effect at 1230 GPa and 8428 K:
+Three blends remove the kinks and steps of this rule. Each is a C1 smoothstep: a blend that keeps both the value and the slope continuous.
 
-| Width | Change of $\log_{10} f\mathrm{O_2}$ |
+- The slope changes from the fit to the volume term over the 10 GPa above the anchor (`DP_ANCHOR`).
+- The 2 anchors blend over 3000 to 3200 K (`T_ANCHOR_BLEND`).
+- Solid changes to liquid over 200 K around the melting curve (`DT_MELT`).
+
+The widths are a smoothing choice, not physics. The table gives their effect at 1230 GPa and 8428 K, as the change of $\log_{10} f_{\mathrm{O}_2}$ against the default widths:
+
+| Width | Change of $\log_{10} f_{\mathrm{O}_2}$ (dex) |
 |---|---|
 | `DP_ANCHOR` 5 or 20 GPa instead of 10 | -0.078 or +0.175 |
 | `DT_MELT` 100 or 400 K instead of 200 | below 0.001 |
 | `T_ANCHOR_BLEND` 100 or 400 K wide instead of 200 | below 0.001 |
 | no blends at all | -0.151 |
 
-Below the anchor `sastre27` is `hirschmann`, bit for bit, and at 1 bar its dispatcher is the `hirschmann` one, so a solve with either buffer gives the same result.
+Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`. So `sastre27` keeps the step of the fit at its fcc/hcp boundary below 4300 K, up to 0.019 dex between 1000 and 3000 K. Between 3000 and 3200 K that boundary lies just above the hot anchor, at 66.5 to 69 GPa, and `sastre27` keeps the step times the weight of the cold anchor in the blend: at most 0.02 dex (at 3030 K), 0.005 dex at 3150 K and none at 3200 K. At 1 bar the dispatcher of `sastre27` is the `hirschmann` one, so a solve with either buffer gives the same result.
 
 ### Limits and flags
 
-`calliope.iw_pressure.sastre27_flags(T, P)` returns a bit mask per point, and the first flagged value of a process logs one warning:
+`calliope.iw_pressure.sastre27_flags(T, P)` returns a bit mask per point, with $P$ in GPa; `OxygenFugacity.sastre27_flags(T, P_bar)` gives the same mask with $P$ in bar. `sastre27` still returns a value at every flagged point, and the first flagged value of a process logs one warning.
 
-- 1, $T > 3000$ K: the Hirschmann anchor is extrapolated in $T$.
-- 2, $P > 136$ GPa: no melt data constrain $\Delta\mathrm{IW}$ there; the FeO to FeO$_{1.5}$ volume change of the melt is measured to about 100 GPa.
-- 4, $P > 288$ GPa: Fe$_2$O is stable (Zheng et al. 2022[^cite-zheng2022] and the earlier prediction cited there), so solid Fe + FeO is a metastable reference.
-- 8: the FeO volume is used above the Komabayashi database (350 GPa or 7000 K).
-- 16, $P > 255$ GPa: the EOS has only the B1 structure of FeO; B8 or B2 FeO is stable there (Zhang et al. 2023[^cite-zhang2023]). Against measured B2 FeO (Coppari et al. 2021[^cite-coppari2021]) the B1 volume is up to 7 % too small at 664 GPa, so `sastre27` there is low by about 0.4 to 1.1 log units ([validation](../Validation/oxygen_fugacity.md#b1-feo-against-b2-feo-data-above-300-gpa)).
-- 32, $P > 4$ TPa: the extrapolated FeO becomes denser than iron, and the buffer can fall with pressure.
-- 64: above the anchor and outside the iron table (above 10 TPa, or outside 300 to 30000 K); the iron volume of the nearest table edge is used.
+- 1, `FLAG_T_EXTRAPOLATED`, $T < 1000$ K or $T > 3000$ K: the Hirschmann fit is extrapolated in $T$.
+- 2, `FLAG_MELT_SIDE`, $P > 136$ GPa: no melt data constrain $\Delta\mathrm{IW}$ there. The FeO to FeO$_{1.5}$ volume change of the melt is measured to about 100 GPa.
+- 4, `FLAG_FE2O`, $P > 288$ GPa: Fe$_2$O is stable (Zheng et al. (2022)[^cite-zheng2022] and the earlier prediction cited there), so solid Fe + FeO is a metastable reference.
+- 8, `FLAG_K14_RANGE`: the FeO volume is used above the Komabayashi database (350 GPa or 7000 K).
+- 16, `FLAG_FEO_B1`, $P > 255$ GPa: the EOS has only the B1 structure of FeO, and B2 FeO is stable there (Zhang et al. (2023)[^cite-zhang2023]). Against measured B2 FeO (Coppari et al. (2021)[^cite-coppari2021]), the B1 volume is up to 7 % too small at 664 GPa, so `sastre27` there is low by about 0.3 to 1.1 dex ([validation](../Validation/oxygen_fugacity.md#b1-feo-against-b2-feo-data-above-300-gpa)).
+- 32, `FLAG_NOT_MONOTONIC`, $P > 4$ TPa: the extrapolated FeO becomes denser than iron, and the buffer can fall with pressure.
+- 64, `FLAG_OUTSIDE_TABLE`: the point is above the anchor and outside the iron table (above 10 TPa, or outside 300 to 30000 K). The iron volume of the nearest table edge is used.
 
-Non-finite input, $T \le 0$ and $P < 0$ raise `ValueError`. The term mixes frames above the melting curve: the anchor is the solid buffer (IW) and the volumes are of liquids, whose own buffer (IW*, Hirschmann 2022[^cite-hirschmann2022]) differs from it by -0.63 to +0.66 log units at 100 GPa between 3000 and 8428 K.
+The bits 8 and 64 apply only above the anchor in use, 100 GPa at $T \le 3000$ K. Non-finite input, $T \le 0$ and $P < 0$ raise `ValueError`, and a bool or complex input raises `TypeError`. The term mixes frames above the melting curve: the anchor is the solid buffer (IW) and the volumes are of liquids, whose own buffer (IW*, Hirschmann (2022)[^cite-hirschmann2022]) differs from it by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
 
 ### Example
 
 At the base of the magma ocean of an 8.6 Earth-mass planet, 1230 GPa and 8428 K, `OxygenFugacity('sastre27').sastre27(8428.0, 1.23e7)` gives 37.85, where `hirschmann` gives -14455. Its flags are 31 (bits 1 to 16). At the Earth's core-mantle boundary, 136 GPa and 5000 K, it gives 13.78 against 12.38.
 
-**Where this is checked.** [Validation: the high-pressure buffer](../Validation/oxygen_fugacity.md#the-high-pressure-buffer-sastre27-summary-of-the-cases).
+**Where this is checked.** [Validation: the high-pressure buffer](../Validation/oxygen_fugacity.md#the-high-pressure-buffer-sastre27-summary-of-the-cases). The tutorial [The IW buffer at depth](../Tutorials/iw_buffer_at_depth.md) evaluates `sastre27` along a profile and reads its flags.
 
 ## Selecting the buffer
 
@@ -182,6 +190,7 @@ CALLIOPE's PROTEUS-side default is `fO2_shift_IW = 4.0`, consistent with a near-
 - [Equilibrium chemistry](equilibrium_chemistry.md): the species-by-species speciation tree
 - [Solubility laws](solubility.md): where $f_{\mathrm{O}_2}$ enters the S and N solubility paths
 - [API reference for `calliope.oxygen_fugacity`](../Reference/api/calliope.oxygen_fugacity.md)
+- [API reference for `calliope.iw_pressure`](../Reference/api/calliope.iw_pressure.md): `sastre27`, `sastre27_flags` and the module constants.
 
 [^cite-bower2022]: D. J. Bower, K. Hakim, P. A. Sossi, P. Sanan, *[Retention of water in terrestrial magma oceans and carbon-rich early atmospheres](https://doi.org/10.3847/PSJ/ac5fb1)*, The Planetary Science Journal, 3, 93, 2022. [SciX](https://scixplorer.org/abs/2022PSJ.....3...93B/abstract).
 [^cite-cartierwood2019]: C. Cartier, B. J. Wood, *[The role of reducing conditions in building Mercury](https://doi.org/10.2138/gselements.15.1.39)*, Elements, 15, 39-45, 2019. [SciX](https://scixplorer.org/abs/2019Eleme..15...39C/abstract).
@@ -204,3 +213,4 @@ CALLIOPE's PROTEUS-side default is `fO2_shift_IW = 4.0`, consistent with a near-
 [^cite-zhang2023]: Z. Zhang, Y. Sun, R. M. Wentzcovitch, *[PBE-GGA predicts the B8↔B2 phase boundary of FeO at Earth's core conditions](https://doi.org/10.1073/pnas.2304726120)*, Proceedings of the National Academy of Sciences, 120, e2304726120, 2023. [SciX](https://scixplorer.org/abs/2023PNAS..12004726Z/abstract).
 [^cite-hirschmann2022]: M. M. Hirschmann, *[Magma oceans, iron and chromium redox, and the origin of comparatively oxidized planetary mantles](https://doi.org/10.1016/j.gca.2022.04.005)*, Geochimica et Cosmochimica Acta, 328, 221-241, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.328..221H/abstract).
 [^cite-coppari2021]: F. Coppari, R. F. Smith, J. Wang, M. Millot, D. Kim, J. R. Rygg, S. Hamel, J. H. Eggert, T. S. Duffy, *[Implications of the iron oxide phase transition on the interiors of rocky exoplanets](https://doi.org/10.1038/s41561-020-00684-y)*, Nature Geoscience, 14, 121-126, 2021. [SciX](https://scixplorer.org/abs/2021NatGe..14..121C/abstract).
+[^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy & Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).

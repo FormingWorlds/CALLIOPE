@@ -9,6 +9,8 @@ src/calliope/
 ├── __init__.py          # version string only
 ├── constants.py         # molar masses, element list, plotting colours
 ├── oxygen_fugacity.py   # OxygenFugacity (IW buffer parameterisations)
+├── iw_pressure.py       # sastre27 IW buffer above 100 GPa, sastre27_flags
+├── data/                # paleos_fe_volumes.npz (iron volume table of sastre27)
 ├── chemistry.py         # ModifiedKeq (six redox couples)
 ├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2}
 ├── solve.py             # equilibrium_atmosphere() and supporting functions
