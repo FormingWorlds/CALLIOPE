@@ -321,13 +321,20 @@ def test_bit_16_against_the_ozawa_2010_b1_and_b8_observations(validation_plot, l
     def figure():
         import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=(7.4, 4.2))
+        fig, ax = plt.subplots(figsize=(7.6, 4.4))
         ink = plt.rcParams['text.color']
-        t = np.linspace(1000.0, 6000.0, 501)
-        ax.plot(t, iw.p_feo_b1_top(t), color=ink, lw=1.6, label='top of the B1 field (bit 16)')
-        ax.plot(t, 65.0 + 0.063 * (t - 1000.0), ls='--', lw=1.0, label='B1/B8, Ozawa 2010')
+        t = np.array([2000.0, 250.878 / 0.0692, 6000.0])  # straight lines and their crossing
+        q = np.linspace(150.0, 300.0, 41)
+        top = iw.p_feo_b1_top(t)
+        ax.plot(t, top, color=ink, lw=1.6, label='top of the B1 field (bit 16)')
+        ax.plot(
+            [2000.0, 1000.0 + 235.0 / 0.063],
+            [128.0, 300.0],
+            ls='--',
+            lw=1.0,
+            label='B1/B8, Ozawa 2010',
+        )
         ax.plot(t, 230.0 - 0.0062 * (t - 3690.0), ls=':', lw=1.2, label='B1/B2, Ozawa 2011')
-        q = np.linspace(100.0, 320.0, 221)
         ax.plot(iw.t_melt_fe(q), q, ls='-.', lw=1.0, label='iron melting, Anzellini 2013')
         for sel, name, face in ((b8, 'B8', ink), (~b8, 'B1', 'none')):
             ax.errorbar(
@@ -342,7 +349,7 @@ def test_bit_16_against_the_ozawa_2010_b1_and_b8_observations(validation_plot, l
                 label=f'{name}, Ozawa 2010 Table 1',
             )
         ax.plot([3690.0], [230.0], 'x', ms=7, color=ink, label='triple point, Ozawa 2011')
-        ax.set(xlabel='T [K]', ylabel='P [GPa]', xlim=(1000.0, 6000.0), ylim=(50.0, 320.0))
+        ax.set(xlabel='T [K]', ylabel='P [GPa]', xlim=(2000.0, 6000.0), ylim=(150.0, 300.0))
         ax.legend(fontsize='small', loc='upper left', bbox_to_anchor=(1.02, 1.0))
         fig.tight_layout()
         return fig
@@ -766,12 +773,13 @@ def test_method_path_is_hirschmann_bit_for_bit_below_the_anchor():
 @pytest.mark.physics_invariant
 def test_flags_use_the_anchor_in_use():
     """At T <= 3000 K the anchor is 100 GPa, so a point between 66.509 and 100 GPa is
-    `hirschmann` and carries no table or K14 bit; above 100 GPa it does."""
+    `hirschmann` and carries no table, K14 or B1 bit; above 100 GPa it does."""
     cold = iw.FLAG_T_EXTRAPOLATED  # below 1000 K
     assert int(iw.sastre27_flags(200.0, 80.0)) == cold
     assert int(iw.sastre27_flags(250.0, 100.0)) == cold
     assert (
-        int(iw.sastre27_flags(200.0, 150.0)) == cold | iw.FLAG_OUTSIDE_TABLE | iw.FLAG_MELT_SIDE
+        int(iw.sastre27_flags(200.0, 150.0))
+        == cold | iw.FLAG_OUTSIDE_TABLE | iw.FLAG_MELT_SIDE | iw.FLAG_FEO_B1
     )
     assert int(iw.sastre27_flags(3100.0, 80.0)) & iw.FLAG_T_EXTRAPOLATED
 

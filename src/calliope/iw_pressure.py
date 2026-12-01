@@ -48,7 +48,10 @@ ANZ_HIGH = (98.5, 3712.0, 161.2, 1.72)
 T_H21_MIN, T_H21_MAX = 1000.0, 3000.0  # T range of the Hirschmann (2021) calibration (p. 80)
 P_MELT_DATA = 136.0  # top of the melt data that constrain Delta-IW
 P_FE2O = 288.0  # onset of stable Fe2O
-P_FEO_B2 = 255.0  # B8 to B2 FeO above this pressure below 4000 K (Zhang et al. 2023)
+# Top of the B1 FeO field, (P [GPa], T [K], dP/dT [GPa/K]) per line: B1/B8 from the triple point
+# of Fei and Mao (1994) (Ozawa et al. 2010, p. 161), B1/B2 (Ozawa et al. 2011, p. 793).
+FEO_B1_B8 = (65.0, 1000.0, 0.063)
+FEO_B1_B2 = (230.0, 3690.0, -0.0062)
 P_MONOTONIC = 4.0e3  # above, the extrapolated K14 FeO turns denser than Fe
 P_MAX, T_RANGE = 1.0e4, (300.0, 30000.0)  # range of the PALEOS Fe table
 
@@ -64,7 +67,7 @@ FLAG_T_EXTRAPOLATED = 1  # T outside 1000-3000 K: the Hirschmann (2021) fit is e
 FLAG_MELT_SIDE = 2  # P > 136 GPa: no melt data constrain Delta-IW there
 FLAG_FE2O = 4  # P > 288 GPa: Fe2O is stable, the Fe + FeO reaction is metastable
 FLAG_K14_RANGE = 8  # FeO above the Komabayashi (2014) database: P > 350 GPa or T > 7000 K
-FLAG_FEO_B1 = 16  # P > 255 GPa: K14 has only B1 FeO; B8/B2 FeO is stable there
+FLAG_FEO_B1 = 16  # the volume term uses K14 B1 FeO where B8 or B2 FeO is stable
 FLAG_NOT_MONOTONIC = 32  # P > 4 TPa: V_FeO - V_Fe changes sign, the buffer can fall with P
 FLAG_OUTSIDE_TABLE = 64  # above the anchor, outside the Fe table: volumes at its nearest edge
 _FLAGS = (
@@ -141,6 +144,14 @@ def fe_volume(P, T, phase):
     (p0, p1), (t0, t1) = spline.get_knots()[0][[0, -1]], spline.get_knots()[1][[0, -1]]
     x, y = np.clip(np.log10(P), p0, p1), np.clip(np.log10(T), t0, t1)  # nearest edge outside
     return 10.0 ** spline.ev(x, y).reshape(P.shape)
+
+
+def p_feo_b1_top(T):
+    """Pressure [GPa] above which FeO is not B1 at T [K]: the lower of the B1/B8 line (held at
+    its 1000 K value below 1000 K, where rhombohedral FeO takes over) and the B1/B2 line."""
+    T = np.asarray(T, dtype=float)
+    (p8, t8, s8), (p2, t2, s2) = FEO_B1_B8, FEO_B1_B2
+    return np.minimum(p8 + s8 * np.maximum(T - t8, 0.0), p2 + s2 * (T - t2))
 
 
 def volume_slope(P, T, dt_melt=DT_MELT):
@@ -281,8 +292,9 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
 
 def sastre27_flags(T, P):
     """Bit mask per point of the limits that `sastre27` passes at T [K] and P [GPa] (FLAG_*).
-    The table and K14 bits apply only above the anchor in use: 100 GPa at T <= 3000 K, 66.509
-    GPa above."""
+    The table, K14 and B1 bits apply only above the anchor in use: 100 GPa at T <= 3000 K, 66.509
+    GPa above. The B1 bit also needs a B1 part in the volume term, T < iron melting + DT_MELT / 2;
+    the melting curve rises with P, so the end point decides it for the whole integral."""
     T, P = _as_float(T, P)
     return _flags(T, P)
 
@@ -295,7 +307,7 @@ def _flags(T, P, t_blend=T_ANCHOR_BLEND):
         + FLAG_MELT_SIDE * (P > P_MELT_DATA)
         + FLAG_FE2O * (P > P_FE2O)
         + FLAG_K14_RANGE * (deep & ((P > K14_P_MAX) | (T > K14_T_MAX)))
-        + FLAG_FEO_B1 * (P > P_FEO_B2)
+        + FLAG_FEO_B1 * (deep & (T - t_melt_fe(P) < DT_MELT / 2) & (P > p_feo_b1_top(T)))
         + FLAG_NOT_MONOTONIC * (P > P_MONOTONIC)
         + FLAG_OUTSIDE_TABLE * (deep & ((P > P_MAX) | (T < T_RANGE[0]) | (T > T_RANGE[1])))
     ).astype(int)[()]
