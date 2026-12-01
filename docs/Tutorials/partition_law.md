@@ -10,7 +10,7 @@ By the end of it you will:
 - have compared $D$ and the metal share of the new law with the placeholder law;
 - know what to fill in the covariance, range and basis fields.
 
-You should already have done the [metal reservoir tutorial](metal_reservoir.md). The file format is on the [partition file reference](../Reference/partition_file.md#file-schema). The whole tutorial runs in a few seconds.
+You should already have done the [metal reservoir tutorial](metal_reservoir.md). The [start-here page](../How-to/partition_laws_start.md) lists the pages on partition laws. The file format is on the [partition file reference](../Reference/partition_file.md#file-schema). The whole tutorial runs in a few seconds.
 
 ## Part 1: replace the law of one element
 
@@ -60,7 +60,7 @@ The ranges come from the runs of the fit:
 - The runs of Tagawa et al. (2021)[^cite-tagawa2021], the other data of the fit: 30-60 GPa, 3080-4560 K, $\Delta\mathrm{IW}$ $-1.33$ to $-0.88$ (the ranges of the placeholder H law).
 - Together: 30-60 GPa, 3080-4760 K, $\Delta\mathrm{IW}$ $-1.78$ to $-0.88$.
 
-Tsutsumi et al.[^cite-tsutsumi2025] give the 1-sigma error of each coefficient, but not the covariance between them. The covariance cannot be built from the errors alone, so `covariance` stays empty (see [Part 2](#part-2-covariance-ranges-and-basis)).
+Tsutsumi et al. (2025)[^cite-tsutsumi2025] give the 1-sigma error of each coefficient, but not the covariance between them. The covariance cannot be built from the errors alone, so `covariance` stays empty (see [Part 2](#part-2-covariance-ranges-and-basis)).
 
 ### Step 3: write your own file
 
@@ -232,7 +232,7 @@ This part is for developers. A law in the `log10_linear` form for one of H, C, N
     - `func`, `func_authoritative_O` and `_with_metal`: a budget, a residual and a metal term for the element.
     - The element lists of `_with_metal`: the loops over H, C, N and S, and over O and Si.
     - The loops of `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` that write `<e>_kg_core`: `_with_metal` reads those keys from each inner solve.
-3. **`src/calliope/solve.py`**, for a law in a new form for an element that CALLIOPE already partitions: `_with_metal` must call the new evaluator. It calls `mass_D` for H, C, N and S and `exchange_metal` for O and Si by name, and `mass_D` refuses a form other than `log10_linear`.
+3. **`src/calliope/solve.py`**, for a law in a new form for an element that CALLIOPE already partitions: `_with_metal` must call the new evaluator. It calls `mass_D` for H, C, N and S and `exchange_metal` for O and Si by name. `mass_D` takes a `log10_linear` entry or a function law of `register_law` (form `callable`) and refuses every other form.
 4. **The packaged file** `src/calliope/data/partition_coefficients_placeholder.toml`: a law for each new element, so the default table stays complete.
 5. **The docs**: the field table and the placeholder table of [Reference/partition_file.md](../Reference/partition_file.md), and the [explanation page](../Explanations/metal.md) if the physics changes.
 6. **The tests** (`tests/test_metal.py` for `metal.py`; `tests/test_metal_solve.py` and `tests/test_metal_fields.py` for `solve.py`; rules in `tests/AGENTS.md`):
@@ -240,6 +240,24 @@ This part is for developers. A law in the `log10_linear` form for one of H, C, N
     - a format test for each new field: a wrong type, NaN, a missing value and a value out of its range raise `PartitionTableError`;
     - a mutation check, which shows that the test can fail: change one coefficient sign or the basis in the code, run the test, confirm that it fails, and undo the change;
     - a case on the [validation page](../Validation/metal.md) and a row in `docs/Validation/index.md`, which the test `tests/test_validation_index.py` compares with the list of validation tests.
+
+### Make a law a default of CALLIOPE
+
+A law that you register lasts one Python session. A law that comes with CALLIOPE as a default needs these changes in the code. The core split and the metal reservoir take their defaults from different places.
+
+For a default of the core split:
+
+1. Add the law as a TOML entry to a file under `src/calliope/data/`. A file holds one law per element, so a second law of an element that a file already holds goes into a new file, with `schema_version = 1` and a `[meta]` table with `name` and `placeholder`.
+2. Add a line to `_PACKAGED` in `src/calliope/metal.py`. It gives the law its name, its file and its element.
+3. Put the name in `DEFAULT_LAWS` in `src/calliope/core_split.py`.
+
+For a default of the metal reservoir: the metal reservoir reads the section of the element in `partition_coefficients_placeholder.toml`. The packaged names `tagawa2021_eq2` (H), `fischer2020_eq1` (C) and `suer2023_line` (N and S) name these sections in `_PACKAGED`. A new law in a section of this file therefore also takes the old name, and the old law is gone. To keep the old law:
+
+1. Move the old law to another file under `src/calliope/data/`, and point its `_PACKAGED` line to that file.
+2. Put the new law into the section of the element, and give it its own name in `_PACKAGED`.
+3. `DEFAULT_LAWS` keeps the old names of H, C and N, so after step 1 the core split keeps the old law. To make the new law the default of the core split too, put its name in `DEFAULT_LAWS`. Without step 1, the default of the core split for H, C and N changes with the section.
+
+A new default changes the results that tests pin. The test `tests/test_core_split.py` asserts `DEFAULT_LAWS` by name, and the reference values of the tests and of the docs change with the law. `AGENTS.md` lists what to update when a default changes.
 
 ## Where to go next
 
