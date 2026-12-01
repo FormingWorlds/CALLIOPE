@@ -71,8 +71,12 @@ def _stub(hcp_fails=lambda p, t: False, k=1.0):
 
 def test_build_writes_the_table_to_the_given_path(monkeypatch, tmp_path):
     """`build` writes to `out` as given, also without the .npz suffix, with mode 0644,
-    the PALEOS commit, the grid and the count of filled cells in the provenance."""
-    monkeypatch.setattr(tool, 'paleos', lambda path: (_stub(), 'abc1234'))
+    the PALEOS commit, the grid, the count of filled cells in the provenance, and the
+    melting curve at each stored pressure (a curve not linear in P, so the grid rows alone
+    cannot give it)."""
+    stub = _stub()
+    stub.T_melt_Fe = lambda p: 3000.0 + 100.0 * np.sqrt(p / 1e9)
+    monkeypatch.setattr(tool, 'paleos', lambda path: (stub, 'abc1234'))
     out = tmp_path / 'table'
     tool.build(None, 4, 3, out)
     assert out.is_file() and not (tmp_path / 'table.npz').exists()
@@ -80,6 +84,8 @@ def test_build_writes_the_table_to_the_given_path(monkeypatch, tmp_path):
     with np.load(out) as d:
         prov = str(d['provenance'])
         assert d['log10_V_hcp'].shape == d['log10_V_liq'].shape == (4, 3)
+        tmp, tmt = d['tmelt_P'], d['tmelt_T']
+    np.testing.assert_allclose(tmt, 3000.0 + 100.0 * np.sqrt(tmp), rtol=1e-12)
     assert 'commit abc1234' in prov and '--n-p 4 --n-t 3' in prov
 
 
@@ -223,7 +229,7 @@ def test_build_reads_the_melting_curve_at_the_pressure_of_each_row(monkeypatch, 
 def test_a_failed_build_leaves_the_existing_table_unchanged(monkeypatch, tmp_path):
     """A build that fails after its start, here at the melting curve of the 200 pressures it
     stores, leaves the file at the output path byte for byte as it was. The failure comes
-    before the write; the next test fails the write itself."""
+    before the write; `test_a_failed_write_removes_its_temporary_file` fails the write."""
     stub, calls = _stub(), []
 
     def melt(p):

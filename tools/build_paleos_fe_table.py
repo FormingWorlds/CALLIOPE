@@ -114,7 +114,9 @@ def build(path, n_p, n_t, out=OUT):
     tm = np.array([fe.T_melt_Fe(p * 1e9) for p in 10**lp])
     p_tm = np.geomspace(P_LO, P_HI, 200)
     tm_store = np.array([fe.T_melt_Fe(p * 1e9) for p in p_tm])
-    if not np.isfinite(np.r_[tm, tm_store]).all():  # a NaN would pass both band checks below
+    if not np.isfinite(
+        np.r_[tm, tm_store]
+    ).all():  # NaN or inf in tm would pass the band checks
         raise SystemExit('PALEOS gives no finite melting temperature at some pressure')
     # The buffer weights hcp below T_m + DT_MELT/2 and liquid above T_m - DT_MELT/2; check one
     # full DT_MELT beyond each, and fill a missing cell outside it by extrapolation in log T.
