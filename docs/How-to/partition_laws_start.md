@@ -239,4 +239,4 @@ The user sets the core composition by hand. The interior model reads 2 numbers i
 - `light_element_fraction`: the mole fraction of light elements in the iron core. It lowers the melting curve, and acts only with `melting_curve = 'iron'` and `depression` above 0 (default 0).
 - `c_light`: the light-element mass fraction of the outer core. It sets the compositional buoyancy at the inner-core boundary, and acts only with `alpha_c` above 0 (default 0).
 
-The structure model reads the core density (`interior_struct.core_density`, or the core EOS of Zalmoxis). The core split result does not set any of these values.
+The interior model also reads the core density: the number in `interior_struct.core_density`, or with `'self'` the density that Zalmoxis computes from its core EOS. The core split result does not set any of these values.
