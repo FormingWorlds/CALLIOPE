@@ -12,6 +12,8 @@ Invariants and contract clauses:
 - The blend widths `dp_anchor`, `dt_melt` and `t_blend` accept finite values >= 0 (ascending for
   `t_blend`) and raise ValueError for NaN, inf or a negative width.
 - `OxygenFugacity` accepts only the names in `FO2_MODELS`.
+- Bit 16 (B1 FeO outside its field) never clears as P grows at fixed T, and `p_feo_b1_top` is
+  continuous with a slope of at most 63 MPa/K and lies below both Ozawa et al. lines.
 
 Commands: `docs/How-to/build_tests.md`.
 """
@@ -151,3 +153,28 @@ def test_buffer_name_outside_the_list_raises(name):
     assume(name not in FO2_MODELS)
     with pytest.raises(ValueError, match='Unknown IW buffer'):
         OxygenFugacity(name)
+
+
+@pytest.mark.physics_invariant
+@given(T=T_OK, P=P_OK, dP=st.floats(min_value=0.0, max_value=1.0e4))
+@example(T=5000.0, P=221.878, dP=1.0)  # on the B1/B2 line
+@example(T=7000.0, P=300.0, dP=300.0)  # liquid, then solid again
+@settings(derandomize=True, deadline=None, max_examples=80)
+def test_bit_16_once_set_stays_set_at_higher_pressure(T, P, dP):
+    """The anchor in use does not move with P, the iron melting curve rises with P and the top
+    of the B1 field does not depend on P, so bit 16 never clears as P grows."""
+    if int(iw.sastre27_flags(T, P)) & iw.FLAG_FEO_B1:
+        assert int(iw.sastre27_flags(T, P + dP)) & iw.FLAG_FEO_B1
+
+
+@pytest.mark.physics_invariant
+@given(T=T_OK, dT=st.floats(min_value=0.0, max_value=100.0))
+@example(T=250.878 / 0.0692, dT=1.0)  # the crossing of the 2 lines
+@example(T=999.5, dT=1.0)  # the end of the hold at 65 GPa
+@settings(derandomize=True, deadline=None, max_examples=80)
+def test_top_of_the_b1_field_is_continuous_and_below_both_lines(T, dT):
+    """`p_feo_b1_top` changes by at most 63 MPa/K and never exceeds either line."""
+    a, b = float(iw.p_feo_b1_top(T)), float(iw.p_feo_b1_top(T + dT))
+    assert abs(b - a) <= 0.063 * dT * (1 + 1e-9) + 1e-9
+    assert a <= 65.0 + 0.063 * max(T - 1000.0, 0.0) + 1e-9
+    assert a <= 230.0 - 0.0062 * (T - 3690.0) + 1e-9
