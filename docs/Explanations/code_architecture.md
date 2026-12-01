@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 7 pure Python modules, plus `__init__.py` and a `data/` folder with the placeholder partition file. The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 8 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 

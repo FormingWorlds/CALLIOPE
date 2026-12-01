@@ -813,10 +813,10 @@ def check_partition_table(table, elements):
             checked = _checked(entry, el, skip=('covariance',))
         lacks = sorted(k for k in checked if k in READ_KEYS and k not in entry)
         short = [k for k in RANGES if entry.get(k) is not None and len(entry[k]) != 2]
-        if lacks or short:
-            raise PartitionTableError(
-                f'{el!r}: the entry lacks {lacks + short} as the solve reads them'
-            )
+        if lacks:
+            raise PartitionTableError(f'{el!r}: the entry lacks {lacks}, which the solve reads')
+        if short:
+            raise PartitionTableError(f'{el!r}: {short} must be None or 2 values')
 
 
 def partition_table(laws=None, path=None):

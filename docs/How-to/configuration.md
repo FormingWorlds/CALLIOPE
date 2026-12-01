@@ -51,7 +51,13 @@ When CALLIOPE is called from PROTEUS, the wrapper in `proteus.outgas.calliope` s
 
 ### Optional: metal reservoir
 
-These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). Without the key `metal_mass`, the solve has no metal and does not read the other keys. With `metal_mass` present, also with 0, the solve checks every metal key that is present, except `partition_table`, and raises `ValueError` for a bad value; with 0 it adds no metal. With `metal_mass` above 0 it checks the laws of `partition_table` that it uses before the first pass, and raises `PartitionTableError` for a bad law. The [partition file reference](../Reference/partition_file.md#inputs-in-ddict) gives the default, the allowed range and the rules of each key.
+These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). What the solve checks depends on `metal_mass`:
+
+- Key absent: no metal. The solve does not read the other keys.
+- `metal_mass` is 0: no metal. The solve checks every metal key that is present, except `partition_table`, and raises `ValueError` for a bad value.
+- `metal_mass` above 0: the solve checks the same keys. Before the first pass it also checks the laws of `partition_table` that it uses, and a bad law raises `PartitionTableError`.
+
+The [partition file reference](../Reference/partition_file.md#inputs-in-ddict) gives the default, the allowed range and the rules of each key.
 
 | Key | Type | Units | Meaning |
 |---|---|---|---|
@@ -100,9 +106,9 @@ You can build the four-key `target` two ways:
 - `get_target_from_params(ddict)`: derives it from `hydrogen_earth_oceans`, `CH_ratio`, `nitrogen_ppmw`, `sulfur_ppmw`. Used when you specify the planet's bulk composition as an inventory.
 - `get_target_from_pressures(ddict)`: derives it from `<species>_initial_bar` by computing the implied dissolved + atmospheric masses at $t=0$. Used when you want to specify the planet by its initial atmospheric composition.
 
-The PROTEUS-side `volatile_mode` config knob switches between these two paths. For the authoritative-O mode, the caller is responsible for supplying the O budget alongside the H/C/N/S targets.
+The PROTEUS-side `volatile_mode` config option switches between these two paths. For the authoritative-O mode, the caller is responsible for supplying the O budget alongside the H/C/N/S targets.
 
-## Solver tuning knobs
+## Solver tuning options
 
 Optional keyword arguments to `equilibrium_atmosphere()`:
 
@@ -120,4 +126,4 @@ Optional keyword arguments to `equilibrium_atmosphere()`:
 
 ## Next step
 
-Now you know what to put in. See [Usage](usage.md) for the calling patterns, or jump straight to the [First run tutorial](../Tutorials/firstrun.md) for an end-to-end walkthrough.
+Now you know what to put in. See [Usage](usage.md) for the calling patterns, or jump straight to the [First run tutorial](../Tutorials/firstrun.md) for a full walkthrough.

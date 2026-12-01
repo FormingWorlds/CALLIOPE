@@ -1,6 +1,14 @@
 # Metal reservoir and partition file
 
-With `metal_mass` above zero, `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` add a metal reservoir in equilibrium with the melt. The element balance of H, C, N and S gains a core term $D_i M_\mathrm{metal} w_i^\mathrm{melt}$, with $D_i$ the mass-basis metal over melt partition coefficient. O and Si in the metal are set by a mass fraction or by their exchange reaction. The partition laws come from a TOML file; CALLIOPE ships a placeholder file. The validation cases are on the [metal reservoir validation page](../Validation/metal.md). This page has 5 parts: the inputs and checks of the metal reservoir, its outputs, the schema of a partition file, the placeholder laws, and the named laws with the registry, `partition_table` and the core split.
+With `metal_mass` above zero, `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` add a metal reservoir in equilibrium with the melt. The element balance of H, C, N and S gains a core term $D_i M_\mathrm{metal} w_i^\mathrm{melt}$, with $D_i$ the mass-basis metal over melt partition coefficient. O and Si in the metal are set by a mass fraction or by their exchange reaction. The partition laws come from a TOML file; CALLIOPE ships a placeholder file. The validation cases are on the [metal reservoir validation page](../Validation/metal.md).
+
+This page has 5 parts:
+
+- [Inputs in `ddict`](#inputs-in-ddict): the keys, the checks before the first pass, the placeholder warning and the fixed point on the metal composition;
+- [Outputs](#outputs);
+- [File schema](#file-schema): the fields of a partition file;
+- [Placeholder laws](#placeholder-laws): the laws that come with CALLIOPE;
+- [Named laws and the core split](#named-laws-and-the-core-split): the registry, `partition_table` and `split_core_mantle`.
 
 ## Inputs in `ddict`
 
@@ -21,19 +29,21 @@ With `metal_mass` above zero, `equilibrium_atmosphere` and `equilibrium_atmosphe
 
 Every key of the table above except `partition_table` is checked before the first solve. A value of the wrong type, NaN, infinity or a value out of range raises `ValueError` naming the key. With `metal_mass` above zero, `P_eq`, `T_eq` and, in `'parameter'` mode, `dIW_eq` are required.
 
-`calliope.metal.check_partition_table` checks `partition_table` once per solve, before the first pass and before any warning of the metal reservoir. It checks the laws that the solve uses: H, C, N and S, and O or Si in `'partition'` mode. It raises `PartitionTableError` that names the element and the field when:
+`calliope.metal.check_partition_table(table, elements)` checks `partition_table` once per solve, before the first pass and before any warning of the metal reservoir. `elements` are the elements whose laws the solve uses: H, C, N and S, and O or Si in `'partition'` mode. The check raises `PartitionTableError` with the element and the field when:
 
-- the table is not a dict with a `meta` table with a boolean `placeholder` (an empty dict included);
-- a law is missing, or is the entry of another element;
-- O or Si has a law other than an `exchange_KD` entry;
-- a field breaks the rules of a partition file, or a field that the solve reads is absent;
-- a range is neither absent nor 2 values.
+- `table` is not a dict, or its `meta` table is missing or has no `placeholder` that is true or false (an empty dict fails here);
+- an element has no law, or its entry is for another element;
+- O or Si has an entry that is not `exchange_KD`;
+- a field breaks the rules of a partition file ([File schema](#file-schema)), or an entry lacks a field that the solve reads;
+- a range field (`P_range_GPa`, `T_range_K`, `dIW_range`) is neither `None` nor 2 values. A loaded table holds `None` for an unknown range, so write `None` in a table that you build by hand, not `[]`.
 
-The check does not change the table and does not read the covariance.
+The check does not change the table and does not read `covariance`.
 
 ### Placeholder warning
 
-Each law entry carries a `placeholder` flag. `load_partition_table` sets it from the `meta` table of the file; a law keeps it by name (`get_law`), as an entry and as a registered copy. A law that you register or give without the flag has `placeholder = false`. While `meta['placeholder']` of the table is true, the solve warns once per process for the placeholder laws that it uses; an entry without the flag counts as a placeholder. The warning names the elements when only some of the laws used are placeholders.
+Each law entry carries a `placeholder` flag, true or false. `load_partition_table` sets it from the `meta` table of the file. A law keeps its flag when you take it by name (`get_law`), as an entry and as a registered copy; a copy of a packaged law that you change keeps `placeholder = true` until you set it to false. A law that you give to `register_law` or `partition_table` without the flag, a callable law included, gets `placeholder = false`.
+
+The solve warns once per process and set of elements for the laws that it uses whose entry has `placeholder = true`. For an entry without the flag (built by hand), `meta['placeholder']` of the table decides. The warning names the elements when only some of the laws used are placeholders.
 
 ### The fixed point on the metal composition
 
@@ -80,7 +90,7 @@ with $T$ in K, $P$ in GPa, NBO/T the ratio of non-bridging O to tetrahedral cati
 | `f`, `log10_C_S` | finite numbers, optional | Add $f \log_{10} X_\mathrm{FeO} - \log_{10} C_\mathrm{S}$, with $X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\Delta\mathrm{IW}/2}$ of the metal and dIW (`mass_D`; dIW above $-2\log_{10} x'_\mathrm{Fe}$ raises `ValueError`); without the keys the law has no such terms; refused for `exchange_KD` |
 | `eps` | table of element to number | The $\varepsilon_j$ terms; empty for `exchange_KD` |
 | `covariance` | empty, or a square matrix | Covariance of a, b, c, d, e and the eps terms in name order; symmetric and positive semidefinite; stored, not used by the solve |
-| `P_range_GPa`, `T_range_K`, `dIW_range` | `[low, high]` | Range of the source data, P and T at 0 or above; an empty T or dIW range means unknown, and every use is flagged out of range |
+| `P_range_GPa`, `T_range_K`, `dIW_range` | `[low, high]` | Range of the source data, P and T at 0 or above; an empty T or dIW range in a file means unknown, and every use is flagged out of range; a loaded table holds `None` for it |
 | `P_unit` | `GPa` | Pressure unit |
 | `source`, `doi` | non-empty strings | Origin of the law |
 | `placeholder` | `true` or `false`, optional | Marks the law as a placeholder; `load_partition_table` sets it from `[meta]` when absent |
@@ -153,7 +163,7 @@ The metal reservoir does not read the registry. `calliope.metal.partition_table(
 | `laws` | a dict of element (H, C, N or S) to a law name of `get_law` or a law entry, which `check_law` checks; the other elements keep the law of the file; O and Si take the laws of the file |
 | `path` | a partition file; None reads the packaged file |
 
-Each law keeps its `placeholder` flag ([Placeholder warning](#placeholder-warning)), and `meta['placeholder']` of the table is true when the file or a given law is a placeholder. A name that is not held, an element other than H, C, N and S, a law of another element or form, `laws` that is not a dict, or a file that breaks the schema raises `PartitionTableError`. A table built by hand from `load_partition_table` and `get_law` works the same way.
+Each law keeps its `placeholder` flag ([Placeholder warning](#placeholder-warning)). A name that is not held, an element other than H, C, N and S, a law of another element or form, `laws` that is not a dict, or a file that breaks the schema raises `PartitionTableError`. A table built by hand from `load_partition_table` and `get_law` works the same way.
 
 `calliope.core_split.split_core_mantle(bulk_kg, M_metal, M_silicate, *, dIW, P_eq=60.0, T_eq=4000.0, laws=None, w_fixed=None, oxides=KLB1, nbo_t=2.6)` returns `(core_kg, mantle_kg, flags)`.
 
