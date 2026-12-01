@@ -18,8 +18,10 @@ Usage (PALEOS checked out at the commit recorded in the file):
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -99,8 +101,9 @@ def build(path, n_p, n_t, out=OUT):
     Raises
     ------
     SystemExit
-        PALEOS gives no volume where the buffer needs one (the 2 checked bands cover every T,
-        so each grid point has at least one phase).
+        PALEOS gives no finite melting temperature at a grid pressure, or no volume where the
+        buffer needs one (the 2 checked bands cover every T, so each grid point has at least
+        one phase). The file at `out` changes only when the build succeeds.
     """
     fe, sha = paleos(path)
     from calliope.iw_pressure import DT_MELT
@@ -109,6 +112,8 @@ def build(path, n_p, n_t, out=OUT):
     lt = np.linspace(np.log10(T_LO), np.log10(T_HI), n_t)
     vh, vl = volumes(fe, 10**lp, 10**lt)
     tm = np.array([fe.T_melt_Fe(p * 1e9) for p in 10**lp])
+    if not np.all(np.isfinite(tm)):  # a NaN would pass both band checks below
+        raise SystemExit('PALEOS gives no finite melting temperature at some grid pressure')
     # The buffer weights hcp below T_m + DT_MELT/2 and liquid above T_m - DT_MELT/2; check one
     # full DT_MELT beyond each, and fill a missing cell outside it by extrapolation in log T.
     T2 = 10 ** lt[None, :]
@@ -120,23 +125,31 @@ def build(path, n_p, n_t, out=OUT):
     vh, vl = _extend(vh, lt), _extend(vl, lt)
     bad = bad_h | bad_l
     p_tm = np.geomspace(P_LO, P_HI, 200)
-    with open(out, 'wb') as fh:  # a file handle keeps the name as given, without '.npz'
-        np.savez_compressed(
-            fh,
-            log10_P=lp,
-            log10_T=lt,
-            log10_V_hcp=np.log10(vh).astype(np.float32),
-            log10_V_liq=np.log10(vl).astype(np.float32),
-            tmelt_P=p_tm,
-            tmelt_T=np.array([fe.T_melt_Fe(p * 1e9) for p in p_tm]),
-            provenance=np.array(
-                f'PALEOS https://github.com/maraattia/PALEOS commit {sha}; '
-                f'tools/build_paleos_fe_table.py --n-p {n_p} --n-t {n_t}; '
-                f'{int(bad_l.sum())} liquid and {int(bad_h.sum())} hcp cells without a PALEOS '
-                'solution, filled by extrapolation in log T where the buffer gives them '
-                'zero weight'
-            ),
-        )
+    arrays = {
+        'log10_P': lp,
+        'log10_T': lt,
+        'log10_V_hcp': np.log10(vh).astype(np.float32),
+        'log10_V_liq': np.log10(vl).astype(np.float32),
+        'tmelt_P': p_tm,
+        'tmelt_T': np.array([fe.T_melt_Fe(p * 1e9) for p in p_tm]),
+        'provenance': np.array(
+            f'PALEOS https://github.com/maraattia/PALEOS commit {sha}; '
+            f'tools/build_paleos_fe_table.py --n-p {n_p} --n-t {n_t}; '
+            f'{int(bad_l.sum())} liquid and {int(bad_h.sum())} hcp cells without a PALEOS '
+            'solution, filled by extrapolation in log T where the buffer gives them '
+            'zero weight'
+        ),
+    }
+    # Write a temporary file next to `out` and move it there: a failure leaves `out` as it was.
+    fd, tmp = tempfile.mkstemp(dir=Path(out).parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'wb') as fh:
+            np.savez_compressed(fh, **arrays)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, out)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
     size = Path(out).stat().st_size
     print(f'wrote {out} ({size} bytes), grid {n_p} x {n_t}, filled {int(bad.sum())}')
 
