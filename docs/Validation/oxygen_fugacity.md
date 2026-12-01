@@ -149,6 +149,8 @@ Each case below says why the check exists, what it tests, how we know the right 
 
 **Why it matters.** The melting curve decides where the buffer changes from the solid to the liquid volume change.
 
+Komabayashi (2014) gives an iron melting curve too (6380 K at 330 GPa). `sastre27` does not use it, because its iron volumes and melting curve come from PALEOS, so no case checks that curve.
+
 ![Iron melting temperature against pressure from Anzellini et al. 2013, with the PALEOS curve and the 330 GPa value](../assets/validation/iw_pressure_iron_melting.svg#only-light){ width="80%" }
 ![Iron melting temperature against pressure from Anzellini et al. 2013, with the PALEOS curve and the 330 GPa value](../assets/validation/iw_pressure_iron_melting_dark.svg#only-dark){ width="80%" }
 

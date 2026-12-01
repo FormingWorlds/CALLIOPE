@@ -13,9 +13,10 @@ Invariants and contract clauses:
 - Reference pins: Komabayashi (2014) Table 3 FeO volumes; Anzellini et al. (2013) iron melting at
   330 GPa; the packaged PALEOS melting curve equal to the re-typed one; the Hirschmann (2021)
   pressure slope equal to the Komabayashi (2014) solid slope at T <= 3000 K; PALEOS hcp Fe against
-  Komabayashi (2014) hcp Fe to 350 GPa; PALEOS hcp Fe against the Smith et al. (2018) isentrope.
-- Error contract and flags: non-finite, T <= 0, P < 0, P above the table, T outside the table
-  above the anchor raise ValueError; the flag bits; one warning per process.
+  Komabayashi (2014) hcp Fe to 350 GPa; PALEOS hcp Fe against the Smith et al. (2018) isentrope;
+  PALEOS liquid Fe against Xie et al. (2025).
+- Error contract and flags: non-finite, T <= 0 and P < 0 raise ValueError; outside the iron
+  table the volume of the nearest edge is used and flagged; the flag bits; one warning per process.
 
 Commands: `docs/How-to/build_tests.md`.
 """
@@ -95,8 +96,9 @@ def test_sastre27_equals_hirschmann_below_the_anchor_and_departs_above():
 )
 def test_slope_continuous_across_the_anchor_blend_and_kinked_without_it(T, Pa):
     """The slope is continuous at the anchor and at the top of the anchor blend: one-sided
-    slopes (step 1e-3 GPa) agree within 1e-5 per GPa, the finite-difference error; without the
-    blend (dp_anchor = 0) the anchor kink is above 1e-3 per GPa (canary)."""
+    slopes (step 1e-3 GPa) agree within 1e-5 per GPa, the finite-difference error (measured at
+    most 7.5e-7); without the blend (dp_anchor = 0) the anchor kink is above 1e-3 per GPa
+    (measured 4.1e-3 to 2.9e-2), so the canary fails by more than 500 times the bound."""
     f = lambda p, **kw: float(iw.sastre27(T, p, **kw))  # noqa: E731
     for P in (Pa, Pa + iw.DP_ANCHOR):
         lo, hi = _slopes(f, P, 1e-3)
@@ -110,7 +112,8 @@ def test_slope_continuous_across_the_anchor_blend_and_kinked_without_it(T, Pa):
 @pytest.mark.parametrize('P', [80.0, 136.0])
 def test_value_and_temperature_slope_continuous_across_the_anchor_t_blend(P):
     """Across 3000 K and 3200 K (the ends of the anchor blend) the value is continuous and the
-    T-slopes agree within 1e-5 per K; without the blend the value steps at 3000 K (canary)."""
+    T-slopes agree within 1e-5 per K (measured at most 1.7e-7 per K and 7e-9 in value); without
+    the blend the value steps at 3000 K by 0.065 to 0.19 (canary)."""
     f = lambda t, **kw: float(iw.sastre27(t, P, **kw))  # noqa: E731
     for Tb in iw.T_ANCHOR_BLEND:
         assert abs(f(Tb + 1e-6) - f(Tb - 1e-6)) < 1e-6
@@ -125,8 +128,8 @@ def test_value_and_temperature_slope_continuous_across_the_anchor_t_blend(P):
 @pytest.mark.physics_invariant
 def test_slope_continuous_across_the_melting_curve_blend():
     """At 5000 K the isotherm crosses the Anzellini (2013) melting curve near 206 GPa; with the
-    melting blend the slope has no kink there (within 1e-4 per GPa at a 0.01 GPa step); with
-    dt_melt = 0 it has one of about 3e-3 per GPa (canary)."""
+    melting blend the slope has no kink there (within 1e-4 per GPa at a 0.01 GPa step, measured
+    2.7e-6); with dt_melt = 0 it has one of 3.2e-3 per GPa (canary)."""
     T = 5000.0
     Pm = brentq(lambda p: float(iw.t_melt_fe(p)) - T, 100.0, 1000.0)
     f = lambda p, **kw: float(iw.sastre27(T, p, **kw))  # noqa: E731

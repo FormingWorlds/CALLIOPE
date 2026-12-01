@@ -185,6 +185,13 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
     return out
 
 
+def _as_float(T, P):
+    """T and P as float arrays of one shape; TypeError for a bool, which numpy reads as 0 or 1."""
+    if any(np.asarray(v).dtype == bool for v in (T, P)):
+        raise TypeError('sastre27 needs numbers for T [K] and P [GPa], got a bool.')
+    return (np.array(v, dtype=float) for v in np.broadcast_arrays(T, P))
+
+
 def _check(T, P):
     """Raise ValueError for inputs outside the domain of `sastre27`."""
     if not (np.all(np.isfinite(T)) and np.all(np.isfinite(P))):
@@ -202,14 +209,22 @@ def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND)
 
     Raises
     ------
+    TypeError
+        T or P is a bool.
     ValueError
-        T or P not finite, T <= 0 or P < 0. Points outside the Fe table (P > `P_MAX`, or T
-        outside `T_RANGE` above 66.509 GPa) are computed with the Fe volumes at the nearest table
-        edge and carry FLAG_OUTSIDE_TABLE.
+        T or P not finite, T <= 0 or P < 0, or a blend width not finite or negative
+        (`t_blend` must rise from 0 K). Points outside the Fe table (P > `P_MAX`, or T outside
+        `T_RANGE` above 66.509 GPa) are computed with the Fe volumes at the nearest table edge
+        and carry FLAG_OUTSIDE_TABLE.
     """
     global _WARNED
-    T, P = (np.array(v, dtype=float) for v in np.broadcast_arrays(T, P))
+    T, P = _as_float(T, P)
     _check(T, P)
+    widths = (dp_anchor, dt_melt, *t_blend)
+    if not np.all(np.isfinite(widths)) or min(dp_anchor, dt_melt, *np.diff((0, *t_blend))) < 0:
+        raise ValueError(
+            f'sastre27 blend widths must be finite and >= 0 from 0 K, got {widths}.'
+        )
     hirsch = OxygenFugacity('hirschmann').hirschmann
     h = np.asarray(hirsch(T, P * 1e4), dtype=float)
     span = t_blend[1] - t_blend[0]
@@ -244,7 +259,8 @@ def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND)
 
 def sastre27_flags(T, P):
     """Bit mask per point of the limits that `sastre27` passes at T [K] and P [GPa] (FLAG_*)."""
-    T, P = (np.asarray(v, dtype=float) for v in np.broadcast_arrays(T, P))
+    T, P = _as_float(T, P)
+    _check(T, P)
     deep = P > P_ANCHOR_HOT
     return (
         FLAG_T_EXTRAPOLATED * (T > 3000.0)
