@@ -1,9 +1,9 @@
 """Metal-silicate partitioning of volatiles into core-forming metal.
 
 The partition laws live in a TOML file with ``schema_version = 1``, a ``[meta]`` table
-(``name``, ``placeholder``) and one table per element of :data:`ELEMENTS`. Each entry
-gives ``log10 D = a + b/T + c P/T + d dIW_factor dIW + e NBO/T + sum_j eps_j
-log10(1 - X_j)`` with T in K, P in GPa and X_j the mole fraction of element j in the
+(``name``, ``placeholder``) and one table for each element of :data:`ELEMENTS` that it gives
+a law for. Each entry gives ``log10 D = a + b/T + c P/T + d dIW_factor dIW + e NBO/T +
+sum_j eps_j log10(1 - X_j)`` with T in K, P in GPa and X_j the mole fraction of element j in the
 metal, together with the quantity the source fits (``D`` or ``K_D``), the metal
 ``basis`` of D (``mass``, ``mole`` or ``mole_xprime_noHC``, the mole fraction over the
 metal without H and C), the ``silicate_basis`` of a mole basis (``single_cation``),
