@@ -44,7 +44,7 @@ ANZ_LOW = (5.2, 1991.0, 27.39, 2.38)
 ANZ_HIGH = (98.5, 3712.0, 161.2, 1.72)
 
 # Limits of the data (GPa, K) that the flags of `sastre27_flags` mark.
-T_H21_MAX = 3000.0  # top of the Hirschmann (2021) calibration
+T_H21_MIN, T_H21_MAX = 1000.0, 3000.0  # T range of the Hirschmann (2021) calibration (p. 80)
 P_MELT_DATA = 136.0  # top of the melt data that constrain Delta-IW
 P_FE2O = 288.0  # onset of stable Fe2O
 P_FEO_B2 = 255.0  # B8 to B2 FeO above this pressure below 4000 K (Zhang et al. 2023)
@@ -59,7 +59,7 @@ DP_ANCHOR = 10.0  # GPa
 DT_MELT = 200.0  # K
 
 # Flag bits of `sastre27_flags`.
-FLAG_T_EXTRAPOLATED = 1  # T > 3000 K: the Hirschmann (2021) anchor is extrapolated in T
+FLAG_T_EXTRAPOLATED = 1  # T outside 1000-3000 K: the Hirschmann (2021) fit is extrapolated in T
 FLAG_MELT_SIDE = 2  # P > 136 GPa: no melt data constrain Delta-IW there
 FLAG_FE2O = 4  # P > 288 GPa: Fe2O is stable, the Fe + FeO reaction is metastable
 FLAG_K14_RANGE = 8  # FeO above the Komabayashi (2014) database: P > 350 GPa or T > 7000 K
@@ -272,7 +272,7 @@ def sastre27_flags(T, P):
     T, P = _as_float(T, P)
     deep = P > np.where(_weight(T) > 0, P_ANCHOR_HOT, P_ANCHOR_COLD)
     return (
-        FLAG_T_EXTRAPOLATED * (T > T_H21_MAX)
+        FLAG_T_EXTRAPOLATED * ((T < T_H21_MIN) | (T > T_H21_MAX))
         + FLAG_MELT_SIDE * (P > P_MELT_DATA)
         + FLAG_FE2O * (P > P_FE2O)
         + FLAG_K14_RANGE * (deep & ((P > K14_P_MAX) | (T > K14_T_MAX)))

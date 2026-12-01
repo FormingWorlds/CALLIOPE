@@ -660,9 +660,12 @@ def test_method_path_is_hirschmann_bit_for_bit_below_the_anchor():
 def test_flags_use_the_anchor_in_use():
     """At T <= 3000 K the anchor is 100 GPa, so a point between 66.509 and 100 GPa is
     `hirschmann` and carries no table or K14 bit; above 100 GPa it does."""
-    assert int(iw.sastre27_flags(200.0, 80.0)) == 0
-    assert int(iw.sastre27_flags(250.0, 100.0)) == 0
-    assert int(iw.sastre27_flags(200.0, 150.0)) == iw.FLAG_OUTSIDE_TABLE | iw.FLAG_MELT_SIDE
+    cold = iw.FLAG_T_EXTRAPOLATED  # below 1000 K
+    assert int(iw.sastre27_flags(200.0, 80.0)) == cold
+    assert int(iw.sastre27_flags(250.0, 100.0)) == cold
+    assert (
+        int(iw.sastre27_flags(200.0, 150.0)) == cold | iw.FLAG_OUTSIDE_TABLE | iw.FLAG_MELT_SIDE
+    )
     assert int(iw.sastre27_flags(3100.0, 80.0)) & iw.FLAG_T_EXTRAPOLATED
 
 
