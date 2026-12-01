@@ -175,10 +175,8 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
     edges = [Pa, Pa + dp_anchor] if dp_anchor > 0 else [Pa]
     for lo, hi in zip(edges, edges[1:] + [None]):
         top = P if hi is None else np.minimum(P, hi)
-        if not np.any(top > lo):
-            continue
         if hi is None:  # fixed 0.05 dex segments, cut at each point's own top
-            n_seg = int(np.ceil(np.max(np.log10(np.maximum(top, lo) / lo)) / 0.05)) + 1
+            n_seg = int(np.ceil(np.max(np.log10(top / lo)) / 0.05)) + 1
             cuts = [(lo * 10 ** (0.05 * k), lo * 10 ** (0.05 * (k + 1))) for k in range(n_seg)]
         else:
             cuts = [(lo, hi)]
@@ -186,7 +184,7 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
             r = top > e0  # rows that reach this segment; the others add exactly 0
             if not np.any(r):
                 continue
-            a, b = np.clip(e0, lo, top[r]), np.clip(e1, lo, top[r])
+            a, b = e0, np.minimum(e1, top[r])  # e0 lies in [lo, top) for every row in r
             q = 0.5 * (b - a)[..., None] * x + 0.5 * (b + a)[..., None]
             g = volume_slope(q, T[r][..., None], dt_melt)
             if hi is not None:

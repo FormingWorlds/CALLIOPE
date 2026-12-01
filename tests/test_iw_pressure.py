@@ -81,6 +81,7 @@ def test_sastre27_dispatcher_is_the_hirschmann_dispatcher_at_1_bar():
         for shift in (-4.0, 0.0, 2.5):
             assert s(T, shift) == h(T, shift)
     assert s.callmodel.__func__ is OxygenFugacity._hirschmann_1bar  # not the P-dependent method
+    assert h.callmodel.__func__ is OxygenFugacity._hirschmann_1bar
     assert s(2000.0, 1.0) - s(2000.0, 0.0) == pytest.approx(1.0, abs=1e-12)
 
 
@@ -688,7 +689,7 @@ def test_class_path_flags_in_bar_and_input_checks():
     """`OxygenFugacity.sastre27_flags(T, P_bar)` is the flag mask in bar; the class path refuses
     a bool, and the module refuses complex input and a `t_blend` that is not 2 values."""
     of = OxygenFugacity('sastre27')
-    P_bar = np.array([5.0e5, 1.5e6, 1.23e7])
+    P_bar = np.array([5.0e5, 1.35e6, 1.5e6, 1.23e7])  # 135 GPa: just below the 136 GPa limit
     np.testing.assert_array_equal(
         of.sastre27_flags(5000.0, P_bar), iw.sastre27_flags(5000.0, P_bar * 1e-4)
     )
@@ -696,8 +697,11 @@ def test_class_path_flags_in_bar_and_input_checks():
         of.sastre27(5000.0, True)
     with pytest.raises(TypeError, match='complex'):
         iw.sastre27(3000.0 + 0j, 100.0)
-    with pytest.raises(ValueError, match='t_blend'):
-        iw.sastre27(5000.0, 300.0, t_blend=(3000.0,))
+    for bad in ((3000.0,), (3000.0, 3100.0, 3200.0)):
+        with pytest.raises(ValueError, match='t_blend'):
+            iw.sastre27(5000.0, 300.0, t_blend=bad)
+    with pytest.raises(TypeError, match='bool'):
+        of.sastre27_flags(5000.0, True)
 
 
 @pytest.mark.physics_invariant
@@ -856,3 +860,18 @@ def test_the_b1_feo_bias_and_the_rise_that_the_docs_quote():
     assert est == pytest.approx([3.537, 1.125, 0.315], abs=1e-3)
     rise = [float(iw.sastre27(T, 664.0) - iw.sastre27(T, 300.0)) for T in (4000.0, 6000.0)]
     assert rise == pytest.approx([18.4, 12.4], abs=0.05)
+
+
+@pytest.mark.physics_invariant
+def test_the_anchor_blend_leaves_values_below_the_hot_anchor_alone():
+    """In the 3000-3200 K blend, values at or below the hot anchor are `hirschmann` bit for bit
+    (the blend (1 - w) h + w h of 2 equal parts can differ from h by 1 ulp), and the method path
+    above the anchor equals the GPa function to round-off."""
+    T = np.linspace(3001.0, 3199.0, 60)[:, None]
+    P = np.linspace(1.0, iw.P_ANCHOR_HOT, 40)[None, :]
+    T, P = np.broadcast_arrays(T, P)
+    hirsch = OxygenFugacity('hirschmann').hirschmann(T, P * 1e4)
+    np.testing.assert_array_equal(iw.sastre27(T, P), hirsch)
+    of = OxygenFugacity('sastre27')
+    for t, p in ((3100.0, 300.0), (5000.0, 136.0), (8428.0, 1230.0)):
+        assert of.sastre27(t, p * 1e4) == pytest.approx(float(iw.sastre27(t, p)), rel=1e-12)
