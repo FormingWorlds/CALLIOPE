@@ -1,6 +1,6 @@
 # The IW buffer at depth
 
-The iron-wüstite (IW) buffer of Hirschmann (2021) is calibrated to 100 GPa. This tutorial evaluates the buffer along a deep mantle profile with `sastre27`, which extends it above 100 GPa, reads the flags of the values, and shows that a solve with `sastre27` equals a solve with `hirschmann`. The [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27) gives the method.
+The iron-wüstite (IW) buffer of Hirschmann (2021)[^cite-hirschmann2021] is calibrated to 100 GPa. This tutorial evaluates the buffer along a deep mantle profile with `sastre27`, which extends it above 100 GPa, reads the flags of the values, and shows that a solve with `sastre27` equals a solve with `hirschmann`. The [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27) gives the method.
 
 By the end of it you will:
 
@@ -56,7 +56,7 @@ for p, t, f in zip(P_gpa, T, sastre27_flags(T, P_gpa)):
    1230 GPa   8428 K  flags  31  bits [1, 2, 4, 8, 16]
 ```
 
-Bit 1 marks a temperature above the calibration of the Hirschmann fit (3000 K), bits 2 and 4 the depths where the melt data end (136 GPa) and where Fe$_2$O is stable (288 GPa), bit 8 the FeO volume above the database of Komabayashi (2014), and bit 16 FeO above its B1 range (255 GPa). The [explanation](../Explanations/oxygen_fugacity.md#limits-and-flags) lists all 7 bits. A profile that you show in a figure should mark or leave out the flagged depths that matter for its claim.
+Bit 1 marks a temperature above the calibration of the Hirschmann fit (3000 K), bits 2 and 4 the depths where the melt data end (136 GPa) and where Fe$_2$O is stable (288 GPa), bit 8 the FeO volume above the database of Komabayashi (2014)[^cite-komabayashi2014], and bit 16 FeO above its B1 range (255 GPa). The [explanation](../Explanations/oxygen_fugacity.md#limits-and-flags) lists all 7 bits. A profile that you show in a figure should mark or leave out the flagged depths that matter for its claim.
 
 ## Step 3: `sastre27` in a solve
 
@@ -71,3 +71,6 @@ True
 ```
 
 So `fO2_model='sastre27'` gives the same partial pressures as the default. The two differ only when you ask for the buffer at depth, for example for a $\Delta\mathrm{IW}$ profile through the mantle.
+
+[^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: A revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
+[^cite-komabayashi2014]: T. Komabayashi, *[Thermodynamics of melting relations in the system Fe-FeO at high pressure: Implications for oxygen in the Earth's core](https://doi.org/10.1002/2014JB010980)*, Journal of Geophysical Research: Solid Earth, 119, 4164-4177, 2014. [SciX](https://scixplorer.org/abs/2014JGRB..119.4164K/abstract).

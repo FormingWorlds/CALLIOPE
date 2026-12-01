@@ -1,0 +1,10 @@
+# B2 FeO pressure and density from ramp compression with X-ray diffraction, Coppari et al. (2021), Nat. Geosci. 14, 121-126, https://doi.org/10.1038/s41561-020-00684-y, Supplementary Table 3.
+# Source file: Coppari_Paper_ProcessedData.xlsx (sheet Sheet1, rows with Structure B2), Dryad https://doi.org/10.5061/dryad.pg4f4qrn8, sha256 57b0b3e988c480d0f5d3560d2689d5321c316f73788ea6eee649a889ec18dc3c.
+# Density assumes 71.844 g/mol (Supplementary Information p. 4), so 71.844 / rho is the measured volume per formula unit. No measured temperature: 2000 to 6000 K (p. 3).
+P_GPa,P_err_plus_GPa,P_err_minus_GPa,rho_g_cm3,rho_err_g_cm3
+357,51,11,11.4,0.2
+492,53,18,12.5,0.1
+548,55,23,13.1,0.1
+589,55,22,13.2,0.1
+614,58,30,13.83,0.09
+664,60,33,13.5,0.1

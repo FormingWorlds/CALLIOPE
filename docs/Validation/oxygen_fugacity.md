@@ -139,6 +139,27 @@ Each case below says why the check exists, what it tests, how we know the right 
     - Test id: `tests/test_iw_pressure.py::test_feo_volumes_match_komabayashi_2014_table_3`
     - Command: `pytest tests/test_iw_pressure.py -k komabayashi_2014_table_3`
 
+## B1 FeO against B2 FeO data above 300 GPa
+
+**Why this check exists.** Above 255 GPa FeO is no longer in the B1 structure that the Komabayashi (2014) EOS describes. `sastre27` still uses that EOS there (flag `FLAG_FEO_B1`), so the size of the error needs a number.
+
+**What it tests.** The B1 FeO volume against the 6 measured B2 FeO volumes of Coppari et al. (2021)[^cite-coppari2021] at 357 to 664 GPa, at 2000, 4000 and 6000 K. Guard: a volume 5 % larger leaves the band.
+
+**How we know the right answer.** Coppari et al. (2021) measured the B2 lattice with X-ray diffraction under ramp compression. The experiment gives no temperature; the paper bounds it to 2000 to 6000 K. The densities assume stoichiometric FeO, so they convert back to the measured volume per formula unit.
+
+**Why it matters.** At 664 GPa the B1 volume is smaller than the data by 5 to 7 %, more than twice the stated density error. A smaller $V_\mathrm{FeO}$ gives a smaller volume change, so `sastre27` rises too slowly above 300 GPa. A linear fit of the difference gives about +1.1 log units at 4000 K and +0.4 at 6000 K between 300 and 664 GPa, against a rise of 18.4 and 12.4 log units over that range.
+
+![FeO volume against pressure from 300 to 720 GPa: Komabayashi 2014 B1 FeO at 3 temperatures and the B2 FeO data of Coppari et al. 2021](../assets/validation/iw_pressure_feo_b2_coppari.svg#only-light){ width="80%" }
+![FeO volume against pressure from 300 to 720 GPa: Komabayashi 2014 B1 FeO at 3 temperatures and the B2 FeO data of Coppari et al. 2021](../assets/validation/iw_pressure_feo_b2_coppari_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The lines are the B1 FeO volume at 2000, 4000 and 6000 K, the points the B2 data with their pressure and density errors. A pass means every point lies within -8 % to +2 % of each line. The band is wide: it cannot tell B1 FeO from liquid FeO, or detect a missing thermal expansion.
+
+??? info "Test details"
+    - Reference: Coppari et al. (2021) Supplementary Table 3 (Supplementary Information p. 16), from the Dryad file `Coppari_Paper_ProcessedData.xlsx`[^cite-coppari2021data], stored in `tests/validation/data/coppari2021_b2_feo.csv`; temperature bounds p. 3; molar mass p. 4.
+    - Tolerance: -8 % to +2 % in volume at each point; at 664 GPa the gap must exceed twice the stated density error.
+    - Test id: `tests/test_iw_pressure.py::test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa`
+    - Command: `pytest tests/test_iw_pressure.py -k coppari`
+
 ## Iron melting curve
 
 **Why this check exists.** `sastre27` uses solid volumes below the iron melting curve and liquid volumes above it. A wrong curve puts the switch at the wrong pressure.
@@ -248,3 +269,5 @@ The default IW buffer of CALLIOPE is Hirschmann (2021), `DEFAULT_FO2_MODEL` in `
 [^cite-hirschmann2022]: M. M. Hirschmann, *[Magma oceans, iron and chromium redox, and the origin of comparatively oxidized planetary mantles](https://doi.org/10.1016/j.gca.2022.04.005)*, Geochimica et Cosmochimica Acta, 328, 221-241, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.328..221H/abstract).
 [^cite-smith2018]: R. F. Smith, D. E. Fratanduono, D. G. Braun, T. S. Duffy, J. K. Wicks, P. M. Celliers, S. J. Ali, A. Fernandez-Pañella, R. G. Kraus, D. C. Swift, G. W. Collins, J. H. Eggert, *[Equation of state of iron under core conditions of large rocky exoplanets](https://doi.org/10.1038/s41550-018-0437-9)*, Nature Astronomy, 2, 452-458, 2018. [SciX](https://scixplorer.org/abs/2018NatAs...2..452S/abstract).
 [^cite-xie2025]: M. Xie, J. Fu, A. B. Belonoshko, *[Equation of state and thermodynamic properties of liquid Fe-O in the Earth's outer core](https://doi.org/10.1016/j.gsf.2024.101847)*, Geoscience Frontiers, 16, 101847, 2025. [SciX](https://scixplorer.org/abs/2025GeoFr..1601847X/abstract).
+[^cite-coppari2021]: F. Coppari, R. F. Smith, J. Wang, M. Millot, D. Kim, J. R. Rygg, S. Hamel, J. H. Eggert, T. S. Duffy, *[Implications of the iron oxide phase transition on the interiors of rocky exoplanets](https://doi.org/10.1038/s41561-020-00684-y)*, Nature Geoscience, 14, 121-126, 2021. [SciX](https://scixplorer.org/abs/2021NatGe..14..121C/abstract).
+[^cite-coppari2021data]: F. Coppari, R. Smith, J. Wang, M. Millot, D. Kim, R. Rygg, S. Hamel, J. Eggert, T. Duffy, *[Processed data file for article "Implications of the iron oxide phase transition on the interiors of rocky exoplanets"](https://doi.org/10.5061/dryad.pg4f4qrn8)*, Dryad, 2021.

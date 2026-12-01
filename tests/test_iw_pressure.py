@@ -10,7 +10,8 @@ Invariants and contract clauses:
 - Continuity of value and slope across each blend (anchor slope, T-blend of the anchors, melting
   curve), with a canary per blend: the same check without the blend fails.
 - Monotonicity: log10 fO2 rises with P at every T of the domain.
-- Reference pins: Komabayashi (2014) Table 3 FeO volumes; Anzellini et al. (2013) iron melting at
+- Reference pins: Komabayashi (2014) Table 3 FeO volumes; K14 B1 FeO against the Coppari et al.
+  (2021) B2 FeO data above 300 GPa; Anzellini et al. (2013) iron melting at
   330 GPa; the packaged PALEOS melting curve equal to the re-typed one; the Hirschmann (2021)
   pressure slope equal to the Komabayashi (2014) solid slope at T <= 3000 K; PALEOS hcp Fe against
   Komabayashi (2014) hcp Fe to 350 GPa; PALEOS hcp Fe against the Smith et al. (2018) isentrope;
@@ -208,6 +209,52 @@ def test_feo_volumes_match_komabayashi_2014_table_3(validation_plot):
         return fig
 
     validation_plot(figure, 'iw_pressure_feo_volumes_k14')
+
+
+COPPARI = Path(__file__).parent / 'validation' / 'data' / 'coppari2021_b2_feo.csv'
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa(validation_plot):
+    """Coppari et al. (2021) Supplementary Table 3 (SI p. 16): B2 FeO densities at 357 to 664 GPa
+    with no measured temperature, bounded to 2000 to 6000 K (SI p. 3). The K14 B1 volume that
+    `sastre27` uses lies within -8 % to +2 % of every point at 2000, 4000 and 6000 K (measured
+    -7.2 % to +0.5 %), and at 664 GPa it is smaller than the data by more than twice the stated
+    density error at each T, the bias that FLAG_FEO_B1 marks. Guard: a volume 5 % larger leaves
+    the band. The band cannot tell B1 from liquid FeO or detect a missing thermal expansion (both
+    stay inside)."""
+    P, ep, em, rho, erho = np.loadtxt(COPPARI, delimiter=',', skiprows=4).T
+    V = M_FEO / rho  # the measured cell volume: the densities assume 71.844 g/mol (SI p. 4)
+    r = {T: iw.feo_volume(P, T, 'solid') / V - 1 for T in (2000.0, 4000.0, 6000.0)}
+    for x in r.values():
+        assert np.all((x > -0.08) & (x < 0.02))
+        assert x[-1] < -2 * erho[-1] / rho[-1]
+    assert np.any(1.05 * iw.feo_volume(P, 6000.0, 'solid') / V - 1 > 0.02)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.0))
+        q = np.linspace(300.0, 720.0, 30)
+        for T, ls in ((2000.0, ':'), (4000.0, '-'), (6000.0, '--')):
+            ax.plot(q, iw.feo_volume(q, T, 'solid'), ls=ls, label=f'K14 B1 FeO, {T:.0f} K')
+        ax.errorbar(
+            P,
+            V,
+            xerr=(em, ep),
+            yerr=V * erho / rho,
+            fmt='o',
+            ms=4,
+            color=plt.rcParams['text.color'],
+            label='B2 FeO, Coppari et al. 2021',
+        )
+        ax.set(xlabel='P [GPa]', ylabel='V [cm3/mol]')
+        ax.legend(fontsize='small', loc='upper right')
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'iw_pressure_feo_b2_coppari')
 
 
 @pytest.mark.physics_invariant

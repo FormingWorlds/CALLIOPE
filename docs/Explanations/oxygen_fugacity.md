@@ -94,7 +94,7 @@ Below the anchor `sastre27` is `hirschmann`, bit for bit, and at 1 bar its dispa
 - 2, $P > 136$ GPa: no melt data constrain $\Delta\mathrm{IW}$ there; the FeO to FeO$_{1.5}$ volume change of the melt is measured to about 100 GPa.
 - 4, $P > 288$ GPa: Fe$_2$O is stable (Zheng et al. 2022[^cite-zheng2022] and the earlier prediction cited there), so solid Fe + FeO is a metastable reference.
 - 8: the FeO volume is used above the Komabayashi database (350 GPa or 7000 K).
-- 16, $P > 255$ GPa: the EOS has only the B1 structure of FeO; B8 or B2 FeO is stable there (Zhang et al. 2023[^cite-zhang2023]).
+- 16, $P > 255$ GPa: the EOS has only the B1 structure of FeO; B8 or B2 FeO is stable there (Zhang et al. 2023[^cite-zhang2023]). Against measured B2 FeO (Coppari et al. 2021[^cite-coppari2021]) the B1 volume is up to 7 % too small at 664 GPa, so `sastre27` there is low by about 0.4 to 1.1 log units ([validation](../Validation/oxygen_fugacity.md#b1-feo-against-b2-feo-data-above-300-gpa)).
 - 32, $P > 4$ TPa: the extrapolated FeO becomes denser than iron, and the buffer can fall with pressure.
 - 64: above the anchor and outside the iron table (above 10 TPa, or outside 300 to 30000 K); the iron volume of the nearest table edge is used.
 
@@ -203,3 +203,4 @@ CALLIOPE's PROTEUS-side default is `fO2_shift_IW = 4.0`, consistent with a near-
 [^cite-zheng2022]: F. Zheng, Y. Sun, R. Wang, Y. Fang, F. Zhang, B. Da, S. Wu, C.-Z. Wang, R. M. Wentzcovitch, K.-M. Ho, *[Structure and motifs of iron oxides from 1 to 3 TPa](https://doi.org/10.1103/PhysRevMaterials.6.043602)*, Physical Review Materials, 6, 043602, 2022. [SciX](https://scixplorer.org/abs/2022PhRvM...6d3602Z/abstract).
 [^cite-zhang2023]: Z. Zhang, Y. Sun, R. M. Wentzcovitch, *[PBE-GGA predicts the B8↔B2 phase boundary of FeO at Earth's core conditions](https://doi.org/10.1073/pnas.2304726120)*, Proceedings of the National Academy of Sciences, 120, e2304726120, 2023. [SciX](https://scixplorer.org/abs/2023PNAS..12004726Z/abstract).
 [^cite-hirschmann2022]: M. M. Hirschmann, *[Magma oceans, iron and chromium redox, and the origin of comparatively oxidized planetary mantles](https://doi.org/10.1016/j.gca.2022.04.005)*, Geochimica et Cosmochimica Acta, 328, 221-241, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.328..221H/abstract).
+[^cite-coppari2021]: F. Coppari, R. F. Smith, J. Wang, M. Millot, D. Kim, J. R. Rygg, S. Hamel, J. H. Eggert, T. S. Duffy, *[Implications of the iron oxide phase transition on the interiors of rocky exoplanets](https://doi.org/10.1038/s41561-020-00684-y)*, Nature Geoscience, 14, 121-126, 2021. [SciX](https://scixplorer.org/abs/2021NatGe..14..121C/abstract).
