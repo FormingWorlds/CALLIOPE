@@ -1134,3 +1134,83 @@ def test_flag_of_the_law_decides_and_meta_covers_a_law_without_one(
     for el in ELEMS:
         closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + out[el + '_kg_core']
         assert closure == pytest.approx(TARGET[el], rel=1e-8)
+
+
+@pytest.mark.physics_invariant
+def test_start_page_chain_gives_the_page_numbers(monkeypatch):
+    """The chain of the start page: one registered S law, checked by hand, in the core split
+    and in the metal reservoir, gives log10 D 1.785714 and S core shares of 0.9671 in both.
+
+    The law is on the mass basis with no metal term, both use 1.94e24 kg of metal and
+    4.03e24 kg of molten silicate, and the gas holds little S, so the 2 shares agree.
+    """
+    from calliope.constants import M_core_earth
+    from calliope.core_split import split_core_mantle
+    from calliope.metal import log10_D
+    from calliope.solve import get_target_from_params
+
+    monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+    law = dict(
+        get_law('S', 'suer2023_line'),
+        basis='mass',
+        silicate_basis=None,
+        a=1.0,
+        b=1000.0,
+        c=0.0,
+        d=-0.5,
+        e=0.0,
+        dIW_factor=1.0,
+        eps={},
+        covariance=[],
+        placeholder=False,
+        P_range_GPa=(0.0, 100.0),
+        T_range_K=(2000.0, 5000.0),
+        dIW_range=(-3.0, 0.0),
+    )
+    register_law('S', 'example_s', law)
+    assert log10_D(get_law('S', 'example_s'), 50.0, 3500.0, -1.0) == pytest.approx(
+        1.0 + 1000.0 / 3500.0 + 0.5, rel=1e-12
+    )
+    bulk = {'H': 1.5e20, 'C': 1.5e19, 'N': 8.0e18, 'S': 8.0e20}  # kg
+    core, _, flags = split_core_mantle(
+        bulk,
+        1.94e24,
+        4.03e24,
+        P_eq=50.0,
+        T_eq=3500.0,
+        dIW=-1.0,
+        w_fixed={'O': 0.02, 'Si': 0.03},
+        laws={'S': 'example_s'},
+    )
+    split_share = core['S'] / bulk['S']
+    ddict = {
+        'M_mantle': 4.03e24,
+        'gravity': 9.81,
+        'radius': 6.371e6,
+        'T_magma': 2500.0,
+        'Phi_global': 1.0,
+        'fO2_shift_IW': 0.5,
+        'hydrogen_earth_oceans': 1.0,
+        'CH_ratio': 0.1,
+        'nitrogen_ppmw': 2.0,
+        'sulfur_ppmw': 200.0,
+    }
+    for sp in volatile_species:
+        ddict[f'{sp}_included'] = 1
+        ddict[f'{sp}_initial_bar'] = 0.0
+    metal_keys = {'metal_mass': M_core_earth, 'P_eq': 50.0, 'T_eq': 3500.0, 'dIW_eq': -1.0}
+    np.random.seed(0)
+    out = equilibrium_atmosphere(
+        get_target_from_params(ddict),
+        {
+            **ddict,
+            **metal_keys,
+            'partition_table': metal.partition_table(laws={'S': 'example_s'}),
+        },
+        print_result=False,
+    )
+    solve_share = out['S_kg_core'] / (out['S_kg_total'] + out['S_kg_core'])
+    assert out['S_D_metal'] == pytest.approx(61.054, rel=1e-4)  # page prints 3 decimals
+    assert split_share == pytest.approx(0.9671, abs=5e-5) and flags['S']['out_of_range'] == 0
+    assert solve_share == pytest.approx(0.9671, abs=5e-5)
+    assert solve_share == pytest.approx(split_share, rel=1e-4)  # gas S is below 1e-5
