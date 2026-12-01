@@ -10,7 +10,7 @@ By the end of it you will:
 - have compared $D$ and the metal share of the new law with the placeholder law;
 - know what to fill in the covariance, range and basis fields.
 
-You should already have done the [metal reservoir tutorial](metal_reservoir.md). The file format is on the [partition file reference](../Reference/partition_file.md#file-schema). The whole tutorial runs in a few seconds.
+You should already have done the [metal reservoir tutorial](metal_reservoir.md). The [start-here page](../How-to/partition_laws_start.md) gives the reading order of all pages on partition laws. The file format is on the [partition file reference](../Reference/partition_file.md#file-schema). The whole tutorial runs in a few seconds.
 
 ## Part 1: replace the law of one element
 
@@ -232,7 +232,7 @@ This part is for developers. A law in the `log10_linear` form for one of H, C, N
     - `func`, `func_authoritative_O` and `_with_metal`: a budget, a residual and a metal term for the element.
     - The element lists of `_with_metal`: the loops over H, C, N and S, and over O and Si.
     - The loops of `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` that write `<e>_kg_core`: `_with_metal` reads those keys from each inner solve.
-3. **`src/calliope/solve.py`**, for a law in a new form for an element that CALLIOPE already partitions: `_with_metal` must call the new evaluator. It calls `mass_D` for H, C, N and S and `exchange_metal` for O and Si by name, and `mass_D` refuses a form other than `log10_linear`.
+3. **`src/calliope/solve.py`**, for a law in a new form for an element that CALLIOPE already partitions: `_with_metal` must call the new evaluator. It calls `mass_D` for H, C, N and S and `exchange_metal` for O and Si by name. `mass_D` takes a `log10_linear` entry or a function law of `register_law` (form `callable`) and refuses every other form.
 4. **The packaged file** `src/calliope/data/partition_coefficients_placeholder.toml`: a law for each new element, so the default table stays complete.
 5. **The docs**: the field table and the placeholder table of [Reference/partition_file.md](../Reference/partition_file.md), and the [explanation page](../Explanations/metal.md) if the physics changes.
 6. **The tests** (`tests/test_metal.py` for `metal.py`; `tests/test_metal_solve.py` and `tests/test_metal_fields.py` for `solve.py`; rules in `tests/AGENTS.md`):
