@@ -69,7 +69,7 @@ The [partition file reference](../Reference/partition_file.md#inputs-in-ddict) g
 | `w_O_core`, `w_Si_core` | float | mass fraction | O and Si of the metal in `'fixed'` mode, and the start metal in `'partition'` mode. Default 0. |
 | `silicate_oxides` | dict | wt% | Melt composition by oxide. Default KLB-1. |
 | `silicate_nbo_t` | float | n/a | NBO/T of the melt. Default 2.6. |
-| `partition_table` | dict | n/a | A table from `calliope.metal.partition_table` or `load_partition_table`, checked before the first pass. Default: the packaged placeholder file. |
+| `partition_table` | dict | n/a | A table from `calliope.metal.partition_table` or `load_partition_table`. With `metal_mass` above 0, the solve checks the laws that it uses before the first pass. Default: the packaged placeholder file. To use your own law, see [Start here](partition_laws_start.md#use-the-same-law-in-the-metal-reservoir). |
 | `tol_w_core` | float | n/a | Relative change of each metal mass fraction between 2 passes at which the loop on the metal composition stops. Default 1e-6. |
 
 ## The `target` dictionary

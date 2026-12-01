@@ -23,9 +23,10 @@ Plus the test suite:
 
 ```
 tests/
-├── test_init.py             # version smoke test
-├── test_core.py             # per-module unit tests
-└── test_stoichiometry.py    # cross-module mass-balance tests
+├── test_<module>.py         # unit tests per module, for example test_metal.py, test_solve.py
+├── test_core.py             # tests of calliope.constants
+├── test_stoichiometry.py    # cross-module mass-balance tests
+└── test_init.py             # version smoke test
 ```
 
 And the development tooling under `tools/` (Jupyter notebooks for fitting JANAF tables to Schaefer-style functional forms; the JANAF source data files for H$_2$S, NH$_3$, S$_2$).
@@ -130,10 +131,10 @@ By design:
 
 - **No interior structure** (`structure.py` is a one-line fallback, not a real model).
 - **No time stepping** (CALLIOPE is a steady-state equilibrium solver).
-- **No I/O** (no NetCDF writes, no file reads, no logging beyond the module-level `log` handle).
+- **No I/O beyond the partition files** (no NetCDF writes; the only file reads are the packaged partition files and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
 - **No threading** (deterministic single-threaded; PROTEUS provides parallelism by sweeping at the outer level).
 - **No JAX, no PyTorch** (pure NumPy + SciPy).
-- **No state** (every call is functional; no class-level caches).
+- **Little state** (no class-level caches; 2 kinds of module-level record exist: the laws added with `register_law`, which last for one Python session, and the warnings already logged, each logged once per process).
 
 These omissions are deliberate: CALLIOPE is a calculation kernel, not a framework. Anything that needs framework-level features (logging, status files, retries, parallel sweeps, plotting orchestration) lives in the PROTEUS wrapper.
 

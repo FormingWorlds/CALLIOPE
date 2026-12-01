@@ -1097,30 +1097,40 @@ def test_authoritative_o_solve_refuses_a_bad_table_before_any_warning(caplog, mo
 
 
 @pytest.mark.parametrize(
-    ('meta', 'flag', 'warned'),
-    [(False, True, ['S']), (True, None, ['H', 'C', 'N', 'S']), (False, None, [])],
-    ids=['flagged_law_in_real_table', 'no_flag_placeholder_table', 'no_flag_real_table'],
+    ('meta', 'others', 'flag', 'named'),
+    [
+        (False, False, True, ' of S'),
+        (True, None, None, ''),
+        (False, None, None, None),
+        (True, None, False, ' of H, C, N'),
+        (True, False, False, None),
+    ],
+    ids=[
+        'flagged_law_in_real_table',
+        'no_flag_placeholder_table',
+        'no_flag_real_table',
+        'real_law_in_placeholder_table',
+        'all_real_in_placeholder_table',
+    ],
 )
 def test_flag_of_the_law_decides_and_meta_covers_a_law_without_one(
-    caplog, monkeypatch, meta, flag, warned
+    caplog, monkeypatch, meta, others, flag, named
 ):
-    """A law flagged placeholder warns in any table; meta['placeholder'] covers a law
-    without a flag. The other laws are marked real, so the warning names S alone or all."""
+    """The flag of a law decides its warning in any table; meta covers a law without one.
+
+    H, C and N carry ``others`` (None: no flag) and S carries ``flag``. Each case closes
+    the budgets of H, C, N and S.
+    """
     monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
     table = load_partition_table()
-    for el in ('H', 'C', 'N'):
-        table[el] = dict(table[el], placeholder=meta if flag is None else False)
-    table['S'] = {k: v for k, v in table['S'].items() if k != 'placeholder'}
-    table['S'] |= {} if flag is None else {'placeholder': flag}
+    for el, f in (('H', others), ('C', others), ('N', others), ('S', flag)):
+        table[el] = {k: v for k, v in table[el].items() if k != 'placeholder'}
+        table[el] |= {} if f is None else {'placeholder': f}
     table['meta'] = {'name': 'x', 'placeholder': meta}
     with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
         out = _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
-    names = {'S': ' of S', 'H, C, N, S': ''}
-    expect = (
-        [f'the metal partition laws{names[", ".join(warned)]} are placeholders']
-        if warned
-        else []
-    )
+    expect = [] if named is None else [f'the metal partition laws{named} are placeholders']
     assert [m for m in caplog.messages if 'placeholder' in m] == expect
-    closure = out['S_kg_atm'] + out['S_kg_liquid'] + out['S_kg_core']
-    assert closure == pytest.approx(TARGET['S'], rel=1e-8)
+    for el in ELEMS:
+        closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + out[el + '_kg_core']
+        assert closure == pytest.approx(TARGET[el], rel=1e-8)

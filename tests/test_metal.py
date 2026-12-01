@@ -1336,6 +1336,13 @@ class TestCheckPartitionTable:
         with pytest.raises(PartitionTableError, match='placeholder'):
             metal.check_partition_table(table, ('S',))
 
+    def test_callable_law_keeps_an_explicit_placeholder_flag(self):
+        """A callable law flagged true stays a placeholder through check_law and the table."""
+        register_law('S', 'const', _const_law, **_DECL)
+        law = dict(get_law('S', 'const'), placeholder=True)
+        assert check_law(law, 'S')['placeholder'] is True
+        assert metal.partition_table(laws={'S': law})['S']['placeholder'] is True
+
     def test_coefficient_beyond_the_float_range_is_refused_by_name(self):
         """An int coefficient of 10**400 raises PartitionTableError naming the field."""
         table = load_partition_table()
@@ -1406,7 +1413,10 @@ class TestCheckPartitionTable:
         entry = {k: v for k, v in table['S'].items() if change.get(k, 0) is not None}
         entry |= {k: v for k, v in change.items() if v is not None}
         table['S'] = entry
-        with pytest.raises(PartitionTableError, match=f"'S'.*{field}"):
+        phrase = {'eps': 'which the solve reads', 'T_range_K': 'None or 2', 'b': 'finite'}[
+            field
+        ]
+        with pytest.raises(PartitionTableError, match=f"'S'.*{field}.*{phrase}"):
             metal.check_partition_table(table, ('S',))
 
     def test_callable_law_without_a_range_key_and_in_an_exchange_slot_is_refused(self):

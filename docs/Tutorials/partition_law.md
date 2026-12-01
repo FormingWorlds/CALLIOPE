@@ -64,7 +64,7 @@ Tsutsumi et al. (2025)[^cite-tsutsumi2025] give the 1-sigma error of each coeffi
 
 ### Step 3: write your own file
 
-Copy the packaged file and replace its `[H]` table. The other laws stay the placeholders, so `placeholder` stays `true`:
+Copy the packaged file and replace its `[H]` table. The other laws stay the placeholders, so `placeholder` stays `true` in `[meta]`; `placeholder = false` in the new `[H]` table marks the new law as a real one:
 
 ```python
 import logging
@@ -100,6 +100,7 @@ dIW_range = [-1.78, -0.88]
 P_unit = "GPa"
 source = "Tsutsumi et al. 2025, Nat. Commun. 16, 10038, Eq. 3 (p. 3); ranges of runs 1-5 of their Table 1 and of the Tagawa et al. 2021 runs"
 doi = "10.1038/s41467-025-65729-5"
+placeholder = false
 
 '''
 start, end = text.index('[H]\n'), text.index('[C]\n')
@@ -198,7 +199,7 @@ placeholder    D_H 22.14  H metal share 0.9142  H in gas 1.582e+15 kg  flag 0
 Tsutsumi 2025  D_H 33.3  H metal share 0.9413  H in gas 7.413e+14 kg  flag 0
 ```
 
-The new law gives $D_\mathrm{H}$ = 33.3, 1.5 times the placeholder value, and halves the H that is left in the gas. At these conditions the metal holds almost no C (the C law gives $D_\mathrm{C}$ = 0.08), so the C term of the new law is close to 0, and the difference comes from the new $a$, $b$ and $c$. In a metal with more C, the C term lowers $D_\mathrm{H}$. Both laws are in range here (flag 0), but the file is still marked `placeholder`, so the placeholder warning stays: the N, S, O and Si laws of the file have not changed.
+The new law gives $D_\mathrm{H}$ = 33.3, 1.5 times the placeholder value, and halves the H that is left in the gas. At these conditions the metal holds almost no C (the C law gives $D_\mathrm{C}$ = 0.08), so the C term of the new law is close to 0, and the difference comes from the new $a$, $b$ and $c$. In a metal with more C, the C term lowers $D_\mathrm{H}$. Both laws are in range here (flag 0). The C, N and S laws of the file are still placeholders, so the solve with the new table warns that the metal partition laws of C, N and S are placeholders.
 
 ## Part 2: covariance, ranges and basis
 

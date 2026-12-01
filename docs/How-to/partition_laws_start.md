@@ -189,7 +189,8 @@ A law with a mole basis or an $\varepsilon_j$ term, a partly molten mantle, or a
 
 Note:
 
-- The other elements keep the packaged laws, which are placeholders. A law that you register or give without the `placeholder` flag is not a placeholder, so the warning names only the other elements; a changed copy of a packaged law keeps the flag until you set it to false ([placeholder warning](../Reference/partition_file.md#placeholder-warning)). The solve logs it once per process.
+- The other elements keep the packaged laws, which are placeholders. The solve logs a warning about placeholder laws once per process. A law that you register, or give without the `placeholder` flag, is not a placeholder, so the warning names only the other elements.
+- A changed copy of a packaged law keeps `placeholder = true` until you set it to false ([placeholder warning](../Reference/partition_file.md#placeholder-warning)).
 - Before its first pass, the solve checks each law that it uses. A bad law raises `PartitionTableError` with the element and the field ([checks](../Reference/partition_file.md#checks-before-the-first-pass)).
 - A table built by hand works too: `table = load_partition_table()`, then `table['S'] = get_law('S', 'example_s')`.
 

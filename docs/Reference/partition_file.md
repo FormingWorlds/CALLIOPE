@@ -35,15 +35,19 @@ Every key of the table above except `partition_table` is checked before the firs
 - an element has no law, or its entry is for another element;
 - O or Si has an entry that is not `exchange_KD`;
 - a field breaks the rules of a partition file ([File schema](#file-schema)), or an entry lacks a field that the solve reads;
-- a range field (`P_range_GPa`, `T_range_K`, `dIW_range`) is neither `None` nor 2 values. A loaded table holds `None` for an unknown range, so write `None` in a table that you build by hand, not `[]`.
+- `P_range_GPa` is not 2 values, or `T_range_K` or `dIW_range` is neither `None` nor 2 values. A loaded table holds `None` for an unknown T or dIW range, so write `None` in a table that you build by hand, not `[]`.
 
 The check does not change the table and does not read `covariance`.
 
 ### Placeholder warning
 
-Each law entry carries a `placeholder` flag, true or false. `load_partition_table` sets it from the `meta` table of the file. A law keeps its flag when you take it by name (`get_law`), as an entry and as a registered copy; a copy of a packaged law that you change keeps `placeholder = true` until you set it to false. A law that you give to `register_law` or `partition_table` without the flag, a callable law included, gets `placeholder = false`.
+A placeholder law is a law that CALLIOPE uses until a better one replaces it. Each law entry carries a `placeholder` flag, true or false:
 
-The solve warns once per process and set of elements for the laws that it uses whose entry has `placeholder = true`. For an entry without the flag (built by hand), `meta['placeholder']` of the table decides. The warning names the elements when only some of the laws used are placeholders.
+- `load_partition_table` sets the flag of each law from the `meta` table of the file.
+- A law keeps its flag when you take it by name (`get_law`), as an entry and as a registered copy. A copy of a packaged law that you change keeps `placeholder = true` until you set it to false.
+- A law that you give to `register_law` or `partition_table` without the flag, a callable law included, gets `placeholder = false`.
+
+The solve warns for the laws that it uses whose entry has `placeholder = true`. For an entry without the flag (built by hand), `meta['placeholder']` of the table decides. When all laws used are placeholders, the warning reads "the metal partition laws are placeholders" and comes once per process; when only some are, it names them and comes once per process for each such set of elements.
 
 ### The fixed point on the metal composition
 
@@ -99,7 +103,7 @@ with $T$ in K, $P$ in GPa, NBO/T the ratio of non-bridging O to tetrahedral cati
 
 ## Placeholder laws
 
-The packaged file `src/calliope/data/partition_coefficients_placeholder.toml` has `placeholder = true`. A solve that uses one of its laws logs one warning per process (see [Placeholder warning](#placeholder-warning)).
+The packaged file `src/calliope/data/partition_coefficients_placeholder.toml` has `placeholder = true` in its `[meta]` table, so each of its laws is a placeholder. [Placeholder warning](#placeholder-warning) describes the warning of a solve that uses them.
 
 | Element | Law | Range of the source data | Note |
 |---|---|---|---|

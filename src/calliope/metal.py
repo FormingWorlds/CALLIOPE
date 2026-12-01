@@ -52,8 +52,10 @@ class PartitionTableError(ValueError):
 
 def _number(value, el, field):
     """Return a finite float; a boolean, string, non-finite or too large value raises."""
-    if isinstance(value, bool) or not isinstance(value, int | float) or not _real(value):
-        raise PartitionTableError(f'{el!r}: {field!r} must be a finite number, got {value!r}')
+    if not (isinstance(value, int | float) and _real(value)):
+        raise PartitionTableError(
+            f'{el!r}: {field!r} must be a finite number, got {value!r:.60}'
+        )
     return float(value)
 
 
@@ -763,7 +765,7 @@ def check_law(entry, element):
 def _checked(entry, element, skip=()):
     """An entry checked as an entry of a partition file, without the fields in ``skip``."""
     raw = {k: v for k, v in entry.items() if k not in ('element', 'name', *skip)}
-    raw |= {k: [] for k in RANGES if k in raw and raw[k] is None}
+    raw |= {k: [] for k in RANGES[1:] if k in raw and raw[k] is None}  # unknown T or dIW range
     return _entry(element, raw)
 
 
@@ -788,8 +790,8 @@ def check_partition_table(table, elements):
     PartitionTableError
         Not a dict with a ``meta`` table with a boolean ``placeholder`` (an empty dict
         included), an element without a law, a law of another element or form, a field that
-        breaks its rule or that the evaluator reads and the entry lacks, or a range that is
-        neither absent nor 2 values (each named with its element).
+        breaks its rule or that the evaluator reads and the entry lacks, or a T or dIW range
+        that is neither None (unknown) nor 2 values (each named with its element).
     """
     meta = table.get('meta') if isinstance(table, dict) else None
     if not (isinstance(meta, dict) and isinstance(meta.get('placeholder'), bool)):
