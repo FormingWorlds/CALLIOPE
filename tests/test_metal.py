@@ -1246,3 +1246,109 @@ class TestRangeAndFeoBounds:
         assert mass_D(s, 60.0, 4000.0, -600.0, {}, {}) > 0.0
         with pytest.raises(ValueError, match='underflow'):
             mass_D(s, 60.0, 4000.0, -600.01, {}, {})
+
+
+_BAD_VALUES = st.sampled_from([math.nan, math.inf, -math.inf, True, False, 'x', None, [1.0]])
+
+
+class TestPartitionTable:
+    """A table for the metal reservoir from a file with named or given laws in place."""
+
+    @pytest.fixture(autouse=True)
+    def _own_registry(self, monkeypatch):
+        monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+
+    def test_named_law_replaces_one_element_and_keeps_the_rest(self):
+        """A registered S law takes the S slot; H, C, N, O, Si stay the packaged entries."""
+        register_law('S', 'const', _const_law, **_DECL)
+        base = load_partition_table()
+        table = metal.partition_table(laws={'S': 'const'})
+        assert table['S']['func'] is _const_law and table['S']['name'] == 'const'
+        assert all(table[el] == base[el] for el in ('H', 'C', 'N', 'O', 'Si'))
+        assert 10 ** log10_D(table['S'], 50.0, 3500.0, -1.0) == pytest.approx(10.0, rel=1e-12)
+        assert (
+            base['meta']['placeholder'] is True
+            and table['meta']['name'] == base['meta']['name']
+        )
+
+    def test_placeholder_elements_follow_the_law_of_each_element(self):
+        """Registered laws are not placeholders; packaged laws keep the flag of their file."""
+        for el in ('H', 'C', 'N', 'S'):
+            register_law(el, 'const', _const_law, **_DECL)
+        mine = metal.partition_table(laws=dict.fromkeys(('H', 'C', 'N', 'S'), 'const'))
+        assert mine['meta']['placeholder_elements'] == ['O', 'Si']
+        packaged = metal.partition_table(laws={'S': 'suer2017_eq7'})
+        assert packaged['meta']['placeholder_elements'] == ['C', 'H', 'N', 'O', 'S', 'Si']
+        assert metal.partition_table()['meta']['placeholder_elements'] == sorted(ELEMENTS)
+
+    def test_entry_law_and_user_file_are_checked(self, tmp_path):
+        """An entry goes through check_law; a user file with one element loads with its laws."""
+        path = _write(tmp_path, _text(_as('N', basis='"mass"')))
+        table = metal.partition_table(laws={'S': get_law('S', 'suer2017_eq7')}, path=path)
+        assert set(table) - {'schema_version', 'meta'} == {'N', 'S'}
+        assert table['meta']['placeholder_elements'] == ['N']  # the test file is a placeholder
+        with pytest.raises(PartitionTableError, match="'S'"):
+            metal.partition_table(laws={'S': get_law('N', 'suer2023_line')})
+
+    @pytest.mark.parametrize('laws', [{'O': 'x'}, {'Si': 'x'}, {'Fe': 'x'}, {'S': 'nope'}])
+    def test_exchange_unknown_element_and_unknown_name_are_refused(self, laws):
+        """O, Si and unknown elements, and a name that is not held, raise PartitionTableError."""
+        with pytest.raises(PartitionTableError, match=next(iter(laws))):
+            metal.partition_table(laws=laws)
+        assert ('S', 'nope') not in metal._LAWS
+
+    @settings(derandomize=True, max_examples=30)
+    @given(
+        spec=st.one_of(
+            st.integers(), st.floats(), st.booleans(), st.none(), st.lists(st.text())
+        )
+    )
+    def test_law_of_wrong_type_is_refused(self, spec):
+        """A law that is neither a name nor an entry dict raises PartitionTableError (derandomized)."""
+        with pytest.raises(PartitionTableError, match='S'):
+            metal.partition_table(laws={'S': spec})
+        with pytest.raises(PartitionTableError, match='laws'):
+            metal.partition_table(laws=[('S', spec)])
+
+
+class TestCheckPartitionTable:
+    """The check of a table that the metal reservoir runs before its first pass."""
+
+    def test_checked_tables_pass_and_are_not_changed(self):
+        """Packaged and built tables pass; the check returns None and leaves the table equal."""
+        table = load_partition_table()
+        before = json.dumps(table, sort_keys=True, default=str)
+        assert metal.check_partition_table(table, ('H', 'C', 'N', 'S', 'O', 'Si')) is None
+        assert json.dumps(table, sort_keys=True, default=str) == before
+        metal.check_partition_table(metal.partition_table(), ('H', 'C', 'N', 'S'))
+
+    def test_law_in_the_slot_of_another_element_is_refused(self):
+        """table['S'] = table['H'] would evaluate the H law as the S law."""
+        table = load_partition_table()
+        table['S'] = table['H']
+        with pytest.raises(PartitionTableError, match="'S'"):
+            metal.check_partition_table(table, ('H', 'C', 'N', 'S'))
+
+    def test_missing_meta_missing_element_and_unread_covariance(self):
+        """No meta or a non-boolean placeholder raise; a stale covariance is not read and passes."""
+        table = load_partition_table()
+        for meta in (None, {'name': 'x'}, {'name': 'x', 'placeholder': 1}):
+            with pytest.raises(PartitionTableError, match='meta'):
+                metal.check_partition_table({**table, 'meta': meta}, ('H',))
+        with pytest.raises(PartitionTableError, match="no law for \\['N'\\]"):
+            metal.check_partition_table({k: v for k, v in table.items() if k != 'N'}, ('N',))
+        table['C'] = dict(table['C'], eps={})  # the C covariance keeps its eps rows
+        metal.check_partition_table(table, ('C',))
+
+    @settings(derandomize=True, max_examples=40)
+    @given(
+        el=st.sampled_from(('H', 'C', 'N', 'S', 'O', 'Si')),
+        field=st.sampled_from(('a', 'b', 'c', 'source', 'basis', 'P_range_GPa')),
+        value=_BAD_VALUES,
+    )
+    def test_entry_with_a_bad_field_is_refused(self, el, field, value):
+        """NaN, inf, a TOML boolean, a string or None in a field raises naming the element."""
+        table = load_partition_table()
+        table[el] = dict(table[el], **{field: value})
+        with pytest.raises(PartitionTableError, match=repr(el)):
+            metal.check_partition_table(table, (el,))
