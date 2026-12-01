@@ -217,3 +217,35 @@ def test_build_reads_the_melting_curve_at_the_pressure_of_each_row(monkeypatch, 
     with pytest.raises(SystemExit, match='no volume where the buffer needs one'):
         tool.build(None, 3, 5, tmp_path / 'x')
     assert not (tmp_path / 'x').exists()
+
+
+def test_a_failed_build_leaves_the_existing_table_unchanged(monkeypatch, tmp_path):
+    """A build that fails after its start, here at the melting curve of the 200 pressures it
+    stores, leaves the file at the output path byte for byte as it was."""
+    stub, calls = _stub(), []
+
+    def melt(p):
+        calls.append(p)
+        if len(calls) > 4:  # the 4 grid rows pass, the stored curve fails
+            raise RuntimeError('melting curve failed')
+        return 3000.0 + p / 1e9
+
+    stub.T_melt_Fe = melt
+    monkeypatch.setattr(tool, 'paleos', lambda path: (stub, 'abc1234'))
+    out = tmp_path / 'table.npz'
+    out.write_bytes(b'the packaged table')
+    with pytest.raises(RuntimeError, match='melting curve failed'):
+        tool.build(None, 4, 3, out)
+    assert out.read_bytes() == b'the packaged table'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['table.npz']
+
+
+def test_build_stops_on_a_melting_temperature_that_is_not_finite(monkeypatch, tmp_path):
+    """A NaN melting temperature in one pressure row would make both band checks pass for that
+    row; the build stops instead of writing a table."""
+    stub = _stub()
+    stub.T_melt_Fe = lambda p: np.nan if p > 5e12 else 3000.0 + p / 1e9
+    monkeypatch.setattr(tool, 'paleos', lambda path: (stub, 'abc1234'))
+    with pytest.raises(SystemExit, match='melting temperature'):
+        tool.build(None, 4, 3, tmp_path / 'x')
+    assert not (tmp_path / 'x').exists()
