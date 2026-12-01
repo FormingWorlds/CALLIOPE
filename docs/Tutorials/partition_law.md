@@ -10,7 +10,7 @@ By the end of it you will:
 - have compared $D$ and the metal share of the new law with the placeholder law;
 - know what to fill in the covariance, range and basis fields.
 
-You should already have done the [metal reservoir tutorial](metal_reservoir.md). The [start-here page](../How-to/partition_laws_start.md) gives the reading order of all pages on partition laws. The file format is on the [partition file reference](../Reference/partition_file.md#file-schema). The whole tutorial runs in a few seconds.
+You should already have done the [metal reservoir tutorial](metal_reservoir.md). The [start-here page](../How-to/partition_laws_start.md) lists the pages on partition laws. The file format is on the [partition file reference](../Reference/partition_file.md#file-schema). The whole tutorial runs in a few seconds.
 
 ## Part 1: replace the law of one element
 
@@ -247,7 +247,7 @@ A law that you register lasts one Python session. A law that comes with CALLIOPE
 
 For a default of the core split:
 
-1. Add the law as a TOML entry to a file under `src/calliope/data/`. A file holds one law per element, so a second law of an element that a file already holds goes into a new file.
+1. Add the law as a TOML entry to a file under `src/calliope/data/`. A file holds one law per element, so a second law of an element that a file already holds goes into a new file, with `schema_version = 1` and a `[meta]` table with `name` and `placeholder`.
 2. Add a line to `_PACKAGED` in `src/calliope/metal.py`. It gives the law its name, its file and its element.
 3. Put the name in `DEFAULT_LAWS` in `src/calliope/core_split.py`.
 
@@ -255,7 +255,7 @@ For a default of the metal reservoir: the metal reservoir reads the section of t
 
 1. Move the old law to another file under `src/calliope/data/`, and point its `_PACKAGED` line to that file.
 2. Put the new law into the section of the element, and give it its own name in `_PACKAGED`.
-3. For H, C and N, `DEFAULT_LAWS` names the same section, so the default of the core split changes too, unless `DEFAULT_LAWS` names the moved law.
+3. `DEFAULT_LAWS` keeps the old names of H, C and N, so after step 1 the core split keeps the old law. To make the new law the default of the core split too, put its name in `DEFAULT_LAWS`. Without step 1, the default of the core split for H, C and N changes with the section.
 
 A new default changes the results that tests pin. The test `tests/test_core_split.py` asserts `DEFAULT_LAWS` by name, and the reference values of the tests and of the docs change with the law. `AGENTS.md` lists what to update when a default changes.
 
