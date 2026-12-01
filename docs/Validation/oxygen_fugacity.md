@@ -114,6 +114,8 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 `sastre27` extends the Hirschmann buffer above its 100 GPa limit with the pressure term of Fe + 1/2 O$_2$ = FeO. The [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27) gives the method. The cases below check the volumes that the term uses, the iron melting curve that switches solid and liquid, the link to the Hirschmann fit, and the continuity of the result.
 
+## `sastre27` leaves `hirschmann` and the solve unchanged
+
 **Why this check exists.** `sastre27` must not change any result of a run that uses `hirschmann`. A change in shared code could move `hirschmann` itself, or make a solve with `sastre27` differ from one with `hirschmann`.
 
 **What it tests.** 4 exact identities of the code:
@@ -122,6 +124,10 @@ Each case says why the check exists, what it tests, how we know the right answer
 - `OxygenFugacity('sastre27')` at 1 bar is the `hirschmann` dispatcher.
 - `sastre27` equals `hirschmann` below its anchor pressure, also through `OxygenFugacity.sastre27(T, P_bar)`.
 - A solve gives the same partial pressures with either buffer name.
+
+**How we know the right answer.** The right answer is `hirschmann` itself: its stored array of 110 values, its dispatcher at 1 bar, and a solve with `fO2_model='hirschmann'`. A solve with `fO2_model='fischer'` must differ, which shows that the name reaches the solve.
+
+**Why it matters.** A solve reads the buffer at 1 bar only, so with these identities the choice of `sastre27` changes no solve result.
 
 These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
@@ -242,8 +248,17 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **Why this check exists.** Three smooth blends join the parts of the buffer: at the anchor pressure, between the two anchors in temperature, and across the melting curve. A missing blend leaves a kink or a step that a solver or a plot would see.
 
-**What it tests.** Across each blend the value and the slope are continuous. At the anchor pressure the slopes on the 2 sides agree within 1e-5 per GPa, and across the temperature blend within 1e-5 per K. At the melting curve they agree within 1e-4 per GPa, at a step of 0.01 GPa. Each blend has a check that fails without it. The integral of the slope equals an adaptive quadrature of the same slope within 1e-6 dex, and the values that the explanation quotes are pinned.
-The buffer also rises with pressure from the anchor to 4 TPa, at every temperature from 1000 to 30000 K. Over the same range the Hirschmann fit does not rise everywhere: its pressure slope turns negative above 120 to 250 GPa, depending on temperature. A separate check fixes the one step that `sastre27` keeps: the step of `hirschmann` at its fcc/hcp boundary, unchanged below the anchor and reduced by the anchor blend at 3000 to 3200 K.
+**What it tests.** Across each blend the value and the slope are continuous. At the anchor pressure the slopes on the 2 sides agree within 1e-5 per GPa, and across the temperature blend within 1e-5 per K. At the melting curve they agree within 1e-4 per GPa, at a step of 0.01 GPa. Each blend has a check that fails without it. The integral of the slope equals an adaptive quadrature of the same slope within 1e-6 dex at the tested points (to 1.3 TPa); on random points it agrees within 1e-7 dex below 1 TPa and within about 1e-5 dex near 10 TPa. The values that the explanation quotes are pinned.
+The buffer also rises with pressure from the anchor to 4 TPa, at every temperature from 1000 to 30000 K. Over the same range the Hirschmann fit does not rise everywhere: its pressure slope turns negative far below 4 TPa, at a pressure that falls as the temperature rises (about 300 GPa at 1000 K and 120 GPa at 8428 K, see the [explanation](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27)). A separate check fixes the one step that `sastre27` keeps: the step of `hirschmann` at its fcc/hcp boundary, unchanged below the anchor and reduced by the anchor blend at 3000 to 3200 K.
+
+The widths of the blends are a smoothing choice. The table gives their effect, as the change of $\log_{10} f\mathrm{O_2}$ against the default widths, at 1230 GPa and 8428 K, and for the temperature blend inside its band, at 300 GPa and 3100 K:
+
+| Width | Change of $\log_{10} f\mathrm{O_2}$ (dex) |
+|---|---|
+| `DP_ANCHOR` 5 or 20 GPa instead of 10 | -0.078 or +0.175 |
+| `DT_MELT` 100 or 400 K instead of 200 | below 0.001 |
+| `T_ANCHOR_BLEND` 100 or 400 K wide instead of 200, at 3100 K | +0.102 or -0.070 |
+| no blends at all | -0.151 |
 
 **How we know the right answer.** These are properties of the construction: a blend with a C1 smoothstep is continuous in value and slope, and $V_\mathrm{FeO} > V_\mathrm{Fe}$ below 4 TPa.
 
@@ -254,13 +269,35 @@ The buffer also rises with pressure from the anchor to 4 TPa, at every temperatu
 
 **How to read the plot.** Left: `sastre27` (solid), the same without blends (dashed) and `hirschmann` (dotted) at 3 temperatures. Right: `sastre27` minus the version without blends. The blends change the buffer by less than 0.3 dex; the small wiggles near 200 GPa come from the version without blends, whose integrand jumps at the melting curve.
 
+**Known limit.** `sastre27` keeps the step of `hirschmann` at its fcc/hcp boundary, up to 0.02 dex between 1000 and 3200 K, and more below 1000 K (0.19 dex at 800 K, 1.5 dex at 300 K), where the values have flag bit 1. Above 4 TPa the extrapolated FeO EOS becomes denser than iron and the buffer can fall with pressure; values there have the flag `FLAG_NOT_MONOTONIC`.
+
 ??? info "Test details"
     - Reference: construction (C1 smoothstep); the sign of $V_\mathrm{FeO} - V_\mathrm{Fe}$.
-    - Tolerance: slope jump below 1e-5 per GPa (1e-4 at the melting curve, step 0.01 GPa); value jump in T below 1e-6; quadrature 1e-6 dex; value pins relative 1e-9; the kept step equal to (1 - w) times the `hirschmann` step within 1e-5 dex.
-    - Test ids: `tests/test_iw_pressure.py::test_slope_continuous_across_the_anchor_blend_and_kinked_without_it`, `::test_value_and_temperature_slope_continuous_across_the_anchor_t_blend`, `::test_slope_continuous_across_the_melting_curve_blend`, `::test_sastre27_rises_with_pressure_to_4_tpa_and_is_flagged_above`, `::test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t`, `::test_sastre27_values_at_the_documented_points_and_against_adaptive_quadrature`, `::test_sastre27_keeps_the_hirschmann_fcc_hcp_step`
-    - Command: `pytest tests/test_iw_pressure.py -k "continuous or rises or blends_move or documented_points or fcc_hcp_step"`
+    - Tolerance: slope jump below 1e-5 per GPa (1e-4 at the melting curve, step 0.01 GPa); value jump in T below 1e-6; quadrature 1e-6 dex; value pins relative 1e-9; the kept step equal to (1 - w) times the `hirschmann` step within 1e-5 dex; width table 5e-4 dex.
+    - Test ids: `tests/test_iw_pressure.py::test_slope_continuous_across_the_anchor_blend_and_kinked_without_it`, `::test_value_and_temperature_slope_continuous_across_the_anchor_t_blend`, `::test_slope_continuous_across_the_melting_curve_blend`, `::test_sastre27_rises_with_pressure_to_4_tpa_and_is_flagged_above`, `::test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t`, `::test_sastre27_values_at_the_documented_points_and_against_adaptive_quadrature`, `::test_sastre27_keeps_the_hirschmann_fcc_hcp_step`, `::test_anchor_and_blend_widths_are_the_documented_values`
+    - Command: `pytest tests/test_iw_pressure.py -k "continuous or rises or blends_move or documented_points or fcc_hcp_step or blend_widths"`
 
-**Known limit.** `sastre27` keeps the step of `hirschmann` at its fcc/hcp boundary, up to 0.02 dex between 1000 and 3200 K. Above 4 TPa the extrapolated FeO EOS becomes denser than iron and the buffer can fall with pressure; values there have the flag `FLAG_NOT_MONOTONIC`.
+
+## The step at the fcc/hcp boundary of the Hirschmann fit
+
+**Why this check exists.** Above 4300 K the Hirschmann fit changes from its fcc/bcc branch to its hcp branch at 75 GPa with a drop. With an anchor above 75 GPa, `sastre27` would have that drop too.
+
+**What it tests.** The drop of `hirschmann` at 75 GPa is larger than 0.1 dex at 5000 K and larger than 2 dex at 8000 K, and it grows from 5000 to 6500 to 8000 K.
+
+**How we know the right answer.** This is a property of the coded fit; the bounds only show that the drop is large, so the hot anchor at 66.509 GPa is needed.
+
+**Why it matters.** It is the reason for the hot anchor below the boundary ([explanation](../Explanations/oxygen_fugacity.md#anchor-and-blends)).
+
+![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step.svg#only-light){ width="80%" }
+![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Each line is `hirschmann` at one temperature from 50 to 150 GPa; the y-axis is $\log_{10} f\mathrm{O_2}$ in bar. The dotted vertical line is the hot anchor (66.509 GPa) and the dashed line the cold anchor (100 GPa). Above 4300 K each line drops at 75 GPa, right of the hot anchor; the test asserts the drops at 5000, 6500 and 8000 K.
+
+??? info "Test details"
+    - Reference: construction (the coded Hirschmann (2021) Table 1 branches and Eq. 18 held at 4300 K).
+    - Tolerance: drop below -0.1 dex at 5000 K and below -2 dex at 8000 K; drop growing with T.
+    - Test id: `tests/test_iw_pressure.py::test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t`
+    - Command: `pytest tests/test_iw_pressure.py -k blends_move`
 
 ## Default buffer
 

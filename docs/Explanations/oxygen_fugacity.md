@@ -6,6 +6,8 @@ $$
 \Delta\mathrm{IW} \equiv \log_{10} f_{\mathrm{O}_2} - \log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T).
 $$
 
+A difference of 1 in $\log_{10}$ units is called 1 dex, a factor of 10 in $f_{\mathrm{O}_2}$.
+
 Under the buffered-mode entry point [`equilibrium_atmosphere`](mass_balance.md), the user supplies `fO2_shift_IW = ` $\Delta\mathrm{IW}$ as a scalar input and CALLIOPE computes the absolute $\log_{10} f_{\mathrm{O}_2}$ at $T = T_\mathrm{magma}$ by adding the buffer value to the shift. Under the [authoritative-oxygen mode](authoritative_oxygen.md), $\Delta\mathrm{IW}$ is instead a solver unknown that closes the system against a user-supplied total oxygen mass. Both modes share the parameterisations, conventions, and chemistry channels documented on this page; they differ only in whether $\Delta\mathrm{IW}$ is an input or an output.
 
 ## The IW mineral buffer
@@ -20,7 +22,7 @@ which fixes a single curve $\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T)$ in $T$-$f
 
 ### Hirschmann (2021)[^cite-hirschmann2021], `hirschmann` (default)
 
-An empirical fit to a thermodynamic model of iron coexisting with wüstite of equilibrium stoichiometry $\mathrm{Fe}_{1-y}\mathrm{O}$, valid from 1000 to 3000 K and from 1 bar to 100 GPa. Hirschmann (2021)[^cite-hirschmann2021] finds that the IW buffer computed from the JANAF properties of stoichiometric FeO is too reducing, by 1.1 log units at 1000 K and 0.2 log units at 3000 K. That comparison is against JANAF itself, not against the two-parameter `fischer` fit coded below: at 1 bar the Hirschmann fit sits $0.42$ dex above `fischer` at 1000 K and $0.11$ dex below it at 3000 K. The fit (their Table 1) is
+An empirical fit to a thermodynamic model of iron coexisting with wüstite of equilibrium stoichiometry $\mathrm{Fe}_{1-y}\mathrm{O}$, valid from 1000 to 3000 K and from 1 bar to 100 GPa. Hirschmann (2021)[^cite-hirschmann2021] finds that the IW buffer computed from the JANAF properties of stoichiometric FeO is too reducing, by 1.1 dex at 1000 K and 0.2 dex at 3000 K. That comparison is against JANAF itself, not against the two-parameter `fischer` fit coded below: at 1 bar the Hirschmann fit sits $0.42$ dex above `fischer` at 1000 K and $0.11$ dex below it at 3000 K. The fit (their Table 1) is
 
 $$
 \log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T, P) = a + b\,T + c\,T \ln T + \frac{d}{T},
@@ -56,7 +58,7 @@ with $R = 8.31441$ J K$^{-1}$ mol$^{-1}$. Bower et al. (2022)[^cite-bower2022] a
 
 ## The IW buffer above 100 GPa: `sastre27`
 
-How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated? Above 100 GPa the fit is a polynomial outside its data, and its pressure slope turns negative above 120 to 250 GPa, depending on temperature (about 250 GPa at 2000 K, 165 GPa at 5000 K and 120 GPa at 8428 K). At 1230 GPa and 8428 K it gives $\log_{10} f_{\mathrm{O}_2} = -14455$. The buffer `sastre27` keeps the Hirschmann fit where it is calibrated. Above it, `sastre27` adds the pressure term of the reaction itself, so its slope follows the volume change of the reaction; that slope is positive up to 4 TPa ([limits](#limits-and-flags)).
+How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated? Above 100 GPa the fit is a polynomial outside its data, and its pressure slope turns negative at a pressure that falls as the temperature rises: about 300 GPa at 1000 K, 250 GPa at 2000 K, 165 GPa at 5000 K and 120 GPa at 8428 K. At 1230 GPa and 8428 K it gives $\log_{10} f_{\mathrm{O}_2} = -14455$. The buffer `sastre27` keeps the Hirschmann fit where it is calibrated. Above it, `sastre27` adds the pressure term of the reaction itself, so its slope follows the volume change of the reaction; that slope is positive up to 4 TPa ([limits](#limits-and-flags)).
 
 ### The pressure term
 
@@ -83,16 +85,16 @@ Three blends remove the kinks and steps of this rule. Each is a C1 smoothstep: a
 - The 2 anchors blend over 3000 to 3200 K (`T_ANCHOR_BLEND`).
 - Solid changes to liquid over 200 K around the melting curve (`DT_MELT`).
 
-The widths are a smoothing choice, not physics. The table gives their effect at 1230 GPa and 8428 K, as the change of $\log_{10} f_{\mathrm{O}_2}$ against the default widths:
+The widths are a smoothing choice, not physics; their effect on the buffer is checked in [Validation](../Validation/oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27).
 
-| Width | Change of $\log_{10} f_{\mathrm{O}_2}$ (dex) |
-|---|---|
-| `DP_ANCHOR` 5 or 20 GPa instead of 10 | -0.078 or +0.175 |
-| `DT_MELT` 100 or 400 K instead of 200 | below 0.001 |
-| `T_ANCHOR_BLEND` 100 or 400 K wide instead of 200 | below 0.001 |
-| no blends at all | -0.151 |
+Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`. So `sastre27` also keeps the step of the fit at its fcc/hcp boundary where that boundary lies below the anchor:
 
-Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`. So `sastre27` keeps the step of the fit at its fcc/hcp boundary below 4300 K, up to 0.019 dex between 1000 and 3000 K. Between 3000 and 3200 K that boundary lies just above the hot anchor, at 66.5 to 69 GPa, and `sastre27` keeps the step times the weight of the cold anchor in the blend: at most 0.02 dex (at 3030 K), 0.005 dex at 3150 K and none at 3200 K. At 1 bar the dispatcher of `sastre27` is the `hirschmann` one, so a solve with either buffer gives the same result.
+- Below 1000 K the boundary is held at 19.9 GPa, and the step grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values have flag bit 1.
+- Between 1000 and 3000 K the step is up to 0.019 dex.
+- Between 3000 and 3200 K the boundary lies just above the hot anchor, at 66.5 to 69 GPa. `sastre27` keeps the step times the weight of the cold anchor in the blend: at most 0.02 dex (at 3030 K), 0.005 dex at 3150 K and none at 3200 K.
+- Above 3200 K the boundary lies above the hot anchor, and `sastre27` has no step.
+
+At 1 bar the dispatcher of `sastre27` is the `hirschmann` one, so a solve with either buffer gives the same result.
 
 ### Limits and flags
 
@@ -106,7 +108,7 @@ Below the anchor `sastre27` is `hirschmann`, bit for bit, also through `OxygenFu
 - 32, `FLAG_NOT_MONOTONIC`, $P > 4$ TPa: the extrapolated FeO becomes denser than iron, and the buffer can fall with pressure.
 - 64, `FLAG_OUTSIDE_TABLE`: the point is above the anchor and outside the iron table (above 10 TPa, or outside 300 to 30000 K). The iron volume of the nearest table edge is used.
 
-The bits 8 and 64 apply only above the anchor in use, 100 GPa at $T \le 3000$ K. Non-finite input, $T \le 0$ and $P < 0$ raise `ValueError`, and a bool or complex input raises `TypeError`. The term mixes frames above the melting curve: the anchor is the solid buffer (IW) and the volumes are of liquids, whose own buffer (IW*, Hirschmann (2022)[^cite-hirschmann2022]) differs from it by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
+The bits 8 and 64 apply only above the anchor in use: 100 GPa at $T \le 3000$ K and 66.509 GPa above 3000 K. Non-finite input, $T \le 0$ and $P < 0$ raise `ValueError`, and a bool or complex input raises `TypeError`. The term mixes frames above the melting curve: the anchor is the solid buffer (IW) and the volumes are of liquids, whose own buffer (IW*, Hirschmann (2022)[^cite-hirschmann2022]) differs from it by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
 
 ### Example
 

@@ -11,7 +11,7 @@ The table below lists every tested case once, so you can find a case and open it
 
 **How the case pages are laid out.** On each page, every case says why the check exists, what it tests, how we know the right answer and why it matters, with the test details in a box. Where a case has worked numbers, a second box gives them.
 
-Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. There are 2 exceptions. The [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs) is a recorded run with no test. The [continuity and monotonicity checks of `sastre27`](oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27) and its identities check properties of the construction, not a reference value; their tests have the `physics_invariant` marker only, so they are not in the table below. Each page names the test ids and the references of its process.
+Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. There are 2 exceptions. The [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs) is a recorded run with no test. The [continuity and monotonicity checks of `sastre27`](oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27) and its identities check properties of the construction, not a reference value; their tests do not have the `reference_pinned` marker, so they are not in the table below. Each page names the test ids and the references of its process.
 
 This command runs every case:
 
