@@ -194,3 +194,19 @@ def test_build_checks_one_full_dt_melt_beyond_each_band(
             assert np.all(np.isfinite(d['log10_V_hcp'])) and np.all(
                 np.isfinite(d['log10_V_liq'])
             )
+
+
+def test_build_reads_the_melting_curve_at_the_pressure_of_each_row(monkeypatch, tmp_path):
+    """With a melting curve that rises in proportion to P and ends exactly DT_MELT below the
+    3000 K node at 10 TPa, a missing hcp volume at that node stops the build: the curve is read
+    at the pressure of each row, in Pa. A curve read too low would pass it."""
+    lt = np.linspace(np.log10(300.0), np.log10(3.0e4), 5)
+    node = 10 ** lt[2]
+    top = node - 200.0
+    assert top + 200.0 == node  # the 10 TPa row sits exactly at the edge
+    eos = {'solid-epsilon': _Eos(6.5, lambda p, t: t >= node), 'liquid': _Eos(7.0)}
+    stub = SimpleNamespace(get_iron_eos=eos.get, T_melt_Fe=lambda p: top * (p / 1e9) / 1e4)
+    monkeypatch.setattr(tool, 'paleos', lambda path: (stub, 'abc1234'))
+    with pytest.raises(SystemExit, match='no volume where the buffer needs one'):
+        tool.build(None, 3, 5, tmp_path / 'x')
+    assert not (tmp_path / 'x').exists()
