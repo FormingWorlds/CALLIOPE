@@ -86,6 +86,7 @@ Write the law as a Python function when it has a term that this form cannot expr
 The steps are short here; [Add a partition law to the core split](core_split_law.md) shows each one in full.
 
 1. From the paper or your fit, write down:
+
     - the element;
     - what the fit gives, $D$ or the exchange coefficient $K_D$ (set `quantity` to it);
     - the basis and the units;
@@ -93,9 +94,13 @@ The steps are short here; [Add a partition law to the core split](core_split_law
     - the source with its DOI.
 
     For H, C, N and S the law always returns $D$, and CALLIOPE does not read `quantity`. So write a $K_D$ fit as a law for $D$, with the relation between $K_D$ and $D$ that the paper of the fit gives. The packaged H law is an example: it fits $K_D$ on the mole basis without H and C, and its $d = -0.25$ gives $\log_{10} D_\mathrm{H} = \log_{10} K_D - 0.25\,\Delta\mathrm{IW}$.
+
 2. Write the law as a partition file entry (a dict, or a table in a TOML file that `load_partition_table` reads), or as a function.
+
 3. Register it under a name with `calliope.metal.register_law`. The name lasts for one Python session: run the registration again in each new session.
+
 4. Compute the law by hand at one point and compare the result with the value that `log10_D` returns. A wrong number in a file entry loads without an error, so you need a check by hand or against the paper to find it.
+
 5. Use the law by its name in the core split. For the metal reservoir, see [the next section](#use-the-same-law-in-the-metal-reservoir).
 
 An example law on the mass basis, as a partition file entry, registered and checked:
