@@ -1360,6 +1360,47 @@ class TestCheckPartitionTable:
         with pytest.raises(PartitionTableError, match="'P_range_GPa'.*got None"):
             metal.check_partition_table(table, ('S',))
 
+    @pytest.mark.parametrize(
+        ('field', 'value'),
+        [
+            ('a', np.float32(2.5)),
+            ('b', np.int64(1000)),
+            ('placeholder', np.bool_(True)),
+            ('P_range_GPa', np.array([0.0, 100.0])),
+        ],
+        ids=['float32', 'int64', 'bool_', 'array_range'],
+    )
+    def test_numpy_values_pass_as_numbers(self, field, value):
+        """numpy scalars and a 1-D numpy range of 2 values pass the check and check_law."""
+        table = load_partition_table()
+        table['S'] = dict(table['S'], **{field: value})
+        metal.check_partition_table(table, ('S',))
+        law = check_law(table['S'], 'S')
+        assert type(law[field]) in (float, bool, tuple)
+
+    def test_huge_int_is_refused_with_a_short_message(self):
+        """10**5000 raises PartitionTableError naming 'a', not an error of its repr."""
+        table = load_partition_table()
+        table['S'] = dict(table['S'], a=10**5000)
+        with pytest.raises(PartitionTableError, match="'a'") as exc:
+            metal.check_partition_table(table, ('S',))
+        assert len(str(exc.value)) < 200
+
+    def test_missing_range_key_is_reported_as_missing(self):
+        """An entry without T_range_K reports the key as missing, not as None."""
+        table = load_partition_table()
+        table['S'] = {k: v for k, v in table['S'].items() if k != 'T_range_K'}
+        with pytest.raises(PartitionTableError, match='lacks.*T_range_K'):
+            metal.check_partition_table(table, ('S',))
+
+    def test_callable_law_without_name_passes(self):
+        """A hand-built function-law entry needs no name; only an error message reads it."""
+        register_law('S', 'const', _const_law, **_DECL)
+        table = load_partition_table()
+        table['S'] = {k: v for k, v in get_law('S', 'const').items() if k != 'name'}
+        metal.check_partition_table(table, ('S',))
+        assert 10 ** log10_D(table['S'], 50.0, 3500.0, -1.0) == pytest.approx(10.0, rel=1e-12)
+
     def test_coefficient_beyond_the_float_range_is_refused_by_name(self):
         """An int coefficient of 10**400 raises PartitionTableError naming the field."""
         table = load_partition_table()

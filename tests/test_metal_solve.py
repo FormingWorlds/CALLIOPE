@@ -1100,23 +1100,23 @@ def test_authoritative_o_solve_refuses_a_bad_table_before_any_warning(caplog, mo
     ('meta', 'others', 'flag', 'named'),
     [
         (False, False, True, ' of S'),
-        (True, None, None, ''),
-        (False, None, None, None),
-        (True, None, False, ' of H, C, N'),
+        (True, None, None, None),
+        (True, True, False, ' of H, C, N'),
+        (False, True, True, ''),
         (True, False, False, None),
     ],
     ids=[
         'flagged_law_in_real_table',
-        'no_flag_placeholder_table',
-        'no_flag_real_table',
-        'real_law_in_placeholder_table',
+        'no_flag_in_placeholder_table',
+        'real_law_among_placeholders',
+        'all_flagged_in_real_table',
         'all_real_in_placeholder_table',
     ],
 )
-def test_flag_of_the_law_decides_and_meta_covers_a_law_without_one(
+def test_flag_of_the_law_alone_decides_its_warning(
     caplog, monkeypatch, meta, others, flag, named
 ):
-    """The flag of a law decides its warning in any table; meta covers a law without one.
+    """A law warns exactly when its entry has placeholder true; meta and a missing flag do not.
 
     H, C and N carry ``others`` (None: no flag) and S carries ``flag``. Each case closes
     the budgets of H, C, N and S.
@@ -1214,3 +1214,49 @@ def test_start_page_chain_gives_the_page_numbers(monkeypatch):
     assert split_share == pytest.approx(0.9671, abs=5e-5) and flags['S']['out_of_range'] == 0
     assert solve_share == pytest.approx(0.9671, abs=5e-5)
     assert solve_share == pytest.approx(split_share, rel=1e-4)  # gas S is below 1e-5
+
+
+def test_solve_refuses_a_bad_table_before_any_warning(caplog, monkeypatch):
+    """equilibrium_atmosphere runs the table check before the 'partition' mode warning."""
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    table = load_partition_table()
+    table['S'] = table['H']
+    ddict = {
+        **_ddict(),
+        **_metal(30.0, 1.9e24),
+        'partition_table': table,
+        'O_mode_core': 'partition',
+    }
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        with pytest.raises(PartitionTableError, match="'S'"):
+            _solve(ddict)
+    assert not caplog.messages
+    assert solve_mod._METAL_WARNED == set()
+
+
+@pytest.mark.parametrize('table', [False, 0, ''], ids=['false', 'zero', 'empty_string'])
+def test_falsy_partition_table_is_refused(table):
+    """A partition_table that is not None and not a dict raises, also when it is falsy."""
+    with pytest.raises(PartitionTableError, match='must be a dict'):
+        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
+    assert (
+        _solve({**_ddict(), **_metal(30.0, 0.0), 'partition_table': table})['S_kg_core'] == 0.0
+    )
+
+
+def test_hand_table_with_numpy_values_gives_the_plain_result():
+    """numpy scalars and a numpy range in a hand-built entry give the solve of plain floats."""
+    plain = load_partition_table()
+    plain['S'] = dict(plain['S'], a=1.0, P_range_GPa=(0.0, 100.0))
+    numpyish = load_partition_table()
+    numpyish['S'] = dict(
+        numpyish['S'],
+        a=np.float32(1.0),
+        P_range_GPa=np.array([0.0, 100.0]),
+        placeholder=np.bool_(True),
+    )
+    base = {**_ddict(), **_metal(30.0, 1.9e24)}
+    a = _solve({**base, 'partition_table': plain})
+    b = _solve({**base, 'partition_table': numpyish})
+    assert b['S_D_metal'] == pytest.approx(a['S_D_metal'], rel=1e-12)
+    assert b['S_kg_core'] == pytest.approx(a['S_kg_core'], rel=1e-10)
