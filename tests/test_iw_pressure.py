@@ -29,6 +29,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import subprocess
+import sys
 from importlib.resources import files
 from pathlib import Path
 
@@ -1079,6 +1082,36 @@ def test_packaged_fe_table_matches_paleos_off_its_grid():
     for ph in ('solid', 'liquid'):
         m = phase == ph
         np.testing.assert_allclose(iw.fe_volume(P[m], T[m], ph), V[m], rtol=1e-4, atol=0)
+
+
+def test_a_new_process_warns_once_on_its_first_flagged_value():
+    """A fresh import has logged no warning yet, so the first flagged value of a process logs
+    one and a second flagged value logs none (the other tests reset the module flag)."""
+    code = (
+        'import logging, calliope.iw_pressure as iw; '
+        "logging.basicConfig(level=logging.WARNING, format='%(message)s'); "
+        'assert iw._WARNED is False; iw.sastre27(2500.0, 300.0); iw.sastre27(2500.0, 400.0)'
+    )
+    env = {**os.environ, 'PYTHONPATH': str(Path(iw.__file__).parents[1])}
+    run = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, env=env)
+    assert run.returncode == 0, run.stderr
+    assert run.stderr.count('sastre27 IW buffer used outside') == 1
+
+
+def test_smootherstep_is_flat_outside_its_unit_interval():
+    """The C2 smoothstep is 0 below 0, 1 above 1 and 0.5 at the middle, with zero slope at
+    both ends."""
+    x = np.array([-0.5, 0.0, 0.5, 1.0, 1.5])
+    np.testing.assert_array_equal(iw.smootherstep(x), [0.0, 0.0, 0.5, 1.0, 1.0])
+    d = 1e-6
+    assert iw.smootherstep(d) < 1e-15 and 1.0 - iw.smootherstep(1.0 - d) < 1e-15
+
+
+def test_the_method_path_defaults_to_1_bar():
+    """`OxygenFugacity.sastre27(T)` without a pressure is `hirschmann` at 1 bar."""
+    of = OxygenFugacity('sastre27')
+    assert of.sastre27(2000.0) == of.hirschmann(2000.0, 1.0)
+    assert of.sastre27(2000.0) != of.hirschmann(2000.0, 1.1)
 
 
 def test_volume_slope_takes_lists_and_scalars_like_arrays():
