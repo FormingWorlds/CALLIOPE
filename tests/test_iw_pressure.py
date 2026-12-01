@@ -673,7 +673,7 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
         (16, 2000.0, 128.0, 'P', 1),
         (16, 5000.0, 221.878, 'P', 1),
         (16, 1200.0, 100.0, 'P', 1),
-        (16, 5556.48, 250.0, 'T', -1),
+        (16, 5556.4722, 250.0, 'T', -1),
         (8, 2500.0, 350.0, 'P', 1),
         (8, 7000.0, 100.0, 'T', 1),
         (8, 8000.0, iw.P_ANCHOR_HOT, 'P', 1),
@@ -701,21 +701,22 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
     ],
 )
 def test_each_flag_switches_at_its_documented_limit(bit, T, P, axis, sign):
-    """Each bit is clear at its documented limit and 1 % on the inner side, and set 1 % on the
-    outer side (the limits are typed here, not read from the module, except the hot anchor,
-    which test_anchor_and_blend_widths_are_the_documented_values pins). K14-anchor: bit 8 is
-    clear at the hot anchor pressure itself, where the volume term is not used. B1-B8 and B1-B2:
-    the Ozawa et al. (2010, 2011) lines at 2000 and 5000 K; B1-anchor: at 1200 K the B1/B8 line
-    (77.6 GPa) is below the cold anchor, so bit 16 starts there; B1-melt: at 250 GPa the B1
-    volume has no weight above the iron melting curve plus DT_MELT / 2 (5556.472 K)."""
+    """Each bit is clear at its documented limit and 1e-6 relative on the inner side, and set
+    1e-6 relative on the outer side (the limits are typed here, not read from the module, except
+    the hot anchor, which test_anchor_and_blend_widths_are_the_documented_values pins).
+    K14-anchor: bit 8 is clear at the hot anchor pressure itself, where the volume term is not
+    used. B1-B8 and B1-B2: the Ozawa et al. (2010, 2011) lines at 2000 and 5000 K; B1-anchor: at
+    1200 K the B1/B8 line (77.6 GPa) is below the cold anchor, so bit 16 starts there; B1-melt:
+    at 250 GPa the B1 volume has no weight above the iron melting curve plus DT_MELT / 2
+    (5556.472 K)."""
 
     def flag(scale):
         t, p = (T * scale, P) if axis == 'T' else (T, P * scale)
         return int(iw.sastre27_flags(t, p)) & bit
 
     assert flag(1.0) == 0
-    assert flag(1.0 - 0.01 * sign) == 0
-    assert flag(1.0 + 0.01 * sign) == bit
+    assert flag(1.0 - 1e-6 * sign) == 0
+    assert flag(1.0 + 1e-6 * sign) == bit
 
 
 def test_anchor_and_blend_widths_are_the_documented_values():
