@@ -9,7 +9,9 @@ Invariants and contract clauses:
   T <= 3000 K, and departs from it above.
 - Continuity of value and slope across each blend (anchor slope, T-blend of the anchors, melting
   curve), with a canary per blend: the same check without the blend fails.
-- Monotonicity: log10 fO2 rises with P at every T of the domain.
+- Monotonicity: log10 fO2 rises with P from the anchor to 4 TPa, except the fcc/hcp step that
+  `sastre27` keeps from `hirschmann` (above the hot anchor only at 3000-3200 K, faded by the
+  anchor blend).
 - Reference pins: Komabayashi (2014) Table 3 FeO volumes; K14 B1 FeO against the Coppari et al.
   (2021) B2 FeO data above 300 GPa; Anzellini et al. (2013) iron melting at
   330 GPa; the packaged PALEOS melting curve equal to the re-typed one; the Hirschmann (2021)
@@ -31,10 +33,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.integrate import quad
 from scipy.optimize import brentq
 
 import calliope.iw_pressure as iw
-from calliope.oxygen_fugacity import OxygenFugacity
+from calliope.oxygen_fugacity import _H21_FCC_BCC, _H21_FCC_HCP, _H21_HCP, OxygenFugacity
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -145,7 +148,8 @@ def test_slope_continuous_across_the_melting_curve_blend():
 @pytest.mark.physics_invariant
 def test_sastre27_rises_with_pressure_to_4_tpa_and_is_flagged_above():
     """log10 fO2 rises with P from the anchor to 4 TPa at every T from 1000 to 30000 K
-    (V_FeO > V_Fe there), where the polynomial turns over above ~150 GPa. Above 4 TPa the
+    (V_FeO > V_Fe there; the grid steps over the fcc/hcp step of 3000-3200 K, which
+    test_sastre27_keeps_the_hirschmann_fcc_hcp_step checks), where the polynomial turns over. Above 4 TPa the
     extrapolated K14 FeO becomes denser than Fe: at 1000 K the buffer peaks near 7.8 TPa and
     falls toward 10 TPa, which FLAG_NOT_MONOTONIC marks."""
     P = np.geomspace(iw.P_ANCHOR_HOT, iw.P_MONOTONIC, 60)
@@ -673,3 +677,84 @@ def test_class_path_flags_in_bar_and_input_checks():
         iw.sastre27(3000.0 + 0j, 100.0)
     with pytest.raises(ValueError, match='t_blend'):
         iw.sastre27(5000.0, 300.0, t_blend=(3000.0,))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('phase', ['solid', 'liquid'])
+def test_volume_slope_is_the_closed_form_of_the_code_volumes(phase):
+    """volume_slope = 2 (V_FeO - V_Fe) / (R T ln 10) [1/GPa] with the volumes of the code, at an
+    off-grid point on each side of the iron melting curve; a factor of 1.1 or 0.5 misses."""
+    P = 287.3
+    T = float(iw.t_melt_fe(P)) + (-731.0 if phase == 'solid' else 913.0)
+    dv = iw.feo_volume(P, T, phase) - iw.fe_volume(P, T, phase)
+    ref = float(2.0e3 * dv / (iw.R_gas * T * np.log(10.0)))
+    got = float(iw.volume_slope(P, T))
+    assert got == pytest.approx(ref, rel=1e-12)
+    assert abs(1.1 * ref / got - 1) > 0.05 and abs(0.5 * ref / got - 1) > 0.05
+
+
+@pytest.mark.physics_invariant
+def test_sastre27_values_at_the_documented_points_and_against_adaptive_quadrature():
+    """The values that the docs quote (4200 K/100 GPa 11.44, 5000/136 13.78, 6500/330 22.15,
+    8428/1230 37.85) are pinned to 1e-9; the segmented Gauss-Legendre integral equals an
+    adaptive scipy quad of the same blended slope within 1e-6 (measured below 5e-8)."""
+    pins = {
+        (4200.0, 100.0): 11.435801341440717,
+        (5000.0, 136.0): 13.776118712192476,
+        (6500.0, 330.0): 22.149173127988025,
+        (8428.0, 1230.0): 37.846944216090755,
+    }
+    for (T, P), v in pins.items():
+        assert float(iw.sastre27(T, P)) == pytest.approx(v, rel=1e-9)
+    h = OxygenFugacity('hirschmann').hirschmann
+    for T, P, Pa, coeffs in (
+        (5000.0, 136.0, iw.P_ANCHOR_HOT, _H21_FCC_BCC),
+        (8428.0, 1230.0, iw.P_ANCHOR_HOT, _H21_FCC_BCC),
+        (2500.0, 500.0, 100.0, _H21_HCP),
+    ):
+
+        def g(p):
+            s = float(iw.smoothstep((p - Pa) / iw.DP_ANCHOR))
+            return (1 - s) * float(iw._h21_slope(T, p, coeffs)) + s * float(
+                iw.volume_slope(p, T)
+            )
+
+        Pm = brentq(lambda p: float(iw.t_melt_fe(p)) - T, 1.0, 1.0e4)
+        pts = [x for x in (Pa + iw.DP_ANCHOR, Pm) if Pa < x < P]
+        ref = float(h(T, Pa * 1e4)) + quad(g, Pa, P, points=pts, limit=400, epsrel=1e-12)[0]
+        assert float(iw.sastre27(T, P)) == pytest.approx(ref, abs=1e-6)
+
+
+@pytest.mark.physics_invariant
+def test_sastre27_keeps_the_hirschmann_fcc_hcp_step():
+    """`hirschmann` steps at its Eq. 18 boundary Pb(T) (0.009 to 0.036 dex at 1500-3200 K).
+    Below the anchor `sastre27` keeps that step unchanged; at 3000-3200 K Pb lies above the hot
+    anchor and `sastre27` keeps the fraction 1 - w of it, w the weight of the hot anchor."""
+    h = OxygenFugacity('hirschmann').hirschmann
+    x0, x1, x2 = _H21_FCC_HCP
+    for T in (1500.0, 2500.0, 3000.0, 3050.0, 3100.0, 3150.0):
+        Pb = x0 + x1 * T + x2 * T * T
+        jump_h = float(h(T, (Pb + 1e-6) * 1e4) - h(T, (Pb - 1e-6) * 1e4))
+        jump_s = float(iw.sastre27(T, Pb + 1e-6) - iw.sastre27(T, Pb - 1e-6))
+        assert abs(jump_h) > 5e-3
+        assert jump_s == pytest.approx((1 - float(iw._weight(T))) * jump_h, abs=1e-5)
+
+
+def test_iron_melting_curve_at_the_triple_point():
+    """At the gamma-epsilon-liquid triple point (98.5 GPa) the curve is its measured 3712 K
+    (Anzellini et al. 2013 Eq. 3), not the Eq. 2 value there (about 3713 K)."""
+    assert float(iw.t_melt_fe(98.5)) == pytest.approx(3712.0, abs=1e-9)
+    assert float(iw.t_melt_fe(98.5 - 1e-9)) == pytest.approx(3713.0, abs=1.0)
+
+
+def test_packaged_fe_table_is_complete_and_matches_its_provenance():
+    """The PALEOS table is finite and positive, spans P_MAX and T_RANGE, and its provenance
+    names the grid it holds."""
+    with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
+        lp, lt, prov = d['log10_P'], d['log10_T'], str(d['provenance'])
+        vols = [10 ** d[k].astype(float) for k in ('log10_V_hcp', 'log10_V_liq')]
+    assert all(np.all(np.isfinite(v) & (v > 0)) for v in vols)
+    assert 10 ** lp[-1] == pytest.approx(iw.P_MAX, rel=1e-12)
+    assert (10 ** lt[0], 10 ** lt[-1]) == pytest.approx(iw.T_RANGE, rel=1e-12)
+    assert f'--n-p {lp.size} --n-t {lt.size}' in prov
+    assert 'PALEOS' in prov and 'commit' in prov

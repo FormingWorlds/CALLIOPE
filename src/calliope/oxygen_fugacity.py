@@ -55,11 +55,8 @@ class OxygenFugacity:
     def __init__(self, model=DEFAULT_FO2_MODEL):
         if model not in FO2_MODELS:
             raise ValueError(f'Unknown IW buffer {model!r}; expected one of {FO2_MODELS}.')
-        self.callmodel = (
-            self._hirschmann_1bar
-            if model in ('hirschmann', 'sastre27')
-            else getattr(self, model)
-        )
+        one_bar = model in ('hirschmann', 'sastre27')  # sastre27 equals hirschmann at 1 bar
+        self.callmodel = self._hirschmann_1bar if one_bar else getattr(self, model)
 
     def __call__(self, T, fO2_shift=0):
         """Return log10 fO2"""
@@ -129,6 +126,14 @@ class OxygenFugacity:
         P <= 100 GPa below 3000 K); above, see `calliope.iw_pressure.sastre27`, which also
         gives the flags (`sastre27_flags`) of the limits a value passes. P in bar.
         """
-        from .iw_pressure import sastre27
+        from .iw_pressure import _as_float, _sastre27
 
-        return sastre27(T, np.asarray(P_bar, dtype=float) * _BAR_TO_GPA)
+        T, P_bar = _as_float(T, P_bar)
+        return _sastre27(T, P_bar * _BAR_TO_GPA, self.hirschmann(T, P_bar))
+
+    def sastre27_flags(self, T, P_bar=1.0):
+        """Flag mask of `calliope.iw_pressure.sastre27_flags` with P in bar."""
+        from .iw_pressure import _as_float, sastre27_flags
+
+        T, P_bar = _as_float(T, P_bar)
+        return sastre27_flags(T, P_bar * _BAR_TO_GPA)

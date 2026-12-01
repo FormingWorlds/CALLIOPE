@@ -9,7 +9,7 @@ above melting, liquid at low T) is filled by linear extrapolation of log V in lo
 where the buffer gives that phase zero weight; the build stops if one is missing within DT_MELT of where the buffer uses it.
 
 Usage (PALEOS checked out at the commit recorded in the file):
-    python tools/build_paleos_fe_table.py --paleos /path/to/PALEOS --n-p 61 --n-t 41
+    python tools/build_paleos_fe_table.py --paleos /path/to/PALEOS --n-p 41 --n-t 31
     python tools/build_paleos_fe_table.py --paleos /path/to/PALEOS --check   # interpolation error
 """
 
@@ -54,7 +54,7 @@ def _v(eos, p, t):
 
 def _extend(v, lt):
     """Fill missing cells of each pressure row by linear extrapolation of log V in log T from
-    the 2 nearest valid cells, so the bilinear lookup stays smooth next to the gap."""
+    the 2 nearest valid cells, so the cubic spline stays smooth next to the gap."""
     lv = np.log10(v)
     for row in lv:
         ok = np.flatnonzero(np.isfinite(row))
@@ -164,8 +164,8 @@ def check(path):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--paleos', required=True, type=Path)
-    ap.add_argument('--n-p', type=int, default=61)
-    ap.add_argument('--n-t', type=int, default=41)
+    ap.add_argument('--n-p', type=int, default=41)
+    ap.add_argument('--n-t', type=int, default=31)
     ap.add_argument('--check', action='store_true')
     a = ap.parse_args()
     check(a.paleos) if a.check else build(a.paleos, a.n_p, a.n_t)

@@ -23,14 +23,11 @@ import pytest
 
 pytest.importorskip('hypothesis')
 
-from hypothesis import example, given, settings  # noqa: E402
+from hypothesis import assume, example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 import calliope.iw_pressure as iw  # noqa: E402
 from calliope.oxygen_fugacity import FO2_MODELS, OxygenFugacity  # noqa: E402
-
-settings.register_profile('calliope_iw_deterministic', derandomize=True, deadline=None)
-settings.load_profile('calliope_iw_deterministic')
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
@@ -47,7 +44,7 @@ BAD_WIDTH = st.sampled_from([math.nan, math.inf, -math.inf, -1e-9, -10.0])
 @example(T=3000.0, P=100.0)
 @example(T=1e-3, P=0.0)
 @example(T=3.0e4, P=1.2e4)
-@settings(max_examples=60)
+@settings(derandomize=True, deadline=None, max_examples=60)
 def test_valid_input_gives_a_finite_value_and_flags(T, P):
     """Finite value and flags in [0, 127] everywhere; `hirschmann` itself below the hot anchor."""
     y = float(iw.sastre27(T, P))
@@ -65,10 +62,11 @@ def test_valid_input_gives_a_finite_value_and_flags(T, P):
     P2=st.floats(min_value=iw.P_ANCHOR_HOT, max_value=iw.P_MONOTONIC),
 )
 @example(T=1000.0, P1=iw.P_ANCHOR_HOT, P2=iw.P_MONOTONIC)
-@settings(max_examples=40)
+@settings(derandomize=True, deadline=None, max_examples=40)
 def test_rises_with_pressure_between_any_two_pressures(T, P1, P2):
     """log10 fO2 at the higher of 2 pressures (1 GPa apart or more) is the larger, and
-    neither carries FLAG_NOT_MONOTONIC."""
+    neither carries FLAG_NOT_MONOTONIC (the 0.02 dex fcc/hcp step at 3000-3200 K is smaller
+    than the rise over 1 GPa)."""
     lo, hi = sorted((P1, P2))
     lo = min(lo, hi - 1.0)
     y = iw.sastre27(T, np.array([lo, hi]))
@@ -77,7 +75,7 @@ def test_rises_with_pressure_between_any_two_pressures(T, P1, P2):
 
 
 @given(T=BAD_T, P=P_OK)
-@settings(max_examples=20)
+@settings(derandomize=True, deadline=None, max_examples=20)
 def test_invalid_temperature_raises(T, P):
     """NaN, inf and T <= 0 raise ValueError, for the value and for the flags."""
     with pytest.raises(ValueError, match='sastre27 needs'):
@@ -87,7 +85,7 @@ def test_invalid_temperature_raises(T, P):
 
 
 @given(T=T_OK, P=BAD_P)
-@settings(max_examples=20)
+@settings(derandomize=True, deadline=None, max_examples=20)
 def test_invalid_pressure_raises(T, P):
     """NaN, inf and P < 0 raise ValueError, for the value and for the flags."""
     with pytest.raises(ValueError, match='sastre27 needs'):
@@ -97,7 +95,7 @@ def test_invalid_pressure_raises(T, P):
 
 
 @given(bad=st.sampled_from([True, False, np.array([True, False])]), first=st.booleans())
-@settings(max_examples=10)
+@settings(derandomize=True, deadline=None, max_examples=10)
 def test_bool_input_raises_type_error(bad, first):
     """A bool (for example a TOML `true`) where T or P belongs raises TypeError, not 1 K."""
     args = (bad, 100.0) if first else (5000.0, bad)
@@ -111,7 +109,7 @@ def test_bool_input_raises_type_error(bad, first):
     name=st.sampled_from(['dp_anchor', 'dt_melt', 't_blend_lo', 't_blend_hi', 't_blend_order']),
     bad=BAD_WIDTH,
 )
-@settings(max_examples=40)
+@settings(derandomize=True, deadline=None, max_examples=40)
 def test_invalid_blend_width_raises(name, bad):
     """A NaN, inf or negative width, or a descending `t_blend`, raises instead of switching the
     blend off."""
@@ -133,7 +131,7 @@ def test_invalid_blend_width_raises(name, bad):
     span=st.floats(min_value=0.0, max_value=1000.0),
 )
 @example(dp=0.0, dt=0.0, t0=3000.0, span=0.0)
-@settings(max_examples=30)
+@settings(derandomize=True, deadline=None, max_examples=30)
 def test_valid_blend_widths_give_a_finite_value(dp, dt, t0, span):
     """Every finite width >= 0, including 0 (no blend), gives a finite value, and no width
     changes the value below the hot anchor."""
@@ -144,11 +142,9 @@ def test_valid_blend_widths_give_a_finite_value(dp, dt, t0, span):
 
 @given(name=st.one_of(st.text(max_size=12), st.sampled_from([True, 1.0, None, 'Sastre27'])))
 @example(name='sastre27 ')
-@settings(max_examples=40)
+@settings(derandomize=True, deadline=None, max_examples=40)
 def test_buffer_name_outside_the_list_raises(name):
     """Only the names in FO2_MODELS give a buffer; any other value raises ValueError."""
-    if isinstance(name, str) and name in FO2_MODELS:
-        assert OxygenFugacity(name)(2000.0) == OxygenFugacity(name)(2000.0)
-        return
+    assume(name not in FO2_MODELS)
     with pytest.raises(ValueError, match='Unknown IW buffer'):
         OxygenFugacity(name)

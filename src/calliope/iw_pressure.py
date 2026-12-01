@@ -18,6 +18,7 @@ volumes in cm3/mol. `docs/Explanations/oxygen_fugacity.md` gives the derivation 
 
 from __future__ import annotations
 
+import functools
 import logging
 from importlib.resources import files
 
@@ -25,7 +26,7 @@ import numpy as np
 from scipy.interpolate import RectBivariateSpline
 
 from .constants import R_gas
-from .oxygen_fugacity import _H21_FCC_BCC, _H21_HCP, OxygenFugacity
+from .oxygen_fugacity import _H21_FCC_BCC, _H21_FCC_HCP, _H21_HCP, OxygenFugacity
 
 log = logging.getLogger('fwl.' + __name__)
 
@@ -42,17 +43,20 @@ K14_P_MAX, K14_T_MAX = 350.0, 7000.0  # GPa, K: range of the Komabayashi (2014) 
 ANZ_LOW = (5.2, 1991.0, 27.39, 2.38)
 ANZ_HIGH = (98.5, 3712.0, 161.2, 1.72)
 
+# Limits of the data (GPa, K) that the flags of `sastre27_flags` mark.
+T_H21_MAX = 3000.0  # top of the Hirschmann (2021) calibration
+P_MELT_DATA = 136.0  # top of the melt data that constrain Delta-IW
+P_FE2O = 288.0  # onset of stable Fe2O
+P_FEO_B2 = 255.0  # B8 to B2 FeO above this pressure below 4000 K (Zhang et al. 2023)
+P_MONOTONIC = 4.0e3  # above, the extrapolated K14 FeO turns denser than Fe
+P_MAX, T_RANGE = 1.0e4, (300.0, 30000.0)  # range of the PALEOS Fe table
+
 # Anchors (GPa) and the blends (module constants: a smoothing choice, not physics).
 P_ANCHOR_COLD = 100.0
-P_ANCHOR_HOT = -18.64 + 0.04359 * 3000.0 - 5.069e-06 * 3000.0**2  # Eq. 18 at 3000 K
-T_ANCHOR_BLEND = (3000.0, 3200.0)  # K
+P_ANCHOR_HOT = sum(c * T_H21_MAX**k for k, c in enumerate(_H21_FCC_HCP))  # Eq. 18 at 3000 K
+T_ANCHOR_BLEND = (T_H21_MAX, 3200.0)  # K
 DP_ANCHOR = 10.0  # GPa
 DT_MELT = 200.0  # K
-P_MAX = 1.0e4  # GPa: top of the PALEOS Fe table
-P_MONOTONIC = (
-    4.0e3  # GPa: above, the extrapolated K14 FeO turns denser than Fe (FLAG_NOT_MONOTONIC)
-)
-T_RANGE = (300.0, 30000.0)  # K: T range of the PALEOS Fe table
 
 # Flag bits of `sastre27_flags`.
 FLAG_T_EXTRAPOLATED = 1  # T > 3000 K: the Hirschmann (2021) anchor is extrapolated in T
@@ -61,12 +65,10 @@ FLAG_FE2O = 4  # P > 288 GPa: Fe2O is stable, the Fe + FeO reaction is metastabl
 FLAG_K14_RANGE = 8  # FeO above the Komabayashi (2014) database: P > 350 GPa or T > 7000 K
 FLAG_FEO_B1 = 16  # P > 255 GPa: K14 has only B1 FeO; B8/B2 FeO is stable there
 FLAG_NOT_MONOTONIC = 32  # P > 4 TPa: V_FeO - V_Fe changes sign, the buffer can fall with P
-FLAG_OUTSIDE_TABLE = (
-    64  # above the anchor and outside the Fe table: volumes at its nearest edge
-)
+FLAG_OUTSIDE_TABLE = 64  # above the anchor, outside the Fe table: volumes at its nearest edge
+_FLAGS = sorted(v for k, v in globals().items() if k.startswith('FLAG_'))
 
 _N_QUAD = 64  # Gauss-Legendre nodes per integration segment
-_FE_TABLE = None
 _WARNED = False
 
 
@@ -110,18 +112,16 @@ def k14_volume(P, T, params):
     return V0 * eta * np.exp(alpha * (T - 298.0))
 
 
+@functools.cache
 def _fe_table():
     """Cubic splines of the PALEOS Fe log10 volumes (hcp, liquid) on (log10 P, log10 T), built once
     per process; cubic because a bilinear table biases the long pressure integral."""
-    global _FE_TABLE
-    if _FE_TABLE is None:
-        with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
-            lp, lt = d['log10_P'], d['log10_T']
-            _FE_TABLE = {
-                ph: RectBivariateSpline(lp, lt, d[key].astype(float), kx=3, ky=3)
-                for ph, key in (('solid', 'log10_V_hcp'), ('liquid', 'log10_V_liq'))
-            }
-    return _FE_TABLE
+    with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
+        lp, lt = d['log10_P'], d['log10_T']
+        return {
+            ph: RectBivariateSpline(lp, lt, d[key].astype(float), kx=3, ky=3)
+            for ph, key in (('solid', 'log10_V_hcp'), ('liquid', 'log10_V_liq'))
+        }
 
 
 def fe_volume(P, T, phase):
@@ -136,7 +136,6 @@ def fe_volume(P, T, phase):
 def volume_slope(P, T, dt_melt=DT_MELT):
     """2 (V_FeO - V_Fe) / (R T ln 10) [1/GPa], blended from solid to liquid across `dt_melt`
     around the iron melting curve (a step at the curve when `dt_melt` is 0)."""
-    P, T = np.broadcast_arrays(np.asarray(P, dtype=float), np.asarray(T, dtype=float))
     dT = T - t_melt_fe(P)
     phi = smoothstep(dT / dt_melt + 0.5) if dt_melt > 0 else (dT > 0).astype(float)
     v_fe = (1 - phi) * fe_volume(P, T, 'solid') + phi * fe_volume(P, T, 'liquid')
@@ -165,17 +164,12 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
     edges = [Pa, Pa + dp_anchor] if dp_anchor > 0 else [Pa]
     for lo, hi in zip(edges, edges[1:] + [None]):
         top = P if hi is None else np.minimum(P, hi)
-        span = np.maximum(top - lo, 0.0)
-        if not np.any(span > 0):
+        if not np.any(top > lo):
             continue
-        n_seg = (
-            1
-            if hi is not None
-            else int(np.ceil(np.max(np.log10(np.maximum(top, lo) / lo)) / 0.05)) or 1
-        )
-        for k in range(n_seg):  # log-spaced sub-segments keep the quadrature exact to ~1e-10
-            a = lo * (np.maximum(top, lo) / lo) ** (k / n_seg)
-            b = lo * (np.maximum(top, lo) / lo) ** ((k + 1) / n_seg)
+        r = np.maximum(top, lo) / lo
+        n_seg = 1 if hi is not None else int(np.ceil(np.max(np.log10(r)) / 0.05))
+        for k in range(n_seg):  # log-spaced sub-segments: quadrature error below 1e-7
+            a, b = lo * r ** (k / n_seg), lo * r ** ((k + 1) / n_seg)
             q = 0.5 * (b - a)[..., None] * x + 0.5 * (b + a)[..., None]
             g = volume_slope(q, T[..., None], dt_melt)
             if hi is not None:
@@ -186,18 +180,19 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
 
 
 def _as_float(T, P):
-    """T and P as float arrays of one shape; TypeError for a bool, which numpy reads as 0 or 1."""
-    if any(np.asarray(v).dtype == bool for v in (T, P)):
-        raise TypeError('sastre27 needs numbers for T [K] and P [GPa], got a bool.')
-    return (np.array(v, dtype=float) for v in np.broadcast_arrays(T, P))
-
-
-def _check(T, P):
-    """Raise ValueError for inputs outside the domain of `sastre27`."""
+    """T and P as checked float arrays of one shape: TypeError for a bool (numpy reads it as 0
+    or 1) or a complex value, ValueError for non-finite values, T <= 0 or P < 0."""
+    for v in (T, P):
+        if np.asarray(v).dtype == bool or np.iscomplexobj(v):
+            raise TypeError(
+                f'sastre27 needs real numbers for T [K] and P, got {v!r} (bool or complex).'
+            )
+    T, P = (np.array(v, dtype=float) for v in np.broadcast_arrays(T, P))
     if not (np.all(np.isfinite(T)) and np.all(np.isfinite(P))):
-        raise ValueError('sastre27 needs finite T [K] and P [GPa].')
+        raise ValueError('sastre27 needs finite T [K] and P.')
     if np.any(T <= 0) or np.any(P < 0):
         raise ValueError(f'sastre27 needs T > 0 K and P >= 0, got T={T}, P={P}.')
+    return T, P
 
 
 def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND):
@@ -206,29 +201,43 @@ def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND)
     Equal to `OxygenFugacity.hirschmann` (bit for bit) at P <= 66.509 GPa, and at P <= 100 GPa
     for T <= 3000 K; above, the anchor value plus the blended pressure term (module docstring).
     The keyword arguments exist for the continuity tests; callers use the defaults.
+    `OxygenFugacity.sastre27(T, P_bar)` is the same buffer with P in bar.
 
     Raises
     ------
     TypeError
-        T or P is a bool.
+        T or P is a bool or complex.
     ValueError
         T or P not finite, T <= 0 or P < 0, or a blend width not finite or negative
-        (`t_blend` must rise from 0 K). Points outside the Fe table (P > `P_MAX`, or T outside
-        `T_RANGE` above 66.509 GPa) are computed with the Fe volumes at the nearest table edge
-        and carry FLAG_OUTSIDE_TABLE.
+        (`t_blend` must be 2 values rising from 0 K). Points outside the Fe table (P > `P_MAX`,
+        or T outside `T_RANGE` above the anchor) are computed with the Fe volumes at the
+        nearest table edge and carry FLAG_OUTSIDE_TABLE.
     """
-    global _WARNED
     T, P = _as_float(T, P)
-    _check(T, P)
+    hirsch = OxygenFugacity('hirschmann').hirschmann
+    return _sastre27(T, P, hirsch(T, P * 1e4), dp_anchor, dt_melt, t_blend)
+
+
+def _weight(T, t_blend=T_ANCHOR_BLEND):
+    """Weight of the hot anchor: 0 at T <= t_blend[0], 1 at T >= t_blend[1]."""
+    span = t_blend[1] - t_blend[0]
+    return smoothstep((T - t_blend[0]) / span) if span > 0 else (T > t_blend[0]).astype(float)
+
+
+def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND):
+    """`sastre27` on checked float arrays T [K], P [GPa], with `h` the `hirschmann` value at
+    the same points, which is returned unchanged below the anchor."""
+    global _WARNED
+    if len(t_blend) != 2:
+        raise ValueError(f'sastre27 needs t_blend = (T_low, T_high), got {t_blend}.')
     widths = (dp_anchor, dt_melt, *t_blend)
     if not np.all(np.isfinite(widths)) or min(dp_anchor, dt_melt, *np.diff((0, *t_blend))) < 0:
         raise ValueError(
             f'sastre27 blend widths must be finite and >= 0 from 0 K, got {widths}.'
         )
     hirsch = OxygenFugacity('hirschmann').hirschmann
-    h = np.asarray(hirsch(T, P * 1e4), dtype=float)
-    span = t_blend[1] - t_blend[0]
-    w = smoothstep((T - t_blend[0]) / span) if span > 0 else (T > t_blend[0]).astype(float)
+    h = np.array(np.broadcast_to(h, P.shape), dtype=float)
+    w = _weight(T, t_blend)
     out = h.copy()
     parts = []
     for Pa, coeffs, need in (
@@ -251,23 +260,23 @@ def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND)
         log.warning(
             'sastre27 IW buffer used outside its well-constrained range (flag bits %s); '
             'see calliope.iw_pressure.sastre27_flags',
-            sorted({int(b) for b in (1, 2, 4, 8, 16, 32, 64) if np.any(flags & b)}),
+            [b for b in _FLAGS if np.any(flags & b)],
         )
         _WARNED = True
     return out[()]
 
 
 def sastre27_flags(T, P):
-    """Bit mask per point of the limits that `sastre27` passes at T [K] and P [GPa] (FLAG_*)."""
+    """Bit mask per point of the limits that `sastre27` passes at T [K] and P [GPa] (FLAG_*).
+    The table and K14 bits apply only above the anchor in use (100 GPa where T <= 3000 K)."""
     T, P = _as_float(T, P)
-    _check(T, P)
-    deep = P > P_ANCHOR_HOT
+    deep = P > np.where(_weight(T) > 0, P_ANCHOR_HOT, P_ANCHOR_COLD)
     return (
-        FLAG_T_EXTRAPOLATED * (T > 3000.0)
-        + FLAG_MELT_SIDE * (P > 136.0)
-        + FLAG_FE2O * (P > 288.0)
+        FLAG_T_EXTRAPOLATED * (T > T_H21_MAX)
+        + FLAG_MELT_SIDE * (P > P_MELT_DATA)
+        + FLAG_FE2O * (P > P_FE2O)
         + FLAG_K14_RANGE * (deep & ((P > K14_P_MAX) | (T > K14_T_MAX)))
-        + FLAG_FEO_B1 * (P > 255.0)
+        + FLAG_FEO_B1 * (P > P_FEO_B2)
         + FLAG_NOT_MONOTONIC * (P > P_MONOTONIC)
         + FLAG_OUTSIDE_TABLE * (deep & ((P > P_MAX) | (T < T_RANGE[0]) | (T > T_RANGE[1])))
     ).astype(int)[()]
