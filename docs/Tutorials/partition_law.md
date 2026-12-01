@@ -60,7 +60,7 @@ The ranges come from the runs of the fit:
 - The runs of Tagawa et al. (2021)[^cite-tagawa2021], the other data of the fit: 30-60 GPa, 3080-4560 K, $\Delta\mathrm{IW}$ $-1.33$ to $-0.88$ (the ranges of the placeholder H law).
 - Together: 30-60 GPa, 3080-4760 K, $\Delta\mathrm{IW}$ $-1.78$ to $-0.88$.
 
-Tsutsumi et al.[^cite-tsutsumi2025] give the 1-sigma error of each coefficient, but not the covariance between them. The covariance cannot be built from the errors alone, so `covariance` stays empty (see [Part 2](#part-2-covariance-ranges-and-basis)).
+Tsutsumi et al. (2025)[^cite-tsutsumi2025] give the 1-sigma error of each coefficient, but not the covariance between them. The covariance cannot be built from the errors alone, so `covariance` stays empty (see [Part 2](#part-2-covariance-ranges-and-basis)).
 
 ### Step 3: write your own file
 
@@ -240,6 +240,24 @@ This part is for developers. A law in the `log10_linear` form for one of H, C, N
     - a format test for each new field: a wrong type, NaN, a missing value and a value out of its range raise `PartitionTableError`;
     - a mutation check, which shows that the test can fail: change one coefficient sign or the basis in the code, run the test, confirm that it fails, and undo the change;
     - a case on the [validation page](../Validation/metal.md) and a row in `docs/Validation/index.md`, which the test `tests/test_validation_index.py` compares with the list of validation tests.
+
+### Make a law a default of CALLIOPE
+
+A law that you register lasts one Python session. A law that comes with CALLIOPE as a default needs these changes in the code. The core split and the metal reservoir take their defaults from different places.
+
+For a default of the core split:
+
+1. Add the law as a TOML entry to a file under `src/calliope/data/`. A file holds one law per element, so a second law of an element that a file already holds goes into a new file.
+2. Add a line to `_PACKAGED` in `src/calliope/metal.py`. It gives the law its name, its file and its element.
+3. Put the name in `DEFAULT_LAWS` in `src/calliope/core_split.py`.
+
+For a default of the metal reservoir: the metal reservoir reads the section of the element in `partition_coefficients_placeholder.toml`. The packaged names `tagawa2021_eq2` (H), `fischer2020_eq1` (C) and `suer2023_line` (N and S) name these sections in `_PACKAGED`. A new law in a section of this file therefore also takes the old name, and the old law is gone. To keep the old law:
+
+1. Move the old law to another file under `src/calliope/data/`, and point its `_PACKAGED` line to that file.
+2. Put the new law into the section of the element, and give it its own name in `_PACKAGED`.
+3. For H, C and N, `DEFAULT_LAWS` names the same section, so the default of the core split changes too, unless `DEFAULT_LAWS` names the moved law.
+
+A new default changes the results that tests pin. The test `tests/test_core_split.py` asserts `DEFAULT_LAWS` by name, and the reference values of the tests and of the docs change with the law. `AGENTS.md` lists what to update when a default changes.
 
 ## Where to go next
 
