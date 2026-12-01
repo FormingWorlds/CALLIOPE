@@ -38,9 +38,7 @@ SILICATE_BASES = ('single_cation',)
 COEFFICIENTS = ('a', 'b', 'c', 'd', 'e', 'dIW_factor')
 RANGES = ('P_range_GPa', 'T_range_K', 'dIW_range')
 KEYS = frozenset(('form', 'quantity', 'basis', 'silicate_basis', 'P_unit', 'eps', 'covariance'))
-KEYS = (
-    KEYS | set(COEFFICIENTS) | set(RANGES) | {'source', 'doi', 'f', 'log10_C_S', 'placeholder'}
-)
+KEYS |= {*COEFFICIENTS, *RANGES, 'source', 'doi', 'f', 'log10_C_S', 'placeholder'}
 # fields that the evaluators read from an entry
 READ_KEYS = frozenset(COEFFICIENTS) | set(RANGES) | {'form', 'basis', 'eps', 'func', 'name'}
 OPTIONAL_TERMS = ('f', 'log10_C_S')
@@ -53,12 +51,8 @@ class PartitionTableError(ValueError):
 
 
 def _number(value, el, field):
-    """Return a finite float; a boolean, string or non-finite value raises."""
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not math.isfinite(value)
-    ):
+    """Return a finite float; a boolean, string, non-finite or too large value raises."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not _real(value):
         raise PartitionTableError(f'{el!r}: {field!r} must be a finite number, got {value!r}')
     return float(value)
 
@@ -90,9 +84,7 @@ def _entry(el, raw):
     for field in COEFFICIENTS:
         out[field] = _number(raw.get(field), el, field)
     if 'placeholder' in raw:
-        if not isinstance(raw['placeholder'], bool):
-            raise PartitionTableError(f'{el!r}: {"placeholder"!r} must be true or false')
-        out['placeholder'] = raw['placeholder']
+        out['placeholder'] = _flag(raw, el)
     for field in OPTIONAL_TERMS:
         if field in raw:
             out[field] = _number(raw[field], el, field)
@@ -109,6 +101,13 @@ def _entry(el, raw):
         out[field] = raw[field]
     _check_read_values(el, out)
     return out
+
+
+def _flag(raw, el):
+    """The ``placeholder`` flag of an entry: true or false, else PartitionTableError."""
+    if not isinstance(raw['placeholder'], bool):
+        raise PartitionTableError(f'{el!r}: {"placeholder"!r} must be true or false')
+    return raw['placeholder']
 
 
 def _range(pair, el, field):
@@ -838,9 +837,8 @@ def partition_table(laws=None, path=None):
     -------
     dict
         The table. Each law entry keeps its ``placeholder`` flag: a law of a file marked
-        placeholder has it, also by name, as a given entry or as a registered copy; a
-        registered callable has none. ``meta['placeholder']`` is True when the file or a
-        given law is a placeholder.
+        placeholder keeps True by name, as a given entry and as a registered copy; a law
+        registered or given without the flag, a callable law included, has False.
 
     Raises
     ------
@@ -865,15 +863,13 @@ def partition_table(laws=None, path=None):
             raise PartitionTableError(
                 f'laws[{el!r}] must be a law name or entry, got {law!r:.60}'
             )
-    flagged = any(table[el].get('placeholder', False) for el in laws)
-    table['meta']['placeholder'] = table['meta']['placeholder'] or flagged
     return table
 
 
 def _callable_entry(element, name, func, decl):
     """The entry of a callable law, with its declarations checked."""
     entry = {'element': element, 'name': name, 'form': 'callable', 'func': func}
-    entry['placeholder'] = bool(decl.get('placeholder', False))
+    entry['placeholder'] = _flag(decl, element) if 'placeholder' in decl else False
     entry |= {'quantity': 'D', 'basis': _choice(decl, element, 'basis', BASES)}
     entry['silicate_basis'] = (
         _choice(decl, element, 'silicate_basis', SILICATE_BASES)
@@ -910,9 +906,8 @@ def register_law(
 
     After the call, ``get_law(element, name)`` returns the law,
     ``split_core_mantle(..., laws={element: name})`` uses it, and
-    ``partition_table(laws={element: name})`` puts it into a table of the metal reservoir. The
-    guide
-    ``docs/How-to/core_split_law.md`` gives a worked example of each kind of law.
+    ``partition_table(laws={element: name})`` puts it into a table of the metal reservoir.
+    The guide ``docs/How-to/core_split_law.md`` gives a worked example of each kind of law.
 
     Parameters
     ----------

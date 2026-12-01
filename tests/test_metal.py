@@ -1284,13 +1284,7 @@ class TestPartitionTable:
         for law in ('suer2017_eq7', get_law('S', 'suer2023_line'), 'copy'):
             assert metal.partition_table(laws={'S': law})['S']['placeholder'] is True
         mine = metal.partition_table(laws={'S': 'const'})
-        assert [el for el in ELEMENTS if mine[el].get('placeholder')] == [
-            'H',
-            'C',
-            'N',
-            'O',
-            'Si',
-        ]
+        assert [el for el in ELEMENTS if not mine[el]['placeholder']] == ['S']
         assert mine['meta']['placeholder'] is True  # the flag of the file stays
 
     def test_entry_law_and_user_file_are_checked(self, tmp_path):
@@ -1332,7 +1326,7 @@ class TestCheckPartitionTable:
 
     @pytest.mark.parametrize('value', ['no', 'false', None, 1])
     def test_placeholder_of_a_callable_law_must_be_a_bool(self, value):
-        """A callable law with a placeholder that is not true or false raises, as an entry does."""
+        """A callable law whose placeholder is not true or false raises, as an entry does."""
         register_law('S', 'const', _const_law, **_DECL)
         law = dict(get_law('S', 'const'), placeholder=value)
         with pytest.raises(PartitionTableError, match='placeholder'):

@@ -1934,9 +1934,10 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     times ``rtol`` (at least 10 kg) with ``o_budget``. ``<e>_kg_total`` stays gas plus
     melt and excludes the core; the bulk inventory is ``<e>_kg_total + <e>_kg_core``.
     ``<e>_D_out_of_range`` is 1 for each element whose law runs outside its (P, T, dIW)
-    range or on an unknown range (O and Si only in 'partition' mode); such a law, the
-    ideal activities of 'partition' mode and a table marked placeholder each warn once
-    per process.
+    range or on an unknown range (O and Si only in 'partition' mode); such a law and the
+    ideal activities of 'partition' mode each warn once per process. The placeholder laws
+    used (each entry's ``placeholder``, else ``meta['placeholder']``) warn once per process
+    and set of elements.
 
     Raises
     ------
@@ -1944,6 +1945,9 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         No convergence in 30 passes, or a solved state that breaks the element closure.
     ValueError
         A metal field that breaks its rule, or metal with no melt (Phi_global 0).
+    PartitionTableError
+        A law of the partition table that the solve uses breaks its rule
+        (``calliope.metal.check_partition_table``).
     """
     check_metal_fields(ddict)
     table = ddict.get('partition_table')
@@ -1970,7 +1974,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         )
     # a law without its own flag takes the flag of the table
     flagged = table['meta']['placeholder']
-    placeholders = [el for el in used if flagged and table[el].get('placeholder', True)]
+    placeholders = [el for el in used if table[el].get('placeholder', flagged)]
     if placeholders:
         which = '' if len(placeholders) == len(used) else f' of {", ".join(placeholders)}'
         _warn_metal_once(

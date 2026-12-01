@@ -1058,7 +1058,6 @@ def test_placeholder_warning_names_each_set_once(caplog, monkeypatch):
     The S law is registered, so the warning names the placeholder laws H, C and N; the
     packaged table then warns for all its laws. Each solve closes its S budget.
     """
-
     monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
     monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
     decl = {'basis': 'mass', 'P_range_GPa': (0.0, 100.0), 'source': 's', 'doi': 'd'}
@@ -1115,7 +1114,7 @@ def test_flag_of_the_law_decides_and_meta_covers_a_law_without_one(
     table['S'] |= {} if flag is None else {'placeholder': flag}
     table['meta'] = {'name': 'x', 'placeholder': meta}
     with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
-        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
+        out = _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
     names = {'S': ' of S', 'H, C, N, S': ''}
     expect = (
         [f'the metal partition laws{names[", ".join(warned)]} are placeholders']
@@ -1123,3 +1122,5 @@ def test_flag_of_the_law_decides_and_meta_covers_a_law_without_one(
         else []
     )
     assert [m for m in caplog.messages if 'placeholder' in m] == expect
+    closure = out['S_kg_atm'] + out['S_kg_liquid'] + out['S_kg_core']
+    assert closure == pytest.approx(TARGET['S'], rel=1e-8)
