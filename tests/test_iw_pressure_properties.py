@@ -86,21 +86,29 @@ def test_rises_with_pressure_between_any_two_pressures(T, P1, P2):
 @given(T=BAD_T, P=P_OK)
 @settings(derandomize=True, deadline=None, max_examples=20)
 def test_invalid_temperature_raises(T, P):
-    """NaN, inf and T <= 0 raise ValueError, for the value and for the flags."""
-    with pytest.raises(ValueError, match='sastre27 needs'):
-        iw.sastre27(T, P)
-    with pytest.raises(ValueError, match='sastre27 needs'):
-        iw.sastre27_flags(T, P)
+    """NaN, inf and T <= 0 raise ValueError, for the value and for the flags, also through the
+    `OxygenFugacity` methods with P in bar."""
+    of = OxygenFugacity('sastre27')
+    for call in (iw.sastre27, iw.sastre27_flags):
+        with pytest.raises(ValueError, match='sastre27 needs'):
+            call(T, P)
+    for call in (of.sastre27, of.sastre27_flags):
+        with pytest.raises(ValueError, match='sastre27 needs'):
+            call(T, P * 1e4)
 
 
 @given(T=T_OK, P=BAD_P)
 @settings(derandomize=True, deadline=None, max_examples=20)
 def test_invalid_pressure_raises(T, P):
-    """NaN, inf and P < 0 raise ValueError, for the value and for the flags."""
-    with pytest.raises(ValueError, match='sastre27 needs'):
-        iw.sastre27(T, P)
-    with pytest.raises(ValueError, match='sastre27 needs'):
-        iw.sastre27_flags(T, P)
+    """NaN, inf and P < 0 raise ValueError, for the value and for the flags, also through the
+    `OxygenFugacity` methods with P in bar."""
+    of = OxygenFugacity('sastre27')
+    for call in (iw.sastre27, iw.sastre27_flags):
+        with pytest.raises(ValueError, match='sastre27 needs'):
+            call(T, P)
+    for call in (of.sastre27, of.sastre27_flags):
+        with pytest.raises(ValueError, match='sastre27 needs'):
+            call(T, P * 1e4)
 
 
 @given(bad=st.sampled_from([True, False, np.array([True, False])]), first=st.booleans())
@@ -133,7 +141,7 @@ def test_invalid_blend_width_raises(name, bad):
         't_blend_order': {'t_blend': (3200.0, 3000.0)},
     }[name]
     with pytest.raises(ValueError, match='blend'):
-        iw.sastre27(5000.0, 300.0, **kw)
+        iw._evaluate(5000.0, 300.0, **kw)
 
 
 @given(
@@ -149,8 +157,8 @@ def test_valid_blend_widths_give_a_finite_value(dp, dt, dw, t0, span):
     """Every finite width >= 0, including 0 (no blend), gives a finite value, and no width
     changes the value below the hot anchor."""
     kw = {'dp_anchor': dp, 'dt_melt': dt, 'dp_fcc_hcp': dw, 't_blend': (t0, t0 + span)}
-    assert math.isfinite(float(iw.sastre27(5000.0, 300.0, **kw)))
-    assert iw.sastre27(5000.0, 50.0, **kw) == iw.sastre27(5000.0, 50.0)
+    assert math.isfinite(float(iw._evaluate(5000.0, 300.0, **kw)))
+    assert iw._evaluate(5000.0, 50.0, **kw) == iw.sastre27(5000.0, 50.0)
 
 
 @given(name=st.one_of(st.text(max_size=12), st.sampled_from([True, 1.0, None, 'Sastre27'])))

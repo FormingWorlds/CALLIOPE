@@ -34,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.integrate import quad
+from scipy.integrate import quad, trapezoid
 from scipy.optimize import brentq
 
 import calliope.iw_pressure as iw
@@ -123,10 +123,9 @@ def test_sastre27_equals_hirschmann_below_the_anchor_and_departs_above():
 )
 def test_slope_continuous_across_the_anchor_blend_and_kinked_without_it(T, Pa):
     """The slope is continuous at the anchor and at the top of the anchor blend: one-sided
-    slopes (step 1e-3 GPa) agree within 1e-5 per GPa, the finite-difference error (measured at
-    most 7.5e-7); without the blend (dp_anchor = 0) the anchor kink is above 1e-3 per GPa
-    (measured 4.1e-3 to 2.9e-2), so the canary fails by more than 500 times the bound."""
-    f = lambda p, **kw: float(iw.sastre27(T, p, **kw))  # noqa: E731
+    slopes (step 1e-3 GPa) agree within 1e-5 per GPa; without the blend (dp_anchor = 0) the
+    anchor kink is above 1e-3 per GPa (canary)."""
+    f = lambda p, **kw: float(iw._evaluate(T, p, **kw))  # noqa: E731
     for P in (Pa, Pa + iw.DP_ANCHOR):
         lo, hi = _slopes(f, P, 1e-3)
         assert abs(hi - lo) < 1e-5
@@ -139,9 +138,9 @@ def test_slope_continuous_across_the_anchor_blend_and_kinked_without_it(T, Pa):
 @pytest.mark.parametrize('P', [80.0, 136.0])
 def test_value_and_temperature_slope_continuous_across_the_anchor_t_blend(P):
     """Across 3000 K and 3200 K (the ends of the anchor blend) the value is continuous and the
-    T-slopes agree within 1e-5 per K (measured at most 1.7e-7 per K and 7e-9 in value); without
-    the blend the value steps at 3000 K by 0.065 to 0.19 (canary)."""
-    f = lambda t, **kw: float(iw.sastre27(t, P, **kw))  # noqa: E731
+    T-slopes agree within 1e-5 per K; without the blend the value steps at 3000 K by more than
+    1e-3 (canary)."""
+    f = lambda t, **kw: float(iw._evaluate(t, P, **kw))  # noqa: E731
     for Tb in iw.T_ANCHOR_BLEND:
         assert abs(f(Tb + 1e-6) - f(Tb - 1e-6)) < 1e-6
         lo, hi = _slopes(f, Tb, 1e-2)
@@ -155,11 +154,11 @@ def test_value_and_temperature_slope_continuous_across_the_anchor_t_blend(P):
 @pytest.mark.physics_invariant
 def test_slope_continuous_across_the_melting_curve_blend():
     """At 5000 K the isotherm crosses the Anzellini (2013) melting curve near 206 GPa; with the
-    melting blend the slope has no kink there (within 1e-4 per GPa at a 0.01 GPa step, measured
-    2.7e-6); with dt_melt = 0 it has one of 3.2e-3 per GPa (canary)."""
+    melting blend the slope has no kink there (within 1e-4 per GPa at a 0.01 GPa step); with
+    dt_melt = 0 it has one (canary)."""
     T = 5000.0
     Pm = brentq(lambda p: float(iw.t_melt_fe(p)) - T, 100.0, 1000.0)
-    f = lambda p, **kw: float(iw.sastre27(T, p, **kw))  # noqa: E731
+    f = lambda p, **kw: float(iw._evaluate(T, p, **kw))  # noqa: E731
     lo, hi = _slopes(f, Pm, 1e-2)
     assert abs(hi - lo) < 1e-4
     lo, hi = _slopes(lambda p: f(p, dt_melt=0.0), Pm, 1e-2)
@@ -206,7 +205,7 @@ def test_feo_volumes_match_komabayashi_2014_table_3(validation_plot):
 
         fig, ax = plt.subplots(figsize=(6.4, 4.0))
         P = np.linspace(100.0, 350.0, 30)
-        for T, mk in ((4000.0, 'o'), (5000.0, 's')):
+        for T in (4000.0, 5000.0):
             (line,) = ax.plot(P, iw.feo_volume(P, T, 'liquid'), label=f'liquid FeO, {T:.0f} K')
             ax.plot(
                 P,
@@ -245,11 +244,10 @@ COPPARI = Path(__file__).parent / 'validation' / 'data' / 'coppari2021_b2_feo.cs
 def test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa(validation_plot):
     """Coppari et al. (2021) Supplementary Table 3 (SI p. 16): B2 FeO densities at 357 to 664
     GPa with no measured temperature, bounded to 2000 to 6000 K (SI p. 3). The K14 B1 volume
-    that `sastre27` uses lies within -8 % to +2 % of every point at 2000, 4000 and 6000 K
-    (measured -7.2 % to +0.5 %), and at 664 GPa it is smaller than the data by more than twice
-    the stated density error at each T, the bias that FLAG_FEO_B1 marks. Guard: a volume 5 %
-    larger leaves the band. The band cannot tell B1 from liquid FeO or detect a missing thermal
-    expansion (both stay inside)."""
+    that `sastre27` uses lies within -8 % to +2 % of every point at 2000, 4000 and 6000 K, and
+    at 664 GPa it is smaller than the data by more than twice the stated density error at each
+    T, the bias that FLAG_FEO_B1 marks. Guard: a volume 5 % larger leaves the band. The band
+    cannot tell B1 from liquid FeO or detect a missing thermal expansion (both stay inside)."""
     P, ep, em, rho, erho = np.loadtxt(COPPARI, delimiter=',', skiprows=4).T
     V = M_FEO / rho  # the measured cell volume: the densities assume 71.844 g/mol (SI p. 4)
     r = {T: iw.feo_volume(P, T, 'solid') / V - 1 for T in (2000.0, 4000.0, 6000.0)}
@@ -601,9 +599,9 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
         (8428.0, 1230.0),
         (10000.0, 1230.0),
     ]
-    raw = dict(dp_anchor=0.0, dt_melt=0.0, t_blend=(3000.0, 3000.0))
+    raw = dict(dp_anchor=0.0, dt_melt=0.0, t_blend=(3000.0, 3000.0), dp_fcc_hcp=0.0)
     change = np.array(
-        [float(iw.sastre27(t, p)) - float(iw.sastre27(t, p, **raw)) for t, p in pts]
+        [float(iw.sastre27(t, p)) - float(iw._evaluate(t, p, **raw)) for t, p in pts]
     )
     assert np.all(abs(change) < 0.3)
     assert np.all(abs(change) > 1e-4)
@@ -623,14 +621,14 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
         ink = plt.rcParams['text.color']
         P = np.geomspace(50.0, 1500.0, 28)
         for T in (3000.0, 5000.0, 8428.0):
-            y, y0 = iw.sastre27(T, P), iw.sastre27(T, P, **raw)
+            y, y0 = iw.sastre27(T, P), iw._evaluate(T, P, **raw)
             (line,) = ax.plot(P, y, label=f'{T:.0f} K')
             c = line.get_color()
             ax.plot(P, y0, ls='--', color=c, alpha=0.7)
             h = of.hirschmann(T, P * 1e4)
             ax.plot(P[h > -10.0], h[h > -10.0], ls=':', color=c, alpha=0.5)
             Pd = np.linspace(50.0, 400.0, 40)
-            dx.plot(Pd, iw.sastre27(T, Pd) - iw.sastre27(T, Pd, **raw), color=c)
+            dx.plot(Pd, iw.sastre27(T, Pd) - iw._evaluate(T, Pd, **raw), color=c)
         kinds = (('-', 'sastre27'), ('--', 'no blends'), (':', 'hirschmann'))
         styles = [Line2D([], [], color=ink, alpha=0.6, ls=k, label=t) for k, t in kinds]
         handles = ax.get_legend_handles_labels()[0] + styles
@@ -734,7 +732,7 @@ def test_anchor_and_blend_widths_are_the_documented_values():
     assert iw.DP_FCC_HCP == pytest.approx(4.0, abs=1e-12)
     base = float(iw.sastre27(8428.0, 1230.0))
     change = [
-        float(iw.sastre27(8428.0, 1230.0, **kw)) - base
+        float(iw._evaluate(8428.0, 1230.0, **kw)) - base
         for kw in (
             {'dp_anchor': 5.0},
             {'dp_anchor': 20.0},
@@ -744,7 +742,7 @@ def test_anchor_and_blend_widths_are_the_documented_values():
     assert change == pytest.approx([-0.078, 0.175, -0.151], abs=5e-4)
     base = float(iw.sastre27(3100.0, 300.0))  # the T blend acts only inside 3000-3200 K
     tb = [
-        float(iw.sastre27(3100.0, 300.0, t_blend=b)) - base
+        float(iw._evaluate(3100.0, 300.0, t_blend=b)) - base
         for b in ((3000.0, 3100.0), (3000.0, 3400.0))
     ]
     assert tb == pytest.approx([0.0894, -0.0615], abs=5e-5)
@@ -754,7 +752,7 @@ def test_anchor_and_blend_widths_are_the_documented_values():
         (2.0, 3090.0, 72.154, 0.0112),
         (8.0, 3160.0, 72.987, 0.0212),
     ):
-        moved = float(iw.sastre27(T, P, dp_fcc_hcp=w)) - float(iw.sastre27(T, P))
+        moved = float(iw._evaluate(T, P, dp_fcc_hcp=w)) - float(iw.sastre27(T, P))
         assert abs(moved) == pytest.approx(d, abs=5e-5)
 
 
@@ -834,7 +832,7 @@ def test_class_path_flags_in_bar_and_input_checks():
         iw.sastre27(3000.0 + 0j, 100.0)
     for bad in ((3000.0,), (3000.0, 3100.0, 3200.0)):
         with pytest.raises(ValueError, match='t_blend'):
-            iw.sastre27(5000.0, 300.0, t_blend=bad)
+            iw._evaluate(5000.0, 300.0, t_blend=bad)
     with pytest.raises(TypeError, match='bool'):
         of.sastre27_flags(5000.0, True)
 
@@ -857,7 +855,7 @@ def test_volume_slope_is_the_closed_form_of_the_code_volumes(phase):
 def test_sastre27_values_at_the_documented_points_and_against_adaptive_quadrature():
     """The values that the docs quote (4200 K/100 GPa 11.44, 5000/136 13.78, 6500/330 22.15,
     8428/1230 37.85) are pinned to 1e-9; the segmented Gauss-Legendre integral equals an
-    adaptive scipy quad of the same blended slope within 1e-6 (measured below 5e-8)."""
+    adaptive scipy quad of the same blended slope within 1e-6."""
     pins = {
         (4200.0, 100.0): 11.435801341440717,
         (5000.0, 136.0): 13.776118712192476,
@@ -955,7 +953,7 @@ def test_no_slope_jump_in_p_at_any_blend_edge():
         (Tm, np.array([_melt_edge_p(t, -1.0) for t in Tm]), 1e-2),
         (Tm, np.array([_melt_edge_p(t, 1.0) for t in Tm]), 1e-2),
     ]
-    no_blend = lambda q: iw.sastre27(Th[:, None], q, dp_anchor=0.0)  # noqa: E731
+    no_blend = lambda q: iw._evaluate(Th[:, None], q, dp_anchor=0.0)  # noqa: E731
     bare = _slope_jump(no_blend, cases[0][1], 3e-3)
     assert np.max(np.abs(bare)) > 1e-3
     for T, P, d in cases:
@@ -1002,7 +1000,7 @@ def test_the_fcc_hcp_blend_follows_the_held_boundary_and_ends_at_its_window():
     for T in (4300.0, 5600.0, 8000.0):
         P = np.linspace(1e-4, iw.P_ANCHOR_HOT, 400)
         np.testing.assert_array_equal(iw.sastre27(T, P), h(T, P * 1e4))
-        assert iw.sastre27(T, 300.0) == iw.sastre27(T, 300.0, dp_fcc_hcp=0.0)
+        assert iw.sastre27(T, 300.0) == iw._evaluate(T, 300.0, dp_fcc_hcp=0.0)
     for T in (1500.0, 2500.0):
         P = _pb(T) + np.concatenate(
             [np.linspace(-2.3, -2.0 - 1e-9, 300), np.linspace(2.0 + 1e-9, 2.3, 300)]
@@ -1025,13 +1023,13 @@ def test_the_fcc_hcp_blend_changes_sastre27_by_the_documented_amounts():
     ):
         T = np.arange(lo, hi + 1, 10.0)[:, None]
         P = _pb(T) + np.linspace(-2.5, 2.5, 501)
-        d = np.abs(iw.sastre27(T, P) - iw.sastre27(T, P, dp_fcc_hcp=0.0))
+        d = np.abs(iw.sastre27(T, P) - iw._evaluate(T, P, dp_fcc_hcp=0.0))
         assert np.max(d) == pytest.approx(top, abs=2e-4)
         if hi <= 3000:
             assert np.max(d[np.abs(P - _pb(T)) >= 2.0]) < 1e-12  # the edge to round-off
     T = np.arange(3000.0, 3201.0, 10.0)[:, None]
     P = np.array([80.0, 100.0, 300.0, 1230.0])
-    shift = iw.sastre27(T, P) - iw.sastre27(T, P, dp_fcc_hcp=0.0)
+    shift = iw.sastre27(T, P) - iw._evaluate(T, P, dp_fcc_hcp=0.0)
     assert np.max(np.abs(shift - shift[:, :1])) < 1e-12  # one offset per T
     assert np.max(np.abs(shift)) == pytest.approx(0.0127, abs=1e-4)
     P = _pb(1000.0) + np.linspace(-3.0, 3.0, 601)
@@ -1111,7 +1109,7 @@ def test_the_warning_uses_the_blend_of_the_value(monkeypatch, caplog):
         monkeypatch.setattr(iw, '_WARNED', False)
         caplog.clear()
         with caplog.at_level(logging.WARNING, logger='fwl.calliope.iw_pressure'):
-            iw.sastre27(250.0, 80.0, t_blend=t_blend)
+            iw._evaluate(250.0, 80.0, t_blend=t_blend)
         assert len(caplog.records) == 1
         assert ('64' in caplog.records[0].getMessage()) == has_64
 
@@ -1122,8 +1120,6 @@ def test_the_b1_feo_bias_and_the_rise_that_the_docs_quote():
     linear fit of V_data - V_B1 integrated from 300 to 664 GPa gives 3.537, 1.125 and 0.315 dex
     at 2000, 4000 and 6000 K (quoted as 0.3 to 3.5 dex), against a rise of `sastre27` over the
     same range of 18.4 and 12.4 dex at 4000 and 6000 K."""
-    from scipy.integrate import trapezoid
-
     P, _, _, rho, _ = np.loadtxt(COPPARI, delimiter=',', skiprows=4).T
     V, q = M_FEO / rho, np.linspace(300.0, 664.0, 400)
     est = []

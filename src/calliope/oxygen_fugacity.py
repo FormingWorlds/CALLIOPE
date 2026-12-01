@@ -134,7 +134,7 @@ class OxygenFugacity:
 
     def sastre27_flags(self, T, P_bar=1.0):
         """Flag mask of `calliope.iw_pressure.sastre27_flags` with P in bar."""
-        from .iw_pressure import _as_float, sastre27_flags
+        from .iw_pressure import _as_float, _flags
 
         T, P_bar = _as_float(T, P_bar)
-        return sastre27_flags(T, P_bar * _BAR_TO_GPA)
+        return _flags(T, P_bar * _BAR_TO_GPA)

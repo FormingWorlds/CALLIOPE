@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import functools
 import logging
-from importlib.resources import files
+from importlib.resources import as_file, files
 
 import numpy as np
 from scipy.interpolate import RectBivariateSpline
@@ -79,15 +79,6 @@ FLAG_K14_RANGE = 8  # FeO above the Komabayashi (2014) database: P > 350 GPa or 
 FLAG_FEO_B1 = 16  # the volume term uses K14 B1 FeO where B8 or B2 FeO is stable
 FLAG_NOT_MONOTONIC = 32  # P > 4 TPa: V_FeO - V_Fe changes sign, the buffer can fall with P
 FLAG_OUTSIDE_TABLE = 64  # above the anchor, outside the Fe table: volumes at its nearest edge
-_FLAGS = (
-    FLAG_T_EXTRAPOLATED,
-    FLAG_MELT_SIDE,
-    FLAG_FE2O,
-    FLAG_K14_RANGE,
-    FLAG_FEO_B1,
-    FLAG_NOT_MONOTONIC,
-    FLAG_OUTSIDE_TABLE,
-)
 
 _N_QUAD = 64  # Gauss-Legendre nodes per integration segment
 _WARNED = False
@@ -145,7 +136,7 @@ def k14_volume(P, T, params):
 def _fe_table():
     """Cubic splines of the PALEOS Fe log10 volumes (hcp, liquid) on (log10 P, log10 T), built
     once per process; cubic because a bilinear table biases the long pressure integral."""
-    with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
+    with as_file(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as f, np.load(f) as d:
         lp, lt = d['log10_P'], d['log10_T']
         return {
             ph: RectBivariateSpline(lp, lt, d[key].astype(float), kx=3, ky=3)
@@ -202,9 +193,8 @@ def _smooth_fcc_hcp(T, P, h, width=DP_FCC_HCP):
     0."""
     T, P = np.broadcast_arrays(T, P)
     x, m = _window(T, P, width)
-    if np.any(m):
-        s = smootherstep(x[m] / width + 0.5)
-        h[m] = (1 - s) * _h21_set(T[m], P[m], _H21_FCC_BCC) + s * _h21_set(T[m], P[m], _H21_HCP)
+    s = smootherstep(x[m] / width + 0.5)
+    h[m] = (1 - s) * _h21_set(T[m], P[m], _H21_FCC_BCC) + s * _h21_set(T[m], P[m], _H21_HCP)
     return h
 
 
@@ -214,12 +204,11 @@ def _slope_offset(T, Pa, coeffs, width=DP_FCC_HCP):
     includes the s'(P) (hcp - fcc) term and is exactly 0 where the window does not reach Pa."""
     x, m = _window(T, Pa, width)
     out = np.zeros(np.shape(T))
-    if np.any(m):
-        t, u = T[m], x[m] / width + 0.5
-        s, ds = smootherstep(u), 30.0 * (u * (1.0 - u)) ** 2 / width
-        f, g = (_h21_set(t, Pa, c) for c in (_H21_FCC_BCC, _H21_HCP))
-        df, dg = (_h21_slope(t, Pa, c) for c in (_H21_FCC_BCC, _H21_HCP))
-        out[m] = (1 - s) * df + s * dg + ds * (g - f) - _h21_slope(t, Pa, coeffs)
+    t, u = T[m], x[m] / width + 0.5
+    s, ds = smootherstep(u), 30.0 * (u * (1.0 - u)) ** 2 / width
+    f, g = (_h21_set(t, Pa, c) for c in (_H21_FCC_BCC, _H21_HCP))
+    df, dg = (_h21_slope(t, Pa, c) for c in (_H21_FCC_BCC, _H21_HCP))
+    out[m] = (1 - s) * df + s * dg + ds * (g - f) - _h21_slope(t, Pa, coeffs)
     return out
 
 
@@ -273,15 +262,12 @@ def _as_float(T, P):
     return T, P
 
 
-def sastre27(
-    T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND, dp_fcc_hcp=DP_FCC_HCP
-):
+def sastre27(T, P):
     """log10 fO2 [bar] of the `sastre27` IW buffer at T [K] and P [GPa].
 
     Equal to `OxygenFugacity.hirschmann` (bit for bit) at P <= 66.509 GPa, and at P <= 100 GPa
     for T <= 3000 K, except within `dp_fcc_hcp` / 2 of its fcc/hcp boundary at T >= 1000 K;
     above, the anchor value plus the blended pressure term (module docstring).
-    The keyword arguments exist for the continuity tests; callers use the defaults.
     `OxygenFugacity.sastre27(T, P_bar)` is the same buffer with P in bar.
 
     Raises
@@ -294,8 +280,13 @@ def sastre27(
         or T outside `T_RANGE` above the anchor) are computed with the Fe volumes at the
         nearest table edge and carry FLAG_OUTSIDE_TABLE.
     """
+    return _evaluate(T, P)
+
+
+def _evaluate(T, P, **widths):
+    """`sastre27` with the blend widths of `_sastre27` as keywords, for the continuity tests."""
     T, P = _as_float(T, P)
-    return _sastre27(T, P, _hirsch(T, P * 1e4), dp_anchor, dt_melt, t_blend, dp_fcc_hcp)
+    return _sastre27(T, P, _hirsch(T, P * 1e4), **widths)
 
 
 def _weight(T, t_blend=T_ANCHOR_BLEND):
@@ -305,7 +296,14 @@ def _weight(T, t_blend=T_ANCHOR_BLEND):
 
 
 def _sastre27(
-    T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND, dp_fcc_hcp=DP_FCC_HCP
+    T,
+    P,
+    h,
+    *,
+    dp_anchor=DP_ANCHOR,
+    dt_melt=DT_MELT,
+    t_blend=T_ANCHOR_BLEND,
+    dp_fcc_hcp=DP_FCC_HCP,
 ):
     """`sastre27` on checked float arrays T [K], P [GPa], with `h` the `hirschmann` value at
     the same points, which is returned below the anchor outside the fcc/hcp blend."""
@@ -341,7 +339,7 @@ def _sastre27(
         log.warning(
             'sastre27 IW buffer used outside its well-constrained range (flag bits %s); '
             'see calliope.iw_pressure.sastre27_flags',
-            [b for b in _FLAGS if np.any(flags & b)],
+            [1 << i for i in range(int(np.max(flags)).bit_length()) if np.any(flags & 1 << i)],
         )
         _WARNED = True
     return h[()]
