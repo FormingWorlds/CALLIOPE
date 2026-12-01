@@ -300,6 +300,7 @@ def test_top_of_the_b1_feo_field_is_the_lower_of_the_ozawa_lines():
     assert float(top(Tx)) == pytest.approx(230.4, abs=0.01)
     assert float(top(Tx - 1.0)) < float(top(Tx)) > float(top(Tx + 1.0))
     assert abs(float(top(3200.0)) - 200.0) < 5.0
+    np.testing.assert_array_equal(top([1000.0, 5000.0]), top(np.array([1000.0, 5000.0])))
 
 
 def test_bit_16_marks_b1_feo_outside_its_field_where_the_volume_term_uses_it():
@@ -314,6 +315,9 @@ def test_bit_16_marks_b1_feo_outside_its_field_where_the_volume_term_uses_it():
     assert not int(f(4000.0, 227.0)) & b and int(f(4000.0, 229.0)) & b
     assert not int(f(7000.0, 300.0)) & b  # liquid: the volume term has no B1 part
     assert int(f(7000.0, 600.0)) & b  # solid again at 600 GPa
+    Tm = float(iw.t_melt_fe(250.0))
+    assert (Tm + 100.0) - Tm == 100.0  # the limit itself is exact in floating point here
+    assert int(f(Tm + 95.0, 250.0)) & b and not int(f(Tm + 100.0, 250.0)) & b
 
 
 @pytest.mark.reference_pinned
@@ -891,6 +895,24 @@ def test_sastre27_keeps_the_fcc_hcp_step_below_1000_k_and_removes_it_above():
             assert jump_s == jump_h
         else:
             assert abs(jump_s) < 1e-5
+
+
+@pytest.mark.physics_invariant
+def test_the_fcc_hcp_blend_follows_the_held_boundary_and_ends_at_its_window():
+    """Above 4300 K the boundary of `hirschmann` is held at 75 GPa, so the blend is too: near
+    5600 K, where the unheld Eq. 18 would fall to the hot anchor, values at and below 66.509 GPa
+    stay `hirschmann` and the anchor value is unchanged. Just outside the window (2 to 2.3 GPa
+    from Pb) the values are `hirschmann` bit for bit."""
+    h = OxygenFugacity('hirschmann').hirschmann
+    for T in (4300.0, 5600.0, 8000.0):
+        P = np.linspace(1e-4, iw.P_ANCHOR_HOT, 400)
+        np.testing.assert_array_equal(iw.sastre27(T, P), h(T, P * 1e4))
+        assert iw.sastre27(T, 300.0) == iw.sastre27(T, 300.0, dp_fcc_hcp=0.0)
+    for T in (1500.0, 2500.0):
+        P = _pb(T) + np.concatenate(
+            [np.linspace(-2.3, -2.0 - 1e-9, 300), np.linspace(2.0 + 1e-9, 2.3, 300)]
+        )
+        np.testing.assert_array_equal(iw.sastre27(T, P), h(T, P * 1e4))
 
 
 @pytest.mark.physics_invariant
