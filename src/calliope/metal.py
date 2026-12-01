@@ -689,10 +689,12 @@ def _packaged_laws():
     files = {f for f, _ in _PACKAGED.values()}
     data = resources.files('calliope.data')
     tables = {f: _table(tomllib.loads(data.joinpath(f).read_text())) for f in files}
-    return {key: tables[f][el] for key, (f, el) in _PACKAGED.items()}
+    flagged = {key for key, (f, _) in _PACKAGED.items() if tables[f]['meta']['placeholder']}
+    return {key: tables[f][el] for key, (f, el) in _PACKAGED.items()}, flagged
 
 
-_LAWS = _packaged_laws()
+# _PLACEHOLDER_LAWS: the packaged laws of a file marked placeholder
+_LAWS, _PLACEHOLDER_LAWS = _packaged_laws()
 
 
 def law_names(element):
@@ -748,9 +750,107 @@ def check_law(entry, element):
         return _callable_entry(element, entry.get('name') or 'entry', entry['func'], entry)
     if entry.get('form') != 'log10_linear':
         raise PartitionTableError(f'{element!r}: needs a log10_linear or callable entry')
-    raw = {k: v for k, v in entry.items() if k not in ('element', 'name')}
+    return _checked(entry, element)
+
+
+def _checked(entry, element, skip=()):
+    """An entry checked as an entry of a partition file, without the fields in ``skip``."""
+    raw = {k: v for k, v in entry.items() if k not in ('element', 'name', *skip)}
     raw |= {k: [] for k in RANGES if k in raw and raw[k] is None}
     return _entry(element, raw)
+
+
+def check_partition_table(table, elements):
+    """Check the laws of ``elements`` in a table for the metal reservoir, without a change.
+
+    Each law must be an entry of its own element that keeps the rules of a partition file
+    (its covariance, which no calculation reads, is not checked), or a callable law with its
+    function and declarations, as :func:`check_law` checks it.
+
+    Parameters
+    ----------
+    table : dict
+        A table of :func:`load_partition_table` or :func:`partition_table`, or one built
+        from their entries.
+    elements : sequence of str
+        The elements whose laws the solve uses.
+
+    Raises
+    ------
+    PartitionTableError
+        No ``meta`` table with a boolean ``placeholder``, an element without a law, a law of
+        another element, or a field that breaks its rule (named with its element).
+    """
+    meta = table.get('meta') if isinstance(table, dict) else None
+    if not (isinstance(meta, dict) and isinstance(meta.get('placeholder'), bool)):
+        raise PartitionTableError(
+            'the partition table needs a meta table with a boolean placeholder'
+        )
+    missing = [el for el in elements if el not in table]
+    if missing:
+        raise PartitionTableError(f'the partition table has no law for {missing}')
+    for el in elements:
+        entry = table[el]
+        if not isinstance(entry, dict) or entry.get('element') != el:
+            raise PartitionTableError(f'{el!r}: needs a law entry of {el!r}')
+        if entry.get('form') == 'callable':
+            check_law(entry, el)
+        else:
+            _checked(entry, el, skip=('covariance',))
+
+
+def partition_table(laws=None, path=None):
+    """A table for the metal reservoir: a partition file with named laws or law entries in place.
+
+    ``ddict['partition_table'] = partition_table(laws={'S': name})`` gives the metal reservoir
+    the law that ``split_core_mantle(..., laws={'S': name})`` uses.
+
+    Parameters
+    ----------
+    laws : dict or None
+        Element (H, C, N or S) to a law name of :func:`get_law` or a law entry, checked with
+        :func:`check_law`. The other elements keep the law of the file.
+    path : str or Path or None
+        TOML file of :func:`load_partition_table`; None reads the packaged placeholder file.
+
+    Returns
+    -------
+    dict
+        The table. ``meta['placeholder_elements']`` lists the elements whose law is a
+        placeholder: a law of a file marked placeholder, or a packaged law of such a file. A
+        registered law and a given entry are not. ``meta['placeholder']`` is True when the
+        list is not empty.
+
+    Raises
+    ------
+    PartitionTableError
+        ``laws`` not a dict, an element outside H, C, N and S, a name that is not held, a law
+        of another element or form, or a file that breaks the schema.
+    """
+    if laws is None:
+        laws = {}
+    if not isinstance(laws, dict):
+        raise PartitionTableError(f'laws must be a dict of element to law, got {laws!r:.60}')
+    table = load_partition_table(path)
+    flagged = {el for el in table if el in ELEMENTS} if table['meta']['placeholder'] else set()
+    for el, law in laws.items():
+        if el not in ELEMENTS or el in EXCHANGE_ELEMENTS:
+            raise PartitionTableError(
+                f'laws takes H, C, N and S, got {el!r} (O and Si take the laws of the file)'
+            )
+        if isinstance(law, str):
+            table[el] = get_law(el, law)
+        elif isinstance(law, dict):
+            table[el] = check_law(law, el)
+        else:
+            raise PartitionTableError(
+                f'laws[{el!r}] must be a law name or entry, got {law!r:.60}'
+            )
+        flagged.discard(el)
+        if isinstance(law, str) and (el, law) in _PLACEHOLDER_LAWS:
+            flagged.add(el)
+    table['meta'] |= {'placeholder': bool(flagged), 'placeholder_elements': sorted(flagged)}
+    return table
 
 
 def _callable_entry(element, name, func, decl):

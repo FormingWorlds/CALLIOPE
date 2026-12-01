@@ -20,10 +20,10 @@ from .constants import (
 from .metal import (
     _OXIDES,
     KLB1,
-    PartitionTableError,
     _mass,
     _metal_moles,
     cation_fraction,
+    check_partition_table,
     exchange_metal,
     load_partition_table,
     mass_D,
@@ -1966,12 +1966,18 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
                 f"{el}_mode_core 'partition' uses ideal activities in metal and melt; "
                 'activity coefficients are not included',
             )
-    if table['meta']['placeholder']:
-        _warn_metal_once('table', 'placeholder', 'the metal partition laws are placeholders')
     partitioned = tuple(el for el in ('O', 'Si') if modes[el] == 'partition')
-    missing = [el for el in ('H', 'C', 'N', 'S') + partitioned if el not in table]
-    if missing:
-        raise PartitionTableError(f'the partition table has no law for {missing}')
+    used = ('H', 'C', 'N', 'S') + partitioned
+    check_partition_table(table, used)
+    flagged = table['meta'].get(
+        'placeholder_elements', used if table['meta']['placeholder'] else ()
+    )
+    placeholders = [el for el in used if el in flagged]
+    if placeholders:
+        which = '' if len(placeholders) == len(used) else f' of {", ".join(placeholders)}'
+        _warn_metal_once(
+            'table', 'placeholder', f'the metal partition laws{which} are placeholders'
+        )
     w = {**fixed, 'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 0.0}
     w_melt = {'H': 0.0, 'C': 0.0}
     tol = ddict.get('tol_w_core', 1e-6)

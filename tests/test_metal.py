@@ -1348,6 +1348,7 @@ class TestCheckPartitionTable:
     )
     def test_entry_with_a_bad_field_is_refused(self, el, field, value):
         """NaN, inf, a TOML boolean, a string or None in a field raises naming the element."""
+        hypothesis.assume(not (field == 'source' and value == 'x'))  # a valid source text
         table = load_partition_table()
         table[el] = dict(table[el], **{field: value})
         with pytest.raises(PartitionTableError, match=repr(el)):
