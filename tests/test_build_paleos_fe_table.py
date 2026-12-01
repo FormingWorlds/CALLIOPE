@@ -63,10 +63,10 @@ class _Eos:
         return 55.845 / v * 1e3
 
 
-def _stub(hcp_fails=lambda p, t: False):
-    """A PALEOS `iron_eos` stand-in with a melting curve of 3000 K + 1 K per GPa."""
+def _stub(hcp_fails=lambda p, t: False, k=1.0):
+    """A PALEOS `iron_eos` stand-in with a melting curve of 3000 K + `k` K per GPa."""
     eos = {'solid-epsilon': _Eos(6.5, hcp_fails), 'liquid': _Eos(7.0)}
-    return SimpleNamespace(get_iron_eos=eos.get, T_melt_Fe=lambda p: 3000.0 + p / 1e9)
+    return SimpleNamespace(get_iron_eos=eos.get, T_melt_Fe=lambda p: 3000.0 + k * p / 1e9)
 
 
 def test_build_writes_the_table_to_the_given_path(monkeypatch, tmp_path):
@@ -113,3 +113,84 @@ def test_check_restores_the_table_volumes_after_an_error(monkeypatch):
     with pytest.raises(RuntimeError, match='evaluation failed'):
         tool.check(None)
     assert iw.fe_volume is table
+
+
+def test_build_stores_paleos_values_and_fills_only_unweighted_cells(
+    monkeypatch, tmp_path, capsys
+):
+    """The table holds log10 V of PALEOS as float32 on the (log P, log T) grid from 60 GPa to 10
+    TPa and 300 to 30000 K, a missing hcp cell far above melting is the linear extrapolation in
+    log T of its 2 nearest cells, the melting curve is stored on 200 log-spaced pressures, and
+    the run prints the file size and the number of filled cells. The default output is the
+    packaged table. The melting curve reaches 28000 K at 10 TPa, so the hcp check also tests the
+    pressure unit of the curve: at 10 % more it would reach the 30000 K node."""
+    import inspect
+
+    stub = _stub(hcp_fails=lambda p, t: t > 2.9e4, k=2.5)
+    monkeypatch.setattr(tool, 'paleos', lambda path: (stub, 'abc1234'))
+    out = tmp_path / 'table'
+    tool.build(None, 4, 4, out)  # 4 T nodes: a log-T spacing of 2/3, not 1
+    with np.load(out) as d:
+        lp, lt, vh, vl = d['log10_P'], d['log10_T'], d['log10_V_hcp'], d['log10_V_liq']
+        tmp, tmt = d['tmelt_P'], d['tmelt_T']
+    assert vh.dtype == vl.dtype == np.float32
+    ends = np.concatenate([10 ** lp[[0, -1]], 10 ** lt[[0, -1]]])
+    np.testing.assert_allclose(ends, [60.0, 1e4, 300.0, 3e4], rtol=1e-12)
+    P, T = 10 ** lp[:, None], 10 ** lt[None, :]
+    rho = np.vectorize(lambda e, p, t: stub.get_iron_eos(e).density(p * 1e9, t))
+    want_l = np.log10(55.845 / rho('liquid', P, T) * 1e3)
+    want_h = np.log10(55.845 / rho('solid-epsilon', P, T[:, :3]) * 1e3)
+    np.testing.assert_allclose(vl, want_l, rtol=1e-6)
+    np.testing.assert_allclose(vh[:, :3], want_h, rtol=1e-6)
+    slope = (want_h[:, 2] - want_h[:, 1]) / (lt[2] - lt[1])
+    np.testing.assert_allclose(vh[:, 3], want_h[:, 2] + slope * (lt[3] - lt[2]), rtol=1e-6)
+    np.testing.assert_allclose(tmp, np.geomspace(60.0, 1e4, 200), rtol=1e-12)
+    np.testing.assert_allclose(tmt, 3000.0 + 2.5 * tmp, rtol=1e-12)
+    said = capsys.readouterr().out
+    assert f'({out.stat().st_size} bytes)' in said and 'filled 4' in said
+    assert inspect.signature(tool.build).parameters['out'].default == tool.OUT
+    assert tool.OUT.parts[-3:] == ('calliope', 'data', 'paleos_fe_volumes.npz')
+
+
+@pytest.mark.parametrize(
+    'phase, gap, edge, stops',
+    [
+        (
+            'solid-epsilon',
+            'hot',
+            200.0,
+            True,
+        ),  # T = T_m + DT_MELT: the buffer can still need hcp
+        ('solid-epsilon', 'hot', 201.0, False),  # 1 K beyond: filled
+        ('liquid', 'cold', 200.0, True),  # T = T_m - DT_MELT: the buffer can still need liquid
+        ('liquid', 'cold', 201.0, False),
+    ],
+    ids=['hcp-at-edge', 'hcp-beyond', 'liquid-at-edge', 'liquid-beyond'],
+)
+def test_build_checks_one_full_dt_melt_beyond_each_band(
+    monkeypatch, tmp_path, phase, gap, edge, stops
+):
+    """A missing volume stops the build up to exactly DT_MELT beyond where the buffer gives the
+    phase weight (hcp above the melting curve, liquid below it), and is filled 1 K further out.
+    The melting curve is set so that the grid node at 3000 K (hot) or 949 K (cold) lies at that
+    distance."""
+    lt = np.linspace(np.log10(300.0), np.log10(3.0e4), 5)
+    node = 10 ** lt[2] if gap == 'hot' else 10 ** lt[1]
+    tm = node - edge if gap == 'hot' else node + edge
+    assert (
+        (tm + edge == node) if gap == 'hot' else (tm - edge == node)
+    )  # exact in floating point
+    fails = (lambda p, t: t >= node) if gap == 'hot' else (lambda p, t: t <= node)
+    eos = {'solid-epsilon': _Eos(6.5), 'liquid': _Eos(7.0)}
+    eos[phase] = _Eos(eos[phase].v0, fails)
+    stub = SimpleNamespace(get_iron_eos=eos.get, T_melt_Fe=lambda p: tm)
+    monkeypatch.setattr(tool, 'paleos', lambda path: (stub, 'abc1234'))
+    if stops:
+        with pytest.raises(SystemExit, match='no volume where the buffer needs one'):
+            tool.build(None, 3, 5, tmp_path / 'x')
+    else:
+        tool.build(None, 3, 5, tmp_path / 'x')
+        with np.load(tmp_path / 'x') as d:  # the missing cells are filled
+            assert np.all(np.isfinite(d['log10_V_hcp'])) and np.all(
+                np.isfinite(d['log10_V_liq'])
+            )
