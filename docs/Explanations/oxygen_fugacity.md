@@ -78,8 +78,8 @@ The anchor is $P_a$ = 100 GPa at $T \le 3000$ K, and 66.509 GPa above 3000 K.
 
 The reason for the lower anchor is the iron phase boundary in the fit. The fit has one branch for fcc/bcc iron (the low-pressure cubic phases) and one for hcp iron (the hexagonal phase). Above 4300 K CALLIOPE holds the boundary between them at 75 GPa. There the fit has a step down (0.4 dex at 5000 K, 2.6 dex at 8000 K), the [fcc/hcp step](#the-fcchcp-step-of-the-hirschmann-fit) at the held boundary. At 66.509 GPa the fit is still on its fcc/bcc branch, so this step stays out of `sastre27`.
 
-![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step.svg#only-light){ width="80%" }
-![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the drop at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step_dark.svg#only-dark){ width="80%" }
+![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the step at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step.svg#only-light){ width="80%" }
+![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the step at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step_dark.svg#only-dark){ width="80%" }
 
 The plot shows `hirschmann` from 50 to 150 GPa: above 4300 K each line has a step down at 75 GPa, between the hot anchor (dotted) and the cold anchor (dashed). [Validation](../Validation/oxygen_fugacity.md#the-drop-of-the-hirschmann-fit-at-75-gpa-above-4300-k) gives the tested values.
 

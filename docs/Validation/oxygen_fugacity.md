@@ -308,7 +308,7 @@ The widths of the blends are a smoothing choice. The table gives their effect, a
 | `DP_FCC_HCP` 2 or 8 GPa instead of 4, at 3000 to 3200 K | up to 0.0112 or 0.0212 |
 | no blends at all | -0.151 |
 
-**How we know the right answer.** These are properties of the construction: a blend with a C1 smoothstep is continuous in value and slope, and $V_\mathrm{FeO} > V_\mathrm{Fe}$ below 4 TPa.
+**How we know the right answer.** These are properties of the construction: a blend with a C1 smoothstep is continuous in value and slope, one with a C2 smoothstep also in curvature, and $V_\mathrm{FeO} > V_\mathrm{Fe}$ below 4 TPa.
 
 **Why it matters.** A profile of $\Delta\mathrm{IW}$ through a magma ocean must not jump because of the method.
 
