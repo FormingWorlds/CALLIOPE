@@ -99,7 +99,8 @@ def build(path, n_p, n_t, out=OUT):
     Raises
     ------
     SystemExit
-        PALEOS gives no volume where the buffer needs one, or neither phase at a grid point.
+        PALEOS gives no volume where the buffer needs one (the 2 checked bands cover every T,
+        so each grid point has at least one phase).
     """
     fe, sha = paleos(path)
     from calliope.iw_pressure import DT_MELT
@@ -116,26 +117,26 @@ def build(path, n_p, n_t, out=OUT):
         bad_l & (T2 >= tm[:, None] - DT_MELT)
     ):
         raise SystemExit('PALEOS gives no volume where the buffer needs one')
-    if np.any(bad_h & bad_l):
-        raise SystemExit('PALEOS gives neither phase at some grid point')
     vh, vl = _extend(vh, lt), _extend(vl, lt)
     bad = bad_h | bad_l
     p_tm = np.geomspace(P_LO, P_HI, 200)
-    np.savez_compressed(
-        out,
-        log10_P=lp,
-        log10_T=lt,
-        log10_V_hcp=np.log10(vh).astype(np.float32),
-        log10_V_liq=np.log10(vl).astype(np.float32),
-        tmelt_P=p_tm,
-        tmelt_T=np.array([fe.T_melt_Fe(p * 1e9) for p in p_tm]),
-        provenance=np.array(
-            f'PALEOS https://github.com/maraattia/PALEOS commit {sha}; '
-            f'tools/build_paleos_fe_table.py --n-p {n_p} --n-t {n_t}; '
-            f'{int(bad_l.sum())} liquid and {int(bad_h.sum())} hcp cells without a PALEOS '
-            'solution, filled by extrapolation in log T where the buffer gives them zero weight'
-        ),
-    )
+    with open(out, 'wb') as fh:  # a file handle keeps the name as given, without '.npz'
+        np.savez_compressed(
+            fh,
+            log10_P=lp,
+            log10_T=lt,
+            log10_V_hcp=np.log10(vh).astype(np.float32),
+            log10_V_liq=np.log10(vl).astype(np.float32),
+            tmelt_P=p_tm,
+            tmelt_T=np.array([fe.T_melt_Fe(p * 1e9) for p in p_tm]),
+            provenance=np.array(
+                f'PALEOS https://github.com/maraattia/PALEOS commit {sha}; '
+                f'tools/build_paleos_fe_table.py --n-p {n_p} --n-t {n_t}; '
+                f'{int(bad_l.sum())} liquid and {int(bad_h.sum())} hcp cells without a PALEOS '
+                'solution, filled by extrapolation in log T where the buffer gives them '
+                'zero weight'
+            ),
+        )
     size = Path(out).stat().st_size
     print(f'wrote {out} ({size} bytes), grid {n_p} x {n_t}, filled {int(bad.sum())}')
 

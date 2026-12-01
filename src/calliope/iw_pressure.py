@@ -12,8 +12,10 @@ with Fe volumes from PALEOS (hcp from Miozzi et al. 2020 and Hakim et al. 2018, 
 et al. 2024), FeO volumes from Komabayashi (2014, B1 and liquid), and the phase switch at the
 Anzellini et al. (2013) iron melting curve. Three C1 smoothstep blends remove the steps and
 kinks of this rule: solid to liquid across `DT_MELT` around the melting curve, the Hirschmann
-slope to the volume term over `DP_ANCHOR` above Pa, and the two anchors over `T_ANCHOR_BLEND`;
-a fourth blends the fcc/bcc and hcp sets of the fit over `DP_FCC_HCP`.
+slope to the volume term over `DP_ANCHOR` above Pa, and the two anchors over `T_ANCHOR_BLEND`.
+A fourth, C2 blend joins the fcc/bcc and hcp sets of the fit over `DP_FCC_HCP`; where its
+window covers Pa (3000 to about 3162 K) the part above Pa starts from the value and the slope of
+this blend, so the slope is continuous there too.
 The blend widths are a smoothing choice, not physics. Pressures are in GPa, temperatures in K,
 volumes in cm3/mol. `docs/Explanations/oxygen_fugacity.md` gives the derivation and the limits.
 """
@@ -265,8 +267,8 @@ def sastre27(T, P):
     """log10 fO2 [bar] of the `sastre27` IW buffer at T [K] and P [GPa].
 
     Equal to `OxygenFugacity.hirschmann` (bit for bit) at P <= 66.509 GPa, and at P <= 100 GPa
-    for T <= 3000 K, except within `dp_fcc_hcp` / 2 of its fcc/hcp boundary at T >= 1000 K;
-    above, the anchor value plus the blended pressure term (module docstring).
+    for T <= 3000 K, except within `DP_FCC_HCP` / 2 (2 GPa) of its fcc/hcp boundary at T >= 1000
+    K; above, the anchor value plus the blended pressure term (module docstring).
     `OxygenFugacity.sastre27(T, P_bar)` is the same buffer with P in bar.
 
     Raises
@@ -274,10 +276,9 @@ def sastre27(T, P):
     TypeError
         T or P is a bool or complex.
     ValueError
-        T or P not finite, T <= 0 or P < 0, or a blend width not finite or negative
-        (`t_blend` must be 2 values rising from 0 K). Points outside the Fe table (P > `P_MAX`,
-        or T outside `T_RANGE` above the anchor) are computed with the Fe volumes at the
-        nearest table edge and carry FLAG_OUTSIDE_TABLE.
+        T or P not finite, T <= 0 or P < 0. Points outside the Fe table (P > `P_MAX`, or T
+        outside `T_RANGE` above the anchor) are computed with the Fe volumes at the nearest
+        table edge and carry FLAG_OUTSIDE_TABLE.
     """
     return _evaluate(T, P)
 

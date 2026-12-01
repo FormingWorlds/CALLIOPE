@@ -6,12 +6,12 @@ Invariants and contract clauses:
   (`tests/data/hirschmann_reference_values.json`), and the `sastre27` 1 bar dispatcher is the
   `hirschmann` one.
 - `sastre27` equals `hirschmann` bit for bit at P <= 66.509 GPa (all T) and at P <= 100 GPa for
-  T <= 3000 K, and departs from it above.
+  T <= 3000 K, except within 2 GPa of its fcc/hcp boundary from 1000 K, and departs from it
+  above; below 1000 K it keeps the fcc/hcp step of `hirschmann`.
 - Continuity of value and slope across each blend (anchor slope, T-blend of the anchors, melting
-  curve), with a canary per blend: the same check without the blend fails.
-- Monotonicity: log10 fO2 rises with P from the anchor to 4 TPa, except the fcc/hcp step that
-  `sastre27` keeps from `hirschmann` (above the hot anchor only at 3000-3200 K, faded by the
-  anchor blend).
+  curve, fcc/hcp window), scanned on dense grids in P and T, with a canary per blend: the same
+  check without the blend fails.
+- Monotonicity: log10 fO2 rises with P from the anchor to 4 TPa.
 - Reference pins: Komabayashi (2014) Table 3 FeO volumes; K14 B1 FeO against the Coppari et al.
   (2021) B2 FeO data above 300 GPa; Anzellini et al. (2013) iron melting at 330 GPa; the
   packaged PALEOS melting curve equal to the re-typed one; the Hirschmann (2021) pressure slope
@@ -421,7 +421,7 @@ def test_hirschmann_slope_equals_the_komabayashi_solid_volume_term_below_3000_k(
     validation_plot,
 ):
     """Hirschmann (2021, p.78) builds the fit on the Komabayashi (2014) Fe and FeO volumes, so
-    at 70-100 GPa and 1000-3000 K its pressure slope equals 2 (V_FeO - V_hcp) / (R T ln10)
+    at 75-100 GPa and 1500-3000 K its pressure slope equals 2 (V_FeO - V_hcp) / (R T ln10)
     within 1 %; the same with liquid volumes misses by more than 3 % (the frame guard)."""
     of = OxygenFugacity('hirschmann')
     ratios = {}
@@ -725,9 +725,9 @@ def test_anchor_and_blend_widths_are_the_documented_values():
     give the sensitivity table of the validation page: at 8428 K and 1230 GPa DP_ANCHOR 5 or 20
     GPa changes log10 fO2 by -0.078 or +0.175, no blends at all by -0.151; at 3100 K and 300 GPa
     a T blend 100 or 400 K wide changes it by +0.0894 or -0.0615; an fcc/hcp blend 2 or 8 GPa
-    wide instead of 4 changes it by up to 0.0056 or 0.0081 dex at 1000-3000 K (both at 1000 K)
-    and by up to 0.0112 or 0.0212 dex at 3000-3200 K, where the slope match above the hot anchor
-    follows the window (half the last printed digit as tolerance)."""
+    wide instead of 4 changes it by up to 0.0056 or 0.0081 dex at 1000-3000 K and by up to
+    0.0127 or 0.0226 dex at 3000-3400 K (maxima over a T x P grid with points above the anchor
+    blend, where the slope match follows the window; the 8 GPa window acts up to 3350 K)."""
     assert iw.P_ANCHOR_HOT == pytest.approx(66.509, abs=5e-4)
     assert iw.P_ANCHOR_COLD == pytest.approx(100.0, abs=1e-12)
     assert (iw.DP_ANCHOR, iw.DT_MELT) == pytest.approx((10.0, 200.0), abs=1e-12)
@@ -749,14 +749,19 @@ def test_anchor_and_blend_widths_are_the_documented_values():
         for b in ((3000.0, 3100.0), (3000.0, 3400.0))
     ]
     assert tb == pytest.approx([0.0894, -0.0615], abs=5e-5)
-    for w, T, P, d in (
-        (2.0, 1000.0, 20.571, 0.0056),
-        (8.0, 1000.0, 21.341, 0.0081),
-        (2.0, 3090.0, 72.154, 0.0112),
-        (8.0, 3160.0, 72.987, 0.0212),
-    ):
-        moved = float(iw._evaluate(T, P, dp_fcc_hcp=w)) - float(iw.sastre27(T, P))
-        assert abs(moved) == pytest.approx(d, abs=5e-5)
+    T1 = np.arange(1000.0, 3001.0, 10.0)[:, None]
+    P1 = _pb(T1) + np.linspace(-5.0, 5.0, 201)
+    T2 = np.arange(3000.0, 3401.0, 5.0)[:, None]
+    deep = np.broadcast_to(
+        [80.0, 300.0], (T2.size, 2)
+    )  # above the anchor blend: 1 offset per T
+    P2 = np.concatenate([_pb(T2) + np.linspace(-5.0, 5.0, 101), deep], axis=1)
+    for w, top1, top2 in ((2.0, 0.0056, 0.0127), (8.0, 0.0081, 0.0226)):
+        d1 = np.abs(iw._evaluate(T1, P1, dp_fcc_hcp=w) - iw.sastre27(T1, P1))
+        d2 = np.abs(iw._evaluate(T2, P2, dp_fcc_hcp=w) - iw.sastre27(T2, P2))
+        assert (np.max(d1), np.max(d2)) == pytest.approx((top1, top2), abs=1e-4)
+    beyond = T2[:, 0] > 3355.0  # the 8 GPa window acts up to 3350 K
+    assert not np.any(d2[beyond]) and np.any(d2[(T2[:, 0] > 3340.0) & ~beyond])
 
 
 def test_melt_blend_is_centred_on_the_iron_melting_curve():
@@ -922,18 +927,20 @@ SASTRE27_REF = Path(__file__).parent / 'data' / 'sastre27_reference_values.json'
 
 
 @pytest.mark.physics_invariant
-def test_the_hot_slope_match_leaves_values_outside_3000_to_3165_k_unchanged():
+def test_the_hot_slope_match_leaves_values_outside_3000_to_3162_k_unchanged():
     """The slope match of the part above the hot anchor acts only where the fcc/hcp window
-    covers the anchor (3000 to about 3165 K), and the window shape only within 2 GPa of Pb. At
+    covers the anchor (3000 to about 3162 K), and the window shape only within 2 GPa of Pb. At
     19 temperatures outside that band and 17 pressures from 1 GPa to 10 TPa, every value
-    outside the window equals the stored value to 1e-14 relative (a few ulp: numpy versions
-    differ in the last bits; the change inside the band is above 1e-10)."""
+    outside the window equals the stored value to 1e-11 relative: the Hirschmann slope is a
+    central difference with a step of 1e-4 GPa, which turns a 1 ulp change of a set (a numpy
+    version, a platform) into about 2e-12, while the slope match changes values in the band by
+    up to 0.0114 dex."""
     ref = json.loads(SASTRE27_REF.read_text())
     T, P = np.broadcast_arrays(np.array(ref['T_K'])[:, None], np.array(ref['P_GPa'])[None, :])
     out = _outside_window(T, P)
     assert np.sum(out) > 0.9 * out.size
     ref_v = np.array(ref['log10_fO2'])[out]
-    np.testing.assert_allclose(iw.sastre27(T, P)[out], ref_v, rtol=1e-14, atol=0)
+    np.testing.assert_allclose(iw.sastre27(T, P)[out], ref_v, rtol=1e-11, atol=0)
 
 
 @pytest.mark.physics_invariant
@@ -970,7 +977,7 @@ def test_no_slope_jump_in_p_at_any_blend_edge():
 def test_no_slope_jump_in_t_at_any_blend_edge():
     """At every edge of a blend in T the one-sided T-slopes agree to 1e-6 per K, on a dense P
     grid above the hot anchor: both edges of the anchor blend (3000 and 3200 K), the temperature
-    where the fcc/hcp window leaves the hot anchor (Pb - 2 GPa = 66.509 GPa, near 3165 K, where
+    where the fcc/hcp window leaves the hot anchor (Pb - 2 GPa = 66.509 GPa, near 3162 K, where
     the slope match of the hot part ends), and both edges of the melting blend. Step 0.03 K (a
     smaller step resolves the 1e-9 dex quadrature noise of the value, not a slope). The switch
     of the fcc/hcp blend at 1000 K is a documented step and is left out."""
@@ -1070,7 +1077,8 @@ def test_packaged_fe_table_matches_paleos_off_its_grid():
     """At 11 points between the grid nodes, where `sastre27` uses the phase (6 hcp below and 5
     liquid above the melting curve, 100 GPa to 8 TPa, 1500 to 29000 K), the spline of the table
     equals PALEOS evaluated directly at the pinned commit within 1e-4 relative."""
-    rows = np.loadtxt(PALEOS_OFFGRID, delimiter=',', skiprows=3, dtype=str)
+    lines = [ln for ln in PALEOS_OFFGRID.read_text().splitlines() if not ln.startswith('#')]
+    rows = np.array([ln.split(',') for ln in lines[1:]])
     phase, (P, T, V) = rows[:, 0], rows[:, 1:].astype(float).T
     with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
         lp, lt = d['log10_P'], d['log10_T']
@@ -1112,6 +1120,21 @@ def test_the_method_path_defaults_to_1_bar():
     of = OxygenFugacity('sastre27')
     assert of.sastre27(2000.0) == of.hirschmann(2000.0, 1.0)
     assert of.sastre27(2000.0) != of.hirschmann(2000.0, 1.1)
+
+
+@pytest.mark.physics_invariant
+def test_solid_feo_would_lower_the_slope_where_the_2_melting_curves_differ():
+    """FeO changes to liquid at the iron melting curve. With liquid iron at that temperature,
+    solid FeO in place of liquid FeO gives a lower slope: by 7.5 % at 100 GPa, 6.8 % at 136 GPa
+    and 4.9 % at 330 GPa (the numbers that the docs quote, to 0.05 %)."""
+    lower = []
+    for P in (100.0, 136.0, 330.0):
+        T = float(iw.t_melt_fe(P))
+        v_fe = float(iw.fe_volume(P, T, 'liquid'))
+        dv_l, dv_s = (float(iw.feo_volume(P, T, ph)) - v_fe for ph in ('liquid', 'solid'))
+        assert dv_s > 0 and dv_l > dv_s
+        lower.append(100.0 * (1.0 - dv_s / dv_l))
+    assert lower == pytest.approx([7.5, 6.8, 4.9], abs=0.05)
 
 
 def test_volume_slope_takes_lists_and_scalars_like_arrays():
