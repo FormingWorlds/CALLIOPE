@@ -2,9 +2,11 @@
 
 Invariants and contract clauses:
 
+- Every test runs with `derandomize=True`, so the examples repeat across runs.
 - Valid input (T in (0, 30000] K, P in [0, 12000] GPa): a finite value, flags in [0, 127], and
   `hirschmann` itself at P <= 66.509 GPa.
-- Monotonic in P from the hot anchor to 4 TPa at 1000 to 30000 K.
+- Monotonic in P from the hot anchor to 4 TPa at 1000 to 30000 K, over steps of 1 GPa or more
+  (the inherited fcc/hcp step at 3000-3200 K is at most 0.02 dex).
 - Invalid input raises for both `sastre27` and `sastre27_flags`: NaN, inf, T <= 0, P < 0
   (ValueError) and a bool where a number belongs (TypeError).
 - The blend widths `dp_anchor`, `dt_melt` and `t_blend` accept finite values >= 0 (ascending for

@@ -37,7 +37,13 @@ from scipy.integrate import quad
 from scipy.optimize import brentq
 
 import calliope.iw_pressure as iw
-from calliope.oxygen_fugacity import _H21_FCC_BCC, _H21_FCC_HCP, _H21_HCP, OxygenFugacity
+from calliope.oxygen_fugacity import (
+    _H21_FCC_BCC,
+    _H21_FCC_HCP,
+    _H21_FCC_HCP_T_RANGE,
+    _H21_HCP,
+    OxygenFugacity,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -226,8 +232,9 @@ def test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa(validation_plo
     with no measured temperature, bounded to 2000 to 6000 K (SI p. 3). The K14 B1 volume that
     `sastre27` uses lies within -8 % to +2 % of every point at 2000, 4000 and 6000 K (measured
     -7.2 % to +0.5 %), and at 664 GPa it is smaller than the data by more than twice the stated
-    density error at each T, the bias that FLAG_FEO_B1 marks. Guard: a volume 5 % larger leaves
-    the band. The band cannot tell B1 from liquid FeO or detect a missing thermal expansion (both
+    density error at each T, the bias that FLAG_FEO_B1 marks. A linear fit of the difference
+    gives the size in log10 fO2 that the docs quote (+1.1 dex at 4000 K, +0.3 dex at 6000 K,
+    300-664 GPa). Guard: a volume 5 % larger leaves the band. The band cannot tell B1 from liquid FeO or detect a missing thermal expansion (both
     stay inside)."""
     P, ep, em, rho, erho = np.loadtxt(COPPARI, delimiter=',', skiprows=4).T
     V = M_FEO / rho  # the measured cell volume: the densities assume 71.844 g/mol (SI p. 4)
@@ -236,6 +243,14 @@ def test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa(validation_plo
         assert np.all((x > -0.08) & (x < 0.02))
         assert x[-1] < -2 * erho[-1] / rho[-1]
     assert np.any(1.05 * iw.feo_volume(P, 6000.0, 'solid') / V - 1 > 0.02)
+    q = np.linspace(300.0, 664.0, 400)  # the size of the bias as the docs quote it
+    est, rise = [], []
+    for T in (4000.0, 6000.0):
+        dv = np.polyval(np.polyfit(P, V - iw.feo_volume(P, T, 'solid'), 1), q)
+        est.append(np.trapezoid(2e3 * dv / (iw.R_gas * T * np.log(10.0)), q))
+        rise.append(float(iw.sastre27(T, 664.0) - iw.sastre27(T, 300.0)))
+    assert est == pytest.approx([1.1, 0.3], abs=0.05)
+    assert rise == pytest.approx([18.4, 12.4], abs=0.05)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -520,7 +535,7 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
         handles = ax.get_legend_handles_labels()[0] + styles
         fig.legend(handles=handles, fontsize='small', loc='upper center', ncol=6, frameon=False)
         ax.set(xscale='log', xlabel='P [GPa]', ylabel='log10 fO2 [bar]', ylim=(-10.0, 50.0))
-        dx.set(xlabel='P [GPa]', ylabel='blend effect [log units]')
+        dx.set(xlabel='P [GPa]', ylabel='blend effect [dex]')
         fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.9))
         return fig
 
@@ -529,7 +544,7 @@ def test_blends_move_sastre27_little_and_the_held_boundary_step_grows_with_t(val
 
         fig, ax = plt.subplots(figsize=(7, 4.2))
         P = np.linspace(50.0, 150.0, 401)
-        for T in (3000.0, 4500.0, 6000.0, 7500.0, 8500.0):
+        for T in (3000.0, 4500.0, 5000.0, 6500.0, 8000.0):  # the last 3 are asserted
             ax.plot(P, of.hirschmann(T, P * 1e4), label=f'{T:.0f} K')
         ink = plt.rcParams['text.color']
         ax.axvline(
@@ -595,9 +610,10 @@ def test_each_flag_switches_at_its_documented_limit(bit, T, P, axis, sign):
 
 def test_anchor_and_blend_widths_are_the_documented_values():
     """The hot anchor is Hirschmann (2021) Eq. 18 at 3000 K (66.509 GPa), and the blend widths
-    give the sensitivity table of the explanation page at 8428 K and 1230 GPa: DP_ANCHOR 5 or
-    20 GPa changes log10 fO2 by -0.078 or +0.175, no blends at all by -0.151 (half the last
-    printed digit as tolerance)."""
+    give the sensitivity table of the validation page: at 8428 K and 1230 GPa DP_ANCHOR 5 or 20
+    GPa changes log10 fO2 by -0.078 or +0.175, no blends at all by -0.151; at 3100 K and 300 GPa
+    a T blend 100 or 400 K wide changes it by +0.102 or -0.070 (half the last printed digit as
+    tolerance)."""
     assert iw.P_ANCHOR_HOT == pytest.approx(66.509, abs=5e-4)
     assert iw.P_ANCHOR_COLD == pytest.approx(100.0, abs=1e-12)
     assert (iw.DP_ANCHOR, iw.DT_MELT) == pytest.approx((10.0, 200.0), abs=1e-12)
@@ -612,6 +628,12 @@ def test_anchor_and_blend_widths_are_the_documented_values():
         )
     ]
     assert change == pytest.approx([-0.078, 0.175, -0.151], abs=5e-4)
+    base = float(iw.sastre27(3100.0, 300.0))  # the T blend acts only inside 3000-3200 K
+    tb = [
+        float(iw.sastre27(3100.0, 300.0, t_blend=b)) - base
+        for b in ((3000.0, 3100.0), (3000.0, 3400.0))
+    ]
+    assert tb == pytest.approx([0.102, -0.070], abs=5e-4)
 
 
 def test_melt_blend_is_centred_on_the_iron_melting_curve():
@@ -733,13 +755,15 @@ def test_sastre27_values_at_the_documented_points_and_against_adaptive_quadratur
 
 @pytest.mark.physics_invariant
 def test_sastre27_keeps_the_hirschmann_fcc_hcp_step():
-    """`hirschmann` steps at its Eq. 18 boundary Pb(T) (above 0.005 dex at each tested T).
+    """`hirschmann` steps at its Eq. 18 boundary Pb(T) (above 0.005 dex at each tested T; below
+    1000 K the boundary is held at 19.88 GPa and the step grows, 0.19 dex at 800 K).
     Below the anchor `sastre27` keeps that step unchanged; at 3000-3200 K Pb lies above the hot
     anchor and `sastre27` keeps the fraction 1 - w of it, w the weight of the hot anchor."""
     h = OxygenFugacity('hirschmann').hirschmann
     x0, x1, x2 = _H21_FCC_HCP
-    for T in (1500.0, 2500.0, 3000.0, 3050.0, 3100.0, 3150.0):
-        Pb = x0 + x1 * T + x2 * T * T
+    for T in (450.0, 800.0, 1500.0, 2500.0, 3000.0, 3050.0, 3100.0, 3150.0):
+        Tb = np.clip(T, *_H21_FCC_HCP_T_RANGE)  # hirschmann holds Eq. 18 to 1000-4300 K
+        Pb = x0 + x1 * Tb + x2 * Tb * Tb
         jump_h = float(h(T, (Pb + 1e-6) * 1e4) - h(T, (Pb - 1e-6) * 1e4))
         jump_s = float(iw.sastre27(T, Pb + 1e-6) - iw.sastre27(T, Pb - 1e-6))
         assert abs(jump_h) > 5e-3

@@ -29,6 +29,7 @@ from .constants import R_gas
 from .oxygen_fugacity import _H21_FCC_BCC, _H21_FCC_HCP, _H21_HCP, OxygenFugacity
 
 log = logging.getLogger('fwl.' + __name__)
+_hirsch = OxygenFugacity('hirschmann').hirschmann
 
 # Komabayashi (2014, JGR 119, 4164) Table 2: V0 [cm3/mol], K0 [GPa], K', alpha0 [1/K], delta0,
 # kappa; Vinet at 298 K (Eq. 3) and the Anderson-Grueneisen expansivity (Eq. 5).
@@ -66,7 +67,15 @@ FLAG_K14_RANGE = 8  # FeO above the Komabayashi (2014) database: P > 350 GPa or 
 FLAG_FEO_B1 = 16  # P > 255 GPa: K14 has only B1 FeO; B8/B2 FeO is stable there
 FLAG_NOT_MONOTONIC = 32  # P > 4 TPa: V_FeO - V_Fe changes sign, the buffer can fall with P
 FLAG_OUTSIDE_TABLE = 64  # above the anchor, outside the Fe table: volumes at its nearest edge
-_FLAGS = sorted(v for k, v in globals().items() if k.startswith('FLAG_'))
+_FLAGS = (
+    FLAG_T_EXTRAPOLATED,
+    FLAG_MELT_SIDE,
+    FLAG_FE2O,
+    FLAG_K14_RANGE,
+    FLAG_FEO_B1,
+    FLAG_NOT_MONOTONIC,
+    FLAG_OUTSIDE_TABLE,
+)
 
 _N_QUAD = 64  # Gauss-Legendre nodes per integration segment
 _WARNED = False
@@ -136,6 +145,7 @@ def fe_volume(P, T, phase):
 def volume_slope(P, T, dt_melt=DT_MELT):
     """2 (V_FeO - V_Fe) / (R T ln 10) [1/GPa], blended from solid to liquid across `dt_melt`
     around the iron melting curve (a step at the curve when `dt_melt` is 0)."""
+    P, T = np.asarray(P, dtype=float), np.asarray(T, dtype=float)
     dT = T - t_melt_fe(P)
     phi = smoothstep(dT / dt_melt + 0.5) if dt_melt > 0 else (dT > 0).astype(float)
     v_fe = (1 - phi) * fe_volume(P, T, 'solid') + phi * fe_volume(P, T, 'liquid')
@@ -166,10 +176,14 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
         top = P if hi is None else np.minimum(P, hi)
         if not np.any(top > lo):
             continue
-        r = np.maximum(top, lo) / lo
-        n_seg = 1 if hi is not None else int(np.ceil(np.max(np.log10(r)) / 0.05))
-        for k in range(n_seg):  # log-spaced sub-segments: quadrature error below 1e-7
-            a, b = lo * r ** (k / n_seg), lo * r ** ((k + 1) / n_seg)
+        if hi is None:  # fixed 0.05 dex segments, cut at each point's own top; measured error
+            # against adaptive quadrature: 1e-7 dex to 1 TPa, about 1e-5 dex at 4-10 TPa
+            n_seg = int(np.ceil(np.max(np.log10(np.maximum(top, lo) / lo)) / 0.05))
+            cuts = [(lo * 10 ** (0.05 * k), lo * 10 ** (0.05 * (k + 1))) for k in range(n_seg)]
+        else:
+            cuts = [(lo, hi)]
+        for e0, e1 in cuts:
+            a, b = np.clip(e0, lo, top), np.clip(e1, lo, top)
             q = 0.5 * (b - a)[..., None] * x + 0.5 * (b + a)[..., None]
             g = volume_slope(q, T[..., None], dt_melt)
             if hi is not None:
@@ -214,8 +228,7 @@ def sastre27(T, P, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BLEND)
         nearest table edge and carry FLAG_OUTSIDE_TABLE.
     """
     T, P = _as_float(T, P)
-    hirsch = OxygenFugacity('hirschmann').hirschmann
-    return _sastre27(T, P, hirsch(T, P * 1e4), dp_anchor, dt_melt, t_blend)
+    return _sastre27(T, P, _hirsch(T, P * 1e4), dp_anchor, dt_melt, t_blend)
 
 
 def _weight(T, t_blend=T_ANCHOR_BLEND):
@@ -235,8 +248,7 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
         raise ValueError(
             f'sastre27 blend widths must be finite and >= 0 from 0 K, got {widths}.'
         )
-    hirsch = OxygenFugacity('hirschmann').hirschmann
-    h = np.array(np.broadcast_to(h, P.shape), dtype=float)
+    h = np.array(h, dtype=float)
     w = _weight(T, t_blend)
     out = h.copy()
     parts = []
@@ -248,14 +260,12 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
         m = (P > Pa) & need
         if np.any(m):
             f[m] = _above_anchor(
-                T[m], P[m], Pa, coeffs, hirsch(T[m], Pa * 1e4), dp_anchor, dt_melt
+                T[m], P[m], Pa, coeffs, _hirsch(T[m], Pa * 1e4), dp_anchor, dt_melt
             )
         parts.append(f)
     deep = P > P_ANCHOR_HOT
-    out[deep] = np.where(
-        w == 0, parts[0], np.where(w == 1, parts[1], (1 - w) * parts[0] + w * parts[1])
-    )[deep]
-    flags = sastre27_flags(T, P)
+    out[deep] = ((1 - w) * parts[0] + w * parts[1])[deep]
+    flags = _flags(T, P, t_blend)
     if not _WARNED and np.any(flags):
         log.warning(
             'sastre27 IW buffer used outside its well-constrained range (flag bits %s); '
@@ -268,9 +278,15 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
 
 def sastre27_flags(T, P):
     """Bit mask per point of the limits that `sastre27` passes at T [K] and P [GPa] (FLAG_*).
-    The table and K14 bits apply only above the anchor in use (100 GPa where T <= 3000 K)."""
+    The table and K14 bits apply only above the anchor in use: 100 GPa at T <= 3000 K, 66.509
+    GPa above."""
     T, P = _as_float(T, P)
-    deep = P > np.where(_weight(T) > 0, P_ANCHOR_HOT, P_ANCHOR_COLD)
+    return _flags(T, P)
+
+
+def _flags(T, P, t_blend=T_ANCHOR_BLEND):
+    """`sastre27_flags` on checked float arrays, with the anchor blend of the value."""
+    deep = P > np.where(_weight(T, t_blend) > 0, P_ANCHOR_HOT, P_ANCHOR_COLD)
     return (
         FLAG_T_EXTRAPOLATED * ((T < T_H21_MIN) | (T > T_H21_MAX))
         + FLAG_MELT_SIDE * (P > P_MELT_DATA)
