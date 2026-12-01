@@ -13,13 +13,14 @@ Invariants and contract clauses:
   `sastre27` keeps from `hirschmann` (above the hot anchor only at 3000-3200 K, faded by the
   anchor blend).
 - Reference pins: Komabayashi (2014) Table 3 FeO volumes; K14 B1 FeO against the Coppari et al.
-  (2021) B2 FeO data above 300 GPa; Anzellini et al. (2013) iron melting at
-  330 GPa; the packaged PALEOS melting curve equal to the re-typed one; the Hirschmann (2021)
-  pressure slope equal to the Komabayashi (2014) solid slope at T <= 3000 K; PALEOS hcp Fe against
-  Komabayashi (2014) hcp Fe to 350 GPa; PALEOS hcp Fe against the Smith et al. (2018) isentrope;
-  PALEOS liquid Fe against Xie et al. (2025).
+  (2021) B2 FeO data above 300 GPa; Anzellini et al. (2013) iron melting at 330 GPa; the
+  packaged PALEOS melting curve equal to the re-typed one; the Hirschmann (2021) pressure slope
+  equal to the Komabayashi (2014) solid slope at T <= 3000 K; PALEOS hcp Fe against Komabayashi
+  (2014) hcp Fe to 350 GPa; PALEOS hcp Fe against the Smith et al. (2018) isentrope; PALEOS
+  liquid Fe against Xie et al. (2025).
 - Error contract and flags: non-finite, T <= 0 and P < 0 raise ValueError; outside the iron
-  table the volume of the nearest edge is used and flagged; the flag bits; one warning per process.
+  table the volume of the nearest edge is used and flagged; the flag bits; one warning per
+  process.
 
 Commands: `docs/How-to/build_tests.md`.
 """
@@ -67,7 +68,7 @@ def test_hirschmann_and_its_dispatcher_equal_the_stored_values():
     got = [[float(of.hirschmann(t, p)) for p in ref['P_bar']] for t in ref['T_K']]
     assert got == ref['hirschmann']
     assert [float(of(t)) for t in ref['T_K']] == ref['dispatcher_1bar']
-    # Scale guard: the frozen array is the polynomial outside its range too (-14455 near 1230 GPa).
+    # Scale guard: the array also holds the polynomial outside its range (-14455 at 1230 GPa).
     assert min(min(r) for r in ref['hirschmann']) < -1000
 
 
@@ -153,11 +154,11 @@ def test_slope_continuous_across_the_melting_curve_blend():
 
 @pytest.mark.physics_invariant
 def test_sastre27_rises_with_pressure_to_4_tpa_and_is_flagged_above():
-    """log10 fO2 rises with P from the anchor to 4 TPa at every T from 1000 to 30000 K
-    (V_FeO > V_Fe there; the grid steps over the fcc/hcp step of 3000-3200 K, which
-    test_sastre27_keeps_the_hirschmann_fcc_hcp_step checks), where the polynomial turns over. Above 4 TPa the
-    extrapolated K14 FeO becomes denser than Fe: at 1000 K the buffer peaks near 7.8 TPa and
-    falls toward 10 TPa, which FLAG_NOT_MONOTONIC marks."""
+    """log10 fO2 rises with P from the anchor to 4 TPa at every T from 1000 to 30000 K (V_FeO >
+    V_Fe there; the grid steps over the fcc/hcp step of 3000-3200 K, which
+    test_sastre27_keeps_the_hirschmann_fcc_hcp_step checks), where the polynomial turns over.
+    Above 4 TPa the extrapolated K14 FeO becomes denser than Fe: at 1000 K the buffer peaks near
+    7.8 TPa and falls toward 10 TPa, which FLAG_NOT_MONOTONIC marks."""
     P = np.geomspace(iw.P_ANCHOR_HOT, iw.P_MONOTONIC, 60)
     for T in (1000.0, 2000.0, 3000.0, 3100.0, 5000.0, 8428.0, 15000.0, 30000.0):
         y = iw.sastre27(T, P)
@@ -228,14 +229,13 @@ COPPARI = Path(__file__).parent / 'validation' / 'data' / 'coppari2021_b2_feo.cs
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa(validation_plot):
-    """Coppari et al. (2021) Supplementary Table 3 (SI p. 16): B2 FeO densities at 357 to 664 GPa
-    with no measured temperature, bounded to 2000 to 6000 K (SI p. 3). The K14 B1 volume that
-    `sastre27` uses lies within -8 % to +2 % of every point at 2000, 4000 and 6000 K (measured
-    -7.2 % to +0.5 %), and at 664 GPa it is smaller than the data by more than twice the stated
-    density error at each T, the bias that FLAG_FEO_B1 marks. A linear fit of the difference
-    gives the size in log10 fO2 that the docs quote (+1.1 dex at 4000 K, +0.3 dex at 6000 K,
-    300-664 GPa). Guard: a volume 5 % larger leaves the band. The band cannot tell B1 from liquid FeO or detect a missing thermal expansion (both
-    stay inside)."""
+    """Coppari et al. (2021) Supplementary Table 3 (SI p. 16): B2 FeO densities at 357 to 664
+    GPa with no measured temperature, bounded to 2000 to 6000 K (SI p. 3). The K14 B1 volume
+    that `sastre27` uses lies within -8 % to +2 % of every point at 2000, 4000 and 6000 K
+    (measured -7.2 % to +0.5 %), and at 664 GPa it is smaller than the data by more than twice
+    the stated density error at each T, the bias that FLAG_FEO_B1 marks. Guard: a volume 5 %
+    larger leaves the band. The band cannot tell B1 from liquid FeO or detect a missing thermal
+    expansion (both stay inside)."""
     P, ep, em, rho, erho = np.loadtxt(COPPARI, delimiter=',', skiprows=4).T
     V = M_FEO / rho  # the measured cell volume: the densities assume 71.844 g/mol (SI p. 4)
     r = {T: iw.feo_volume(P, T, 'solid') / V - 1 for T in (2000.0, 4000.0, 6000.0)}
@@ -243,14 +243,6 @@ def test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa(validation_plo
         assert np.all((x > -0.08) & (x < 0.02))
         assert x[-1] < -2 * erho[-1] / rho[-1]
     assert np.any(1.05 * iw.feo_volume(P, 6000.0, 'solid') / V - 1 > 0.02)
-    q = np.linspace(300.0, 664.0, 400)  # the size of the bias as the docs quote it
-    est, rise = [], []
-    for T in (4000.0, 6000.0):
-        dv = np.polyval(np.polyfit(P, V - iw.feo_volume(P, T, 'solid'), 1), q)
-        est.append(np.trapezoid(2e3 * dv / (iw.R_gas * T * np.log(10.0)), q))
-        rise.append(float(iw.sastre27(T, 664.0) - iw.sastre27(T, 300.0)))
-    assert est == pytest.approx([1.1, 0.3], abs=0.05)
-    assert rise == pytest.approx([18.4, 12.4], abs=0.05)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -321,9 +313,9 @@ def test_iron_melting_curve_matches_anzellini_2013_and_the_paleos_table(validati
 def test_hirschmann_slope_equals_the_komabayashi_solid_volume_term_below_3000_k(
     validation_plot,
 ):
-    """Hirschmann (2021, p.78) builds the fit on the Komabayashi (2014) Fe and FeO volumes, so at
-    70-100 GPa and 1000-3000 K its pressure slope equals 2 (V_FeO - V_hcp) / (R T ln10) within
-    1 %; the same with liquid volumes misses by more than 3 % (the frame guard)."""
+    """Hirschmann (2021, p.78) builds the fit on the Komabayashi (2014) Fe and FeO volumes, so
+    at 70-100 GPa and 1000-3000 K its pressure slope equals 2 (V_FeO - V_hcp) / (R T ln10)
+    within 1 %; the same with liquid volumes misses by more than 3 % (the frame guard)."""
     of = OxygenFugacity('hirschmann')
     ratios = {}
     for T, guard in ((1500.0, False), (2000.0, False), (3000.0, True)):
@@ -366,7 +358,8 @@ def test_hirschmann_slope_equals_the_komabayashi_solid_volume_term_below_3000_k(
 
 def _v_liquid_fe_xie2025(P, T):
     """Liquid Fe volume [cm3/mol] of Xie et al. (2025, Geosci. Front. 16, 101847) Eq. 1-5 with
-    their Table 1 at 0 wt% O: Murnaghan at T0 = 6000 K plus the Mie-Grueneisen thermal pressure."""
+    their Table 1 at 0 wt% O: Murnaghan at T0 = 6000 K plus the Mie-Grueneisen thermal
+    pressure."""
     K0, Kp, e0, g, gam0, b, T0 = 119.63, 3.50, 4.63e-5, 1.24, 1.83, 0.35, 6000.0
     V0 = 13.94e-24 * 6.02214076e23  # 13.94 A^3/atom in cm3/mol
 
@@ -448,8 +441,8 @@ def test_sastre27_rejects_invalid_inputs(T, P):
     ids=['above-table', 'cold-deep', 'hot-deep'],
 )
 def test_sastre27_computes_and_flags_outside_the_fe_table(T, P):
-    """Outside the Fe table (P > 10 TPa, or T outside 300-30000 K above the anchor) the buffer is
-    still computed, finite, with the Fe volume of the nearest table edge, and carries
+    """Outside the Fe table (P > 10 TPa, or T outside 300-30000 K above the anchor) the buffer
+    is still computed, finite, with the Fe volume of the nearest table edge, and carries
     FLAG_OUTSIDE_TABLE; inside the table the bit is clear."""
     assert np.isfinite(iw.sastre27(T, P))
     assert int(iw.sastre27_flags(T, P)) & iw.FLAG_OUTSIDE_TABLE
@@ -460,9 +453,9 @@ def test_sastre27_computes_and_flags_outside_the_fe_table(T, P):
 
 
 def test_flags_mark_each_limit():
-    """Flag bits: T outside 1000-3000 K (1), P > 136 GPa (2), P > 288 GPa (4), K14 FeO above 350 GPa or
-    7000 K where the volume term is used (8), P > 255 GPa (16), P > 4 TPa (32), outside the Fe
-    table (64); none in the calibrated range."""
+    """Flag bits: T outside 1000-3000 K (1), P > 136 GPa (2), P > 288 GPa (4), K14 FeO above 350
+    GPa or 7000 K where the volume term is used (8), P > 255 GPa (16), P > 4 TPa (32), outside
+    the Fe table (64); none in the calibrated range."""
     f = iw.sastre27_flags
     assert int(f(2000.0, 50.0)) == 0
     assert int(f(700.0, 50.0)) == iw.FLAG_T_EXTRAPOLATED  # below the H21 calibration too
@@ -791,7 +784,8 @@ def test_packaged_fe_table_is_complete_and_matches_its_provenance():
 
 
 def test_volume_slope_takes_lists_and_scalars_like_arrays():
-    """`volume_slope` takes lists and scalars as `t_melt_fe`, `fe_volume` and `feo_volume` do."""
+    """`volume_slope` takes lists and scalars as `t_melt_fe`, `fe_volume` and `feo_volume`
+    do."""
     P, T = [300.0, 400.0], [5000.0, 6000.0]
     ref = iw.volume_slope(np.array(P), np.array(T))
     np.testing.assert_array_equal(iw.volume_slope(P, T), ref)
@@ -826,9 +820,10 @@ def test_flags_follow_the_blend_of_the_value():
 def test_sastre27_stays_finite_at_absurd_pressure():
     """At 1e103 GPa `hirschmann` overflows to NaN; the part that a temperature gives zero weight
     must not turn the value into NaN (2500 K: hot anchor unused; 5000 K: cold anchor unused)."""
-    for T in (2500.0, 5000.0, 3100.0):
-        assert np.isfinite(iw.sastre27(T, 1.0e103))
-    assert not np.isfinite(OxygenFugacity('hirschmann').hirschmann(2500.0, 1.0e107))
+    with np.errstate(over='ignore', invalid='ignore'):  # hirschmann overflows there
+        for T in (2500.0, 5000.0, 3100.0):
+            assert np.isfinite(iw.sastre27(T, 1.0e103))
+        assert not np.isfinite(OxygenFugacity('hirschmann').hirschmann(2500.0, 1.0e107))
 
 
 def test_the_warning_uses_the_blend_of_the_value(monkeypatch, caplog):
@@ -842,3 +837,22 @@ def test_the_warning_uses_the_blend_of_the_value(monkeypatch, caplog):
             iw.sastre27(250.0, 80.0, t_blend=t_blend)
         assert len(caplog.records) == 1
         assert ('64' in caplog.records[0].getMessage()) == has_64
+
+
+@pytest.mark.physics_invariant
+def test_the_b1_feo_bias_and_the_rise_that_the_docs_quote():
+    """The docs give the B1 FeO bias against the Coppari et al. (2021) data in log10 fO2: a
+    linear fit of V_data - V_B1 integrated from 300 to 664 GPa gives 3.537, 1.125 and 0.315 dex
+    at 2000, 4000 and 6000 K (quoted as 0.3 to 3.5 dex), against a rise of `sastre27` over the
+    same range of 18.4 and 12.4 dex at 4000 and 6000 K."""
+    from scipy.integrate import trapezoid
+
+    P, _, _, rho, _ = np.loadtxt(COPPARI, delimiter=',', skiprows=4).T
+    V, q = M_FEO / rho, np.linspace(300.0, 664.0, 400)
+    est = []
+    for T in (2000.0, 4000.0, 6000.0):
+        dv = np.polyval(np.polyfit(P, V - iw.feo_volume(P, T, 'solid'), 1), q)
+        est.append(trapezoid(2e3 * dv / (iw.R_gas * T * np.log(10.0)), q))
+    assert est == pytest.approx([3.537, 1.125, 0.315], abs=1e-3)
+    rise = [float(iw.sastre27(T, 664.0) - iw.sastre27(T, 300.0)) for T in (4000.0, 6000.0)]
+    assert rise == pytest.approx([18.4, 12.4], abs=0.05)

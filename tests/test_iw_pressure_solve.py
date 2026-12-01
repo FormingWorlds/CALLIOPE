@@ -1,4 +1,5 @@
-"""Tests for `src/calliope/solve.py` with the `sastre27` IW buffer of `src/calliope/iw_pressure.py`.
+"""Tests for `src/calliope/solve.py` with the `sastre27` IW buffer of
+`src/calliope/iw_pressure.py`.
 
 Invariant: a solve uses the buffer at 1 bar only, where `sastre27` is `hirschmann`, so both
 entry points give bit-identical partial pressures with either name, and the result records the
@@ -23,9 +24,9 @@ NAMES = ('hirschmann', 'sastre27', 'fischer')
 
 def test_a_solve_with_sastre27_equals_a_solve_with_hirschmann():
     """Both entry points, warm-started from one cold solve, give the same partial pressures with
-    `sastre27` and `hirschmann`. Sibling guard with `fischer`: buffered, H2 and CO2 differ by more
-    than 1e-3 relative; with the O budget fixed, the same fO2 gives a derived Delta-IW that differs
-    by the offset of the 2 buffers at 2500 K."""
+    `sastre27` and `hirschmann`. Sibling guard with `fischer`: buffered, H2 and CO2 differ by
+    more than 1e-3 relative; with the O budget fixed, the same fO2 gives a derived Delta-IW that
+    differs by the offset of the 2 buffers at 2500 K."""
     d = {'M_mantle': 4.03e24, 'gravity': 9.81, 'radius': 6.371e6, 'Phi_global': 1.0}
     d |= {'T_magma': 2500.0, 'fO2_shift_IW': 0.0}
     for sp in volatile_species:

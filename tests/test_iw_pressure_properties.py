@@ -48,7 +48,8 @@ BAD_WIDTH = st.sampled_from([math.nan, math.inf, -math.inf, -1e-9, -10.0])
 @example(T=3.0e4, P=1.2e4)
 @settings(derandomize=True, deadline=None, max_examples=60)
 def test_valid_input_gives_a_finite_value_and_flags(T, P):
-    """Finite value and flags in [0, 127] everywhere; `hirschmann` itself below the hot anchor."""
+    """Finite value and flags in [0, 127] everywhere; `hirschmann` itself below the hot
+    anchor."""
     y = float(iw.sastre27(T, P))
     assert math.isfinite(y)
     f = int(iw.sastre27_flags(T, P))

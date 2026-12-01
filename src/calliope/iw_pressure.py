@@ -9,10 +9,10 @@ Fe + 1/2 O2 = FeO is added,
 
 with Fe volumes from PALEOS (hcp from Miozzi et al. 2020 and Hakim et al. 2018, liquid from Luo
 et al. 2024), FeO volumes from Komabayashi (2014, B1 and liquid), and the phase switch at the
-Anzellini et al. (2013) iron melting curve. Three C1 smoothstep blends remove the steps and kinks
-of this rule: solid to liquid across `DT_MELT` around the melting curve, the Hirschmann slope
-to the volume term over `DP_ANCHOR` above Pa, and the two anchors over `T_ANCHOR_BLEND`. The
-blend widths are a smoothing choice, not physics. Pressures are in GPa, temperatures in K,
+Anzellini et al. (2013) iron melting curve. Three C1 smoothstep blends remove the steps and
+kinks of this rule: solid to liquid across `DT_MELT` around the melting curve, the Hirschmann
+slope to the volume term over `DP_ANCHOR` above Pa, and the two anchors over `T_ANCHOR_BLEND`.
+The blend widths are a smoothing choice, not physics. Pressures are in GPa, temperatures in K,
 volumes in cm3/mol. `docs/Explanations/oxygen_fugacity.md` gives the derivation and the limits.
 """
 
@@ -102,7 +102,8 @@ def _vinet(x, K0, Kp):
 
 
 def feo_volume(P, T, phase):
-    """Komabayashi (2014) FeO volume [cm3/mol] of `phase` ('solid' B1 or 'liquid') at P [GPa], T [K]."""
+    """Komabayashi (2014) FeO volume [cm3/mol] of `phase` ('solid' B1 or 'liquid') at P [GPa],
+    T [K]."""
     return k14_volume(P, T, K14_FEO[phase])
 
 
@@ -123,8 +124,8 @@ def k14_volume(P, T, params):
 
 @functools.cache
 def _fe_table():
-    """Cubic splines of the PALEOS Fe log10 volumes (hcp, liquid) on (log10 P, log10 T), built once
-    per process; cubic because a bilinear table biases the long pressure integral."""
+    """Cubic splines of the PALEOS Fe log10 volumes (hcp, liquid) on (log10 P, log10 T), built
+    once per process; cubic because a bilinear table biases the long pressure integral."""
     with np.load(files('calliope') / 'data' / 'paleos_fe_volumes.npz') as d:
         lp, lt = d['log10_P'], d['log10_T']
         return {
@@ -145,7 +146,7 @@ def fe_volume(P, T, phase):
 def volume_slope(P, T, dt_melt=DT_MELT):
     """2 (V_FeO - V_Fe) / (R T ln 10) [1/GPa], blended from solid to liquid across `dt_melt`
     around the iron melting curve (a step at the curve when `dt_melt` is 0)."""
-    P, T = np.asarray(P, dtype=float), np.asarray(T, dtype=float)
+    T = np.asarray(T, dtype=float)
     dT = T - t_melt_fe(P)
     phi = smoothstep(dT / dt_melt + 0.5) if dt_melt > 0 else (dT > 0).astype(float)
     v_fe = (1 - phi) * fe_volume(P, T, 'solid') + phi * fe_volume(P, T, 'liquid')
@@ -176,20 +177,22 @@ def _above_anchor(T, P, Pa, coeffs, anchor_value, dp_anchor, dt_melt):
         top = P if hi is None else np.minimum(P, hi)
         if not np.any(top > lo):
             continue
-        if hi is None:  # fixed 0.05 dex segments, cut at each point's own top; measured error
-            # against adaptive quadrature: 1e-7 dex to 1 TPa, about 1e-5 dex at 4-10 TPa
-            n_seg = int(np.ceil(np.max(np.log10(np.maximum(top, lo) / lo)) / 0.05))
+        if hi is None:  # fixed 0.05 dex segments, cut at each point's own top
+            n_seg = int(np.ceil(np.max(np.log10(np.maximum(top, lo) / lo)) / 0.05)) + 1
             cuts = [(lo * 10 ** (0.05 * k), lo * 10 ** (0.05 * (k + 1))) for k in range(n_seg)]
         else:
             cuts = [(lo, hi)]
         for e0, e1 in cuts:
-            a, b = np.clip(e0, lo, top), np.clip(e1, lo, top)
+            r = top > e0  # rows that reach this segment; the others add exactly 0
+            if not np.any(r):
+                continue
+            a, b = np.clip(e0, lo, top[r]), np.clip(e1, lo, top[r])
             q = 0.5 * (b - a)[..., None] * x + 0.5 * (b + a)[..., None]
-            g = volume_slope(q, T[..., None], dt_melt)
+            g = volume_slope(q, T[r][..., None], dt_melt)
             if hi is not None:
                 s = smoothstep((q - Pa) / dp_anchor)
-                g = (1 - s) * _h21_slope(T[..., None], q, coeffs) + s * g
-            out = out + np.sum(w * g, axis=-1) * 0.5 * (b - a)
+                g = (1 - s) * _h21_slope(T[r][..., None], q, coeffs) + s * g
+            out[r] = out[r] + np.sum(w * g, axis=-1) * 0.5 * (b - a)
     return out
 
 
@@ -250,7 +253,6 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
         )
     h = np.array(h, dtype=float)
     w = _weight(T, t_blend)
-    out = h.copy()
     parts = []
     for Pa, coeffs, need in (
         (P_ANCHOR_COLD, _H21_HCP, w < 1),
@@ -264,7 +266,10 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
             )
         parts.append(f)
     deep = P > P_ANCHOR_HOT
-    out[deep] = ((1 - w) * parts[0] + w * parts[1])[deep]
+    blend = np.where(
+        w == 0, parts[0], np.where(w == 1, parts[1], (1 - w) * parts[0] + w * parts[1])
+    )
+    h[deep] = blend[deep]  # explicit ends: 0 x a NaN part (hirschmann at 1e103 GPa) stays out
     flags = _flags(T, P, t_blend)
     if not _WARNED and np.any(flags):
         log.warning(
@@ -273,7 +278,7 @@ def _sastre27(T, P, h, dp_anchor=DP_ANCHOR, dt_melt=DT_MELT, t_blend=T_ANCHOR_BL
             [b for b in _FLAGS if np.any(flags & b)],
         )
         _WARNED = True
-    return out[()]
+    return h[()]
 
 
 def sastre27_flags(T, P):
