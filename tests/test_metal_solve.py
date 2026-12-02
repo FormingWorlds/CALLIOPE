@@ -21,8 +21,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import calliope.solve as solve_mod
+from calliope import metal
 from calliope.constants import volatile_species
-from calliope.metal import load_partition_table
+from calliope.metal import PartitionTableError, get_law, load_partition_table, register_law
 from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
@@ -645,15 +647,15 @@ def test_user_silicate_oxides_set_the_exchange_feo_and_diw():
 
 
 def test_placeholder_table_warns_once(caplog, monkeypatch):
-    """A table whose meta says placeholder warns once per process; a real table does not."""
-    import calliope.solve as solve_mod
-
+    """A table of placeholder laws warns once per process; a table of real laws does not."""
     monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
     ddict = {**_ddict(), **_metal(30.0, 1.9e24)}
+    laws = {el: dict(ddict['partition_table'][el], placeholder=False) for el in ELEMS}
     real = dict(
         ddict,
         partition_table={
             **ddict['partition_table'],
+            **laws,
             'meta': {'name': 'x', 'placeholder': False},
         },
     )
@@ -973,3 +975,289 @@ def test_solve_outputs_match_the_stored_reference(case):
         assert {k: got[k] for k in keys} == pytest.approx(
             {k: want[k] for k in keys}, rel=1e-4, abs=0.0
         )
+
+
+def test_solve_refuses_a_law_in_the_slot_of_another_element():
+    """A hand-built table with the H law as the S law raises before the first pass."""
+    table = load_partition_table()
+    table['S'] = table['H']
+    with pytest.raises(PartitionTableError, match="'S'"):
+        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
+
+
+def test_solve_refuses_a_nan_coefficient_by_element_and_field():
+    """A NaN coefficient raises PartitionTableError naming C and 'b', not a solver failure."""
+    table = load_partition_table()
+    table['C'] = dict(table['C'], b=math.nan)
+    with pytest.raises(PartitionTableError, match="'C'.*'b'"):
+        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
+
+
+@pytest.mark.physics_invariant
+def test_registered_law_reaches_the_reservoir_as_in_the_hand_recipe(monkeypatch):
+    """partition_table(laws=) and table['S'] = get_law(...) give the same solve, D_S = 10."""
+
+    monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+    decl = {'basis': 'mass', 'P_range_GPa': (0.0, 100.0), 'source': 's', 'doi': 'd'}
+    register_law('S', 'ten', lambda *a: 1.0, **decl)
+    by_hand = load_partition_table()
+    by_hand['S'] = get_law('S', 'ten')
+    base = {**_ddict(), **_metal(30.0, 1.9e24)}
+    a = _solve({**base, 'partition_table': metal.partition_table(laws={'S': 'ten'})})
+    b = _solve({**base, 'partition_table': by_hand})
+    assert a['S_D_metal'] == pytest.approx(10.0, rel=1e-12)  # mass basis: D = 10**1
+    assert a == b
+    closure = a['S_kg_atm'] + a['S_kg_liquid'] + a['S_kg_core']
+    assert closure == pytest.approx(TARGET['S'], rel=1e-8)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('o_mode', ['fixed', 'partition'])
+def test_default_table_is_unchanged_by_the_check(caplog, monkeypatch, o_mode):
+    """No table, the packaged table and partition_table() give equal results and one warning.
+
+    The default table warns for all its laws. A table whose H, C, N and S laws are
+    registered does not warn in 'fixed' mode; in 'partition' mode its O law is the
+    placeholder and it warns for O.
+    """
+    monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+    base = {**_ddict(), **_metal(30.0, 1.9e24), 'O_mode_core': o_mode, 'w_O_core': 0.01}
+    del base['partition_table']
+
+    def run(tab):
+        monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+        caplog.clear()
+        with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+            out = _solve(base if tab is None else {**base, 'partition_table': tab})
+        return out, [m for m in caplog.messages if 'placeholder' in m]
+
+    (o0, w0), (o1, w1), (o2, w2) = (
+        run(t) for t in (None, load_partition_table(), metal.partition_table())
+    )
+    assert o0 == o1 == o2
+    assert w0 == w1 == w2 == ['the metal partition laws are placeholders']
+    decl = {'basis': 'mass', 'P_range_GPa': (0.0, 100.0), 'source': 's', 'doi': 'd'}
+    for el in ELEMS:
+        register_law(el, 'ten', lambda *a: 1.0, **decl)
+    mine = run(metal.partition_table(laws=dict.fromkeys(ELEMS, 'ten')))[1]
+    assert mine == (
+        [] if o_mode == 'fixed' else ['the metal partition laws of O are placeholders']
+    )
+
+
+def test_empty_partition_table_is_refused_not_replaced():
+    """An empty table raises PartitionTableError about meta, with no fall back to the file."""
+    with pytest.raises(PartitionTableError, match='meta'):
+        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': {}})
+
+
+@pytest.mark.physics_invariant
+def test_placeholder_warning_names_each_set_once(caplog, monkeypatch):
+    """Two solves with different placeholder laws warn twice; the same table warns once.
+
+    The S law is registered, so the warning names the placeholder laws H, C and N; the
+    packaged table then warns for all its laws. Each solve closes its S budget.
+    """
+    monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    decl = {'basis': 'mass', 'P_range_GPa': (0.0, 100.0), 'source': 's', 'doi': 'd'}
+    register_law('S', 'ten', lambda *a: 1.0, **decl)
+    base = {**_ddict(), **_metal(30.0, 1.9e24)}
+    del base['partition_table']
+    mine = {**base, 'partition_table': metal.partition_table(laws={'S': 'ten'})}
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        outs = [_solve(d) for d in (mine, mine, base)]
+    warned = [m for m in caplog.messages if 'placeholder' in m]
+    assert warned == [
+        'the metal partition laws of H, C, N are placeholders',
+        'the metal partition laws are placeholders',
+    ]
+    for out in outs:
+        closure = out['S_kg_atm'] + out['S_kg_liquid'] + out['S_kg_core']
+        assert closure == pytest.approx(TARGET['S'], rel=1e-8)
+
+
+def test_authoritative_o_solve_refuses_a_bad_table_before_any_warning(caplog, monkeypatch):
+    """The authoritative-O solve runs the same check, before the 'partition' mode warning."""
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    table = load_partition_table()
+    table['S'] = table['H']
+    ddict = {
+        **_ddict(),
+        **_metal(30.0, 1.9e24),
+        'partition_table': table,
+        'O_mode_core': 'partition',
+    }
+    target = {**TARGET, 'O': 1.0e21}
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        with pytest.raises(PartitionTableError, match="'S'"):
+            equilibrium_atmosphere_authoritative_O(target, ddict, print_result=False)
+    assert not caplog.messages
+    assert solve_mod._METAL_WARNED == set()
+
+
+@pytest.mark.parametrize(
+    ('meta', 'others', 'flag', 'named'),
+    [
+        (False, False, True, ' of S'),
+        (True, None, None, None),
+        (True, True, False, ' of H, C, N'),
+        (False, True, True, ''),
+        (True, False, False, None),
+    ],
+    ids=[
+        'flagged_law_in_real_table',
+        'no_flag_in_placeholder_table',
+        'real_law_among_placeholders',
+        'all_flagged_in_real_table',
+        'all_real_in_placeholder_table',
+    ],
+)
+def test_flag_of_the_law_alone_decides_its_warning(
+    caplog, monkeypatch, meta, others, flag, named
+):
+    """A law warns exactly when its entry has placeholder true; meta and a missing flag do not.
+
+    H, C and N carry ``others`` (None: no flag) and S carries ``flag``. Each case closes
+    the budgets of H, C, N and S.
+    """
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    table = load_partition_table()
+    for el, f in (('H', others), ('C', others), ('N', others), ('S', flag)):
+        table[el] = {k: v for k, v in table[el].items() if k != 'placeholder'}
+        table[el] |= {} if f is None else {'placeholder': f}
+    table['meta'] = {'name': 'x', 'placeholder': meta}
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        out = _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
+    expect = [] if named is None else [f'the metal partition laws{named} are placeholders']
+    assert [m for m in caplog.messages if 'placeholder' in m] == expect
+    for el in ELEMS:
+        closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + out[el + '_kg_core']
+        assert closure == pytest.approx(TARGET[el], rel=1e-8)
+
+
+@pytest.mark.physics_invariant
+def test_start_page_chain_gives_the_page_numbers(monkeypatch):
+    """The chain of the start page: one registered S law, checked by hand, in the core split
+    and in the metal reservoir, gives log10 D 1.785714 and S core shares of 0.9671 in both.
+
+    The law is on the mass basis with no metal term, both use 1.94e24 kg of metal and
+    4.03e24 kg of molten silicate, and the gas holds little S, so the 2 shares agree.
+    """
+    from calliope.constants import M_core_earth
+    from calliope.core_split import split_core_mantle
+    from calliope.metal import log10_D
+    from calliope.solve import get_target_from_params
+
+    monkeypatch.setattr(metal, '_LAWS', dict(metal._LAWS))
+    law = dict(
+        get_law('S', 'suer2023_line'),
+        basis='mass',
+        silicate_basis=None,
+        a=1.0,
+        b=1000.0,
+        c=0.0,
+        d=-0.5,
+        e=0.0,
+        dIW_factor=1.0,
+        eps={},
+        covariance=[],
+        placeholder=False,
+        P_range_GPa=(0.0, 100.0),
+        T_range_K=(2000.0, 5000.0),
+        dIW_range=(-3.0, 0.0),
+    )
+    register_law('S', 'example_s', law)
+    assert log10_D(get_law('S', 'example_s'), 50.0, 3500.0, -1.0) == pytest.approx(
+        1.0 + 1000.0 / 3500.0 + 0.5, rel=1e-12
+    )
+    bulk = {'H': 1.5e20, 'C': 1.5e19, 'N': 8.0e18, 'S': 8.0e20}  # kg
+    core, _, flags = split_core_mantle(
+        bulk,
+        1.94e24,
+        4.03e24,
+        P_eq=50.0,
+        T_eq=3500.0,
+        dIW=-1.0,
+        w_fixed={'O': 0.02, 'Si': 0.03},
+        laws={'S': 'example_s'},
+    )
+    split_share = core['S'] / bulk['S']
+    ddict = {
+        'M_mantle': 4.03e24,
+        'gravity': 9.81,
+        'radius': 6.371e6,
+        'T_magma': 2500.0,
+        'Phi_global': 1.0,
+        'fO2_shift_IW': 0.5,
+        'hydrogen_earth_oceans': 1.0,
+        'CH_ratio': 0.1,
+        'nitrogen_ppmw': 2.0,
+        'sulfur_ppmw': 200.0,
+    }
+    for sp in volatile_species:
+        ddict[f'{sp}_included'] = 1
+        ddict[f'{sp}_initial_bar'] = 0.0
+    metal_keys = {'metal_mass': M_core_earth, 'P_eq': 50.0, 'T_eq': 3500.0, 'dIW_eq': -1.0}
+    np.random.seed(0)
+    out = equilibrium_atmosphere(
+        get_target_from_params(ddict),
+        {
+            **ddict,
+            **metal_keys,
+            'partition_table': metal.partition_table(laws={'S': 'example_s'}),
+        },
+        print_result=False,
+    )
+    solve_share = out['S_kg_core'] / (out['S_kg_total'] + out['S_kg_core'])
+    assert out['S_D_metal'] == pytest.approx(61.054, rel=1e-4)  # page prints 3 decimals
+    assert split_share == pytest.approx(0.9671, abs=5e-5) and flags['S']['out_of_range'] == 0
+    assert solve_share == pytest.approx(0.9671, abs=5e-5)
+    assert solve_share == pytest.approx(split_share, rel=1e-4)  # gas S is below 1e-5
+
+
+def test_solve_refuses_a_bad_table_before_any_warning(caplog, monkeypatch):
+    """equilibrium_atmosphere runs the table check before the 'partition' mode warning."""
+    monkeypatch.setattr(solve_mod, '_METAL_WARNED', set())
+    table = load_partition_table()
+    table['S'] = table['H']
+    ddict = {
+        **_ddict(),
+        **_metal(30.0, 1.9e24),
+        'partition_table': table,
+        'O_mode_core': 'partition',
+    }
+    with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+        with pytest.raises(PartitionTableError, match="'S'"):
+            _solve(ddict)
+    assert not caplog.messages
+    assert solve_mod._METAL_WARNED == set()
+
+
+@pytest.mark.parametrize('table', [False, 0, ''], ids=['false', 'zero', 'empty_string'])
+def test_falsy_partition_table_is_refused(table):
+    """A partition_table that is not None and not a dict raises, also when it is falsy."""
+    with pytest.raises(PartitionTableError, match='must be a dict'):
+        _solve({**_ddict(), **_metal(30.0, 1.9e24), 'partition_table': table})
+    assert (
+        _solve({**_ddict(), **_metal(30.0, 0.0), 'partition_table': table})['S_kg_core'] == 0.0
+    )
+
+
+def test_hand_table_with_numpy_values_gives_the_plain_result():
+    """numpy scalars and a numpy range in a hand-built entry give the solve of plain floats,
+    to float32 precision: a float32 coefficient evaluates in float32."""
+    plain = load_partition_table()
+    plain['S'] = dict(plain['S'], a=1.0, P_range_GPa=(0.0, 100.0))
+    numpyish = load_partition_table()
+    numpyish['S'] = dict(
+        numpyish['S'],
+        a=np.float32(1.0),
+        P_range_GPa=np.array([0.0, 100.0]),
+        placeholder=np.bool_(True),
+    )
+    base = {**_ddict(), **_metal(30.0, 1.9e24)}
+    a = _solve({**base, 'partition_table': plain})
+    b = _solve({**base, 'partition_table': numpyish})
+    assert b['S_D_metal'] == pytest.approx(a['S_D_metal'], rel=1e-6)
+    assert b['S_kg_core'] == pytest.approx(a['S_kg_core'], rel=1e-6)
