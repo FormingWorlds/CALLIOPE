@@ -49,7 +49,7 @@ The split raises `ValueError` when the lowest start Fe with a balance already en
 
 ## How the solver finds the balance
 
-The moved O and Si are 2 unknowns. For a given Si, the code finds the O that meets the O law with a bracketed root search. It then finds the Si that meets the Si law, with the O of each try solved again. The bracket of each unknown is the range of moles that can move, from 0 to the whole reservoir that supplies it. Each unknown is written as a share $t$ of its bracket, from 0 to 1, and the solver works on the logit of the share, $\ln(t/(1-t))$, so a reservoir that almost runs out keeps its precision. The miss of each law, in log10, must change sign between the 2 ends of its bracket; when it does not, the code raises `ValueError`.
+The moved O and Si are 2 unknowns. For a given Si, the code finds the O that meets the O law with a bracketed root search. It then finds the Si that meets the Si law, with the O of each try solved again. The bracket of each unknown is the range of moles that can move. The moved Si runs from 0 to the whole SiO2 (with Si alone, to at most half the start Fe). The moved O runs up to the FeO present at that Si; it starts at 0, or, when the Si reaction takes more Fe than the start metal holds, at the O that gives that Fe back, $2 n_\mathrm{Si} - \mathrm{Fe}_0$. Each unknown is written as a share $t$ of its bracket, from 0 to 1, and the solver works on the logit of the share, $\ln(t/(1-t))$, so a reservoir that almost runs out keeps its precision. The miss of each law, in log10, must change sign between the 2 ends of its bracket; when it does not, the code raises `ValueError`.
 
 The H, C, N and S of the metal change the mole fractions, and the end metal changes their laws. The split therefore repeats the balance inside its fixed point on these elements. After the fixed point, a final balance runs at the returned H, C, N and S. `flags[e]['D_residual']` then measures how well each law of H, C, N and S holds on that metal. The split raises `RuntimeError` when it is above $10^{-9}$.
 
@@ -61,7 +61,7 @@ A $K_\mathrm{D}$ of Si that changes with $\Delta\mathrm{IW}$ breaks the convexit
 
 ## A worked example
 
-Take the masses of the Earth's core and mantle, $1.94 \times 10^{24}$ kg of metal and $4.03 \times 10^{24}$ kg of KLB1 silicate (8.1 wt% FeO), at 60 GPa and 4000 K. At this point $\log_{10} K_\mathrm{D}$ is -0.020 for O and -2.075 for Si. The balance ends with:
+Take the masses of the Earth's core and mantle, $1.94 \times 10^{24}$ kg of metal and $4.03 \times 10^{24}$ kg of KLB1 silicate (8.1 wt% FeO), at 60 GPa and 4000 K, with the H, C, N and S of the [tutorial](../Tutorials/core_split.md#step-6-let-the-metal-take-o-and-si) ($1.5 \times 10^{20}$, $1.5 \times 10^{19}$, $8.0 \times 10^{18}$ and $8.0 \times 10^{20}$ kg). At this point $\log_{10} K_\mathrm{D}$ is -0.020 for O and -2.075 for Si. The balance ends with:
 
 - 4.86 wt% O and 7.21 wt% Si in the metal;
 - 15.4 wt% FeO in the silicate;
@@ -81,6 +81,30 @@ The laws have an uncertainty. Supplement Tables A7 and A8 of Fischer et al. (201
 | Si, -1 sigma | 4.45 | 6.57 | 14.67 | -1.72 |
 | Si, +1 sigma | 5.31 | 7.90 | 16.09 | -1.59 |
 
+??? info "How to reproduce the table"
+    The rows are the split of the worked example, with the H, C, N and S of the tutorial, and $a$ of one law shifted by its 1-sigma:
+
+    ```python
+    import numpy as np
+    from calliope.core_split import split_core_mantle
+    from calliope.metal import get_law
+
+    bulk = {'H': 1.5e20, 'C': 1.5e19, 'N': 8.0e18, 'S': 8.0e20}  # kg, as in the tutorial
+    P, T = 60.0, 4000.0
+    for el in ('O', 'Si'):
+        law = get_law(el, 'fischer2015_t2')
+        j = np.array([1.0, 1.0 / T, P / T, 0.0, 0.0])  # slope of log10 K_D in a, b, c, d, e
+        sigma = float(np.sqrt(j @ np.array(law['covariance']) @ j))
+        for sign in (-1, 1):
+            laws = {'O': 'fischer2015_t2', 'Si': 'fischer2015_t2'}
+            laws[el] = {**law, 'a': law['a'] + sign * sigma}
+            _, _, flags = split_core_mantle(bulk, 1.94e24, 4.03e24, P_eq=P, T_eq=T, exchange=laws)
+            bal = flags['balance']
+            print(f"{el} {sign:+d} sigma ({sigma:.3f}): O {100 * bal['w_O']:.2f}, "
+                  f"Si {100 * bal['w_Si']:.2f}, FeO {bal['oxides_end']['FeO']:.2f}, "
+                  f"dIW {bal['dIW_eq']:.2f}")
+    ```
+
 The numerical error is much smaller. Over 309 exchange splits (9 Earth-like points and 300 random planets) the largest `D_residual` is $4 \times 10^{-13}$.
 
 ## Limits
@@ -97,7 +121,7 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 - **Close roots.** 2 or 3 roots between 2 neighbouring points of a group (about $6 \times 10^{-10}$ apart in the logit of the moved Si share, or the group width over 4096) count as 0 or 1: a balance with 3 roots there is taken as 1 root, and a count of 0 is refused.
 - **Near Fe exhaustion.** With O exchanged, the end Fe loses digits and can raise `RuntimeError`.
 - **Memory.** A count stores the kept boxes of 1 level at a time. The largest of 400 random inputs (3.3 $\times 10^{7}$ boxes tested) needs 0.33 GB; a count near the cap of $5 \times 10^{7}$ boxes can need 0.5 to 1.5 GB (extrapolated, not measured).
-- **The start-Fe search.** It follows 1 root and assumes, unproved, that the end metal grows with the start Fe; a law with 3 roots can break this. With a constant $D$ of Si (slope 1), KLB1, 60 GPa, 4000 K, `M_metal` of 0.15 and `M_silicate` of 0.85 Earth masses, the split is refused at the floor of the search, while a start Fe of 1.03 times the end metal gives a balance with 1 root ($\Delta\mathrm{IW} = -0.91$). A scan of the start Fe for each balance with 1 root would remove this refusal.
+- **The start-Fe search.** It follows 1 root and assumes, unproved, that the end metal grows with the start Fe; a law with 3 roots can break this. With a constant $D$ of Si ($\log_{10} D = 0$, slope 1), the O law `fischer2015_t2`, KLB1, 60 GPa, 4000 K, `M_metal` of 0.15 and `M_silicate` of 0.85 Earth masses, the split is refused at the floor of the search, while a start Fe of 1.03 times the end metal gives a balance with 1 root ($\Delta\mathrm{IW} = -0.91$). A scan of the start Fe for each balance with 1 root would remove this refusal.
 
 **Where this is checked.** The [O and Si exchange](../Validation/core_split_exchange.md) page checks each reaction against its polynomial, the limit of a very large silicate, the packaged laws, and a published single stage.
 
