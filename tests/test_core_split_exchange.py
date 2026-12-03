@@ -654,12 +654,13 @@ def test_a_root_count_holds_its_memory_to_chunks_of_boxes():
     assert roots == pytest.approx([7.61566474993741e-4], rel=1e-8)
 
 
-def test_root_groups_are_taken_on_the_logit_of_the_moved_si():
-    """Groups join kept boxes within ROOT_MERGE in the logit of n_Si / SiO2, so 2 roots near
-    full reduction of SiO2 (logit 14 and 30, the same share to 1e-6) stay 2 groups."""
-    groups = core_split._root_groups(np.array([30.0, 14.0, 14.0 + 1e-10]))
-    assert [len(g) for g in groups] == [2, 1]
-    assert groups[1] == [30.0]
+def test_root_groups_are_runs_of_neighbouring_rows_in_logit():
+    """Groups are runs of kept-box centres whose neighbours lie within the gap given, in the
+    logit of n_Si / SiO2: a gap of 1e-8 opens a new group at a limit of 1.5e-9, and 2 roots near
+    full reduction of SiO2 (logit 14 and 30, the same share to 1e-6) stay apart."""
+    groups = core_split._root_groups(np.array([30.0, 14.0 + 1e-8, 14.0, 14.0 + 1e-9]), 1.5e-9)
+    assert [len(g) for g in groups] == [2, 1, 1]
+    assert groups[1] == [14.0 + 1e-8] and groups[2] == [30.0]
 
 
 @pytest.mark.timeout(120)
@@ -683,14 +684,35 @@ def test_root_count_takes_a_flat_single_root():
 
 
 def test_split_refuses_a_lowest_start_fe_with_more_balances():
-    """A constant D of Si (slope 1) at 0.15 M_earth: the lowest start Fe has 3 balances and the
-    search follows 1 root, so another start Fe can give a balance with 1 root. ValueError naming
-    the law, M_metal and the 3 balances, not a metal excess of the silicate alone."""
-    with pytest.raises(ValueError, match=r'Si law .* M_metal 8\.95.*3 roots'):
+    """A constant D of Si (slope 1) at 0.15 M_earth: the start Fe at the floor of the search has
+    3 balances and the search follows 1 root, so another start Fe can give a balance with 1 root
+    (1.03 times the end metal does). ValueError naming the law, M_metal, the floor and the 3
+    balances, not a metal excess of the silicate alone."""
+    floor = r'start Fe at the floor of the search \(1e-9 of the end metal\), 8\.958e\+14 kg'
+    with pytest.raises(ValueError, match=rf'Si law .* M_metal 8\.95.*{floor}.*3 roots'):
         split_core_mantle(
             {}, 0.15 * M_earth, 0.85 * M_earth,
             exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
         )  # fmt: skip
+
+
+def test_a_root_count_past_its_cap_at_the_search_floor_is_a_failed_count(monkeypatch):
+    """A count past ROOT_BOXES at the floor of the start-Fe search is a failed count, named with
+    the Si law, not a balance with more roots."""
+    monkeypatch.setattr(core_split, 'ROOT_BOXES', 100)
+    with pytest.raises(ValueError, match=r'Si law .*not settle within 100 boxes') as err:
+        split_core_mantle(
+            {}, 0.15 * M_earth, 0.85 * M_earth,
+            exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
+        )  # fmt: skip
+    assert 'follows 1 root' not in str(err.value)
+
+
+@pytest.mark.parametrize('spec', [5.0, {'element': 'Si'}])
+def test_exchange_refuses_a_law_that_is_not_an_entry_of_its_element(spec):
+    """An O law that is not a dict, or an entry of another element, is a PartitionTableError."""
+    with pytest.raises(metal.PartitionTableError, match="needs a law entry of 'O'"):
+        split_core_mantle({}, M_METAL, M_SIL, exchange={'O': spec})
 
 
 def test_split_names_the_law_p_and_t_of_a_root_count_past_its_cap(monkeypatch):
