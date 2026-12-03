@@ -328,3 +328,60 @@ def test_fischer2015_t2_is_table_2_with_the_ranges_of_its_data(el, coef, ranges,
     assert got == ranges
     assert entry['covariance'][0][0] == var_a
     assert entry['doi'] == '10.1016/j.gca.2015.06.026'
+
+
+# --- a mole-basis D law of Si (log10 K_D = log10 D + dIW) ----------------------------------
+
+SI_D = {
+    **metal.get_law('Si', 'fischer2015_t2'),
+    'form': 'log10_linear', 'quantity': 'D', 'silicate_basis': 'single_cation',
+    'a': -1.0, 'b': 0.0, 'c': 0.0, 'd': 0.0, 'e': 0.0, 'covariance': [],
+}  # fmt: skip
+
+
+def test_a_mole_basis_D_law_of_si_loads_and_other_d_forms_are_refused():
+    """A log10_linear D law of Si on the mole basis over single cations is a valid Si law of a
+    table; a mass basis, an e term and an eps term are refused, naming the field."""
+    table = {**metal.load_partition_table(), 'Si': dict(SI_D)}
+    metal.check_partition_table(table, ('Si',))
+    for change, field in (
+        ({'basis': 'mass'}, 'basis'),
+        ({'e': 0.1}, "'e'"),
+        ({'eps': {'O': 1.0}}, 'eps'),
+    ):
+        bad = {**table, 'Si': {**SI_D, **change}}
+        with pytest.raises(metal.PartitionTableError, match=field):
+            metal.check_partition_table(bad, ('Si',))
+
+
+@pytest.mark.parametrize('d_iw', [-3.0, -1.0, 0.5])
+def test_exchange_metal_takes_the_si_D_law_as_K_D_equal_to_D_10_dIW(d_iw):
+    """x_Si of the D law is D x_SiO2 (10^a x_SiO2 at d = 0), the same as an exchange_KD law
+    with log10 K_D = a + dIW at that dIW, to 1e-14; a d term scales D by 10^(d dIW)."""
+    table = metal.load_partition_table()
+    x_d = exchange_metal({**table, 'Si': SI_D}, 60.0, 4000.0, d_iw, elements=('Si',))['Si']
+    k_form = {**table['Si'], 'a': -1.0 + d_iw, 'b': 0.0, 'c': 0.0}
+    x_k = exchange_metal({**table, 'Si': k_form}, 60.0, 4000.0, d_iw, elements=('Si',))['Si']
+    assert x_d == pytest.approx(x_k, rel=1e-14)
+    assert x_d == pytest.approx(0.1 * cation_fraction(KLB1, 'SiO2'), rel=1e-14)
+    tilted = exchange_metal(
+        {**table, 'Si': {**SI_D, 'd': 0.5}}, 60.0, 4000.0, d_iw, elements=('Si',)
+    )
+    assert tilted['Si'] == pytest.approx(x_d * 10 ** (0.5 * d_iw), rel=1e-14)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('d', [0.0, -0.4])
+def test_exchange_split_with_a_si_D_law_meets_D_at_its_own_dIW(d):
+    """With the Si D law, the split ends where x_Si / x_SiO2 = D(dIW_eq) = 10^(a + d dIW_eq)
+    (to 1e-10 in log10) and Fe, O and Si close; the d term moves the end state."""
+    _, _, flags = split_core_mantle(
+        {}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'd': d}}
+    )
+    bal = flags['balance']
+    x_sio2 = cation_fraction(bal['oxides_end'], 'SiO2')
+    w = {'O': bal['w_O'], 'Si': bal['w_Si']}
+    total, n = metal._metal_moles(w)
+    x_si = n['Si'] / total
+    assert math.log10(x_si / x_sio2) == pytest.approx(-1.0 + d * bal['dIW_eq'], abs=1e-10)
+    assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
