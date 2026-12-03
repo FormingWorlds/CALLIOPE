@@ -8,7 +8,7 @@ Validation here means that we run the code on a case where another source gives 
 The right answer comes from a polynomial that follows from mass balance, from the open form of the same law, or from a published table.
 If this part of the code is wrong, the core gets the wrong O and Si, and the mantle the wrong FeO and the wrong redox state $\Delta\mathrm{IW}$.
 Each case below says why the check exists, what it tests, how we know the right answer and why it matters; the box "Test details" gives the reference, the tolerance, the test id and the command.
-The last case, the single stage of Siebert et al. (2012), is a report case: it has no right answer against the values of Siebert et al. (2012); its test pins the ledgers and the bounds of the end state, and it records how the closed balance differs from a published model.
+The last case, the single stage of Siebert et al. (2012), is a report case: its test checks that the ledgers close to 1e-12 and that the end state stays on one side of the values of Siebert et al. (2012), end FeO above 8 wt% and dIW above IW-2.3, with no match to them as the right answer; it records how the closed balance differs from a published model.
 
 **Terms used on this page.**
 

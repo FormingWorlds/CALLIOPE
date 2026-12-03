@@ -842,7 +842,10 @@ def test_a_root_count_past_its_cap_at_the_search_floor_is_a_failed_count(monkeyp
     """A count past ROOT_BOXES at the floor of the start-Fe search is a failed count, named with
     the Si law, not a balance with more roots."""
     monkeypatch.setattr(core_split, 'ROOT_BOXES', 100)
-    with pytest.raises(ValueError, match=r'Si law .*not settle within 100 boxes') as err:
+    floor = r'floor of the search \(1e-9 of the end Fe-O-Si metal\), 8\.958e\+14 kg'
+    with pytest.raises(
+        ValueError, match=rf'Si law .* M_metal 8\.95.*{floor}.*not settle within 100 boxes'
+    ) as err:
         split_core_mantle(
             {}, 0.15 * M_earth, 0.85 * M_earth,
             exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},

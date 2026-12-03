@@ -45,7 +45,7 @@ The code searches this start Fe from $10^{-9}$ of the end Fe-O-Si metal up to th
 2. It bisects, on a log scale, to the lowest start Fe with a balance, to a relative $10^{-9}$.
 3. It takes the end metal to grow with the start Fe, and finds the start Fe that gives the end metal.
 
-The split raises `ValueError` when the lowest start Fe with a balance already ends above the end metal (at the bottom of the search, the silicate alone reduces to more metal than `M_metal`), and when no start Fe up to the top of the search reaches it. With a balance that can have 3 roots (below), the search follows the root the solver finds at each start Fe. Where the lowest start Fe ends above the end metal and the count of its balance finds 0 roots or more than 1 root, the split raises `ValueError` as a failed root count instead; with more than 1 root, another start Fe can give a balance with 1 root.
+The split raises `ValueError` when the lowest start Fe with a balance already ends above the end metal (at the bottom of the search, the silicate alone reduces to more metal than `M_metal`), and when no start Fe up to the top of the search reaches it. With a balance that can have 3 roots (below), the search follows the root the solver finds at each start Fe. Where the lowest start Fe ends above the end metal and the count of its balance finds 0 roots or more than 1 root, or does not settle within `ROOT_BOXES` boxes, the split raises `ValueError` as a failed root count instead; with more than 1 root, another start Fe can give a balance with 1 root.
 
 ## How the solver finds the balance
 

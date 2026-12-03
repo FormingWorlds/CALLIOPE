@@ -11,9 +11,9 @@ The table below lists every tested case once, so you can find a case and open it
 
 **How the case pages are laid out.** On each page, every case says why the check exists, what it tests, how we know the right answer and why it matters, with the test details in a box. Where a case has worked numbers, a second box gives them.
 
-Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. The one exception is the [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs), a recorded run with no test. The [single stage of Siebert et al. (2012)](core_split_exchange.md#the-single-stage-of-siebert-et-al-2012) is a report case: its test pins the ledgers and the bounds of the end state, with no right answer against the Siebert values. Each page names the test ids and the references of its process.
+Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. The one exception is the [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs), a recorded run with no test. The [single stage of Siebert et al. (2012)](core_split_exchange.md#the-single-stage-of-siebert-et-al-2012) is a report case: its test checks that the ledgers close and that the end state stays on one side of the Siebert values, with no match to them as the right answer. Each page names the test ids and the references of its process.
 
-This command runs every case:
+This command runs every case that has a test:
 
 ```console
 pytest -m reference_pinned tests
