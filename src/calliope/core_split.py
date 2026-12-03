@@ -275,7 +275,7 @@ class _NoRoot(ValueError):
 
 
 ROOT_BOXES = 50_000_000  # boxes the root count may test before it refuses
-ROOT_CHUNK = 1 << 17  # boxes bounded at once, which caps the memory of the bounds
+ROOT_CHUNK = 1 << 13  # boxes bounded at once; a level keeps only its kept boxes
 ROOT_SAMPLES = 4096  # points of the Si miss in one group
 
 
@@ -361,25 +361,31 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
     """
     res = (fe0, units0, feo0, sio20, n_other)
     terms = list(zip(_residual_terms(slope), (lk['O'], lk['Si'])))
+
+    def kept(boxes, h):
+        live = np.ones(len(boxes), bool)
+        b = _bounds(res, boxes[:, 0], boxes[:, 0] + h, boxes[:, 1], boxes[:, 1] + h)
+        for coef, k in terms:
+            lo, hi = _enclose(b, coef, k)
+            live &= (lo <= 1e-9) & (hi >= -1e-9)
+        return boxes[live]
+
     g = np.linspace(-700.0, 700.0, 65)
-    corners = np.stack([v.ravel() for v in np.meshgrid(g[:-1], g[:-1])], 1)
-    h, tested = g[1] - g[0], len(corners)
-    while True:
-        live = np.ones(len(corners), bool)
-        for i in range(0, len(corners), ROOT_CHUNK):
-            c = corners[i : i + ROOT_CHUNK]
-            b = _bounds(res, c[:, 0], c[:, 0] + h, c[:, 1], c[:, 1] + h)
-            for coef, k in terms:
-                lo, hi = _enclose(b, coef, k)
-                live[i : i + ROOT_CHUNK] &= (lo <= 1e-9) & (hi >= -1e-9)
-        corners = corners[live]
-        if not len(corners) or h < 1e-9:
-            break
+    h = g[1] - g[0]
+    corners = kept(np.stack([v.ravel() for v in np.meshgrid(g[:-1], g[:-1])], 1), h)
+    tested = 64 * 64
+    while len(corners) and h >= 1e-9:
         tested += 4 * len(corners)
         if tested > ROOT_BOXES:
             raise _RootCount(f'the root count did not settle within {ROOT_BOXES} boxes')
         h /= 2.0
-        corners = np.concatenate([corners + d for d in ((0, 0), (h, 0), (0, h), (h, h))])
+        nxt, step = [], ROOT_CHUNK // 4  # children of 1 chunk of parents at a time
+        for i in range(0, len(corners), step):
+            p = corners[i : i + step]
+            nxt.append(
+                kept(np.concatenate([p + d for d in ((0, 0), (h, 0), (0, h), (h, h))]), h)
+            )
+        corners = np.concatenate(nxt)
     miss = _balance_parts(fe0, units0, feo0, sio20, lk, n_other, slope)[3]
     roots = []
     for group in _root_groups(corners[:, 1] + h / 2.0, 1.5 * h):
