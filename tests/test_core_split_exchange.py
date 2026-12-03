@@ -475,6 +475,8 @@ def test_exchange_split_with_a_si_D_law_of_si4_equals_its_K_D_law():
         assert bal[key] == pytest.approx(splits[1]['balance'][key], rel=1e-12)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_closed_single_stage_against_siebert_2012_report_case(validation_plot, legend_clear):
     """Report case, no tolerance against the data: Fischer et al. 2015 laws at the Siebert et
     al. 2012 single stage (53 GPa, 3600 K; p. 196: 1.3 wt% O and 6 wt% Si at IW-2.3 with 8 wt%

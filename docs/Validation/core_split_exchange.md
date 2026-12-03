@@ -8,7 +8,7 @@ Validation here means that we run the code on a case where another source gives 
 The right answer comes from a polynomial that follows from mass balance, from the open form of the same law, or from a published table.
 If this part of the code is wrong, the core gets the wrong O and Si, and the mantle the wrong FeO and the wrong redox state $\Delta\mathrm{IW}$.
 Each case below says why the check exists, what it tests, how we know the right answer and why it matters; the box "Test details" gives the reference, the tolerance, the test id and the command.
-The last case, the single stage of Siebert et al. (2012), is a report case: it has no right answer and records how the closed balance differs from a published model.
+The last case, the single stage of Siebert et al. (2012), is a report case: it has no right answer against the values of Siebert et al. (2012); its test pins the ledgers and the bounds of the end state, and it records how the closed balance differs from a published model.
 
 **Terms used on this page.**
 
@@ -63,10 +63,10 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 
 **Why it matters.** The Si reaction is the step that oxidises the mantle during core formation: it adds FeO to the silicate and raises $\Delta\mathrm{IW}$.
 
-![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above it below log10 K_D(Si) of -0.1 and below it at 0](../assets/validation/core_split_exchange_si_quartic.svg#only-light){ width="80%" }
-![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above it below log10 K_D(Si) of -0.1 and below it at 0](../assets/validation/core_split_exchange_si_quartic_dark.svg#only-dark){ width="80%" }
+![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above it up to log10 K_D(Si) of -0.097 and below it from there to 0](../assets/validation/core_split_exchange_si_quartic.svg#only-light){ width="80%" }
+![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above it up to log10 K_D(Si) of -0.097 and below it from there to 0](../assets/validation/core_split_exchange_si_quartic_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is $\log_{10} K_\mathrm{D}(\mathrm{Si})$ and the y-axis the Si mole fraction of the metal, on a log scale. The line is the root of the quartic and the round points are the balance of CALLIOPE. The dashed line is the Si mole fraction of a reaction with 1 Fe per Si, shown for contrast: it lies above the quartic below $\log_{10} K_\mathrm{D}(\mathrm{Si}) = -0.1$ and below it from there to 0. The square is the Fischer et al. (2015) value at 60 GPa and 4000 K. A pass means that the points lie on the line.
+**How to read the plot.** The x-axis is $\log_{10} K_\mathrm{D}(\mathrm{Si})$ and the y-axis the Si mole fraction of the metal, on a log scale. The line is the root of the quartic and the round points are the balance of CALLIOPE. The dashed line is the Si mole fraction of a reaction with 1 Fe per Si, shown for contrast: it lies above the quartic up to $\log_{10} K_\mathrm{D}(\mathrm{Si}) = -0.097$ and below it from there to 0. The square is the Fischer et al. (2015) value at 60 GPa and 4000 K. A pass means that the points lie on the line.
 
 ??? info "Test details"
     - Reference: the quartic above, from the mass balance of Fe, O and Si, Eq. 6 of Rubie et al. (2015) and $K_\mathrm{D}(\mathrm{Si})$ of Fischer et al. (2015), p. 182.
@@ -141,7 +141,7 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 ??? info "Test details"
     - Reference: Siebert et al. (2012), pp. 195-196 (report only, no tolerance against the data).
     - Tolerance: the Fe, O and Si ledgers close to 1e-12; the end FeO stays above 8 wt% and $\Delta\mathrm{IW}$ above -2.3; the metal O rises and the metal Si falls with the start FeO.
-    - Test id: `tests/test_core_split_exchange.py::test_closed_single_stage_against_siebert_2012_report_case` (unit tier, report case without the `reference_pinned` marker)
+    - Test id: `tests/test_core_split_exchange.py::test_closed_single_stage_against_siebert_2012_report_case` (unit tier)
     - Command: `pytest tests/test_core_split_exchange.py -k siebert`
 
 [^cite-fischer2015]: R. A. Fischer, Y. Nakajima, A. J. Campbell, D. J. Frost, D. Harries, F. Langenhorst, N. Miyajima, K. Pollok, D. C. Rubie, *[High pressure metal-silicate partitioning of Ni, Co, V, Cr, Si, and O](https://doi.org/10.1016/j.gca.2015.06.026)*, Geochimica et Cosmochimica Acta, 167, 177-194, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.167..177F/abstract).

@@ -11,7 +11,7 @@ The table below lists every tested case once, so you can find a case and open it
 
 **How the case pages are laid out.** On each page, every case says why the check exists, what it tests, how we know the right answer and why it matters, with the test details in a box. Where a case has worked numbers, a second box gives them.
 
-Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. The exceptions are the [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs), a recorded run with no test, and the [single stage of Siebert et al. (2012)](core_split_exchange.md#the-single-stage-of-siebert-et-al-2012), a report case with no right answer whose test has no marker. Each page names the test ids and the references of its process.
+Each case is a test that has the `reference_pinned` marker, so the CI fails when the code leaves its tolerance. The one exception is the [sweep of random inputs](metal.md#core-and-mantle-split-over-random-inputs), a recorded run with no test. The [single stage of Siebert et al. (2012)](core_split_exchange.md#the-single-stage-of-siebert-et-al-2012) is a report case: its test pins the ledgers and the bounds of the end state, with no right answer against the Siebert values. Each page names the test ids and the references of its process.
 
 This command runs every case:
 
@@ -50,7 +50,7 @@ pytest -m reference_pinned tests
 | [O and Si exchange](core_split_exchange.md#si-moved-by-the-si-exchange-alone) | Si moved by the Si exchange alone | `tests/test_core_split_exchange.py::test_si_only_balance_is_the_root_of_its_quartic` | quartic from the Fe, O and Si mass balance (analytical), Rubie et al. (2015)[^cite-rubie2015] Eq. 6 | unit tier; plot pair |
 | [O and Si exchange](core_split_exchange.md#a-very-large-silicate-gives-the-open-form) | A very large silicate gives the open form | `tests/test_core_split_exchange.py::test_a_large_silicate_gives_the_open_buffer_form` | open form of the O law (analytical limit) | unit tier; plot pair |
 | [O and Si exchange](core_split_exchange.md#the-packaged-o-and-si-laws) | The packaged O and Si laws | `tests/test_core_split_exchange.py::test_fischer2015_t2_is_table_2_with_the_ranges_of_its_data` | Fischer et al. (2015)[^cite-fischer2015], Table 2 and supplement Tables A3, A7, A8 | unit tier; plot pair |
-| [O and Si exchange](core_split_exchange.md#the-single-stage-of-siebert-et-al-2012) | Single stage of Siebert et al. (2012)[^cite-siebert2012], report case without a right answer | `tests/test_core_split_exchange.py::test_closed_single_stage_against_siebert_2012_report_case` | Siebert et al. (2012)[^cite-siebert2012], pp. 195-196 | unit tier; plot pair |
+| [O and Si exchange](core_split_exchange.md#the-single-stage-of-siebert-et-al-2012) | Single stage of Siebert et al. (2012)[^cite-siebert2012], report case: no right answer against the Siebert values | `tests/test_core_split_exchange.py::test_closed_single_stage_against_siebert_2012_report_case` | Siebert et al. (2012)[^cite-siebert2012], pp. 195-196 | unit tier; plot pair |
 | [Structure](structure.md) | Earth core mass fraction | `tests/test_structure.py::test_calculate_mantle_mass_recovers_wang_2018_earth_core_fraction` | Wang et al. (2018)[^cite-wang2018] | unit tier; plot pair |
 
 The CI job of the pull requests runs the unit and smoke tiers. The nightly workflow runs all tiers, and its cross-code job installs atmodeller and runs `tests/test_cross_code_consistency.py`. That file also holds `test_required_env_guards`, which has the marker of the file but checks only the `CHEM_CROSS_CODE_REQUIRED` setting.
@@ -63,7 +63,6 @@ A case with a plot pair shows the tested values against their reference in a lig
 pytest -m reference_pinned tests --validation-plots
 ```
 
-The report case of Siebert et al. (2012) has no marker, so `pytest tests/test_core_split_exchange.py -k siebert --validation-plots` writes its pair.
 Without `--validation-plots` the tests write nothing: each compares the data of its plot with the committed pair, and a missing or stale file fails the test.
 
 [^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: a revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
