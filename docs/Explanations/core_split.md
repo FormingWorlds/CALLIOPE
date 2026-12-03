@@ -80,7 +80,7 @@ The split evaluates each law at the given point. It does not move the point to t
 | `flags['metal']['S_over_Fe']` | S to Fe mole ratio of the metal | none |
 | `flags['metal']['beyond_FeS']` | 1 when the metal holds more S than Fe in moles, past FeS; with other light elements in the metal this happens below $x_\mathrm{S} = 0.5$. A flag only: the split does not clamp the metal | none |
 | `flags['metal']['root_rule']` | 1 when the iron-rich root rule (next section) replaced the first root, else 0 | none |
-| `flags['O']`, `flags['Si']`, `flags['balance']` | with `exchange`: the range flags of the exchange laws, and the end state of the balance ([reference](../Reference/partition_file.md#o-and-si-exchange)) | mixed (log10 units, mol, kg per kg; see the reference) |
+| `flags['O']`, `flags['Si']`, `flags['balance']` | with `exchange`: the range flags of the exchange laws, and the end state of the balance ([reference](../Reference/partition_file.md#o-and-si-exchange)) | mixed (see the reference) |
 
 ## How the solver finds the split
 

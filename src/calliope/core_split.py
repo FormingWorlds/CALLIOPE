@@ -401,7 +401,7 @@ def _logit_root(f, what):
 def exchange_balance(
     fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0, count_roots=True
 ):
-    """Closed Fe-O-Si exchange of a metal and a silicate at given P and T.
+    """Closed Fe-O-Si exchange of a metal and a silicate for given log10 K_D.
 
     The reactions FeO(sil) = Fe(met) + O(met) and SiO2(sil) + 2 Fe(met) = Si(met) + 2 FeO(sil)
     move ``n_O`` and ``n_Si`` moles until ``x_O x_Fe / x_FeO = K_O`` and ``x_Si x_FeO^2 /
