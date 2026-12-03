@@ -62,10 +62,10 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 
 **Why it matters.** The Si reaction is the step that oxidises the mantle during core formation: it adds FeO to the silicate and raises $\Delta\mathrm{IW}$.
 
-![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above](../assets/validation/core_split_exchange_si_quartic.svg#only-light){ width="80%" }
-![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above](../assets/validation/core_split_exchange_si_quartic_dark.svg#only-dark){ width="80%" }
+![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above it below log10 K_D(Si) of -0.1 and below it at 0](../assets/validation/core_split_exchange_si_quartic.svg#only-light){ width="80%" }
+![Metal Si mole fraction against log10 K_D(Si): balance points on the quartic, the reaction with 1 Fe per Si above it below log10 K_D(Si) of -0.1 and below it at 0](../assets/validation/core_split_exchange_si_quartic_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is $\log_{10} K_\mathrm{D}(\mathrm{Si})$ and the y-axis the Si mole fraction of the metal, on a log scale. The line is the root of the quartic and the round points are the balance of CALLIOPE. The dashed line is the root of a reaction with 1 Fe per Si, shown for contrast. The square is the Fischer et al. (2015) value at 60 GPa and 4000 K. A pass means that the points lie on the line.
+**How to read the plot.** The x-axis is $\log_{10} K_\mathrm{D}(\mathrm{Si})$ and the y-axis the Si mole fraction of the metal, on a log scale. The line is the root of the quartic and the round points are the balance of CALLIOPE. The dashed line is the Si mole fraction of a reaction with 1 Fe per Si, shown for contrast: it lies above the quartic below $\log_{10} K_\mathrm{D}(\mathrm{Si}) = -0.1$ and below it from there to 0. The square is the Fischer et al. (2015) value at 60 GPa and 4000 K. A pass means that the points lie on the line.
 
 ??? info "Test details"
     - Reference: the quartic above, from the mass balance of Fe, O and Si, Eq. 6 of Rubie et al. (2015) and $K_\mathrm{D}(\mathrm{Si})$ of Fischer et al. (2015), p. 182.

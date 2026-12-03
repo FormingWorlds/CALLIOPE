@@ -185,7 +185,7 @@ def test_si_only_balance_is_the_root_of_its_quartic(validation_plot, legend_clea
         code.append(out['x_Si'])
     k_line = np.linspace(-4.0, 0.0, 25)
     quartic = [(s := _quartic_si(10.0**lk)) / (FE0 - s) for lk in k_line]
-    one_fe = [(s := _one_fe_root(10.0**lk)) / (FE0 - s) for lk in k_line]
+    one_fe = [_one_fe_root(10.0**lk) / FE0 for lk in k_line]  # metal total stays FE0
 
     def figure():
         fig, ax, size = _new_axes()
