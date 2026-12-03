@@ -1,6 +1,6 @@
 # Core and mantle split
 
-When a planet forms its core, the metal takes part of the H, C, N and S with it. This tutorial divides the bulk mass of these elements between the core and the mantle with `calliope.core_split.split_core_mantle`. The split happens once, at one pressure, temperature and redox state: the equilibration point.
+When a planet forms its core, the metal takes part of the H, C, N and S with it. This tutorial divides the bulk mass of these elements between the core and the mantle with `calliope.core_split.split_core_mantle`. The split happens once, at one pressure and one temperature, the equilibration point, and at one redox state. In Steps 1 to 5 you give the redox state; in Step 6 the split computes it.
 
 By the end of it you will:
 
@@ -181,12 +181,12 @@ except ValueError as err:
 dIW is a result of the exchange balance; leave it out with exchange
 ```
 
-An exchange law of your own goes in as an entry, in place of the name: `register_law` takes no O or Si law. `metal.get_law` returns a copy, so you can change it freely. Here the Si law is 0.1 higher in $\log_{10} K_\mathrm{D}$:
+`register_law` does not take O or Si laws, so give your own exchange law as an entry in place of its name. `get_law` returns a copy of the packaged law, so a change to the copy does not change the packaged law. Here the Si law is 0.1 higher in $\log_{10} K_\mathrm{D}$:
 
 ```python
-from calliope import metal
+from calliope.metal import get_law
 
-own_si = metal.get_law('Si', 'fischer2015_t2')
+own_si = get_law('Si', 'fischer2015_t2')
 own_si['a'] += 0.1  # a Si law 0.1 higher in log10 K_D
 laws = {'O': 'fischer2015_t2', 'Si': own_si}
 _, _, flags7 = split_core_mantle(bulk, M_metal, M_silicate, exchange=laws)

@@ -57,7 +57,7 @@ $X_\mathrm{FeO}$ cannot be larger than 1. Above $\Delta\mathrm{IW} = -2\log_{10}
 
 ### The fixed metal elements
 
-`w_fixed` holds the metal mass fractions of O and Si. The split does not change them (see [Limits](#limits)). With `exchange`, the metal takes O and Si from the silicate instead, and $\Delta\mathrm{IW}$ becomes a result ([O and Si exchange](core_split_exchange.md)).
+`w_fixed` holds the metal mass fractions of O and Si. The split does not change them (see [Limits](#limits)). With `exchange`, the metal takes each exchanged element from the silicate instead, and $\Delta\mathrm{IW}$ becomes a result ([O and Si exchange](core_split_exchange.md)). `w_fixed` can still hold an element that is not exchanged, such as Si when only O is exchanged. An exchanged element in `w_fixed` raises `ValueError`.
 
 ### The melt
 
@@ -80,7 +80,7 @@ The split evaluates each law at the given point. It does not move the point to t
 | `flags['metal']['S_over_Fe']` | S to Fe mole ratio of the metal | none |
 | `flags['metal']['beyond_FeS']` | 1 when the metal holds more S than Fe in moles, past FeS; with other light elements in the metal this happens below $x_\mathrm{S} = 0.5$. A flag only: the split does not clamp the metal | none |
 | `flags['metal']['root_rule']` | 1 when the iron-rich root rule (next section) replaced the first root, else 0 | none |
-| `flags['O']`, `flags['Si']`, `flags['balance']` | with `exchange`: the range flags of the exchange laws, and the end state of the balance ([reference](../Reference/partition_file.md#o-and-si-exchange)) | none |
+| `flags['O']`, `flags['Si']`, `flags['balance']` | with `exchange`: the range flags of the exchange laws, and the end state of the balance ([reference](../Reference/partition_file.md#o-and-si-exchange)) | see the reference |
 
 ## How the solver finds the split
 

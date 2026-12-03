@@ -17,7 +17,7 @@ Each case below says why the check exists, what it tests, how we know the right 
 - KLB1, the peridotite silicate that CALLIOPE uses by default (8.1 wt% FeO).
 - $N_0$, $F_0$, $S_0$, $U_0$: the start moles of Fe in the metal, and of FeO, SiO2 and cation units in the silicate.
 - Closed balance: Fe, O and Si move only between the metal and the silicate, so the total of each stays the same.
-- Open form: the O law solved for $x_\mathrm{O}$, $x_\mathrm{O} = K_\mathrm{D}\,10^{\Delta\mathrm{IW}/2}$, with the silicate FeO held at its start value. The O case takes $x_\mathrm{Fe} = 1$ (the start metal); the large-silicate case takes the $x_\mathrm{Fe}$ of the end metal.
+- Open form: the O law solved for $x_\mathrm{O}$ with the silicate FeO held at its start value, $x_\mathrm{O} = K_\mathrm{D}\,X_\mathrm{FeO}/x_\mathrm{Fe}$, which is $K_\mathrm{D}\,10^{\Delta\mathrm{IW}/2}$. The O case takes $x_\mathrm{Fe} = 1$ (the start metal); the large-silicate case takes the $x_\mathrm{Fe}$ of the end metal.
 
 All cases use the metal and silicate masses of an Earth-mass planet with a core mass fraction of 0.325.
 

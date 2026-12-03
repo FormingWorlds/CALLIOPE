@@ -2,7 +2,7 @@
 
 How much O and Si does the metal take from the silicate when the core forms, and how does that change the mantle?
 
-**The short answer.** With `exchange` on, the [core and mantle split](core_split.md) lets the metal take O from the FeO and Si from the SiO2 of the silicate. The Si reaction gives FeO back to the silicate, so the mantle gets more FeO and becomes more oxidised. CALLIOPE solves the closed balance of Fe, O and Si (no Fe, O or Si enters or leaves the metal and silicate together) until 2 exchange laws hold. The metal O and Si, the end silicate and the redox state $\Delta\mathrm{IW}$ are then results, not inputs. For an Earth-mass planet at 60 GPa and 4000 K the metal holds 4.9 wt% O and 7.2 wt% Si, and the mantle FeO rises from 8.1 to 15.4 wt%.
+**The short answer.** With `exchange` on, the [core and mantle split](core_split.md) lets the metal take O from the FeO and Si from the SiO2 of the silicate. The Si reaction gives FeO back to the silicate, so the mantle gets more FeO and becomes more oxidised. CALLIOPE solves the closed balance of Fe, O and Si until 2 exchange laws hold: Fe, O and Si move only between the metal and the silicate, so the total of each stays the same. The metal O and Si, the end silicate and the redox state $\Delta\mathrm{IW}$ are then results, not inputs. For an Earth-mass planet at 60 GPa and 4000 K the metal holds 4.9 wt% O and 7.2 wt% Si, and the mantle FeO rises from 8.1 to 15.4 wt%.
 
 To run it, follow [Step 6 of the core split tutorial](../Tutorials/core_split.md#step-6-let-the-metal-take-o-and-si). Every argument and output is in the [partition file reference](../Reference/partition_file.md#o-and-si-exchange).
 
@@ -39,7 +39,7 @@ The oxides are used as given, not scaled to 100 wt%. A part of the silicate that
 
 ## How the solver finds the balance
 
-The moved O and Si are 2 unknowns. For a given Si, the code finds the O that meets the O law with a bracketed root search. It then finds the Si that meets the Si law, with the O of each try solved again. The bracket of each unknown is the range of moles that can move, from 0 to the whole reservoir that supplies it. Each unknown is written as a share of its bracket, so a reservoir that almost runs out keeps its precision. The miss of each law, in log10, must change sign between the 2 ends of its bracket; when it does not, the code raises `ValueError`.
+The moved O and Si are 2 unknowns. For a given Si, the code finds the O that meets the O law with a bracketed root search. It then finds the Si that meets the Si law, with the O of each try solved again. The bracket of each unknown is the range of moles that can move, from 0 to the whole reservoir that supplies it. Each unknown is written as a share of its bracket, so a reservoir that almost runs out keeps its precision. The miss of each law, in log10, must change sign between the 2 ends of its bracket; when it does not, the code raises `ValueError`. With constant $K_\mathrm{D}$ the balance has 1 root: the 2 laws are the conditions for a minimum of the ideal Gibbs energy, which is convex in the 2 moved amounts. A $K_\mathrm{D}$ of Si that varies with $\Delta\mathrm{IW}$ breaks this when O also exchanges; a constant $D$ of Si can then give 3 roots, so the split refuses it.
 
 The H, C, N and S of the metal change the mole fractions, and the end metal changes their laws. The split therefore repeats the balance inside its fixed point on these elements. After the fixed point, a final balance runs at the returned H, C, N and S. `flags[e]['D_residual']` then measures how well each law of H, C, N and S holds on that metal. The split raises `RuntimeError` when it is above $10^{-9}$.
 
@@ -55,7 +55,7 @@ Both laws are inside the ranges of their data here.
 
 ## How reliable it is
 
-The laws have an uncertainty. Supplement Tables A7 and A8 of Fischer et al. (2015) give the covariance of $a$, $b$ and $c$. At 60 GPa and 4000 K the 1-sigma uncertainty of $\log_{10} K_\mathrm{D}$, from the full covariance, is 0.075 for O and 0.106 for Si. The table shifts $a$ of one law by this amount, so that law moves by 1 sigma at this point. The 1-sigma of $a$ alone is larger (0.42 for O, 0.33 for Si), because $a$, $b$ and $c$ are correlated. The split of the example above changes to:
+The laws have an uncertainty. Supplement Tables A7 and A8 of Fischer et al. (2015) give the covariance of $a$, $b$ and $c$. At 60 GPa and 4000 K the 1-sigma uncertainty of $\log_{10} K_\mathrm{D}$, from the full covariance, is 0.075 for O and 0.106 for Si. Each row of the table below shifts $a$ of one law by this amount, so that law moves by 1 sigma at 60 GPa and 4000 K. The 1-sigma of $a$ alone is larger (0.42 for O, 0.33 for Si), because $a$, $b$ and $c$ are correlated. The split of the example above changes to:
 
 | Law shifted | Metal O (wt%) | Metal Si (wt%) | Silicate FeO (wt%) | $\Delta\mathrm{IW}$ |
 |---|---|---|---|---|
@@ -69,12 +69,10 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 
 ## Limits
 
-Each limit below says what the code does when a value is outside it.
-
 - **Ideal mixing.** The activity coefficients of O and Si are 1, as in the fit of the laws. CALLIOPE does not use the composition terms of Fischer et al. (2015), Section 4.2.
 - **A law outside the range of its data.** The split flags it at $\Delta\mathrm{IW}$ of the result, in `flags['O']` and `flags['Si']`, logs one warning per law in each process, and does not move the point.
-- **A Si law written as $D$.** A mole-basis $D$ law of Si takes the form $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$. It must have no NBO/T term ($e = 0$), no `eps` terms, and $d \cdot$ `dIW_factor` $\le 0$, so that $\log_{10} D$ falls with $\Delta\mathrm{IW}$ (a rising $D$ gives up to 3 roots); otherwise `PartitionTableError` names the field.
-- **End states the split refuses.** `ValueError`: an end FeO cation fraction below $10^{-6}$, where the laws are far outside their data; an end metal iron mass fraction below $10^{-8}$; a silicate that alone reduces to more metal than `M_metal` (at a high $K_\mathrm{D}$), so that no start Fe exists. `RuntimeError`: a law residual above $10^{-10}$ in log10, or a ledger or end mass off by more than $10^{-12}$.
+- **A Si law written as $D$.** A mole-basis $D$ law of Si takes the form $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$. It must have no NBO/T term ($e = 0$), no `eps` terms, and $d \cdot$ `dIW_factor` $\le 0$. With O exchanged it must have $d \cdot$ `dIW_factor` $= -1$, the law of Si$^{4+}$, so that $K_\mathrm{D}$ is constant ([why](#how-the-solver-finds-the-balance)). Otherwise `PartitionTableError` names the field.
+- **States and inputs the split refuses.** `ValueError`: oxides above 100 wt% or with no cation other than Fe and Si; a silicate that alone reduces to more Fe, O and Si than the end metal holds; an end FeO cation fraction below $10^{-6}$ (laws far outside their data); an end metal iron mass fraction below $10^{-8}$. `RuntimeError`: a law residual or a ledger off its tolerance. The [reference](../Reference/partition_file.md#o-and-si-exchange) lists each rule.
 - **One stage.** The balance is one equilibrium of the whole metal with the whole silicate. It does not follow an accretion history. A single stage from a pure Fe metal at Earth-like conditions ends with more FeO in the mantle than the Earth has today (see [the single stage of Siebert et al. (2012)](../Validation/core_split_exchange.md#the-single-stage-of-siebert-et-al-2012)[^cite-siebert2012]).
 - **The new silicate stays in CALLIOPE.** The end silicate is a result of the split only. A structure model that uses its own mantle composition, such as the MgSiO3 mantle of Zalmoxis, does not see the change of FeO.
 
