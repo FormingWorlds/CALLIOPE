@@ -17,8 +17,9 @@ import numpy as np
 import pytest
 from numpy.polynomial import Polynomial
 
+from calliope import metal
 from calliope.constants import M_earth
-from calliope.core_split import exchange_balance
+from calliope.core_split import exchange_balance, split_core_mantle
 from calliope.metal import KLB1, _mass, cation_fraction, exchange_metal, silicate_units_per_kg
 
 hypothesis = pytest.importorskip('hypothesis')
@@ -206,3 +207,100 @@ def test_joint_balance_meets_both_laws_and_closes_the_ledger(lk_o, lk_si, feo_fr
     assert math.log10(out['x_O'] * out['x_Fe'] / out['x_FeO']) == pytest.approx(lk_o, abs=1e-10)
     lhs = math.log10(out['x_Si'] * out['x_FeO'] ** 2 / (out['x_SiO2'] * out['x_Fe'] ** 2))
     assert lhs == pytest.approx(lk_si, abs=1e-10)
+
+
+# --- the balance inside split_core_mantle --------------------------------------------------
+
+M_METAL, M_SIL = 0.325 * M_earth, 0.675 * M_earth
+BULK = {'H': 1.5e20, 'C': 1.5e19, 'N': 8.0e18, 'S': 8.0e20}
+FISCHER = {'O': 'fischer2015_t2', 'Si': 'fischer2015_t2'}
+
+
+def _x_fe(w):
+    """x'_Fe of a metal of mass fractions w (H and C left out of the basis)."""
+    total, n = metal._metal_moles(w, exclude=('H', 'C'))
+    return (total - sum(n.values())) / total
+
+
+@pytest.mark.physics_invariant
+def test_exchange_split_keeps_the_metal_mass_and_closes_every_ledger():
+    """Fischer laws, KLB1 silicate, Earth-like metal and volatiles at 60 GPa and 4000 K.
+
+    The end metal (Fe, O and Si of the moved moles plus the volatile core masses) is M_metal
+    and the end silicate is M_silicate, both to 1e-12; Fe, O and Si close to 1e-12; both laws
+    hold to 1e-10; dIW_eq is 2 log10(x_FeO / x'_Fe) of the returned silicate and metal; the
+    volatile ledger holds and both exchange laws are in range at this point.
+    """
+    core, mantle, flags = split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
+    bal = flags['balance']
+    m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
+    fe_end = bal['M_metal_start'] / m_fe + bal['n_O'] - 2 * bal['n_Si']
+    metal_end = fe_end * m_fe + bal['n_O'] * m_o + bal['n_Si'] * m_si + sum(core.values())
+    assert metal_end == pytest.approx(M_METAL, rel=1e-12)
+    sil_end = (
+        bal['M_silicate_start'] - bal['n_O'] * (m_fe + m_o) + bal['n_Si'] * (2 * m_fe - m_si)
+    )
+    assert sil_end == pytest.approx(M_SIL, rel=1e-12)
+    assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+    assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= 1e-10
+    assert bal['w_O'] == pytest.approx(bal['n_O'] * m_o / M_METAL, rel=1e-14)
+    w = {**{el: core[el] / M_METAL for el in BULK}, 'O': bal['w_O'], 'Si': bal['w_Si']}
+    x_feo = cation_fraction(bal['oxides_end'], 'FeO')
+    assert bal['dIW_eq'] == pytest.approx(2 * math.log10(x_feo / _x_fe(w)), abs=1e-12)
+    assert bal['oxides_end']['FeO'] > KLB1['FeO']  # the Si exchange makes FeO (plan 9, V-S13)
+    for el, m in BULK.items():
+        assert core[el] + mantle[el] == pytest.approx(m, rel=1e-12)
+    assert flags['O']['out_of_range'] == 0 and flags['Si']['out_of_range'] == 0
+
+
+@pytest.mark.physics_invariant
+def test_exchange_split_without_volatiles_is_the_balance_of_its_start_reservoirs():
+    """With no volatile the split solves the balance of its start metal and silicate: the same
+    n_O and n_Si as exchange_balance on those reservoirs, to 1e-12."""
+    _, _, flags = split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER)
+    bal = flags['balance']
+    units0 = silicate_units_per_kg(KLB1) * bal['M_silicate_start']
+    ref = exchange_balance(
+        bal['M_metal_start'] / _mass('Fe'),
+        units0,
+        cation_fraction(KLB1, 'FeO') * units0,
+        cation_fraction(KLB1, 'SiO2') * units0,
+        {'O': LOG10_K_O, 'Si': LOG10_K_SI},
+    )
+    assert bal['n_O'] == pytest.approx(ref['n_O'], rel=1e-12)
+    assert bal['n_Si'] == pytest.approx(ref['n_Si'], rel=1e-12)
+    assert bal['dIW_eq'] == pytest.approx(ref['dIW'], abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ('kwargs', 'match'),
+    [
+        ({'exchange': FISCHER, 'dIW': -2.0}, 'dIW is a result of the exchange balance'),
+        ({}, 'dIW is required without exchange'),
+        ({'exchange': FISCHER, 'w_fixed': {'O': 0.01}}, "w_fixed names 'O'"),
+        ({'exchange': {'S': 'suer2023_line'}}, "exchange takes 'O' and 'Si'"),
+        ({'exchange': {}}, "exchange takes 'O' and 'Si'"),
+        ({'exchange': ['O']}, "exchange takes 'O' and 'Si'"),
+    ],
+    ids=['dIW given', 'no dIW', 'O in w_fixed', 'S exchanged', 'empty', 'list'],
+)
+def test_exchange_inputs_outside_their_domain_are_refused(kwargs, match):
+    """Each refusal names its input; the same call with the input left out is taken."""
+    with pytest.raises(ValueError, match=match):
+        split_core_mantle(BULK, M_METAL, M_SIL, **kwargs)
+
+
+def test_exchange_with_a_D_law_of_another_element_or_no_metal_is_refused():
+    """A law that is not an exchange law of its element, and a metal of 0 kg, are refused."""
+    with pytest.raises(metal.PartitionTableError, match='exchange'):
+        split_core_mantle(BULK, M_METAL, M_SIL, exchange={'O': 'tagawa2021_eq2'})
+    with pytest.raises(ValueError, match='M_metal must be > 0 with exchange'):
+        split_core_mantle(BULK, 0.0, M_SIL, exchange=FISCHER)
+
+
+def test_end_silicate_feo_below_the_floor_is_refused():
+    """A silicate with 1e-4 wt% FeO and K_O = 10^4 leaves x_FeO below FEO_FLOOR: refused."""
+    oxides = {**KLB1, 'FeO': 1e-4, 'MgO': KLB1['MgO'] + KLB1['FeO'] - 1e-4}
+    entry = {**metal.get_law('O', 'fischer2015_t2'), 'a': 4.0, 'b': 0.0, 'c': 0.0}
+    with pytest.raises(ValueError, match='FEO_FLOOR'):
+        split_core_mantle({}, M_METAL, M_SIL, exchange={'O': entry}, oxides=oxides)
