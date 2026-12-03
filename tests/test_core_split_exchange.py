@@ -644,6 +644,17 @@ def test_a_silicate_that_reduces_to_more_metal_than_m_metal_is_refused():
         )
 
 
+def test_si_only_split_with_no_balance_below_an_end_metal_above_m_metal_is_refused():
+    """Si alone with a D law of slope 1 (a = 0, d = 0) and S 0.9 in the metal: a small start Fe
+    has no balance, and the lowest start Fe with one already ends above M_metal. The error
+    names that start Fe, not a reduction of the silicate."""
+    with pytest.raises(ValueError, match='no start Fe below') as err:
+        split_core_mantle(
+            {}, M_METAL, M_SIL, exchange={'Si': {**SI_D, 'a': 0.0}}, w_fixed={'S': 0.9}
+        )
+    assert 'reduces' not in str(err.value)
+
+
 def test_exchange_balance_refuses_more_feo_and_sio2_than_silicate_units():
     """FeO and SiO2 are part of the silicate cation units, so their sum cannot exceed units0."""
     with pytest.raises(ValueError, match='units0'):
@@ -698,17 +709,44 @@ def test_an_exchange_that_leaves_too_little_iron_is_refused(monkeypatch):
     ('oxides', 'match'),
     [
         ({'FeO': 30.0, 'SiO2': 70.0}, 'a cation other than Fe and Si'),
+        ({'FeO': 30.0, 'SiO2': 69.0, 'MgO': 1e-15}, 'a cation other than Fe and Si'),
         ({ox: 2.0 * wt for ox, wt in KLB1.items()}, 'sum to'),
         ({**KLB1, 'XyZ': 1.0}, "'XyZ'"),
         (None, 'oxides must be a dict'),
     ],
-    ids=['FeO and SiO2 only', 'sum above 100', 'unknown oxide', 'None'],
+    ids=['FeO and SiO2 only', 'trace MgO', 'sum above 100', 'unknown oxide', 'None'],
 )
 def test_exchange_with_a_silicate_it_cannot_close_is_refused(oxides, match):
     """With exchange, the oxides sum to at most 100 wt%, name known oxides, and hold a cation
-    other than Fe and Si (else the cation units can reach 0 when all FeO and SiO2 move)."""
+    other than Fe and Si above 1e-12 of the cation units (else the units can reach 0 when
+    all FeO and SiO2 move)."""
     with pytest.raises(ValueError, match=match):
         split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER, oxides=oxides)
+
+
+def test_exchange_with_oxides_scaled_to_100_wt_percent_is_split():
+    """KLB1 scaled to a sum of 100 wt% (to round-off) is at the limit of the sum rule and
+    splits with closed ledgers."""
+    oxides = {ox: wt * 100.0 / sum(KLB1.values()) for ox, wt in KLB1.items()}
+    bal = split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER, oxides=oxides)[2]['balance']
+    assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+    assert bal['w_O'] > 0.0 and bal['w_Si'] > 0.0
+
+
+@pytest.mark.parametrize('log10_k', [None, 5, ['O']], ids=['None', 'int', 'list'])
+def test_exchange_balance_refuses_a_log10_k_that_is_not_a_dict(log10_k):
+    """log10_k maps 'O' and/or 'Si' to log10 K_D; another type is a ValueError."""
+    with pytest.raises(ValueError, match='log10_k must map'):
+        exchange_balance(1.0, 1.0, 0.1, 0.2, log10_k, 0.0, 0.5)
+
+
+@pytest.mark.parametrize('slope', [0.5, 1.5])
+def test_o_only_balance_does_not_read_the_si_slope(slope):
+    """With O alone the Si slope takes no part: any slope gives the balance of slope 0."""
+    ref = exchange_balance(1.0, 1.0, 0.1, 0.2, {'O': 0.0})
+    out = exchange_balance(1.0, 1.0, 0.1, 0.2, {'O': 0.0}, 0.0, slope)
+    assert out == ref
+    assert out['n_Si'] == 0.0
 
 
 def test_exchange_balance_refuses_a_silicate_of_feo_and_sio2_only():
@@ -724,7 +762,39 @@ def test_no_start_fe_up_to_the_total_gives_the_end_metal():
         split_core_mantle({}, 1e12, 1.0, exchange=FISCHER)
 
 
-@settings(max_examples=40, deadline=None)
+def test_no_start_fe_with_an_exchange_balance_is_refused(monkeypatch):
+    """When the balance has no root at any start Fe of the bracket, the split says so."""
+
+    def no_root(f, what):
+        raise core_split._NoRoot(what)
+
+    monkeypatch.setattr(core_split, '_logit_root', no_root)
+    with pytest.raises(ValueError, match='gives an exchange balance'):
+        split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER)
+
+
+def _si_sign_changes(args, log10_k, other=0.0, slope=0.0):
+    """Sign changes of the Si residual of exchange_balance(*args) on a 240-point logit grid,
+    and the balance."""
+    seen = []
+    root = core_split._logit_root
+
+    def scan(f, what):
+        if what == 'the Si residual':
+            v = np.concatenate(
+                [[-700.0, -200.0], np.linspace(-40.0, 40.0, 236), [200.0, 700.0]]
+            )
+            r = np.sign([f(*core_split._split(x)) for x in v])
+            seen.append(int(np.sum(r[1:] != r[:-1])))
+        return root(f, what)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(core_split, '_logit_root', scan)
+        bal = exchange_balance(*args, log10_k, other, slope)
+    return seen, bal
+
+
+@settings(max_examples=40, derandomize=True, deadline=None)
 @given(
     log_k_o=st.floats(-5.0, 2.0),
     log_k_si=st.floats(-6.0, 2.0),
@@ -738,26 +808,8 @@ def test_with_constant_K_D_the_si_residual_has_one_root(
 ):
     """At constant K_D (slope 0) the Si residual of the O and Si balance changes sign once over
     its bracket (a 240-point logit grid), for any reservoirs, K_D and other metal."""
-    seen = []
-    root = core_split._logit_root
-
-    def scan(f, what):
-        if what == 'the Si residual':
-            v = np.concatenate(
-                [[-700.0, -200.0], np.linspace(-40.0, 40.0, 236), [200.0, 700.0]]
-            )
-            r = np.sign([f(*core_split._split(x)) for x in v])
-            seen.append(int(np.sum(r[1:] != r[:-1])))
-        return root(f, what)
-
     other = 0.0 if log_other is None else 10.0**log_other
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(core_split, '_logit_root', scan)
-        try:
-            exchange_balance(
-                10.0**log_fe, 1.0, 10.0**log_feo, sio2, {'O': log_k_o, 'Si': log_k_si}, other
-            )
-        except ValueError:
-            pass
-    assert seen
-    assert seen[0] <= 1
+    args = (10.0**log_fe, 1.0, 10.0**log_feo, sio2)
+    seen, bal = _si_sign_changes(args, {'O': log_k_o, 'Si': log_k_si}, other)
+    assert seen == [1]
+    assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= core_split.BALANCE_TOL
