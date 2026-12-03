@@ -275,13 +275,16 @@ class _NoRoot(ValueError):
 
 
 ROOT_BOXES = 50_000_000  # boxes the root count may test before it refuses
-ROOT_MERGE = 1e-6  # kept boxes closer than this in logit(n_Si / SiO2) join one group
-ROOT_CHUNK = 1 << 17  # boxes bounded at once, which caps the memory of a count
+ROOT_CHUNK = 1 << 17  # boxes bounded at once, which caps the memory of the bounds
 ROOT_SAMPLES = 4096  # points of the Si miss in one group
 
 
 class _RootCount(ValueError):
     """A root count that finds more than 1 root or does not settle."""
+
+
+class _ManyRoots(_RootCount):
+    """A root count that finds more than 1 root."""
 
 
 def _shares(v):
@@ -350,10 +353,11 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
 
     Boxes in (x, y) of _bounds, each from -700 to 700, are split in 4 until a residual bound
     excludes 0 (no root in the box) or the box side is below 1e-9, ROOT_CHUNK boxes at a time.
-    A root lies in a kept box. Kept boxes join groups (_root_groups); in each group the roots
-    are the sign changes of the Si miss along n_Si, with n_O from the O law, at up to
-    ROOT_SAMPLES box centres, so 2 roots closer than the spacing of those centres (at most 1e-9
-    in logit, or the group width over ROOT_SAMPLES) count as 0 or 1. _RootCount past ROOT_BOXES.
+    A root lies in a kept box. Kept boxes in neighbouring rows of y form groups (_root_groups);
+    in each group the roots are the sign changes of the Si miss along n_Si, with n_O from the O
+    law, at up to ROOT_SAMPLES box centres and 1 box side outside each end. 2 roots between the
+    same 2 points (6.4e-10 apart in y, or the group width over ROOT_SAMPLES) count as 0.
+    _RootCount past ROOT_BOXES.
     """
     res = (fe0, units0, feo0, sio20, n_other)
     terms = list(zip(_residual_terms(slope), (lk['O'], lk['Si'])))
@@ -378,7 +382,7 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
         corners = np.concatenate([corners + d for d in ((0, 0), (h, 0), (0, h), (h, h))])
     miss = _balance_parts(fe0, units0, feo0, sio20, lk, n_other, slope)[3]
     roots = []
-    for group in _root_groups(corners[:, 1] + h / 2.0):
+    for group in _root_groups(corners[:, 1] + h / 2.0, 1.5 * h):
         ys = np.unique(group)
         ys = ys[np.linspace(0, len(ys) - 1, min(len(ys), ROOT_SAMPLES)).astype(int)]
         ys = np.concatenate([[ys[0] - h], ys, [ys[-1] + h]])
@@ -389,11 +393,11 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
     return roots
 
 
-def _root_groups(ys):
-    """Sorted logit values in groups whose neighbours lie within ROOT_MERGE."""
+def _root_groups(ys, gap):
+    """Sorted logit values in groups whose neighbours lie within ``gap``."""
     groups = []
     for v in np.sort(ys):
-        if groups and v - groups[-1][-1] <= ROOT_MERGE:
+        if groups and v - groups[-1][-1] <= gap:
             groups[-1].append(float(v))
         else:
             groups.append([float(v)])
@@ -536,7 +540,7 @@ def exchange_balance(
         roots = _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope)
         if len(roots) > 1:
             listed = ', '.join(f'{r:.6g}' for r in roots)
-            raise _RootCount(f'the balance has {len(roots)} roots, n_Si / SiO2 = {listed}')
+            raise _ManyRoots(f'the balance has {len(roots)} roots, n_Si / SiO2 = {listed}')
     residuals, inner, outer, res_si = _balance_parts(
         fe0, units0, feo0, sio20, lk, n_other, slope
     )
@@ -596,7 +600,7 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
     the start Fe. ``count`` counts the roots of the returned balance only; the search takes the
     root the solver finds. Raises ValueError when no start Fe gives that end metal, or when the
     lowest start Fe with a balance already ends above it; there, with 2 elements and a slope
-    other than 0, _RootCount when that balance has more than 1 root.
+    other than 0, _ManyRoots when that balance has more than 1 root.
     """
     m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
     target = m_metal * (1.0 - sum(w_other.values()))
@@ -636,11 +640,16 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
         if len(lk) == 2 and slope != 0.0:  # the probe took 1 root; others may lie below target
             try:
                 solve(a, True)
-            except _RootCount as err:
-                raise _RootCount(
-                    f'for M_metal {m_metal:.6g} kg the lowest start Fe with a balance is {a:.6g} '
-                    f'kg, where {err}; the search follows 1 root, so another start Fe can give a '
-                    'balance with 1 root'
+            except _ManyRoots as err:
+                at = (
+                    f'the lowest start Fe with a balance, {a:.6g} kg,'
+                    if lo > 0.0
+                    else 'the start Fe at the floor of the search (1e-9 of the end metal), '
+                    f'{a:.6g} kg,'
+                )
+                raise _ManyRoots(
+                    f'for M_metal {m_metal:.6g} kg {at} ends above it and {err}; the search '
+                    'follows 1 root, so another start Fe can give a balance with 1 root'
                 ) from err
         cause = (
             f'no start Fe below {a:.6g} kg has an exchange balance, and that start Fe'
