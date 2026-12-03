@@ -675,7 +675,7 @@ def test_root_count_separates_the_close_pair_below_a_fold():
 
 def test_root_count_takes_a_flat_single_root():
     """At slope 0.50592 the Si miss of the canary reservoirs is flat at its 1 root (an
-    inflection, 4e-3 per unit logit): the count gives that root, equal to an independent
+    inflection, 2e-3 per unit logit): the count gives that root, equal to an independent
     40-digit solution to 1e-8, and the balance solves."""
     args = (0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.680837}, 0.0, 0.50592)
     assert core_split._count_roots(*args) == pytest.approx([0.129607520015125], rel=1e-8)

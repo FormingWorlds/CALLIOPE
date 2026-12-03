@@ -504,8 +504,7 @@ def exchange_balance(
     ------
     ValueError
         An input outside its domain, a residual with no sign change in its bracket, a balance
-        with more than 1 root (listed as n_Si / SiO2), or a root count that cannot resolve
-        its roots or goes past ROOT_BOXES.
+        with more than 1 root (listed as n_Si / SiO2), or a root count past ROOT_BOXES.
     RuntimeError
         An equation residual above BALANCE_TOL at the root.
 
@@ -596,7 +595,8 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
     with a balance (decade steps, then bisection to 1e-9). The end metal is taken to rise with
     the start Fe. ``count`` counts the roots of the returned balance only; the search takes the
     root the solver finds. Raises ValueError when no start Fe gives that end metal, or when the
-    lowest start Fe with a balance already ends above it.
+    lowest start Fe with a balance already ends above it; there, with 2 elements and a slope
+    other than 0, _RootCount when that balance has more than 1 root.
     """
     m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
     target = m_metal * (1.0 - sum(w_other.values()))

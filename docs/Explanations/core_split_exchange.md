@@ -45,7 +45,7 @@ The code searches this start Fe from $10^{-9}$ of the end Fe-O-Si metal up to th
 2. It bisects, on a log scale, to the lowest start Fe with a balance, to a relative $10^{-9}$.
 3. It takes the end metal to grow with the start Fe, and finds the start Fe that gives the end metal.
 
-The split raises `ValueError` when the lowest start Fe with a balance already ends above the end metal (at the bottom of the search, the silicate alone reduces to more metal than `M_metal`), and when no start Fe up to the top of the search reaches it.
+The split raises `ValueError` when the lowest start Fe with a balance already ends above the end metal (at the bottom of the search, the silicate alone reduces to more metal than `M_metal`), and when no start Fe up to the top of the search reaches it. With a balance that can have 3 roots (below), the search follows the root the solver finds at each start Fe. Where the lowest start Fe ends above the end metal and its balance has more than 1 root, the split raises `ValueError` as a failed root count instead: another root there, or another start Fe, can give a balance with 1 root.
 
 ## How the solver finds the balance
 
@@ -57,13 +57,7 @@ The H, C, N and S of the metal change the mole fractions, and the end metal chan
 
 With a constant $K_\mathrm{D}$ of each element, the balance has 1 root. Take the Gibbs energy of the 2 reservoirs with ideal mixing: the metal mixes Fe, O, Si and its other elements, and the silicate mixes its cation units. The 2 laws hold where this energy has its minimum in the moved O and Si. The energy is strictly convex in the moved O and Si (it curves upward in every direction), so it has 1 minimum. With 1 element exchanged, its law has 1 root when the $\Delta\mathrm{IW}$ slope of $\log_{10} K_\mathrm{D}$ is at most 1, because the miss of the law then rises with the moved amount.
 
-A $K_\mathrm{D}$ of Si that changes with $\Delta\mathrm{IW}$ breaks the convexity when O also exchanges: for example at slopes 1 and 0.5 there are silicates with 3 roots. In that case the code counts the roots of the balance that the split returns. It divides the range of the 2 moved amounts into boxes and bounds the miss of each law on each box from the box edges. A box whose bounds exclude the band from $-10^{-9}$ to $10^{-9}$ holds no root and is dropped. The other boxes are divided until their side is below $10^{-9}$ in the logit of the shares, so every root lies in a kept box. The code then sorts the kept boxes by the moved Si and joins each box to the one before it when the two are closer than $10^{-6}$, relative in the moved Si. Each group counts as 1 root. The split raises `ValueError`, naming the Si law, the pressure and the temperature, for:
-
-- more than 1 group;
-- a group wider than $10^{-6}$, which can hold 2 close roots near a fold;
-- a count past $5 \times 10^{7}$ boxes.
-
-The start-Fe search and the fixed-point passes take the root the solver finds, without a count.
+A $K_\mathrm{D}$ of Si that changes with $\Delta\mathrm{IW}$ breaks the convexity when O also exchanges: for example at slopes 1 and 0.5 there are silicates with 3 roots. In that case the code counts the roots of the returned balance only. It divides the range of the 2 moved amounts into boxes and bounds the miss of each law on each box from the box edges. A box whose bounds exclude the band from $-10^{-9}$ to $10^{-9}$ holds no root and is dropped. The others are divided until their side is below $10^{-9}$ in the logit of the shares, so every root lies in a kept box. Kept boxes closer than $10^{-6}$ in the logit of the moved Si share form a group; where the Si miss changes slowly, a group is long and can hold several roots. In each group the code solves the O law at up to 4096 box centres and counts the sign changes of the Si miss between neighbours, each 1 root. The split raises `ValueError`, naming the Si law, the pressure and the temperature, for more than 1 root or a count past $5 \times 10^{7}$ boxes.
 
 ## A worked example
 
@@ -92,10 +86,10 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 ## Limits
 
 - **Ideal mixing.** The activity coefficients of O and Si are 1, as in the fit of the laws, without the composition terms of Fischer et al. (2015), Section 4.2.
-- **A law outside the range of its data.** The split flags it in `flags['O']` and `flags['Si']` at the $\Delta\mathrm{IW}$ of the result. It logs one warning per law and process, and keeps the point.
-- **A Si law written as $D$.** A mole-basis $D$ law of Si, $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$, needs $e = 0$, no `eps` and $d \cdot$ `dIW_factor` $\le 0$, so the $\Delta\mathrm{IW}$ slope of its $K_\mathrm{D}$ is at most 1; otherwise `PartitionTableError` names the field. With O and a slope other than 0, the code [counts the roots](#why-the-balance-has-1-root-and-when-the-code-counts).
-- **Numerical limits.** Roots closer than $10^{-6}$, relative in the moved Si, count as 1. Near a fold a balance with 1 root can be refused too (in one case to $10^{-9}$ from it in $\log_{10} K_\mathrm{D}$). Near Fe exhaustion with O exchanged, the end Fe loses digits and can raise `RuntimeError`. The start-Fe search assumes, unproved, that the end metal grows with it.
-- **Refused states.** Oxides above 100 wt% or without a cation other than Fe and Si, no start Fe that gives the end metal, a failed root count, and an end silicate or metal far outside the data raise `ValueError` (each rule is in the [reference](../Reference/partition_file.md#o-and-si-exchange)).
+- **A law outside the range of its data.** The split keeps the point, flags it in `flags['O']` and `flags['Si']` at the $\Delta\mathrm{IW}$ of the result, and warns once per law and process.
+- **A Si law written as $D$.** A mole-basis $D$ law of Si, $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$, must give its $K_\mathrm{D}$ a $\Delta\mathrm{IW}$ slope of at most 1 (rules in the [reference](../Reference/partition_file.md#o-and-si-exchange)). With O and a slope other than 0, the code [counts the roots](#why-the-balance-has-1-root-and-when-the-code-counts).
+- **Numerical limits.** 2 roots between neighbouring box centres of a group (about $6 \times 10^{-10}$ apart in the logit of the moved Si share, or the group width over 4096) are not seen. Near Fe exhaustion with O exchanged, the end Fe loses digits and can raise `RuntimeError`. The [start-Fe search](#how-the-code-finds-the-start-fe) follows 1 root and assumes, unproved, that the end metal grows with it, which a law with 3 roots can break.
+- **Refused states.** Oxides above 100 wt% or without a cation other than Fe and Si, no start Fe that gives the end metal, a failed root count, and an end silicate or metal far outside the data raise `ValueError` ([rules](../Reference/partition_file.md#o-and-si-exchange)).
 - **One stage.** The balance is one equilibrium of the whole metal with the whole silicate, not an accretion history. From pure Fe metal at Earth-like conditions it ends with more mantle FeO than the Earth has (case of [Siebert et al. (2012)](../Validation/core_split_exchange.md#the-single-stage-of-siebert-et-al-2012)[^cite-siebert2012]).
 - **The new silicate stays in CALLIOPE.** A structure model with its own mantle, such as the MgSiO3 mantle of Zalmoxis, does not see the new FeO.
 
