@@ -636,13 +636,61 @@ def test_a_balance_whose_count_needs_2_million_boxes_is_solved():
     assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= core_split.BALANCE_TOL
 
 
-def test_a_root_count_that_cannot_resolve_a_fold_is_refused():
-    """1e-7 below the fold of the canary reservoirs in log10 K_Si, 2 of the 3 roots lie 5e-4
-    apart and the kept boxes near them join into a group wider than ROOT_MERGE: ValueError, so
-    a group that may hold close roots is never counted as 1."""
-    k = 0.15116706913607197 - 1e-7
-    with pytest.raises(ValueError, match=r'cannot resolve n_Si / SiO2 0\.0501'):
-        core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': k}, 0.0, 1.0)
+def test_a_root_count_holds_its_memory_to_chunks_of_boxes():
+    """The slope -1 count tests 1.03 million boxes on its largest level; evaluated in chunks of
+    ROOT_CHUNK boxes it stays below 150 MB (traced), against about 400 MB in one block."""
+    import tracemalloc
+
+    tracemalloc.start()
+    try:
+        roots = core_split._count_roots(
+            8.12293373473107e-4, 1.0, 4.513614805137928e-3, 0.5327007302995479,
+            {'O': -3.8177551810929433, 'Si': 1.5347483271715525}, 0.0, -1.0,
+        )  # fmt: skip
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 150e6
+    assert roots == pytest.approx([7.61566474993741e-4], rel=1e-8)
+
+
+def test_root_groups_are_taken_on_the_logit_of_the_moved_si():
+    """Groups join kept boxes within ROOT_MERGE in the logit of n_Si / SiO2, so 2 roots near
+    full reduction of SiO2 (logit 14 and 30, the same share to 1e-6) stay 2 groups."""
+    groups = core_split._root_groups(np.array([30.0, 14.0, 14.0 + 1e-10]))
+    assert [len(g) for g in groups] == [2, 1]
+    assert groups[1] == [30.0]
+
+
+@pytest.mark.timeout(120)
+def test_root_count_separates_the_close_pair_below_a_fold():
+    """1e-9 below the fold of the canary reservoirs in log10 K_Si, 2 of the 3 roots lie 5e-5
+    apart and their kept boxes join one group; the sign changes of the Si miss inside the group
+    count both, so the count is 3."""
+    k = 0.15116706913607197 - 1e-9
+    roots = core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': k}, 0.0, 1.0)
+    assert len(roots) == 3
+    assert 0.0501 < roots[0] < roots[1] < 0.0502 < 0.7336 < roots[2] < 0.7337
+
+
+def test_root_count_takes_a_flat_single_root():
+    """At slope 0.50592 the Si miss of the canary reservoirs is flat at its 1 root (an
+    inflection, 4e-3 per unit logit): the count gives that root, equal to an independent
+    40-digit solution to 1e-8, and the balance solves."""
+    args = (0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.680837}, 0.0, 0.50592)
+    assert core_split._count_roots(*args) == pytest.approx([0.129607520015125], rel=1e-8)
+    assert exchange_balance(*args)['n_Si'] == pytest.approx(0.129607520015125, rel=1e-8)
+
+
+def test_split_refuses_a_lowest_start_fe_with_more_balances():
+    """A constant D of Si (slope 1) at 0.15 M_earth: the lowest start Fe has 3 balances and the
+    search follows 1 root, so another start Fe can give a balance with 1 root. ValueError naming
+    the law, M_metal and the 3 balances, not a metal excess of the silicate alone."""
+    with pytest.raises(ValueError, match=r'Si law .* M_metal 8\.95.*3 roots'):
+        split_core_mantle(
+            {}, 0.15 * M_earth, 0.85 * M_earth,
+            exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
+        )  # fmt: skip
 
 
 def test_split_names_the_law_p_and_t_of_a_root_count_past_its_cap(monkeypatch):
