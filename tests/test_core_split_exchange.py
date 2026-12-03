@@ -88,6 +88,22 @@ def _closed(out, fe0=FE0, units0=UNITS0, feo0=FEO0, sio20=SIO20):
     assert out['dIW'] == pytest.approx(2 * math.log10(out['x_FeO'] / out['x_Fe']), abs=1e-13)
 
 
+def _new_axes():
+    """A single-axis validation figure and the tick label size of the active style."""
+    import matplotlib.pyplot as plt
+
+    return (*plt.subplots(figsize=(7.2, 3.6)), plt.rcParams['xtick.labelsize'])
+
+
+def _finish(fig, ax, size, legend_clear):
+    """Legend outside the axes, tight layout, and the check that no text meets a line."""
+    ax.minorticks_off()
+    ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size)
+    fig.tight_layout()
+    legend_clear(fig)
+    return fig
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_o_only_balance_is_the_root_of_its_cubic(validation_plot, legend_clear):
@@ -123,23 +139,14 @@ def test_o_only_balance_is_the_root_of_its_cubic(validation_plot, legend_clear):
     line = [_cubic_o(10.0**lk) for lk in k_line]
 
     def figure():
-        import matplotlib.pyplot as plt
-
-        size = plt.rcParams['xtick.labelsize']
-        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        fig, ax, size = _new_axes()
         ax.semilogy(k_line, [n / (FE0 + 2 * n) for n in line], '-', label='cubic')
         ax.semilogy(log10_k, code[:-1], 'o', label='balance')
         ax.semilogy(log10_k, open_start[:-1], '--', label='open form')
         ax.semilogy([LOG10_K_O], [code[-1]], 's', label='Fischer, 60 GPa')
         ax.set_xlabel('log10 K_D(O)', fontsize=size)
         ax.set_ylabel('metal O mole fraction', fontsize=size)
-        ax.minorticks_off()
-        ax.legend(
-            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
-        )
-        fig.tight_layout()
-        legend_clear(fig)
-        return fig
+        return _finish(fig, ax, size, legend_clear)
 
     validation_plot(figure, 'core_split_exchange_o_cubic')
 
@@ -179,23 +186,14 @@ def test_si_only_balance_is_the_root_of_its_quartic(validation_plot, legend_clea
     one_fe = [(s := _one_fe_root(10.0**lk)) / (FE0 - s) for lk in k_line]
 
     def figure():
-        import matplotlib.pyplot as plt
-
-        size = plt.rcParams['xtick.labelsize']
-        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        fig, ax, size = _new_axes()
         ax.semilogy(k_line, quartic, '-', label='quartic')
         ax.semilogy(log10_k, code[:-1], 'o', label='balance')
         ax.semilogy(k_line, one_fe, '--', label='1 Fe per Si')
         ax.semilogy([LOG10_K_SI], [code[-1]], 's', label='Fischer, 60 GPa')
         ax.set_xlabel('log10 K_D(Si)', fontsize=size)
         ax.set_ylabel('metal Si mole fraction', fontsize=size)
-        ax.minorticks_off()
-        ax.legend(
-            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
-        )
-        fig.tight_layout()
-        legend_clear(fig)
-        return fig
+        return _finish(fig, ax, size, legend_clear)
 
     validation_plot(figure, 'core_split_exchange_si_quartic')
 
@@ -232,21 +230,12 @@ def test_a_large_silicate_gives_the_open_buffer_form(validation_plot, legend_cle
     assert np.allclose(np.diff(np.log10(gap[2:])), -1.0, atol=0.05)
 
     def figure():
-        import matplotlib.pyplot as plt
-
-        size = plt.rcParams['xtick.labelsize']
-        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        fig, ax, size = _new_axes()
         ax.loglog(scales, gap, 'o', label='closed balance')
         ax.loglog(scales, gap[3] * scales[3] / scales, '--', alpha=0.7, label='1 / size')
         ax.set_xlabel('silicate size / Earth-like silicate', fontsize=size)
         ax.set_ylabel('gap to the open form', fontsize=size)
-        ax.minorticks_off()
-        ax.legend(
-            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
-        )
-        fig.tight_layout()
-        legend_clear(fig)
-        return fig
+        return _finish(fig, ax, size, legend_clear)
 
     validation_plot(figure, 'core_split_exchange_open_limit')
 
@@ -406,23 +395,14 @@ def test_fischer2015_t2_is_table_2_with_the_ranges_of_its_data(validation_plot, 
         band[el] = (mid, np.sqrt(np.einsum('ij,jk,ik->i', jac, np.array(cov), jac)))
 
     def figure():
-        import matplotlib.pyplot as plt
-
-        size = plt.rcParams['xtick.labelsize']
-        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        fig, ax, size = _new_axes()
         for el, (mid, sd) in band.items():
             (line,) = ax.plot(t, mid, '-', label=f'{el}, Table 2')
             ax.fill_between(t, mid - sd, mid + sd, color=line.get_color(), alpha=0.3, lw=0,
                             label=f'{el}, 1 sigma')  # fmt: skip
         ax.set_xlabel('T [K], at 60 GPa', fontsize=size)
         ax.set_ylabel('log10 K_D', fontsize=size)
-        ax.minorticks_off()
-        ax.legend(
-            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
-        )
-        fig.tight_layout()
-        legend_clear(fig)
-        return fig
+        return _finish(fig, ax, size, legend_clear)
 
     validation_plot(figure, 'core_split_exchange_fischer2015')
 
