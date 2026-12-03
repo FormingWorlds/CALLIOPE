@@ -636,6 +636,15 @@ def test_a_balance_whose_count_needs_2_million_boxes_is_solved():
     assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= core_split.BALANCE_TOL
 
 
+def test_a_root_count_that_cannot_resolve_a_fold_is_refused():
+    """1e-7 below the fold of the canary reservoirs in log10 K_Si, 2 of the 3 roots lie 5e-4
+    apart and the kept boxes near them join into a group wider than ROOT_MERGE: ValueError, so
+    a group that may hold close roots is never counted as 1."""
+    k = 0.15116706913607197 - 1e-7
+    with pytest.raises(ValueError, match=r'cannot resolve n_Si / SiO2 0\.0501'):
+        core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': k}, 0.0, 1.0)
+
+
 def test_split_names_the_law_p_and_t_of_a_root_count_past_its_cap(monkeypatch):
     """A root count past ROOT_BOXES in the split names the Si law, P_eq and T_eq too."""
     monkeypatch.setattr(core_split, 'ROOT_BOXES', 100)
@@ -952,6 +961,26 @@ def _si_sign_changes(args, log10_k, other=0.0, slope=0.0):
         mp.setattr(core_split, '_logit_root', scan)
         bal = exchange_balance(*args, log10_k, other, slope)
     return seen, bal
+
+
+@settings(max_examples=40, derandomize=True, deadline=None)
+@given(
+    log_k_si=st.floats(-6.0, 2.0),
+    log_fe=st.floats(-6.0, 2.0),
+    log_feo=st.floats(-4.0, -0.6),
+    sio2=st.floats(0.05, 0.6),
+    slope=st.floats(-1.0, 1.0),
+)
+def test_with_si_alone_the_si_residual_has_one_root_at_slopes_up_to_1(
+    log_k_si, log_fe, log_feo, sio2, slope
+):
+    """With Si alone and a dIW slope of log10 K_Si from -1 to 1, the Si residual changes sign once
+    over its bracket (a 240-point logit grid), so the balance needs no root count."""
+    seen, bal = _si_sign_changes(
+        (10.0**log_fe, 1.0, 10.0**log_feo, sio2), {'Si': log_k_si}, 0.0, slope
+    )
+    assert seen == [1]
+    assert abs(bal['residual_Si']) <= core_split.BALANCE_TOL
 
 
 @settings(max_examples=40, derandomize=True, deadline=None)
