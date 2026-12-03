@@ -11,9 +11,11 @@ is the one redox input: a law with an FeO term (the S law) takes the melt FeO mo
 ``oxides`` set only the silicate units of the mole bases.
 
 A law outside its (P, T, dIW) range is evaluated at the given point, not clamped, and
-flagged with its distance per axis. O and Si are not split: their bulk is the O and Si of
-the rock, which CALLIOPE does not hold; their metal mass fractions enter as ``w_fixed``.
-The exchange-K_D split of O and Si is not part of this module.
+flagged with its distance per axis. O and Si are not split as bulk elements: their bulk is
+the O and Si of the rock. Without ``exchange`` their metal mass fractions enter as
+``w_fixed``; with ``exchange`` the metal takes them from the silicate in a closed Fe-O-Si
+balance (:func:`exchange_balance`), which sets the metal O and Si, the end silicate and
+``dIW`` as results.
 """
 
 from __future__ import annotations
@@ -28,13 +30,17 @@ from .metal import (
     EXCHANGE_ELEMENTS,
     KLB1,
     PartitionTableError,
+    _checked,
     _mass,
     _metal_moles,
     _real,
+    cation_fraction,
     check_law,
     get_law,
+    log10_D,
     mass_D,
     range_distance,
+    silicate_units_per_kg,
 )
 
 log = logging.getLogger('fwl.' + __name__)
@@ -250,6 +256,8 @@ def _relaxed_passes(evaluate, start, fixed, common, lam_all=None, passes=None):
 
 
 BALANCE_TOL = 1e-10  # largest equation residual [log10] of an accepted balance
+FEO_FLOOR = 1e-6  # end silicate FeO cation fraction below which an exchange split is refused
+_START_EDGE = 1e-9  # share of the Fe-O-Si mass kept out of each end of the start-metal bracket
 _V_EDGE = 700.0  # logit bracket end: the reservoir that vanishes keeps a share e^-700 ~ 1e-304
 
 
@@ -373,18 +381,114 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0):
     return out
 
 
+def _exchange_laws(exchange, p_eq, t_eq):
+    """log10 K_D(P, T) of each exchanged element, and its checked entry."""
+    if not (
+        isinstance(exchange, dict) and exchange and set(exchange) <= set(EXCHANGE_ELEMENTS)
+    ):
+        raise ValueError(
+            f"exchange takes 'O' and 'Si' (one or both) mapped to a law, got {exchange!r}"
+        )
+    entries, lk = {}, {}
+    for el, spec in exchange.items():
+        try:
+            entry = get_law(el, spec) if isinstance(spec, str) else spec
+            if not isinstance(entry, dict) or entry.get('element') != el:
+                raise PartitionTableError(f'needs a law entry of {el!r}')
+            entry = _checked(entry, el)
+        except PartitionTableError as err:
+            raise PartitionTableError(
+                f'exchange[{el!r}] = {spec!r:.60} is not an exchange_KD law on the mole basis: {err}'
+            ) from err
+        entries[el], lk[el] = entry, log10_D(entry, p_eq, t_eq, 0.0)
+    return entries, lk
+
+
+def _balance_at_mass(lk, m_metal, m_sil, w_other, oxides):
+    """Exchange balance whose end metal is ``m_metal`` [kg] with mass fractions ``w_other``.
+
+    The start metal is pure Fe and the start silicate has ``oxides``; their Fe-O-Si mass is
+    ``m_metal (1 - sum w_other) + m_sil``. The start metal mass is the root that gives an end
+    Fe, O and Si mass of ``m_metal (1 - sum w_other)``, so the end silicate is ``m_sil``.
+    Returns the balance with the start reservoirs (``N0``, ``F0``, ``S0`` [mol], ``M_metal_start``,
+    ``M_silicate_start`` [kg]). Raises ValueError when no start metal gives that end metal.
+    """
+    m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
+    target = m_metal * (1.0 - sum(w_other.values()))
+    total = target + m_sil
+    n_other = m_metal * sum(w / _mass(el) for el, w in w_other.items() if el not in ('H', 'C'))
+    units_kg = silicate_units_per_kg(oxides)
+    x_feo, x_sio2 = cation_fraction(oxides, 'FeO'), cation_fraction(oxides, 'SiO2')
+
+    def solve(m0):
+        u0 = units_kg * (total - m0)
+        return exchange_balance(m0 / m_fe, u0, x_feo * u0, x_sio2 * u0, lk, n_other)
+
+    def excess(m0):
+        out = solve(m0)
+        return out['Fe'] * m_fe + out['n_O'] * m_o + out['n_Si'] * m_si - target
+
+    a, b = _START_EDGE * total, (1.0 - _START_EDGE) * total
+    fa, fb = excess(a), excess(b)
+    if not fa < 0.0 < fb:
+        raise ValueError(
+            f'no start metal mass in ({a:.6g}, {b:.6g}) kg gives an end metal of {m_metal:.6g} kg '
+            f'(end metal minus target {fa:.6g}, {fb:.6g} kg)'
+        )
+    m0 = brentq(excess, a, b, xtol=1e-300, rtol=4 * math.ulp(1.0), maxiter=500)
+    out = solve(m0)
+    u0 = units_kg * (total - m0)
+    return out | {
+        'N0': m0 / m_fe, 'F0': x_feo * u0, 'S0': x_sio2 * u0, 'M_metal_start': m0,
+        'M_silicate_start': total - m0,
+    }  # fmt: skip
+
+
+def _exchange_flags(bal, m_metal, m_sil, w_other, oxides):
+    """flags['balance'] of an exchange split; RuntimeError when a ledger or a mass misses 1e-12."""
+    m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
+    n0, f0, s0 = bal['N0'], bal['F0'], bal['S0']
+    n_o, n_si, fe, feo, sio2 = (bal[k] for k in ('n_O', 'n_Si', 'Fe', 'FeO', 'SiO2'))
+    ledger = {
+        'ledger_Fe': (n0 + f0 - fe - feo) / (n0 + f0),
+        'ledger_O': (f0 + 2 * s0 - n_o - feo - 2 * sio2) / (f0 + 2 * s0),
+        'ledger_Si': (s0 - n_si - sio2) / s0,
+    }
+    metal_end = fe * m_fe + n_o * m_o + n_si * m_si + m_metal * sum(w_other.values())
+    sil_end = bal['M_silicate_start'] - n_o * (m_fe + m_o) + n_si * (2 * m_fe - m_si)
+    if (
+        max(abs(v) for v in ledger.values()) > LEDGER_RTOL
+        or abs(metal_end - m_metal) > LEDGER_RTOL * m_metal
+        or abs(sil_end - m_sil) > LEDGER_RTOL * m_sil
+    ):
+        raise RuntimeError(
+            f'the exchange split breaks a ledger: {ledger}, end metal {metal_end!r} kg against '
+            f'{m_metal!r}, end silicate {sil_end!r} kg against {m_sil!r}'
+        )
+    mass = {ox: wt / 100.0 * bal['M_silicate_start'] for ox, wt in oxides.items()}
+    mass['FeO'], mass['SiO2'] = feo * (m_fe + m_o), sio2 * (m_si + 2 * m_o)
+    return {
+        'dIW_eq': bal['dIW'], 'n_O': n_o, 'n_Si': n_si, 'w_O': n_o * m_o / m_metal,
+        'w_Si': n_si * m_si / m_metal, 'x_FeO': bal['x_FeO'],
+        'oxides_end': {ox: m / sil_end * 100.0 for ox, m in mass.items()},
+        'M_metal_start': bal['M_metal_start'], 'M_silicate_start': bal['M_silicate_start'],
+        **ledger, 'residual_O': bal['residual_O'], 'residual_Si': bal['residual_Si'],
+    }  # fmt: skip
+
+
 def split_core_mantle(
     bulk_kg,
     M_metal,
     M_silicate,
     *,
-    dIW,
+    dIW=None,
     P_eq=P_EQ_GPA,
     T_eq=T_EQ_K,
     laws=None,
     w_fixed=None,
     oxides=KLB1,
     nbo_t=2.6,
+    exchange=None,
 ):
     """Split the bulk mass of each element between core and mantle.
 
@@ -398,8 +502,9 @@ def split_core_mantle(
         as mantle.
     M_silicate : float
         Mass of the equilibrating silicate [kg], > 0.
-    dIW : float
-        Oxygen fugacity of the equilibrium relative to the iron-wustite buffer [log10].
+    dIW : float or None
+        Oxygen fugacity of the equilibrium relative to the iron-wustite buffer [log10];
+        required without ``exchange``, refused with it (the balance sets it).
     P_eq, T_eq : float
         Equilibration pressure [GPa] and temperature [K], > 0.
     laws : dict or None
@@ -413,6 +518,14 @@ def split_core_mantle(
         melt a callable law gets (the FeO of a law with an FeO term comes from ``dIW``).
     nbo_t : float
         NBO/T of the silicate.
+    exchange : dict or None
+        ``'O'`` and/or ``'Si'`` to an ``exchange_KD`` law on the mole basis (a name for
+        :func:`calliope.metal.get_law`, such as ``'fischer2015_t2'``, or an entry): the metal,
+        pure Fe at the start, exchanges O and Si with the silicate of ``oxides`` until both
+        laws hold at (P_eq, T_eq). The start metal mass is the root that makes the end metal
+        ``M_metal`` and the end silicate ``M_silicate``. Each pass of the fixed point solves
+        the balance at its volatile metal fractions; the volatile laws then read the metal O
+        and Si, ``dIW_eq`` and the end silicate.
 
     Returns
     -------
@@ -428,7 +541,12 @@ def split_core_mantle(
         more iron (see the metal page); ``root_rule`` is 1 when that rule replaced the first
         root, else 0. Per element also ``D_residual``: |w - D w_sil| / w
         at the returned split, with w = core / M_metal and w_sil = mantle / M_silicate (0 for
-        no core mass).
+        no core mass). With ``exchange``, the O and Si flags are the range distances of
+        their exchange laws at ``dIW_eq``, and ``'balance'`` holds ``dIW_eq``, ``n_O``,
+        ``n_Si`` [mol moved], ``w_O``, ``w_Si`` (metal mass fractions), ``x_FeO`` and
+        ``oxides_end`` [wt%] of the end silicate, ``M_metal_start``, ``M_silicate_start``
+        [kg], the relative Fe, O and Si ledger residuals ``ledger_Fe``, ``ledger_O``,
+        ``ledger_Si`` and the law residuals ``residual_O``, ``residual_Si`` [log10].
 
     Raises
     ------
@@ -436,14 +554,17 @@ def split_core_mantle(
         An input outside its domain (named), O or Si in ``bulk_kg``, a key of ``laws``
         outside ``bulk_kg``, a D that overflows with ``M_metal``, or a metal with no iron
         left (naming the split), also when the common relaxed passes do not settle after
-        the per-element passes ran out of iron.
+        the per-element passes ran out of iron. With ``exchange``: a given ``dIW``, an
+        exchanged element in ``w_fixed``, an ``M_metal`` of 0, no start metal that gives the
+        end metal, an end silicate FeO cation fraction below :data:`FEO_FLOOR`, or a metal
+        with iron below :data:`IRON_FLOOR`. Without it: no ``dIW``.
     calliope.metal.PartitionTableError
-        A law name that is not held, or a law in ``laws`` that is not a D law of its
-        element.
+        A law name that is not held, a law in ``laws`` that is not a D law of its element,
+        or an ``exchange`` law that is not an ``exchange_KD`` law of its element.
     RuntimeError
         A metal composition that settles neither in :data:`MAX_PASSES` plain passes nor in
         2 x :data:`MAX_RELAXED_PASSES` relaxed passes, or a split that breaks the element
-        ledger.
+        ledger, the Fe, O or Si ledger or the metal or silicate mass of the exchange.
     """
     bulk = {}
     for el, m in bulk_kg.items():
@@ -459,9 +580,24 @@ def split_core_mantle(
     m_sil = _check('M_silicate', M_silicate, positive=True)
     p_eq = _check('P_eq', P_eq, positive=True)
     t_eq = _check('T_eq', T_eq, positive=True)
-    d_iw = _check('dIW', dIW, signed=True)
+    ex_entries, lk = {}, {}
+    if exchange is None:
+        if dIW is None:
+            raise ValueError('dIW is required without exchange')
+        d_iw = _check('dIW', dIW, signed=True)
+    else:
+        if dIW is not None:
+            raise ValueError(
+                'dIW is a result of the exchange balance; leave it out with exchange'
+            )
+        ex_entries, lk = _exchange_laws(exchange, p_eq, t_eq)
+        d_iw = None  # each pass evaluates its laws at the dIW of its balance
+        if m_metal == 0.0:
+            raise ValueError('M_metal must be > 0 with exchange')
     fixed = {}
     for el, w in (w_fixed or {}).items():
+        if el in lk:
+            raise ValueError(f'w_fixed names {el!r}, which exchange solves')
         if el not in ELEMENTS or el in bulk:
             raise ValueError(f'w_fixed: {el!r} must be an element of {ELEMENTS} not in bulk_kg')
         fixed[el] = _check(f'w_fixed[{el!r}]', w)
@@ -484,10 +620,16 @@ def split_core_mantle(
     start = {**fixed, **dict.fromkeys(bulk, 0.0)}
 
     def evaluate(w, w_melt):
-        d = {}
+        d, at_iw, melt = {}, d_iw, oxides
+        if lk:
+            ex = _exchange_flags(
+                _balance_at_mass(lk, m_metal, m_sil, w, oxides), m_metal, m_sil, w, oxides
+            )
+            at_iw, melt = ex['dIW_eq'], ex['oxides_end']
+            w = {**w, **{el: ex[f'w_{el}'] for el in lk}}
         for el in bulk:
             try:
-                d[el] = mass_D(entries[el], p_eq, t_eq, d_iw, w, w_melt, oxides, nbo_t)
+                d[el] = mass_D(entries[el], p_eq, t_eq, at_iw, w, w_melt, melt, nbo_t)
             except ValueError as err:
                 raise ValueError(f'split of {el}: {err}') from err
         core, mantle = _masses(bulk, d, m_metal, m_sil)
@@ -513,6 +655,20 @@ def split_core_mantle(
                 f'against bulk {m!r} kg'
             )
     w_ret = {**fixed, **{el: core[el] / m_metal for el in bulk}} if m_metal else w
+    if lk:
+        ex = _balance_at_mass(lk, m_metal, m_sil, w_ret, oxides)
+        ex = _exchange_flags(ex, m_metal, m_sil, w_ret, oxides)
+        if ex['x_FeO'] < FEO_FLOOR:
+            raise ValueError(
+                f'the end silicate FeO cation fraction {ex["x_FeO"]:.3g} is below FEO_FLOOR '
+                f'{FEO_FLOOR:g}: the exchange laws are far outside their data there'
+            )
+        w_ret = {**w_ret, **{el: ex[f'w_{el}'] for el in lk}}
+        if _iron(w_ret) < IRON_FLOOR:
+            raise ValueError(
+                f'the exchange leaves the metal with iron below {IRON_FLOOR:g}: {w_ret}'
+            )
+        d_iw, oxides = ex['dIW_eq'], ex['oxides_end']
     total, n = _metal_moles(w_ret)
     n_s, n_fe = n.get('S', 0.0), (1.0 - sum(w_ret.values())) / _mass('Fe')
     flags = {
@@ -525,16 +681,18 @@ def split_core_mantle(
         }
     }
     w_melt = {el: mantle[el] / m_sil for el in ('H', 'C') if el in bulk}
-    for el, entry in entries.items():
+    specs = {**names, **(exchange or {})}
+    for el, entry in {**entries, **ex_entries}.items():
         dist = range_distance(entry, p_eq, t_eq, d_iw)
         flags[el] = {'out_of_range': int(any(v != 0.0 for v in dist.values())), **dist}
-        flags[el]['D_residual'] = 0.0
-        if core[el] > 0.0:
-            d = mass_D(entry, p_eq, t_eq, d_iw, w_ret, w_melt, oxides, nbo_t)
-            flags[el]['D_residual'] = (
-                abs(core[el] - d * mantle[el] * m_metal / m_sil) / core[el]
-            )
-        label = names[el] if isinstance(names[el], str) else f'entry ({entry["source"][:40]})'
+        if el in bulk:
+            flags[el]['D_residual'] = 0.0
+            if core[el] > 0.0:
+                d = mass_D(entry, p_eq, t_eq, d_iw, w_ret, w_melt, oxides, nbo_t)
+                flags[el]['D_residual'] = (
+                    abs(core[el] - d * mantle[el] * m_metal / m_sil) / core[el]
+                )
+        label = specs[el] if isinstance(specs[el], str) else f'entry ({entry["source"][:40]})'
         ranges = tuple(entry[r] for r in ('P_range_GPa', 'T_range_K', 'dIW_range'))
         key = (el, label, entry['source']) + ranges
         if flags[el]['out_of_range'] and key not in _WARNED:
@@ -544,4 +702,6 @@ def split_core_mantle(
                 f'{el} partition law {label} evaluated outside its range: P_eq {p_eq:g} GPa, '
                 f'T_eq {t_eq:g} K, dIW {d_iw:g} (distance {shown})'
             )
+    if lk:
+        flags['balance'] = ex
     return core, mantle, flags

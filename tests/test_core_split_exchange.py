@@ -304,3 +304,27 @@ def test_end_silicate_feo_below_the_floor_is_refused():
     entry = {**metal.get_law('O', 'fischer2015_t2'), 'a': 4.0, 'b': 0.0, 'c': 0.0}
     with pytest.raises(ValueError, match='FEO_FLOOR'):
         split_core_mantle({}, M_METAL, M_SIL, exchange={'O': entry}, oxides=oxides)
+
+
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    ('el', 'coef', 'ranges', 'var_a'),
+    [
+        ('O', (0.6, -3800.0, 22.0), ((5.0, 100.0), (2073.0, 5700.0), (-4.04, -0.59)), 0.175),
+        ('Si', (1.3, -13500.0, 0.0), ((6.0, 100.0), (2273.0, 5700.0), (-4.04, -0.59)), 0.106),
+    ],
+)
+def test_fischer2015_t2_is_table_2_with_the_ranges_of_its_data(el, coef, ranges, var_a):
+    """a, b, c of Fischer et al. 2015 Table 2 (p. 184); P, T and dIW ranges of the fit rows of
+    supplement Table A3; the variance of a from Table A7 (Si) or A8 (O)."""
+    entry = metal.get_law(el, 'fischer2015_t2')
+    assert (entry['form'], entry['basis'], entry['placeholder']) == (
+        'exchange_KD',
+        'mole',
+        True,
+    )
+    assert (entry['a'], entry['b'], entry['c']) == coef
+    got = tuple(tuple(entry[k]) for k in ('P_range_GPa', 'T_range_K', 'dIW_range'))
+    assert got == ranges
+    assert entry['covariance'][0][0] == var_a
+    assert entry['doi'] == '10.1016/j.gca.2015.06.026'

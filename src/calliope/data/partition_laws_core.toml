@@ -34,3 +34,60 @@ dIW_range = [-1.7, -1.0]
 P_unit = "GPa"
 source = "Suer et al. 2017, EPSL 469, Eq. 7 with log10 in every term, a b c of Table 3 and its d as eps O, log10 C_S -5.372 of Fig. 6 (pyrolite); P and T range of the fitted data (p. 91), dIW range of their diamond anvil cell runs (p. 90); silicate basis assumed"
 doi = "10.1016/j.epsl.2017.04.016"
+
+# Exchange laws of the closed Fe-O-Si balance (calliope.core_split.exchange_balance); calliope.metal
+# names each fischer2015_t2. log10 K_D = a + b/T + c P/T on mole fractions, metal over the metal
+# without H and C, silicate on single cations; ideal activities, as in the fit.
+[O]
+form = "exchange_KD"
+quantity = "K_D"
+basis = "mole"
+silicate_basis = "single_cation"
+a = 0.6
+b = -3800.0
+c = 22.0
+d = 0.0
+e = 0.0
+dIW_factor = 1.0
+eps = {}
+# Variance-covariance of (a, b, c) from supplement Table A8; d and e are not fitted.
+covariance = [
+  [0.175, -381.0, -4.91, 0.0, 0.0],
+  [-381.0, 853000.0, 9820.0, 0.0, 0.0],
+  [-4.91, 9820.0, 184.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+]
+P_range_GPa = [5.0, 100.0]
+T_range_K = [2073.0, 5700.0]
+dIW_range = [-4.04, -0.59]
+P_unit = "GPa"
+source = "Fischer et al. 2015, GCA 167, Table 2 (p. 184), fit of Eq. 2 to the O data at P > 5 GPa (p. 186); P, T and dIW = 2 log10(X_FeO / X_Fe) ranges of the O rows of supplement Table A3 at P >= 5 GPa, which hold the 79 rows of the fit"
+doi = "10.1016/j.gca.2015.06.026"
+
+[Si]
+form = "exchange_KD"
+quantity = "K_D"
+basis = "mole"
+silicate_basis = "single_cation"
+a = 1.3
+b = -13500.0
+c = 0.0
+d = 0.0
+e = 0.0
+dIW_factor = 1.0
+eps = {}
+# Variance-covariance of (a, b) from supplement Table A7; c, d and e are not fitted.
+covariance = [
+  [0.106, -295.0, 0.0, 0.0, 0.0],
+  [-295.0, 843000.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+  [0.0, 0.0, 0.0, 0.0, 0.0],
+]
+P_range_GPa = [6.0, 100.0]
+T_range_K = [2273.0, 5700.0]
+dIW_range = [-4.04, -0.59]
+P_unit = "GPa"
+source = "Fischer et al. 2015, GCA 167, Table 2 (p. 184), fit of Eq. 2 to the Si data at P > 5 GPa (p. 186); P, T and dIW = 2 log10(X_FeO / X_Fe) ranges of the 64 Si rows of the fit in supplement Table A3"
+doi = "10.1016/j.gca.2015.06.026"

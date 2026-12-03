@@ -708,6 +708,8 @@ _PACKAGED = {
     ('N', 'suer2023_line'): (PLACEHOLDER_FILE, 'N'),
     ('S', 'suer2023_line'): (PLACEHOLDER_FILE, 'S'),
     ('S', 'suer2017_eq7'): (CORE_LAWS_FILE, 'S'),
+    ('O', 'fischer2015_t2'): (CORE_LAWS_FILE, 'O'),
+    ('Si', 'fischer2015_t2'): (CORE_LAWS_FILE, 'Si'),
 }
 
 
