@@ -332,7 +332,9 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slop
     feo0, sio20 = _check('FeO', feo0, positive=True), _check('SiO2', sio20, positive=True)
     n_other = _check('n_other', n_other)
     slope = _check('si_diw_slope', si_diw_slope, signed=True)
-    if slope > 1.0 or (slope != 0.0 and 'O' in log10_k):
+    if not isinstance(log10_k, dict) or not set(log10_k) <= {'O', 'Si'}:
+        raise ValueError(f"log10_k must map 'O' and/or 'Si' to log10 K_D, got {log10_k!r}")
+    if 'Si' in log10_k and (slope > 1.0 or (slope != 0.0 and 'O' in log10_k)):
         raise ValueError(
             f'si_diw_slope must be 0 with O exchanged and <= 1 without, got {slope!r} '
             '(the balance is shown to have one root only there)'
@@ -342,8 +344,6 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slop
             f'units0 = {units0!r} mol needs cations other than '
             f'FeO + SiO2 = {feo0 + sio20!r} mol'
         )
-    if not isinstance(log10_k, dict) or not set(log10_k) <= {'O', 'Si'}:
-        raise ValueError(f"log10_k must map 'O' and/or 'Si' to log10 K_D, got {log10_k!r}")
     lk = {el: _check(f'log10_k[{el!r}]', v, signed=True) for el, v in log10_k.items()}
     lg = math.log10
 
@@ -406,8 +406,7 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slop
 
 
 def _exchange_laws(exchange, p_eq, t_eq):
-    """Checked entries, log10 K_D(P, T) and the dIW slope of log10 K_Si (1 + d for a Si D
-    law)."""
+    """Checked entries, log10 K_D(P, T) and the dIW slope of log10 K_Si (1 + d for Si D)."""
     if not (
         isinstance(exchange, dict) and exchange and set(exchange) <= set(EXCHANGE_ELEMENTS)
     ):
@@ -447,8 +446,8 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
     ``M_metal_start``, ``M_silicate_start`` [kg]). The bracket of the start Fe begins at 1e-9 of
     the end Fe-O-Si metal; where the balance has no root there, it begins at the lowest start Fe
     with a balance (decade steps, then bisection to 1e-9). The end metal is taken to rise with
-    the start Fe. Raises ValueError when no start Fe gives that end metal, or when the silicate
-    alone reduces to more metal.
+    the start Fe. Raises ValueError when no start Fe gives that end metal, or when the lowest
+    start Fe with a balance already ends above it.
     """
     m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
     target = m_metal * (1.0 - sum(w_other.values()))
@@ -478,25 +477,24 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
         fa = balanced(a)
     if fa is None:
         raise ValueError(f'no start Fe up to {b:.6g} kg gives an exchange balance')
-    while lo and a > lo * (1.0 + 1e-9):  # the lowest start Fe with a balance, to 1e-9
-        mid = math.sqrt(lo * a)
+    while lo > 0.0 and a > lo * (1.0 + 1e-9):  # the lowest start Fe with a balance, to 1e-9
+        mid = math.sqrt(lo) * math.sqrt(a)
         f = balanced(mid)
         lo, a, fa = (mid, a, fa) if f is None else (lo, mid, f)
     if fa >= 0.0:
+        cause = (
+            f'no start Fe below {a:.6g} kg has an exchange balance, and that start Fe'
+            if lo > 0.0
+            else f'the silicate reduces to more metal than M_metal: a start Fe of {a:.6g} kg'
+        )
         raise ValueError(
-            'the silicate reduces to more metal than M_metal: the lowest start Fe with a '
-            f'balance, {a:.6g} kg, ends with {fa + target:.6g} kg of Fe, O and Si in the metal '
-            f'against {target:.6g} kg'
+            f'{cause} ends with {fa + target:.6g} kg of Fe, O and Si in the metal against '
+            f'{target:.6g} kg'
         )
     fb = excess(b)
     if fb <= 0.0:
         raise ValueError(f'no start Fe up to {b:.6g} kg gives an end metal of {m_metal:.6g} kg')
-    try:
-        m0 = brentq(excess, a, b, xtol=1e-300, rtol=4 * math.ulp(1.0), maxiter=500)
-    except _NoRoot as err:
-        raise ValueError(
-            f'the balance has no root inside the start-Fe bracket ({a:.6g}, {b:.6g}) kg: {err}'
-        ) from err
+    m0 = brentq(excess, a, b, xtol=1e-300, rtol=4 * math.ulp(1.0), maxiter=500)
     out = solve(m0)
     u0 = units_kg * (total - m0)
     return out | {
@@ -506,8 +504,7 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
 
 
 def _exchange_flags(bal, m_metal, m_sil, w_other, oxides):
-    """flags['balance'] of an exchange split; RuntimeError when a ledger or a mass misses
-    1e-12."""
+    """Exchange flags['balance']; RuntimeError when a ledger or a mass misses 1e-12."""
     m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
     n0, f0, s0 = bal['N0'], bal['F0'], bal['S0']
     n_o, n_si, fe, feo, sio2 = (bal[k] for k in ('n_O', 'n_Si', 'Fe', 'FeO', 'SiO2'))
@@ -621,9 +618,10 @@ def split_core_mantle(
         the split), also when the common relaxed passes do not settle after the per-element
         passes ran out of iron. With ``exchange``: a given ``dIW``, an exchanged element in
         ``w_fixed``, an ``M_metal`` of 0, ``oxides`` that is not a dict, names an unknown
-        oxide, sums above 100 wt%, has no cation other than Fe and Si, lacks FeO or SiO2 above
-        0 or has a value below 0, a silicate that reduces to more metal than ``M_metal``, no
-        start metal that gives the end metal, an end silicate FeO cation fraction below
+        oxide, sums above 100 wt%, has no cation other than Fe and Si (above 1e-12 of the
+        units), lacks FeO or SiO2 above 0 or has a value below 0, no start Fe that gives the
+        end metal (also when the lowest start Fe with a balance ends above it), an end
+        silicate FeO cation fraction below
         :data:`FEO_FLOOR`, or a metal with iron below :data:`IRON_FLOOR`. Without it: no
         ``dIW``.
     calliope.metal.PartitionTableError
@@ -672,8 +670,10 @@ def split_core_mantle(
                 raise ValueError(f'oxides[{ox!r}]: not an oxide of {sorted(_OXIDES)}')
             _check(f'oxides[{ox!r}]', wt, positive=ox in ('FeO', 'SiO2'))
         if sum(oxides.values()) > 100.0 * (1.0 + 1e-9):
-            raise ValueError(f'oxides sum to {sum(oxides.values())!r} wt%, above 100')
-        if not any(wt > 0.0 for ox, wt in oxides.items() if ox not in ('FeO', 'SiO2')):
+            raise ValueError(
+                f'oxides sum to {sum(oxides.values())!r} wt%, above 100: scale them to 100'
+            )
+        if 1.0 - cation_fraction(oxides, 'FeO') - cation_fraction(oxides, 'SiO2') <= 1e-12:
             raise ValueError('oxides need a cation other than Fe and Si for the exchange')
         d_iw = None  # each pass evaluates its laws at the dIW of its balance
         if m_metal == 0.0:
