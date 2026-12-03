@@ -20,7 +20,14 @@ from numpy.polynomial import Polynomial
 from calliope import metal
 from calliope.constants import M_earth
 from calliope.core_split import exchange_balance, split_core_mantle
-from calliope.metal import KLB1, _mass, cation_fraction, exchange_metal, silicate_units_per_kg
+from calliope.metal import (
+    KLB1,
+    _mass,
+    cation_fraction,
+    exchange_metal,
+    log10_D,
+    silicate_units_per_kg,
+)
 
 hypothesis = pytest.importorskip('hypothesis')
 from hypothesis import given, settings  # noqa: E402
@@ -137,38 +144,73 @@ def test_o_only_balance_is_the_root_of_its_cubic(validation_plot, legend_clear):
     validation_plot(figure, 'core_split_exchange_o_cubic')
 
 
-@pytest.mark.physics_invariant
-@pytest.mark.reference_pinned
-@pytest.mark.parametrize(
-    'log10_k', [-4.0, LOG10_K_SI, 0.0], ids=['reduced K', 'Fischer 60 GPa', 'K = 1']
-)
-def test_si_only_balance_is_the_root_of_its_quartic(log10_k):
-    """Si exchange alone: SiO2 + 2 Fe = Si + 2 FeO (Rubie et al. 2015, Eq. 6) on KLB1.
-
-    Reference: the quartic of the module docstring. The reaction makes FeO, so the end FeO is
-    above the start and dIW rises; discrimination: a Si reaction with 1 Fe per Si (FeO made 1
-    per Si) moves the root by more than 1 %.
-    """
-    out = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'Si': log10_k})
-    s_ref = _quartic_si(10.0**log10_k)
-    assert out['n_Si'] == pytest.approx(s_ref, rel=1e-12)
-    assert out['n_O'] == 0.0
-    _closed(out)
-    assert out['x_FeO'] > FEO0 / UNITS0
+def _one_fe_root(k):
+    """Si moved by a reaction that takes 1 Fe per Si (a wrong stoichiometry, for contrast)."""
     s = Polynomial([0.0, 1.0])
     n0, u0, f0, s0 = 1.0, UNITS0 / FE0, FEO0 / FE0, SIO20 / FE0
-    one_fe = s * (f0 + s) ** 2 * (n0) - 10.0**log10_k * (s0 - s) * (u0) * (n0 - s) ** 2
-    wrong = _root(one_fe, min(SIO20, FE0), FE0)
-    assert abs(wrong / s_ref - 1.0) > 0.01
+    return _root(
+        s * (f0 + s) ** 2 * n0 - k * (s0 - s) * u0 * (n0 - s) ** 2, min(SIO20, FE0), FE0
+    )
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_a_large_silicate_gives_the_open_buffer_form():
-    """A silicate 10^6 times larger than the metal keeps its FeO: the closed O balance then
-    equals ``exchange_metal`` at dIW = 2 log10(x_FeO,start / x_Fe,end), x_O = K 10^(dIW/2), to
-    1e-6; the Earth-like silicate departs from that form by more than 1 %. At either size the
-    returned state meets ``exchange_metal`` at its own dIW (same K_D definition)."""
+def test_si_only_balance_is_the_root_of_its_quartic(validation_plot, legend_clear):
+    """Si exchange alone: SiO2 + 2 Fe = Si + 2 FeO (Rubie et al. 2015, Eq. 6) on KLB1.
+
+    Reference: the quartic of the module docstring, solved by numpy and polished, over log10
+    K_Si from -4 to 0 and at the Fischer et al. 2015 value (60 GPa, 4000 K). The reaction makes
+    FeO, so the end FeO is above the start; discrimination: a reaction with 1 Fe per Si moves
+    the root by more than 1 % at every K.
+    """
+    log10_k = np.linspace(-4.0, 0.0, 5)
+    code = []
+    for lk in (*log10_k, LOG10_K_SI):
+        out = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'Si': lk})
+        s_ref = _quartic_si(10.0**lk)
+        assert out['n_Si'] == pytest.approx(s_ref, rel=1e-12)
+        assert out['n_O'] == 0.0
+        _closed(out)
+        assert out['x_FeO'] > FEO0 / UNITS0
+        assert abs(_one_fe_root(10.0**lk) / s_ref - 1.0) > 0.01
+        code.append(out['x_Si'])
+    k_line = np.linspace(-4.0, 0.0, 25)
+    quartic = [(s := _quartic_si(10.0**lk)) / (FE0 - s) for lk in k_line]
+    one_fe = [(s := _one_fe_root(10.0**lk)) / (FE0 - s) for lk in k_line]
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        size = plt.rcParams['xtick.labelsize']
+        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        ax.semilogy(k_line, quartic, '-', label='quartic')
+        ax.semilogy(log10_k, code[:-1], 'o', label='balance')
+        ax.semilogy(k_line, one_fe, '--', label='1 Fe per Si')
+        ax.semilogy([LOG10_K_SI], [code[-1]], 's', label='Fischer, 60 GPa')
+        ax.set_xlabel('log10 K_D(Si)', fontsize=size)
+        ax.set_ylabel('metal Si mole fraction', fontsize=size)
+        ax.minorticks_off()
+        ax.legend(
+            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
+        )
+        fig.tight_layout()
+        legend_clear(fig)
+        return fig
+
+    validation_plot(figure, 'core_split_exchange_si_quartic')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_large_silicate_gives_the_open_buffer_form(validation_plot, legend_clear):
+    """A silicate much larger than the metal keeps its FeO, so the closed O balance tends to the
+    open form of ``exchange_metal``, x_O = K 10^(dIW/2) at dIW = 2 log10(x_FeO,start / x_Fe,end).
+
+    Reference: that open form. Over a silicate 1 to 10^6 times the Earth-like one, the gap to it
+    falls at every step, as 1 / size from 100 times on (slope -1 to 0.05 per decade), and is
+    below 1e-6 at 10^6; at the Earth-like size it is more than 1 %. At every size the returned
+    state meets ``exchange_metal`` at its own dIW to 1e-12 (same K_D definition).
+    """
     entry = {
         'form': 'exchange_KD', 'element': 'O', 'a': LOG10_K_O, 'b': 0.0, 'c': 0.0, 'd': 0.0,
         'e': 0.0, 'dIW_factor': 1.0, 'eps': {},
@@ -177,16 +219,36 @@ def test_a_large_silicate_gives_the_open_buffer_form():
     def open_x(d_iw):
         return exchange_metal({'O': entry}, 60.0, 4000.0, d_iw, elements=('O',))['O']
 
-    for scale in (1.0e6, 1.0):
+    scales = 10.0 ** np.arange(0, 7)
+    gap = []
+    for scale in scales:
         out = exchange_balance(
             FE0, UNITS0 * scale, FEO0 * scale, SIO20 * scale, {'O': LOG10_K_O}
         )
         assert out['x_O'] == pytest.approx(open_x(out['dIW']), rel=1e-12)
-        fixed_silicate = open_x(2 * math.log10(FEO0 / UNITS0 / out['x_Fe']))
-        if scale > 1.0:
-            assert out['x_O'] == pytest.approx(fixed_silicate, rel=1e-6)
-        else:
-            assert abs(out['x_O'] / fixed_silicate - 1.0) > 0.01
+        gap.append(abs(out['x_O'] / open_x(2 * math.log10(FEO0 / UNITS0 / out['x_Fe'])) - 1.0))
+    gap = np.array(gap)
+    assert gap[0] > 0.01 and gap[-1] < 1e-6 and np.all(np.diff(gap) < 0)
+    assert np.allclose(np.diff(np.log10(gap[2:])), -1.0, atol=0.05)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        size = plt.rcParams['xtick.labelsize']
+        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        ax.loglog(scales, gap, 'o', label='closed balance')
+        ax.loglog(scales, gap[3] * scales[3] / scales, '--', alpha=0.7, label='1 / size')
+        ax.set_xlabel('silicate size / Earth-like silicate', fontsize=size)
+        ax.set_ylabel('gap to the open form', fontsize=size)
+        ax.minorticks_off()
+        ax.legend(
+            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
+        )
+        fig.tight_layout()
+        legend_clear(fig)
+        return fig
+
+    validation_plot(figure, 'core_split_exchange_open_limit')
 
 
 @pytest.mark.physics_invariant
@@ -306,28 +368,61 @@ def test_end_silicate_feo_below_the_floor_is_refused():
         split_core_mantle({}, M_METAL, M_SIL, exchange={'O': entry}, oxides=oxides)
 
 
+# Fischer et al. 2015 Table 2 (a, b, c), supplement Table A3 ranges, Tables A7 (Si) and A8 (O)
+FISCHER_T2 = {
+    'O': ((0.6, -3800.0, 22.0), ((5.0, 100.0), (2073.0, 5700.0), (-4.04, -0.59)),
+          [[0.175, -381.0, -4.91], [-381.0, 853000.0, 9820.0], [-4.91, 9820.0, 184.0]]),
+    'Si': ((1.3, -13500.0, 0.0), ((6.0, 100.0), (2273.0, 5700.0), (-4.04, -0.59)),
+           [[0.106, -295.0, 0.0], [-295.0, 843000.0, 0.0], [0.0, 0.0, 0.0]]),
+}  # fmt: skip
+
+
 @pytest.mark.reference_pinned
-@pytest.mark.parametrize(
-    ('el', 'coef', 'ranges', 'var_a'),
-    [
-        ('O', (0.6, -3800.0, 22.0), ((5.0, 100.0), (2073.0, 5700.0), (-4.04, -0.59)), 0.175),
-        ('Si', (1.3, -13500.0, 0.0), ((6.0, 100.0), (2273.0, 5700.0), (-4.04, -0.59)), 0.106),
-    ],
-)
-def test_fischer2015_t2_is_table_2_with_the_ranges_of_its_data(el, coef, ranges, var_a):
+def test_fischer2015_t2_is_table_2_with_the_ranges_of_its_data(validation_plot, legend_clear):
     """a, b, c of Fischer et al. 2015 Table 2 (p. 184); P, T and dIW ranges of the fit rows of
-    supplement Table A3; the variance of a from Table A7 (Si) or A8 (O)."""
-    entry = metal.get_law(el, 'fischer2015_t2')
-    assert (entry['form'], entry['basis'], entry['placeholder']) == (
-        'exchange_KD',
-        'mole',
-        True,
-    )
-    assert (entry['a'], entry['b'], entry['c']) == coef
-    got = tuple(tuple(entry[k]) for k in ('P_range_GPa', 'T_range_K', 'dIW_range'))
-    assert got == ranges
-    assert entry['covariance'][0][0] == var_a
-    assert entry['doi'] == '10.1016/j.gca.2015.06.026'
+    supplement Table A3; the covariance of (a, b, c) from Tables A7 (Si) and A8 (O). The plot
+    gives log10 K_D at 60 GPa over the T range of the data with the 1-sigma band of the fit."""
+    t = np.linspace(2073.0, 5700.0, 30)
+    band = {}
+    for el, (coef, ranges, cov) in FISCHER_T2.items():
+        entry = metal.get_law(el, 'fischer2015_t2')
+        assert (entry['form'], entry['basis'], entry['placeholder']) == (
+            'exchange_KD',
+            'mole',
+            True,
+        )
+        assert (entry['a'], entry['b'], entry['c']) == coef
+        assert (
+            tuple(tuple(entry[k]) for k in ('P_range_GPa', 'T_range_K', 'dIW_range')) == ranges
+        )
+        assert np.array_equal(np.asarray(entry['covariance'])[:3, :3], cov)
+        assert not np.any(np.asarray(entry['covariance'])[3:])
+        assert entry['doi'] == '10.1016/j.gca.2015.06.026'
+        jac = np.column_stack([np.ones_like(t), 1 / t, 60.0 / t])
+        mid = np.array([log10_D(entry, 60.0, tk, 0.0) for tk in t])
+        assert np.allclose(mid, jac @ np.array(coef), rtol=0, atol=1e-12)
+        band[el] = (mid, np.sqrt(np.einsum('ij,jk,ik->i', jac, np.array(cov), jac)))
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        size = plt.rcParams['xtick.labelsize']
+        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        for el, (mid, sd) in band.items():
+            (line,) = ax.plot(t, mid, '-', label=f'{el}, Table 2')
+            ax.fill_between(t, mid - sd, mid + sd, color=line.get_color(), alpha=0.3, lw=0,
+                            label=f'{el}, 1 sigma')  # fmt: skip
+        ax.set_xlabel('T [K], at 60 GPa', fontsize=size)
+        ax.set_ylabel('log10 K_D', fontsize=size)
+        ax.minorticks_off()
+        ax.legend(
+            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
+        )
+        fig.tight_layout()
+        legend_clear(fig)
+        return fig
+
+    validation_plot(figure, 'core_split_exchange_fischer2015')
 
 
 # --- a mole-basis D law of Si (log10 K_D = log10 D + dIW) ----------------------------------
