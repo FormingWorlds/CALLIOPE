@@ -88,10 +88,15 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 - **Ideal mixing.** The activity coefficients of O and Si are 1, as in the fit of the laws, without the composition terms of Fischer et al. (2015), Section 4.2.
 - **A law outside the range of its data.** The split keeps the point, flags it in `flags['O']` and `flags['Si']` at the $\Delta\mathrm{IW}$ of the result, and warns once per law and process.
 - **A Si law written as $D$.** A mole-basis $D$ law of Si, $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$, must give its $K_\mathrm{D}$ a $\Delta\mathrm{IW}$ slope of at most 1 (rules in the [reference](../Reference/partition_file.md#o-and-si-exchange)). With O and a slope other than 0, the code [counts the roots](#why-the-balance-has-1-root-and-when-the-code-counts).
-- **Numerical limits.** 2 roots between 2 neighbouring points of a group (about $6 \times 10^{-10}$ apart in the logit of the moved Si share, or the group width over 4096) are not seen. Near Fe exhaustion with O exchanged, the end Fe loses digits and can raise `RuntimeError`. The [start-Fe search](#how-the-code-finds-the-start-fe) follows 1 root and assumes, unproved, that the end metal grows with it, which a law with 3 roots can break.
 - **Refused states.** Oxides above 100 wt% or without a cation other than Fe and Si, no start Fe that gives the end metal, a failed root count, and an end silicate or metal far outside the data raise `ValueError` ([rules](../Reference/partition_file.md#o-and-si-exchange)).
 - **One stage.** The balance is one equilibrium of the whole metal with the whole silicate, not an accretion history. From pure Fe metal at Earth-like conditions it ends with more mantle FeO than the Earth has (case of [Siebert et al. (2012)](../Validation/core_split_exchange.md#the-single-stage-of-siebert-et-al-2012)[^cite-siebert2012]).
 - **The new silicate stays in CALLIOPE.** A structure model with its own mantle, such as the MgSiO3 mantle of Zalmoxis, does not see the new FeO.
+
+### Numerical limits
+
+- **Close roots.** 2 roots between 2 neighbouring points of a group (about $6 \times 10^{-10}$ apart in the logit of the moved Si share, or the group width over 4096) are not seen.
+- **Near Fe exhaustion.** With O exchanged, the end Fe loses digits and can raise `RuntimeError`.
+- **The start-Fe search.** It follows 1 root and assumes, unproved, that the end metal grows with the start Fe; a law with 3 roots can break this. With a constant $D$ of Si (slope 1), KLB1, 60 GPa, 4000 K and `M_metal` of 0.15 Earth masses, the split is refused at the floor of the search, while a start Fe of 1.03 times the end metal gives a balance with 1 root ($\Delta\mathrm{IW} = -0.91$). A scan of the start Fe for each balance with 1 root would remove this refusal.
 
 **Where this is checked.** The [O and Si exchange](../Validation/core_split_exchange.md) page checks each reaction against its polynomial, the limit of a very large silicate, the packaged laws, and a published single stage.
 
