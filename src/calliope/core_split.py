@@ -610,8 +610,8 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
     the start Fe. ``count`` counts the roots of the returned balance only; the search takes the
     root the solver finds. Raises ValueError when no start Fe gives that end metal, or when the
     lowest start Fe with a balance already ends above it; there, with 2 elements and a slope
-    other than 0, _RootCount when the count of that balance finds 0 roots, more than 1 root
-    (_ManyRoots) or does not settle.
+    other than 0, _RootCount when the count of that balance finds 0 roots or more than 1 root,
+    or does not settle.
     """
     m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
     target = m_metal * (1.0 - sum(w_other.values()))
@@ -664,7 +664,7 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
                         '; the search follows 1 root, so another start Fe can give a balance '
                         'with 1 root'
                     )
-                raise type(err)(msg) from err
+                raise _RootCount(msg) from err
         cause = (
             f'no start Fe below {a:.6g} kg has an exchange balance, and that start Fe'
             if lo > 0.0
