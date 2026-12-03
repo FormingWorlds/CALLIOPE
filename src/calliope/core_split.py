@@ -796,7 +796,7 @@ def split_core_mantle(
         ``bulk_kg``, a D that overflows with ``M_metal``, or a metal with no iron left (naming
         the split), also when the common relaxed passes do not settle after the per-element
         passes ran out of iron. With ``exchange``: a given ``dIW``, an exchanged element in
-        ``w_fixed``, an ``M_metal`` of 0, ``oxides`` that sum above 100 wt%, have no cation
+        ``w_fixed``, an ``M_metal`` of 0, ``oxides`` that sum outside 95-100 wt%, have no cation
         other than Fe and Si (above 1e-12 of the units) or lack FeO or SiO2 above 0, no start
         Fe that gives the end metal (also when the lowest start Fe with a balance ends above
         it), a returned balance whose root count finds 0 or more than 1 root or fails (naming
@@ -849,10 +849,11 @@ def split_core_mantle(
             if ox not in oxides:
                 raise ValueError(f'oxides must hold {ox!r} with exchange, got {sorted(oxides)}')
             _check(f'oxides[{ox!r}]', oxides[ox], positive=True)
-        if sum(oxides.values()) > 100.0 * (1.0 + 1e-9):
-            raise ValueError(
-                f'oxides sum to {sum(oxides.values())!r} wt%, above 100: scale them to 100'
-            )
+        total = sum(oxides.values())
+        if total > 100.0 * (1.0 + 1e-9):
+            raise ValueError(f'oxides sum to {total!r} wt%, above 100: scale them to 100')
+        if total < 95.0 * (1.0 - 1e-9):
+            raise ValueError(f'oxides sum to {total!r} wt%, below 95: give each in wt%')
         if 1.0 - cation_fraction(oxides, 'FeO') - cation_fraction(oxides, 'SiO2') <= 1e-12:
             raise ValueError('oxides need a cation other than Fe and Si for the exchange')
         d_iw = None  # each pass evaluates its laws at the dIW of its balance

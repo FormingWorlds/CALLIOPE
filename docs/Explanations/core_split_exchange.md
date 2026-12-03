@@ -35,7 +35,7 @@ The metal starts as pure Fe. The H, C, N and S of the split are added to it, and
 
 The exchange changes the masses. The O reaction moves O and the Fe of the broken FeO into the metal. The Si reaction moves Si into the metal and takes 2 Fe out of it. The code chooses the start Fe so that the end metal, with its H, C, N and S, has the mass `M_metal`, and the end silicate the mass `M_silicate`. `flags['balance']['M_metal_start']` gives that start Fe mass.
 
-The oxides are used as given, not scaled to 100 wt%. A part of the silicate that `oxides` does not list stays in the silicate mass and takes no part in the exchange.
+The oxides are used as given, not scaled to 100 wt%, and must sum to at least 95 and at most 100 wt%. A part of the silicate that `oxides` does not list stays in the silicate mass and takes no part in the exchange.
 
 ### How the code finds the start Fe
 
@@ -88,7 +88,7 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 - **Ideal mixing.** The activity coefficients of O and Si are 1, as in the fit of the laws, without the composition terms of Fischer et al. (2015), Section 4.2.
 - **A law outside the range of its data.** The split keeps the point, flags it in `flags['O']` and `flags['Si']` at the $\Delta\mathrm{IW}$ of the result, and warns once per law and process.
 - **A Si law written as $D$.** A mole-basis $D$ law of Si, $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$, must give its $K_\mathrm{D}$ a $\Delta\mathrm{IW}$ slope of at most 1 (rules in the [reference](../Reference/partition_file.md#o-and-si-exchange)). With O and a slope other than 0, the code [counts the roots](#why-the-balance-has-1-root-and-when-the-code-counts).
-- **Refused states.** Oxides above 100 wt% or without a cation other than Fe and Si, no start Fe that gives the end metal, a failed root count, and an end silicate or metal far outside the data raise `ValueError` ([rules](../Reference/partition_file.md#o-and-si-exchange)).
+- **Refused states.** Oxides that sum below 95 or above 100 wt% or that have no cation other than Fe and Si, no start Fe that gives the end metal, a failed root count, and an end silicate or metal far outside the data raise `ValueError` ([rules](../Reference/partition_file.md#o-and-si-exchange)).
 - **One stage.** The balance is one equilibrium of the whole metal with the whole silicate, not an accretion history. From pure Fe metal at Earth-like conditions it ends with more mantle FeO than the Earth has (case of [Siebert et al. (2012)](../Validation/core_split_exchange.md#the-single-stage-of-siebert-et-al-2012)[^cite-siebert2012]).
 - **The new silicate stays in CALLIOPE.** A structure model with its own mantle, such as the MgSiO3 mantle of Zalmoxis, does not see the new FeO.
 
