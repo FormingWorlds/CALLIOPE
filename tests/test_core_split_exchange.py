@@ -111,20 +111,24 @@ def test_o_only_balance_is_the_root_of_its_cubic(validation_plot, legend_clear):
     assert -3.0 < fischer['dIW'] < d_iw0  # the metal takes FeO, the silicate gets more reduced
     assert 0.02 < fischer['x_O'] < 0.06  # 1 to 1.5 wt% O for Fischer at 60 GPa, 4000 K
 
-    k_line = np.linspace(-2.0, 1.0, 40)
+    k_line = np.linspace(-2.0, 1.0, 25)
     line = [_cubic_o(10.0**lk) for lk in k_line]
 
     def figure():
         import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=(6.4, 3.6))
-        ax.semilogy(k_line, [n / (FE0 + 2 * n) for n in line], '-', label='cubic root')
-        ax.semilogy(log10_k, code[:-1], 'o', label='exchange balance')
-        ax.semilogy(log10_k, open_start[:-1], '--', label='open buffer, start dIW')
-        ax.semilogy([LOG10_K_O], [code[-1]], 's', label='Fischer 2015, 60 GPa')
-        ax.set_xlabel(r'$\log_{10} K_D(\mathrm{O})$')
-        ax.set_ylabel(r'$x_\mathrm{O}$ in the metal')
-        ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0)
+        size = plt.rcParams['xtick.labelsize']
+        fig, ax = plt.subplots(figsize=(7.2, 3.6))
+        ax.semilogy(k_line, [n / (FE0 + 2 * n) for n in line], '-', label='cubic')
+        ax.semilogy(log10_k, code[:-1], 'o', label='balance')
+        ax.semilogy(log10_k, open_start[:-1], '--', label='open form')
+        ax.semilogy([LOG10_K_O], [code[-1]], 's', label='Fischer, 60 GPa')
+        ax.set_xlabel('log10 K_D(O)', fontsize=size)
+        ax.set_ylabel('metal O mole fraction', fontsize=size)
+        ax.minorticks_off()
+        ax.legend(
+            loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0, fontsize=size
+        )
         fig.tight_layout()
         legend_clear(fig)
         return fig

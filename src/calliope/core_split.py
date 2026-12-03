@@ -21,6 +21,8 @@ from __future__ import annotations
 import logging
 import math
 
+from scipy.optimize import brentq
+
 from .metal import (
     ELEMENTS,
     EXCHANGE_ELEMENTS,
@@ -245,6 +247,130 @@ def _relaxed_passes(evaluate, start, fixed, common, lam_all=None, passes=None):
                 f'for this bulk and metal mass ({w})'
             )
     return None
+
+
+BALANCE_TOL = 1e-10  # largest equation residual [log10] of an accepted balance
+_V_EDGE = 700.0  # logit bracket end: the reservoir that vanishes keeps a share e^-700 ~ 1e-304
+
+
+def _split(v):
+    """t = 1 / (1 + e^-v) and 1 - t, each without cancellation."""
+    e = math.exp(-abs(v))
+    return (1.0 / (1.0 + e), e / (1.0 + e)) if v >= 0.0 else (e / (1.0 + e), 1.0 / (1.0 + e))
+
+
+def _logit_root(f, what):
+    """(t, 1 - t) of the root of f(t, 1 - t), increasing in t from -inf at 0 to +inf at 1.
+
+    Raises ValueError when f does not change sign between t = e^-700 and 1 - t = e^-700.
+    """
+    fa, fb = f(*_split(-_V_EDGE)), f(*_split(_V_EDGE))
+    if not (fa < 0.0 < fb):
+        raise ValueError(f'{what} does not change sign in its bracket: {fa!r}, {fb!r}')
+    v = brentq(lambda x: f(*_split(x)), -_V_EDGE, _V_EDGE, xtol=1e-15, maxiter=500)
+    return _split(v)
+
+
+def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0):
+    """Closed Fe-O-Si exchange of a metal and a silicate at constant K_D.
+
+    The reactions FeO(sil) = Fe(met) + O(met) and SiO2(sil) + 2 Fe(met) = Si(met) + 2 FeO(sil)
+    move ``n_O`` and ``n_Si`` moles until ``x_O x_Fe / x_FeO = K_O`` and
+    ``x_Si x_FeO^2 / (x_SiO2 x_Fe^2) = K_Si`` (ideal activities; Rubie et al. 2015, Eq. 5 and
+    6; K_D as in Fischer et al. 2015, Eq. 2). Metal mole fractions are on the basis of Fe, O,
+    Si and ``n_other``; silicate mole fractions on single-cation units. The inner solve is
+    ``n_O`` at given ``n_Si`` (its residual increases in ``n_O``), the outer one ``n_Si``, whose
+    sign change is checked at both ends. Each solve runs on a logit share of its bracket, so a
+    reservoir that vanishes at a bracket end is a product, not a difference, and keeps its digits.
+
+    Parameters
+    ----------
+    fe0, units0, feo0, sio20 : float
+        Start metal Fe, silicate cation units, silicate FeO and SiO2 [mol], all > 0.
+    log10_k : dict
+        ``log10 K_D`` of ``'O'`` and/or ``'Si'``; an element left out does not exchange.
+    n_other : float
+        Moles of the other metal elements of the mole basis (S, N) [mol], >= 0.
+
+    Returns
+    -------
+    dict
+        ``n_O``, ``n_Si`` [mol moved]; end ``Fe``, ``FeO``, ``SiO2``, ``units`` [mol]; metal
+        ``x_Fe``, ``x_O``, ``x_Si``; silicate ``x_FeO``, ``x_SiO2``;
+        ``dIW = 2 log10(x_FeO / x_Fe)``; equation residuals ``residual_O``, ``residual_Si``
+        [log10].
+
+    Raises
+    ------
+    ValueError
+        An input outside its domain, or a residual with no sign change in its bracket.
+    RuntimeError
+        An equation residual above BALANCE_TOL at the root.
+    """
+    fe0, units0 = _check('Fe', fe0, positive=True), _check('units', units0, positive=True)
+    feo0, sio20 = _check('FeO', feo0, positive=True), _check('SiO2', sio20, positive=True)
+    n_other = _check('n_other', n_other)
+    if not isinstance(log10_k, dict) or not set(log10_k) <= {'O', 'Si'}:
+        raise ValueError(f"log10_k must map 'O' and/or 'Si' to log10 K_D, got {log10_k!r}")
+    lk = {el: _check(f'log10_k[{el!r}]', v, signed=True) for el, v in log10_k.items()}
+    lg = math.log10
+
+    def residuals(n_o, n_si, fe, feo, sio2):
+        tot, units = fe + n_o + n_si + n_other, units0 - n_o + n_si
+        r_o = r_si = 0.0
+        if 'O' in lk:
+            r_o = lg(n_o) + lg(fe) + lg(units) - lg(feo) - 2 * lg(tot) - lk['O']
+        if 'Si' in lk:
+            r_si = lg(n_si) + 2 * lg(feo) + lg(tot) - lg(sio2) - lg(units) - 2 * lg(fe)
+            r_si -= lk['Si']
+        return r_o, r_si
+
+    def inner(n_si, sio2, fe_base):
+        """(n_O, Fe, FeO) with the O law met at n_Si; fe_base = fe0 - 2 n_Si."""
+        feo_s = feo0 + 2 * n_si
+        if 'O' not in lk:
+            return 0.0, fe_base, feo_s
+        lo = max(0.0, -fe_base)
+        width = feo_s - lo
+
+        def parts(t, tc):
+            n_o = lo + width * t
+            return n_o, (width * t if lo > 0.0 else fe_base + n_o), width * tc
+
+        def res_o(t, tc):
+            n_o, fe, feo = parts(t, tc)
+            return residuals(n_o, n_si, fe, feo, sio2)[0]
+
+        return parts(*_logit_root(res_o, 'the O residual'))
+
+    n_si, sio2, fe_base = 0.0, sio20, fe0
+    if 'Si' in lk:
+        hi = sio20 if 'O' in lk else min(sio20, fe0 / 2)
+
+        def outer(s, sc):
+            n_si = hi * s
+            if hi == sio20:
+                return n_si, sio20 * sc, fe0 - 2 * n_si
+            return n_si, sio20 - n_si, fe0 * sc
+
+        def res_si(s, sc):
+            n_si, sio2, fe_base = outer(s, sc)
+            n_o, fe, feo = inner(n_si, sio2, fe_base)
+            return residuals(n_o, n_si, fe, feo, sio2)[1]
+
+        n_si, sio2, fe_base = outer(*_logit_root(res_si, 'the Si residual'))
+    n_o, fe, feo = inner(n_si, sio2, fe_base)
+    tot, units = fe + n_o + n_si + n_other, units0 - n_o + n_si
+    r_o, r_si = residuals(n_o, n_si, fe, feo, sio2)
+    out = {
+        'n_O': n_o, 'n_Si': n_si, 'Fe': fe, 'FeO': feo, 'SiO2': sio2, 'units': units,
+        'x_Fe': fe / tot, 'x_O': n_o / tot, 'x_Si': n_si / tot, 'x_FeO': feo / units,
+        'x_SiO2': sio2 / units, 'residual_O': r_o, 'residual_Si': r_si,
+    }  # fmt: skip
+    out['dIW'] = 2 * math.log10(out['x_FeO'] / out['x_Fe'])
+    if max(abs(r_o), abs(r_si)) > BALANCE_TOL:
+        raise RuntimeError(f'the exchange balance misses its laws: {out}')
+    return out
 
 
 def split_core_mantle(
