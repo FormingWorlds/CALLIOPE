@@ -31,19 +31,27 @@ $\Delta\mathrm{IW}$ is the oxygen fugacity relative to the iron-wüstite buffer,
 
 ## The mass balance
 
-The metal starts as pure Fe. The H, C, N and S of the split are added to it and take no part in the exchange. The silicate starts with the composition `oxides`. Fe, O and Si move only between the 2 reservoirs, so the code checks 3 ledgers: Fe, O and Si each close to $10^{-12}$ of their start. It also checks the end metal and end silicate masses to $10^{-12}$.
+The metal starts as pure Fe. The H, C, N and S of the split are added to it, and so is an element of `w_fixed` that is not exchanged (for example Si when only O is exchanged). These elements take no part in the exchange. The silicate starts with the composition `oxides`. Fe, O and Si move only between the 2 reservoirs, so the code checks 3 ledgers: Fe, O and Si each close to $10^{-12}$ of their start. It also checks the end metal and end silicate masses to $10^{-12}$.
 
 The exchange changes the masses. The O reaction moves O and the Fe of the broken FeO into the metal. The Si reaction moves Si into the metal and takes 2 Fe out of it. The code chooses the start Fe so that the end metal, with its H, C, N and S, has the mass `M_metal`, and the end silicate the mass `M_silicate`. `flags['balance']['M_metal_start']` gives that start Fe mass.
+
+The code searches this start Fe from $10^{-9}$ of the end Fe-O-Si metal up to that metal plus `M_silicate`. At a small start Fe the balance can have no root, for example when much S in the metal keeps the Si law from being met. The search then steps up by a factor of 10 and bisects, on a log scale, to the lowest start Fe with a balance, to a relative $10^{-9}$. It takes the end metal to grow with the start Fe. When the lowest start Fe with a balance already ends above the end metal, the split raises `ValueError`.
 
 The oxides are used as given, not scaled to 100 wt%. A part of the silicate that `oxides` does not list stays in the silicate mass and takes no part in the exchange.
 
 ## How the solver finds the balance
 
-The moved O and Si are 2 unknowns. For a given Si, the code finds the O that meets the O law with a bracketed root search. It then finds the Si that meets the Si law, with the O of each try solved again. The bracket of each unknown is the range of moles that can move, from 0 to the whole reservoir that supplies it. Each unknown is written as a share of its bracket, so a reservoir that almost runs out keeps its precision. The miss of each law, in log10, must change sign between the 2 ends of its bracket; when it does not, the code raises `ValueError`. With constant $K_\mathrm{D}$ the balance has 1 root: the 2 laws are the conditions for a minimum of the ideal Gibbs energy, which is convex in the 2 moved amounts. A $K_\mathrm{D}$ of Si that varies with $\Delta\mathrm{IW}$ breaks this when O also exchanges; a constant $D$ of Si can then give 3 roots, so the split refuses it.
+The moved O and Si are 2 unknowns. For a given Si, the code finds the O that meets the O law with a bracketed root search. It then finds the Si that meets the Si law, with the O of each try solved again. The bracket of each unknown is the range of moles that can move, from 0 to the whole reservoir that supplies it. Each unknown is written as a share of its bracket, so a reservoir that almost runs out keeps its precision. The miss of each law, in log10, must change sign between the 2 ends of its bracket; when it does not, the code raises `ValueError`.
 
 The H, C, N and S of the metal change the mole fractions, and the end metal changes their laws. The split therefore repeats the balance inside its fixed point on these elements. After the fixed point, a final balance runs at the returned H, C, N and S. `flags[e]['D_residual']` then measures how well each law of H, C, N and S holds on that metal. The split raises `RuntimeError` when it is above $10^{-9}$.
 
-## A worked example
+### Why the balance has 1 root, and when the code counts
+
+With a constant $K_\mathrm{D}$ of each element, the balance has 1 root. Take the Gibbs energy of the 2 reservoirs with ideal mixing: the metal mixes Fe, O, Si and its other elements, and the silicate mixes its cation units. The 2 laws hold where this energy has its minimum in the moved O and Si. The energy is strictly convex in the moved O and Si (it curves upward in every direction), so it has 1 minimum. With 1 element exchanged, its law has 1 root when the $\Delta\mathrm{IW}$ slope of $\log_{10} K_\mathrm{D}$ is at most 1, because the miss of the law then rises with the moved amount.
+
+A $K_\mathrm{D}$ of Si that changes with $\Delta\mathrm{IW}$ breaks the convexity when O also exchanges: at slopes 1 and -1 there are silicates with 3 roots. In that case the code counts the roots before it solves. It divides the range of the 2 moved amounts into boxes and bounds the miss of each law on each box from the box edges. A box whose bounds exclude 0 holds no root. The other boxes are divided until their side is below $10^{-9}$ in the logit of the shares. A root therefore always lies in a kept box, and 2 roots more than $10^{-6}$ apart, relative in the moved Si, are counted apart. With more than 1 root the split raises `ValueError` naming the Si law, the pressure, the temperature and each root.
+
+
 
 Take the masses of the Earth's core and mantle, $1.94 \times 10^{24}$ kg of metal and $4.03 \times 10^{24}$ kg of KLB1 silicate (8.1 wt% FeO), at 60 GPa and 4000 K. At this point $\log_{10} K_\mathrm{D}$ is -0.020 for O and -2.075 for Si. The balance ends with:
 
@@ -70,11 +78,12 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 ## Limits
 
 - **Ideal mixing.** The activity coefficients of O and Si are 1, as in the fit of the laws. CALLIOPE does not use the composition terms of Fischer et al. (2015), Section 4.2.
-- **A law outside the range of its data.** The split flags it at $\Delta\mathrm{IW}$ of the result, in `flags['O']` and `flags['Si']`, logs one warning per law in each process, and does not move the point.
-- **A Si law written as $D$.** A mole-basis $D$ law of Si takes the form $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$. It must have no NBO/T term ($e = 0$), no `eps` terms, and $d \cdot$ `dIW_factor` $\le 0$. With O exchanged it must have $d \cdot$ `dIW_factor` $= -1$, the law of Si$^{4+}$, so that $K_\mathrm{D}$ is constant ([why](#how-the-solver-finds-the-balance)). Otherwise `PartitionTableError` names the field.
-- **States and inputs the split refuses.** `ValueError`: oxides above 100 wt% or with no cation other than Fe and Si; a silicate that alone reduces to more Fe, O and Si than the end metal holds; an end FeO cation fraction below $10^{-6}$ (laws far outside their data); an end metal iron mass fraction below $10^{-8}$. `RuntimeError`: a law residual or a ledger off its tolerance. The [reference](../Reference/partition_file.md#o-and-si-exchange) lists each rule.
-- **One stage.** The balance is one equilibrium of the whole metal with the whole silicate. It does not follow an accretion history. A single stage from a pure Fe metal at Earth-like conditions ends with more FeO in the mantle than the Earth has today (see [the single stage of Siebert et al. (2012)](../Validation/core_split_exchange.md#the-single-stage-of-siebert-et-al-2012)[^cite-siebert2012]).
-- **The new silicate stays in CALLIOPE.** The end silicate is a result of the split only. A structure model that uses its own mantle composition, such as the MgSiO3 mantle of Zalmoxis, does not see the change of FeO.
+- **A law outside the range of its data.** The split flags it in `flags['O']` and `flags['Si']` at the $\Delta\mathrm{IW}$ of the result logs one warning per law and process, and keeps the point.
+- **A Si law written as $D$.** A mole-basis $D$ law of Si, $\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$, needs $e = 0$, no `eps` and $d \cdot$ `dIW_factor` $\le 0$, so the $\Delta\mathrm{IW}$ slope of its $K_\mathrm{D}$ is at most 1; otherwise `PartitionTableError` names the field. With O also exchanged and a slope other than 0, the code counts the roots ([how](#why-the-balance-has-1-root-and-when-the-code-counts)).
+- **Numerical limits.** 2 roots closer than $10^{-6}$, relative in the moved Si, count as 1; a count past 2 million boxes raises `ValueError`. Near Fe exhaustion with O exchanged, the end Fe loses digits and can raise `RuntimeError`. The start-Fe search assumes, without proof, that the end metal grows with the start Fe.
+- **Refused states.** Oxides above 100 wt% or with no cation other than Fe and Si, no start Fe that gives the end metal, more than 1 root, and an end silicate or metal far outside the data raise `ValueError` (each rule is in the [reference](../Reference/partition_file.md#o-and-si-exchange)).
+- **One stage.** The balance is one equilibrium of the whole metal with the whole silicate, not an accretion history. From a pure Fe metal at Earth-like conditions it ends with more mantle FeO than the Earth has (case of [Siebert et al. (2012)](../Validation/core_split_exchange.md#the-single-stage-of-siebert-et-al-2012)[^cite-siebert2012]).
+- **The new silicate stays in CALLIOPE.** A structure model with its own mantle, such as the MgSiO3 mantle of Zalmoxis, does not see the change of FeO.
 
 **Where this is checked.** The [O and Si exchange](../Validation/core_split_exchange.md) page checks each reaction against its polynomial, the limit of a very large silicate, the packaged laws, and a published single stage.
 

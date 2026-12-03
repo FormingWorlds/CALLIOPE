@@ -33,7 +33,7 @@ Every key of the table above except `partition_table` is checked before the firs
 
 - `table` is not None and not a dict (`False`, `0` or `''` included), or its `meta` table is missing or has no `placeholder` that is true or false (an empty dict fails here);
 - an element has no law, or its entry does not carry `element` set to that element (a law of another element, or an entry built by hand without `element`);
-- O has an entry that is not `exchange_KD`, or Si has an entry that is neither `exchange_KD` nor a mole-basis `log10_linear` $D$ law that keeps the rules of [O and Si exchange](#o-and-si-exchange);
+- O has an entry that is not `exchange_KD`, or Si has an entry that is neither `exchange_KD` nor a `log10_linear` $D$ law on the mole basis over single cations with `e` 0, no `eps` and `d` times `dIW_factor` at most 0 (the root count of [O and Si exchange](#o-and-si-exchange) belongs to the core split, not to this check);
 - an entry lacks a range field, or a `log10_linear` or exchange entry lacks `eps` (reported as missing), or a field breaks the rules of a partition file ([File schema](#file-schema));
 - `P_range_GPa` is not 2 values, or `T_range_K` or `dIW_range` is neither `None` nor 2 values. A loaded table holds `None` for an unknown T or dIW range, so write `None` in a table that you build by hand, not `[]`.
 
@@ -172,7 +172,7 @@ Rules of the registry:
 | `P_eq`, `T_eq` | GPa, K | finite and > 0 |
 | `laws` | | law per element of `bulk_kg`, a name or a D-law entry of that element; elements not given take `tagawa2021_eq2`, `fischer2020_eq1`, `suer2023_line`, `suer2017_eq7`; `laws` itself must be a dict, and a key outside `bulk_kg` raises `ValueError`; a value that is not a law name or an entry that passes `check_law` raises `PartitionTableError` |
 | `w_fixed` | kg per kg | metal mass fractions of elements outside `bulk_kg` (O, Si), each from 0 to below 1, sum below 1; an element of `exchange` raises `ValueError` |
-| `oxides`, `nbo_t` | wt%, none | melt composition (silicate units of the mole bases) and NBO/T; with `exchange`, `oxides` is the start silicate, used as given (not scaled to 100 wt%); the FeO of a law with `f` comes from `dIW`, $X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\mathrm{dIW}/2}$ |
+| `oxides`, `nbo_t` | wt%, none | melt composition in wt% of SiO2, TiO2, Al2O3, FeO, MgO, CaO and Na2O (silicate units of the mole bases) and NBO/T; each value finite and at least 0, and another oxide raises `ValueError`; with `exchange`, `oxides` is the start silicate, used as given (not scaled to 100 wt%) and at most 100 wt% in sum, while without it the sum is not checked (the metal reservoir takes up to 101 wt%); the FeO of a law with `f` comes from `dIW`, $X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\mathrm{dIW}/2}$ |
 
 | Output | Unit | Meaning |
 |---|---|---|
@@ -202,10 +202,11 @@ Errors of the split (the [core split solver](core_split_solver.md) gives the ste
 | Refused | Error |
 |---|---|
 | `exchange` that is not a dict, is empty, or has a key other than `'O'` and `'Si'` | `ValueError` |
-| a law that is not an `exchange_KD` entry of its element; for Si, a `log10_linear` $D$ law that is not on the mole basis over single cations, or that has `e` other than 0, `eps` terms, or `d` times `dIW_factor` above 0 ($\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$); with O exchanged, a Si $D$ law with `d` times `dIW_factor` other than -1 (a $K_\mathrm{D}$ that varies with $\Delta\mathrm{IW}$; only a constant $K_\mathrm{D}$ gives a balance shown to have one root) | `PartitionTableError` naming the field |
+| a law that is not an `exchange_KD` entry of its element; for Si, a `log10_linear` $D$ law that is not on the mole basis over single cations, or that has `e` other than 0, `eps` terms, or `d` times `dIW_factor` above 0 ($\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$, so the $\Delta\mathrm{IW}$ slope of $\log_{10} K_\mathrm{D}$ is at most 1) | `PartitionTableError` naming the field |
 | a `dIW` argument, an `M_metal` of 0, or an exchanged element in `w_fixed` | `ValueError` |
-| `oxides` that is not a dict, names an oxide outside the oxide table, sums above 100 wt%, has no cation other than Fe and Si, lacks FeO or SiO2 above 0, or has a value below 0 or not finite | `ValueError` naming the oxide |
-| no start Fe gives the end metal: the silicate alone reduces to more Fe, O and Si than the end metal holds (`M_metal` without its H, C, N and S), or no start Fe up to the end Fe-O-Si metal plus `M_silicate` gives it. The search starts at 1e-9 of the end Fe-O-Si metal; where the balance has no root there, it starts at the lowest start Fe with a balance (steps by a factor of 10, then bisection to 1e-9) | `ValueError` |
+| `oxides` that sums above 100 wt% (1e-9 relative), has cations other than Fe and Si of at most 1e-12 of its cation units, or lacks FeO or SiO2 above 0 (the rules of `oxides` without `exchange` hold too) | `ValueError`, naming the oxide where one is at fault |
+| no start Fe gives the end metal (`M_metal` without its H, C, N and S and without the elements of `w_fixed`): the lowest start Fe with a balance already ends above it, or no start Fe up to the end Fe-O-Si metal plus `M_silicate` reaches it. The search is in [O and Si exchange](../Explanations/core_split_exchange.md#the-mass-balance) (from 1e-9 of the end Fe-O-Si metal; factor-10 steps, then a log bisection to a relative 1e-9) | `ValueError` |
+| with O and Si exchanged and a Si slope other than 0, a balance with more than 1 root (2 roots closer than `ROOT_MERGE`, 1e-6 relative in the moved Si, count as 1), or a root count past `ROOT_BOXES` (2e6 boxes) | `ValueError` naming the Si law, `P_eq`, `T_eq` and each root as moved Si over start SiO2 |
 | a balance residual with no sign change in its bracket | `ValueError` |
 | an end silicate FeO cation fraction below `FEO_FLOOR` (1e-6), or end metal iron below `IRON_FLOOR` (1e-8 by mass) | `ValueError` |
 | a law residual of the balance above `BALANCE_TOL` (1e-10, log10); an Fe, O or Si ledger, the end metal or the end silicate mass off by more than 1e-12 relative; a `D_residual` of H, C, N or S above `EXCHANGE_D_RESIDUAL_TOL` (1e-9) | `RuntimeError` |
@@ -223,7 +224,7 @@ Errors of the split (the [core split solver](core_split_solver.md) gives the ste
 | `ledger_Fe`, `ledger_O`, `ledger_Si` | | relative miss of each ledger, start minus end over start |
 | `residual_O`, `residual_Si` | log10 | miss of each exchange law at the end state |
 
-`calliope.core_split.exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0)` solves the balance alone at constant $K_\mathrm{D}$: start metal Fe, silicate cation units, FeO and SiO2 in mol, `log10_k` a dict of `'O'` and/or `'Si'` to $\log_{10} K_\mathrm{D}$, `n_other` the mol of S and N in the metal. `si_diw_slope` is the slope of $\log_{10} K_\mathrm{D}(\mathrm{Si})$ in $\Delta\mathrm{IW}$: 0 for an `exchange_KD` law, $1 + d \cdot$ `dIW_factor` for a mole-basis $D$ law of Si; 0 when O also exchanges, at most 1 for Si alone. It returns the moved and end moles, the mole fractions, `dIW` and the residuals. An input outside its domain (FeO plus SiO2 that leave no other cation in `units0` included), or a residual with no sign change in its bracket, raises `ValueError`; a residual above `BALANCE_TOL` raises `RuntimeError`.
+`calliope.core_split.exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0)` solves the balance alone at constant $K_\mathrm{D}$: start metal Fe, silicate cation units, FeO and SiO2 in mol, `log10_k` a dict of `'O'` and/or `'Si'` to $\log_{10} K_\mathrm{D}$, `n_other` the mol of S and N in the metal and of an O or Si held by `w_fixed`. `si_diw_slope` is the slope of $\log_{10} K_\mathrm{D}(\mathrm{Si})$ in $\Delta\mathrm{IW}$: 0 for an `exchange_KD` law, $1 + d \cdot$ `dIW_factor` for a mole-basis $D$ law of Si; at most 1. It returns the moved and end moles, the mole fractions, `dIW` and the residuals. An input outside its domain (FeO plus SiO2 that leave no other cation in `units0` included), a residual with no sign change in its bracket, a balance with more than 1 root, or a root count past `ROOT_BOXES` raises `ValueError`; a residual above `BALANCE_TOL` raises `RuntimeError`.
 
 ### Use a registered law in the metal reservoir
 
