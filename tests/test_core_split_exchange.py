@@ -619,24 +619,25 @@ def test_a_root_count_past_its_box_cap_is_refused(monkeypatch):
     t=st.tuples(*[st.floats(0.0, 1.0)] * 2),
 )
 def test_box_enclosure_holds_the_residuals_at_points_inside(a, s, x, w, t):
-    """The bounds of each residual on a box hold the residual at a point inside the box."""
-    fe0, units0, feo0, sio20 = (10.0**v for v in a)
-    units0 += feo0 + sio20
-    forms = core_split._forms(fe0, units0, feo0, sio20, 0.0)
-    o_max = feo0 + 2.0 * sio20
-    xs = [(x[0], x[0] + w[0]), (x[1], x[1] + w[1])]
-    edges = [core_split._shares(np.array(e)) * m for e, m in zip(xs, (o_max, sio20))]
-    pt = [core_split._shares(np.array(e[0] + ti * (e[1] - e[0]))) * m
-          for e, ti, m in zip(xs, t, (o_max, sio20))]  # fmt: skip
-    amounts = {k: a0 + a1 * pt[0] + a2 * pt[1] for k, (a0, a1, a2) in forms.items()}
-    assume(min(amounts.values()) > 0.0)
+    """The bounds of each residual on a box hold the residual at a point inside the box, from
+    the amounts as linear forms in n_O and n_Si."""
+    fe0, other, feo0, sio20 = (10.0**v for v in a)
+    box = [np.array([v]) for v in (x[0], x[0] + w[0], x[1], x[1] + w[1])]
+    bounds = core_split._bounds((fe0, other + feo0 + sio20, feo0, sio20, 0.0), *box)
+    n_si = sio20 / (1.0 + math.exp(-(x[1] + t[1] * w[1])))
+    lo = max(2.0 * n_si - fe0, 0.0)
+    n_o = lo + (feo0 + 2.0 * n_si - lo) / (1.0 + math.exp(-(x[0] + t[0] * w[0])))
+    amounts = {
+        'O': n_o, 'Si': n_si, 'Fe': fe0 + n_o - 2.0 * n_si, 'T': fe0 + 2.0 * n_o - n_si,
+        'FeO': feo0 - n_o + 2.0 * n_si, 'SiO2': sio20 - n_si,
+        'U': other + feo0 + sio20 - n_o + n_si,
+    }  # fmt: skip
+    assume(min(amounts.values()) > 1e-6 * max(amounts.values()))
     for coef in core_split._residual_terms(s):
-        lo, hi, _ = core_split._enclose(
-            forms, coef, *(np.array([e]) for e in (*edges[0], *edges[1]))
-        )
+        r_lo, r_hi = core_split._enclose(bounds, coef)
         r = sum(c * math.log10(amounts[k]) for k, c in coef.items())
-        assert lo[0] <= r + 1e-9
-        assert r - 1e-9 <= hi[0]
+        assert r_lo[0] <= r + 1e-9
+        assert r - 1e-9 <= r_hi[0]
 
 
 def test_si_D_law_with_a_positive_dIW_term_is_refused():
@@ -794,6 +795,22 @@ def test_exchange_with_a_silicate_it_cannot_close_is_refused(oxides, match):
     all FeO and SiO2 move)."""
     with pytest.raises(ValueError, match=match):
         split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER, oxides=oxides)
+
+
+@pytest.mark.parametrize(
+    ('oxides', 'match'),
+    [
+        ({**KLB1, 'XyZ': 1.0}, "'XyZ'"),
+        (None, 'oxides must be a dict'),
+        ({**KLB1, 'MgO': -1.0}, r"oxides\['MgO'\]"),
+    ],
+    ids=['unknown oxide', 'None', 'negative'],
+)
+def test_split_without_exchange_refuses_oxides_it_cannot_read(oxides, match):
+    """Without exchange the oxides follow the same rules: a dict of known oxides, each finite
+    and >= 0."""
+    with pytest.raises(ValueError, match=match):
+        split_core_mantle(BULK, M_METAL, M_SIL, dIW=-2.0, oxides=oxides)
 
 
 def test_exchange_with_oxides_scaled_to_100_wt_percent_is_split():
