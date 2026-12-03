@@ -274,16 +274,12 @@ class _NoRoot(ValueError):
     """A residual of the exchange balance with no sign change in its bracket."""
 
 
-ROOT_BOXES = 2_000_000  # boxes the root count may test before it refuses
+ROOT_BOXES = 50_000_000  # boxes the root count may test before it refuses
 ROOT_MERGE = 1e-6  # roots closer than this, relative in n_Si, count as one
 
 
-class _ManyRoots(ValueError):
-    """An exchange balance with more than 1 root."""
-
-
-class _Refused(Exception):
-    """A refusal that the fixed-point passes must not take for a failed pass."""
+class _RootCount(ValueError):
+    """A root count that finds more than 1 root or does not settle."""
 
 
 def _shares(v):
@@ -319,7 +315,8 @@ def _bounds(res, x0, x1, y0, y1):
         'Fe': [fe_lo[k] * u[k] + (fe0 + feo0) * t[k] for k in (0, 1)],
     }
     b['T'] = [b['Fe'][k] + b['O'][k] + n[k] + n_other for k in (0, 1)]
-    b['U'] = [units0 - feo0 - sio20 + b['FeO'][k] + q[k] for k in (0, 1)]
+    rest, err = units0 - feo0 - sio20, 4.0 * np.finfo(float).eps * units0  # rounds the rest
+    b['U'] = [rest + (2 * k - 1) * err + b['FeO'][k] + q[k] for k in (0, 1)]
     pad = (1.0 - 16.0 * np.finfo(float).eps, 1.0 + 16.0 * np.finfo(float).eps)
     return {k: (np.maximum(v[0] * pad[0], 0.0), v[1] * pad[1]) for k, v in b.items()}
 
@@ -350,9 +347,10 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
     """n_Si / sio20 of each root of the O and Si balance, from bounds on boxes.
 
     Boxes in (x, y) of _bounds, each from -700 to 700, are split in 4 until a residual bound
-    excludes 0 (no root in the box) or the box side is below 1e-9. A root lies in a kept box,
-    so no root farther than ROOT_MERGE (relative in n_Si) from another is missed; closer roots
-    count as one. ValueError past ROOT_BOXES boxes.
+    excludes 0 (no root in the box) or the box side is below 1e-9. A root lies in a kept box.
+    Kept boxes within ROOT_MERGE (relative in n_Si) of the next join one group, which counts as
+    1 root. ValueError for a group wider than ROOT_MERGE (it may hold close roots) and past
+    ROOT_BOXES boxes.
     """
     res = (fe0, units0, feo0, sio20, n_other)
     terms = list(zip(_residual_terms(slope), (lk['O'], lk['Si'])))
@@ -362,7 +360,7 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
     while True:
         tested += len(corners)
         if tested > ROOT_BOXES:
-            raise ValueError(f'the root count did not settle within {ROOT_BOXES} boxes')
+            raise _RootCount(f'the root count did not settle within {ROOT_BOXES} boxes')
         x, y = corners[:, 0], corners[:, 1]
         b = _bounds(res, x, x + h, y, y + h)
         live = np.ones(len(corners), bool)
@@ -380,6 +378,11 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
             roots[-1].append(r)
         else:
             roots.append([r])
+    for c in roots:  # a joined group wider than ROOT_MERGE may hold close roots
+        if c[-1] - c[0] > ROOT_MERGE * c[-1]:
+            raise _RootCount(
+                f'the root count cannot resolve n_Si / SiO2 {c[0]:.6g} to {c[-1]:.6g}'
+            )
     return [float(np.mean(c)) for c in roots]
 
 
@@ -395,8 +398,10 @@ def _logit_root(f, what):
     return _split(v)
 
 
-def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0):
-    """Closed Fe-O-Si exchange of a metal and a silicate at constant K_D.
+def exchange_balance(
+    fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0, count_roots=True
+):
+    """Closed Fe-O-Si exchange of a metal and a silicate at given P and T.
 
     The reactions FeO(sil) = Fe(met) + O(met) and SiO2(sil) + 2 Fe(met) = Si(met) + 2 FeO(sil)
     move ``n_O`` and ``n_Si`` moles until ``x_O x_Fe / x_FeO = K_O`` and ``x_Si x_FeO^2 /
@@ -420,6 +425,9 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slop
     si_diw_slope : float
         log10 K_Si is ``log10_k['Si'] + si_diw_slope dIW`` at the dIW of the state: 1 + d for
         a mole-basis D law of Si with a d dIW term (``log10 K_D = log10 D + dIW``), <= 1.
+    count_roots : bool
+        Count the roots where the balance can have more than 1 (see Notes); False solves for
+        one root without the count.
 
     Returns
     -------
@@ -433,7 +441,8 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slop
     ------
     ValueError
         An input outside its domain, a residual with no sign change in its bracket, a balance
-        with more than 1 root (listed as n_Si / SiO2), or a root count past ROOT_BOXES.
+        with more than 1 root (listed as n_Si / SiO2), or a root count that cannot resolve
+        its roots or goes past ROOT_BOXES.
     RuntimeError
         An equation residual above BALANCE_TOL at the root.
 
@@ -461,11 +470,11 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slop
             f'FeO + SiO2 = {feo0 + sio20!r} mol'
         )
     lk = {el: _check(f'log10_k[{el!r}]', v, signed=True) for el, v in log10_k.items()}
-    if len(lk) == 2 and slope != 0.0:  # slope 0 or 1 element: 1 root (see Notes)
+    if count_roots and len(lk) == 2 and slope != 0.0:  # slope 0 or 1 element: 1 root
         roots = _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope)
         if len(roots) > 1:
             listed = ', '.join(f'{r:.6g}' for r in roots)
-            raise _ManyRoots(f'the balance has {len(roots)} roots, n_Si / SiO2 = {listed}')
+            raise _RootCount(f'the balance has {len(roots)} roots, n_Si / SiO2 = {listed}')
     lg = math.log10
 
     def residuals(n_o, n_si, fe, feo, sio2):
@@ -552,7 +561,7 @@ def _exchange_laws(exchange, p_eq, t_eq):
     return entries, lk, slope
 
 
-def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
+def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
     """Exchange balance whose end metal is ``m_metal`` [kg] with mass fractions ``w_other``.
 
     The start metal is pure Fe and the start silicate has ``oxides``; their Fe-O-Si mass is
@@ -562,8 +571,9 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
     ``M_metal_start``, ``M_silicate_start`` [kg]). The bracket of the start Fe begins at 1e-9 of
     the end Fe-O-Si metal; where the balance has no root there, it begins at the lowest start Fe
     with a balance (decade steps, then bisection to 1e-9). The end metal is taken to rise with
-    the start Fe. Raises ValueError when no start Fe gives that end metal, or when the lowest
-    start Fe with a balance already ends above it.
+    the start Fe. ``count`` counts the roots of the returned balance only; the search takes the
+    root the solver finds. Raises ValueError when no start Fe gives that end metal, or when the
+    lowest start Fe with a balance already ends above it.
     """
     m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
     target = m_metal * (1.0 - sum(w_other.values()))
@@ -572,9 +582,11 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
     units_kg = silicate_units_per_kg(oxides)
     x_feo, x_sio2 = cation_fraction(oxides, 'FeO'), cation_fraction(oxides, 'SiO2')
 
-    def solve(m0):
+    def solve(m0, count=False):
         u0 = units_kg * (total - m0)
-        return exchange_balance(m0 / m_fe, u0, x_feo * u0, x_sio2 * u0, lk, n_other, slope)
+        return exchange_balance(
+            m0 / m_fe, u0, x_feo * u0, x_sio2 * u0, lk, n_other, slope, count
+        )
 
     def excess(m0):
         out = solve(m0)
@@ -611,7 +623,7 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
     if fb <= 0.0:
         raise ValueError(f'no start Fe up to {b:.6g} kg gives an end metal of {m_metal:.6g} kg')
     m0 = brentq(excess, a, b, xtol=1e-300, rtol=4 * math.ulp(1.0), maxiter=500)
-    out = solve(m0)
+    out = solve(m0, count)
     u0 = units_kg * (total - m0)
     return out | {
         'N0': m0 / m_fe, 'F0': x_feo * u0, 'S0': x_sio2 * u0, 'M_metal_start': m0,
@@ -736,7 +748,8 @@ def split_core_mantle(
         ``w_fixed``, an ``M_metal`` of 0, ``oxides`` that sum above 100 wt%, have no cation
         other than Fe and Si (above 1e-12 of the units) or lack FeO or SiO2 above 0, no start
         Fe that gives the end metal (also when the lowest start Fe with a balance ends above
-        it), a balance with more than 1 root (naming the Si law, ``P_eq`` and ``T_eq``), an
+        it), a returned balance with more than 1 root or a root count that fails (naming the
+        Si law, ``P_eq`` and ``T_eq``), an
         end silicate FeO cation fraction below :data:`FEO_FLOOR`, or a metal with iron below
         :data:`IRON_FLOOR`. Without it: no ``dIW``. On both paths: ``oxides`` that is not a
         dict, names an unknown oxide or has a value that is not finite and >= 0.
@@ -819,20 +832,16 @@ def split_core_mantle(
             raise PartitionTableError(f'laws[{el!r}] = {spec!r:.60}: {err}') from err
     start = {**fixed, **dict.fromkeys(bulk, 0.0)}
 
-    def balance(w):
-        try:
-            return _balance_at_mass(lk, slope, m_metal, m_sil, w, oxides)
-        except _ManyRoots as err:
-            law = exchange['Si']
-            law = law if isinstance(law, str) else {k: ex_entries['Si'].get(k) for k in 'abcd'}
-            raise _Refused(
-                f'Si law {law} at P_eq {p_eq:g} GPa, T_eq {t_eq:g} K: {err}'
-            ) from err
-
     def evaluate(w, w_melt):
         d, at_iw, melt = {}, d_iw, oxides
         if lk:
-            ex = _exchange_flags(balance(w), m_metal, m_sil, w, oxides)
+            ex = _exchange_flags(
+                _balance_at_mass(lk, slope, m_metal, m_sil, w, oxides),
+                m_metal,
+                m_sil,
+                w,
+                oxides,
+            )
             at_iw, melt = ex['dIW_eq'], ex['oxides_end']
             w = {**w, **{el: ex[f'w_{el}'] for el in lk}}
         for el in bulk:
@@ -844,43 +853,48 @@ def split_core_mantle(
         g = {el: core[el] / m_metal for el in bulk}
         return core, mantle, g, {el: mantle[el] / m_sil for el in ('H', 'C') if el in bulk}
 
-    try:
-        root_rule = 0
-        if m_metal == 0.0:
-            core, mantle, w = dict.fromkeys(bulk, 0.0), dict(bulk), start
-        else:
-            try:
-                core, mantle, w = _plain_fixed_point(evaluate, start, fixed)
-            except _Unsettled:
-                core, mantle, w, root_rule = _relaxed_fixed_point(evaluate, start, fixed)
-        for el, m in bulk.items():
-            if not (
-                core[el] >= 0.0
-                and mantle[el] >= 0.0
-                and abs(core[el] + mantle[el] - m) <= LEDGER_RTOL * m + LEDGER_ATOL
-            ):
-                raise RuntimeError(
-                    f'{el} ledger of the split fails: core {core[el]!r} + mantle '
-                    f'{mantle[el]!r} kg '
-                    f'against bulk {m!r} kg'
-                )
-        w_ret = {**fixed, **{el: core[el] / m_metal for el in bulk}} if m_metal else w
-        if lk:
-            ex = _exchange_flags(balance(w_ret), m_metal, m_sil, w_ret, oxides)
-            if ex['x_FeO'] < FEO_FLOOR:
-                raise ValueError(
-                    f'the end silicate FeO cation fraction {ex["x_FeO"]:.3g} is below '
-                    'FEO_FLOOR '
-                    f'{FEO_FLOOR:g}: the exchange laws are far outside their data there'
-                )
-            w_ret = {**w_ret, **{el: ex[f'w_{el}'] for el in lk}}
-            if _iron(w_ret) < IRON_FLOOR:
-                raise ValueError(
-                    f'the exchange leaves the metal with iron below {IRON_FLOOR:g}: {w_ret}'
-                )
-            d_iw, oxides = ex['dIW_eq'], ex['oxides_end']
-    except _Refused as err:
-        raise ValueError(str(err)) from err.__cause__
+    root_rule = 0
+    if m_metal == 0.0:
+        core, mantle, w = dict.fromkeys(bulk, 0.0), dict(bulk), start
+    else:
+        try:
+            core, mantle, w = _plain_fixed_point(evaluate, start, fixed)
+        except _Unsettled:
+            core, mantle, w, root_rule = _relaxed_fixed_point(evaluate, start, fixed)
+    for el, m in bulk.items():
+        if not (
+            core[el] >= 0.0
+            and mantle[el] >= 0.0
+            and abs(core[el] + mantle[el] - m) <= LEDGER_RTOL * m + LEDGER_ATOL
+        ):
+            raise RuntimeError(
+                f'{el} ledger of the split fails: core {core[el]!r} + mantle '
+                f'{mantle[el]!r} kg '
+                f'against bulk {m!r} kg'
+            )
+    w_ret = {**fixed, **{el: core[el] / m_metal for el in bulk}} if m_metal else w
+    if lk:
+        try:  # the count runs once, at the returned balance
+            bal = _balance_at_mass(lk, slope, m_metal, m_sil, w_ret, oxides, count=True)
+        except _RootCount as err:
+            law = exchange['Si']
+            law = law if isinstance(law, str) else {k: ex_entries['Si'].get(k) for k in 'abcd'}
+            raise ValueError(
+                f'Si law {law} at P_eq {p_eq:g} GPa, T_eq {t_eq:g} K: {err}'
+            ) from err
+        ex = _exchange_flags(bal, m_metal, m_sil, w_ret, oxides)
+        if ex['x_FeO'] < FEO_FLOOR:
+            raise ValueError(
+                f'the end silicate FeO cation fraction {ex["x_FeO"]:.3g} is below '
+                'FEO_FLOOR '
+                f'{FEO_FLOOR:g}: the exchange laws are far outside their data there'
+            )
+        w_ret = {**w_ret, **{el: ex[f'w_{el}'] for el in lk}}
+        if _iron(w_ret) < IRON_FLOOR:
+            raise ValueError(
+                f'the exchange leaves the metal with iron below {IRON_FLOOR:g}: {w_ret}'
+            )
+        d_iw, oxides = ex['dIW_eq'], ex['oxides_end']
     total, n = _metal_moles(w_ret)
     n_s, n_fe = n.get('S', 0.0), (1.0 - sum(w_ret.values())) / _mass('Fe')
     flags = {

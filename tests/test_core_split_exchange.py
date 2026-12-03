@@ -666,16 +666,16 @@ def test_split_names_the_law_p_and_t_of_a_balance_with_more_roots(monkeypatch):
 
 
 def test_a_root_count_past_its_box_cap_is_refused(monkeypatch):
-    """The canary count needs 31172 boxes, past its first 4096: a cap of 10000 stops it on a later
-    level with ValueError."""
+    """The canary count needs 31172 boxes, past its first 4096: a cap of 10000 stops it on a
+    later level with ValueError."""
     monkeypatch.setattr(core_split, 'ROOT_BOXES', 10_000)
     with pytest.raises(ValueError, match='root count did not settle within 10000 boxes'):
         exchange_balance(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 1.0)
 
 
 def _exact_residuals(res, x, y, slope):
-    """log10 miss of the O and Si laws at logit point (x, y) from the mole fractions, in 60 digits;
-    each amount is a sum or product of positive parts so no digits cancel."""
+    """log10 miss of the O and Si laws at logit point (x, y) from the mole fractions, in 60
+    digits; each amount is a sum or product of positive parts so no digits cancel."""
     with localcontext() as ctx:
         ctx.prec = 60
         fe0, units0, feo0, sio20 = (Decimal(v) for v in res)
@@ -974,8 +974,8 @@ def _si_sign_changes(args, log10_k, other=0.0, slope=0.0):
 def test_with_si_alone_the_si_residual_has_one_root_at_slopes_up_to_1(
     log_k_si, log_fe, log_feo, sio2, slope
 ):
-    """With Si alone and a dIW slope of log10 K_Si from -1 to 1, the Si residual changes sign once
-    over its bracket (a 240-point logit grid), so the balance needs no root count."""
+    """With Si alone and a dIW slope of log10 K_Si from -1 to 1, the Si residual changes sign
+    once over its bracket (a 240-point logit grid), so the balance needs no root count."""
     seen, bal = _si_sign_changes(
         (10.0**log_fe, 1.0, 10.0**log_feo, sio2), {'Si': log_k_si}, 0.0, slope
     )
