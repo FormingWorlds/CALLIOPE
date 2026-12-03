@@ -355,8 +355,9 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
     excludes 0 (no root in the box) or the box side is below 1e-9, ROOT_CHUNK boxes at a time.
     A root lies in a kept box. Kept boxes in neighbouring rows of y form groups (_root_groups);
     in each group the roots are the sign changes of the Si miss along n_Si, with n_O from the O
-    law, at up to ROOT_SAMPLES box centres and 1 box side outside each end. 2 roots between the
-    same 2 points (6.4e-10 apart in y, or the group width over ROOT_SAMPLES) count as 0.
+    law, at up to ROOT_SAMPLES box centres and 1 box side outside each end. 2 or 3 roots
+    between the same 2 points (6.4e-10 apart in y, or the group width over ROOT_SAMPLES) count
+    as 0 or 1.
     _RootCount past ROOT_BOXES.
     """
     res = (fe0, units0, feo0, sio20, n_other)
@@ -650,8 +651,8 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
                 at = (
                     f'the lowest start Fe with a balance, {a:.6g} kg,'
                     if lo > 0.0
-                    else 'the start Fe at the floor of the search (1e-9 of the end metal), '
-                    f'{a:.6g} kg,'
+                    else 'the start Fe at the floor of the search (1e-9 of the end Fe-O-Si '
+                    f'metal), {a:.6g} kg,'
                 )
                 raise _ManyRoots(
                     f'for M_metal {m_metal:.6g} kg {at} ends above it and {err}; the search '

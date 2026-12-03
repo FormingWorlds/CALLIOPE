@@ -94,7 +94,7 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 
 ### Numerical limits
 
-- **Close roots.** 2 roots between 2 neighbouring points of a group (about $6 \times 10^{-10}$ apart in the logit of the moved Si share, or the group width over 4096) are not seen.
+- **Close roots.** 2 or 3 roots between 2 neighbouring points of a group (about $6 \times 10^{-10}$ apart in the logit of the moved Si share, or the group width over 4096) count as 0 or 1, so a balance with 3 roots there is taken as 1 root.
 - **Near Fe exhaustion.** With O exchanged, the end Fe loses digits and can raise `RuntimeError`.
 - **The start-Fe search.** It follows 1 root and assumes, unproved, that the end metal grows with the start Fe; a law with 3 roots can break this. With a constant $D$ of Si (slope 1), KLB1, 60 GPa, 4000 K and `M_metal` of 0.15 Earth masses, the split is refused at the floor of the search, while a start Fe of 1.03 times the end metal gives a balance with 1 root ($\Delta\mathrm{IW} = -0.91$). A scan of the start Fe for each balance with 1 root would remove this refusal.
 
