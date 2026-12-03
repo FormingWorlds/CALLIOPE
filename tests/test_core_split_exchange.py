@@ -778,7 +778,9 @@ def test_split_refuses_a_lowest_start_fe_with_more_balances():
     (1.03 times the end metal does). ValueError naming the law, M_metal, the floor and the 3
     balances, not a metal excess of the silicate alone."""
     floor = r'floor of the search \(1e-9 of the end Fe-O-Si metal\), 8\.958e\+14 kg'
-    with pytest.raises(ValueError, match=rf'Si law .* M_metal 8\.95.*{floor}.*3 roots'):
+    with pytest.raises(
+        ValueError, match=rf'Si law .* M_metal 8\.95.*{floor}.*3 roots.*follows 1 root'
+    ):
         split_core_mantle(
             {}, 0.15 * M_earth, 0.85 * M_earth,
             exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
