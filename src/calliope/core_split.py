@@ -610,7 +610,8 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
     the start Fe. ``count`` counts the roots of the returned balance only; the search takes the
     root the solver finds. Raises ValueError when no start Fe gives that end metal, or when the
     lowest start Fe with a balance already ends above it; there, with 2 elements and a slope
-    other than 0, _ManyRoots when that balance has more than 1 root.
+    other than 0, _RootCount when the count of that balance finds 0 roots, more than 1 root
+    (_ManyRoots) or does not settle.
     """
     m_fe, m_o, m_si = _mass('Fe'), _mass('O'), _mass('Si')
     target = m_metal * (1.0 - sum(w_other.values()))
@@ -650,17 +651,20 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
         if len(lk) == 2 and slope != 0.0:  # the probe took 1 root; others may lie below target
             try:
                 solve(a, True)
-            except _ManyRoots as err:
+            except _RootCount as err:
                 at = (
                     f'the lowest start Fe with a balance, {a:.6g} kg,'
                     if lo > 0.0
                     else 'the start Fe at the floor of the search (1e-9 of the end Fe-O-Si '
                     f'metal), {a:.6g} kg,'
                 )
-                raise _ManyRoots(
-                    f'for M_metal {m_metal:.6g} kg {at} ends above it and {err}; the search '
-                    'follows 1 root, so another start Fe can give a balance with 1 root'
-                ) from err
+                msg = f'for M_metal {m_metal:.6g} kg {at} ends above it and {err}'
+                if isinstance(err, _ManyRoots):
+                    msg += (
+                        '; the search follows 1 root, so another start Fe can give a balance '
+                        'with 1 root'
+                    )
+                raise type(err)(msg) from err
         cause = (
             f'no start Fe below {a:.6g} kg has an exchange balance, and that start Fe'
             if lo > 0.0
@@ -853,7 +857,10 @@ def split_core_mantle(
         if total > 100.0 * (1.0 + 1e-9):
             raise ValueError(f'oxides sum to {total!r} wt%, above 100: scale them to 100')
         if total < 95.0 * (1.0 - 1e-9):
-            raise ValueError(f'oxides sum to {total!r} wt%, below 95: give each in wt%')
+            raise ValueError(
+                f'oxides sum to {total!r} wt%, below 95: oxides must list at least 95 wt% of '
+                'the silicate, each in wt%'
+            )
         if 1.0 - cation_fraction(oxides, 'FeO') - cation_fraction(oxides, 'SiO2') <= 1e-12:
             raise ValueError('oxides need a cation other than Fe and Si for the exchange')
         d_iw = None  # each pass evaluates its laws at the dIW of its balance
