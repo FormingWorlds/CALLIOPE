@@ -1,0 +1,204 @@
+"""Tests for `src/calliope/core_split.py`: the closed Fe-O-Si exchange balance.
+
+Contract clauses: with O alone the O taken by the metal is the root in (0, F0) of the cubic
+``n (N0 + n) (U0 - n) = K (F0 - n) (N0 + 2 n)^2``; with Si alone the Si is the root in
+(0, min(S0, N0/2)) of the quartic ``s (F0 + 2 s)^2 (N0 - s) = K (S0 - s) (U0 + s) (N0 - 2 s)^2``
+(Rubie et al. 2015, Eq. 5 and Eq. 6; K_D as in Fischer et al. 2015, Eq. 2); a silicate much
+larger than the metal gives the open-buffer form of ``exchange_metal``; Fe, O and Si moles
+close between start and end and both equilibrium conditions hold. Hypothesis tests use
+``derandomize=True``. Commands: docs/How-to/build_tests.md.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+from numpy.polynomial import Polynomial
+
+from calliope.constants import M_earth
+from calliope.core_split import exchange_balance
+from calliope.metal import KLB1, _mass, cation_fraction, exchange_metal, silicate_units_per_kg
+
+hypothesis = pytest.importorskip('hypothesis')
+from hypothesis import given, settings  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
+# Metal and silicate of an Earth-mass planet at core_frac 0.325 [mol], KLB1 silicate
+UNITS0 = silicate_units_per_kg(KLB1) * 0.675 * M_earth
+FEO0 = cation_fraction(KLB1, 'FeO') * UNITS0
+SIO20 = cation_fraction(KLB1, 'SiO2') * UNITS0
+FE0 = 0.325 * M_earth / _mass('Fe')
+# Fischer et al. 2015 Table 2 at 60 GPa, 4000 K: log10 K_D(O), log10 K_D(Si)
+LOG10_K_O = 0.6 - 3800.0 / 4000.0 + 22.0 * 60.0 / 4000.0
+LOG10_K_SI = 1.3 - 13500.0 / 4000.0
+
+
+def _root(poly, hi, scale):
+    """The one real root of poly (in n / scale) in (0, hi / scale), polished by Newton."""
+    roots = [
+        r.real for r in poly.roots() if abs(r.imag) <= 1e-9 * abs(r) and 0 < r.real < hi / scale
+    ]
+    assert len(roots) == 1, roots
+    t, d = roots[0], poly.deriv()
+    for _ in range(3):
+        t -= poly(t) / d(t)
+    return t * scale
+
+
+def _cubic_o(k, fe0=FE0, units0=UNITS0, feo0=FEO0):
+    """O moved by the O exchange alone, from its cubic (moles scaled by fe0)."""
+    n0, u0, f0 = 1.0, units0 / fe0, feo0 / fe0
+    n = Polynomial([0.0, 1.0])
+    poly = n * (n0 + n) * (u0 - n) - k * (f0 - n) * (n0 + 2 * n) ** 2
+    return _root(poly, feo0, fe0)
+
+
+def _quartic_si(k, fe0=FE0, units0=UNITS0, feo0=FEO0, sio20=SIO20):
+    """Si moved by the Si exchange alone, from its quartic (moles scaled by fe0)."""
+    n0, u0, f0, s0 = 1.0, units0 / fe0, feo0 / fe0, sio20 / fe0
+    s = Polynomial([0.0, 1.0])
+    poly = s * (f0 + 2 * s) ** 2 * (n0 - s) - k * (s0 - s) * (u0 + s) * (n0 - 2 * s) ** 2
+    return _root(poly, min(sio20, fe0 / 2), fe0)
+
+
+def _closed(out, fe0=FE0, units0=UNITS0, feo0=FEO0, sio20=SIO20):
+    """Fe, O and Si close to 1e-14 of their start and the mole fractions are the end moles."""
+    n_o, n_si, fe, feo, sio2 = (out[k] for k in ('n_O', 'n_Si', 'Fe', 'FeO', 'SiO2'))
+    assert min(n_o, n_si) >= 0 and min(fe, feo, sio2) > 0
+    assert abs(fe + feo - (fe0 + feo0)) <= 1e-14 * (fe0 + feo0)
+    assert abs(n_o + feo + 2 * sio2 - (feo0 + 2 * sio20)) <= 1e-14 * (feo0 + 2 * sio20)
+    assert abs(n_si + sio2 - sio20) <= 1e-14 * sio20
+    assert out['units'] == pytest.approx(units0 - n_o + n_si, rel=1e-14)
+    tot = fe + n_o + n_si
+    assert out['x_Fe'] == pytest.approx(fe / tot, rel=1e-14)
+    assert out['x_FeO'] == pytest.approx(feo / out['units'], rel=1e-14)
+    assert out['x_SiO2'] == pytest.approx(sio2 / out['units'], rel=1e-14)
+    assert out['dIW'] == pytest.approx(2 * math.log10(out['x_FeO'] / out['x_Fe']), abs=1e-13)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_o_only_balance_is_the_root_of_its_cubic(validation_plot, legend_clear):
+    """O exchange alone, pure Fe metal on the KLB1 silicate of an Earth-mass planet.
+
+    Reference: Rubie et al. 2015, Eq. 5 with the O reaction FeO = Fe + O and K_D(O) =
+    x_O x_Fe / x_FeO (Fischer et al. 2015, Eq. 2): the cubic of the module docstring, solved by
+    numpy and polished. Discrimination: the open-buffer form at the start dIW (silicate FeO not
+    drawn down, x_Fe = 1) puts more O in the metal at every K, and more than 20 % more at the
+    Fischer et al. 2015 value (60 GPa, 4000 K).
+    """
+    log10_k = np.linspace(-2.0, 1.0, 7)
+    code, known, open_start = [], [], []
+    d_iw0 = 2 * math.log10(FEO0 / UNITS0)
+    for lk in (*log10_k, LOG10_K_O):
+        out = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': lk})
+        n_ref = _cubic_o(10.0**lk)
+        assert out['n_O'] == pytest.approx(n_ref, rel=1e-12)
+        assert out['n_Si'] == 0.0
+        _closed(out)
+        x_o = out['n_O'] / (FE0 + 2 * out['n_O'])
+        x_open = 10.0**lk * 10.0 ** (d_iw0 / 2)
+        assert x_open > x_o
+        code.append(x_o)
+        known.append(n_ref / (FE0 + 2 * n_ref))
+        open_start.append(x_open)
+    fischer = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': LOG10_K_O})
+    assert open_start[-1] > 1.2 * code[-1]
+    assert -3.0 < fischer['dIW'] < d_iw0  # the metal takes FeO, the silicate gets more reduced
+    assert 0.02 < fischer['x_O'] < 0.06  # 1 to 1.5 wt% O for Fischer at 60 GPa, 4000 K
+
+    k_line = np.linspace(-2.0, 1.0, 40)
+    line = [_cubic_o(10.0**lk) for lk in k_line]
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 3.6))
+        ax.semilogy(k_line, [n / (FE0 + 2 * n) for n in line], '-', label='cubic root')
+        ax.semilogy(log10_k, code[:-1], 'o', label='exchange balance')
+        ax.semilogy(log10_k, open_start[:-1], '--', label='open buffer, start dIW')
+        ax.semilogy([LOG10_K_O], [code[-1]], 's', label='Fischer 2015, 60 GPa')
+        ax.set_xlabel(r'$\log_{10} K_D(\mathrm{O})$')
+        ax.set_ylabel(r'$x_\mathrm{O}$ in the metal')
+        ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0)
+        fig.tight_layout()
+        legend_clear(fig)
+        return fig
+
+    validation_plot(figure, 'core_split_exchange_o_cubic')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    'log10_k', [-4.0, LOG10_K_SI, 0.0], ids=['reduced K', 'Fischer 60 GPa', 'K = 1']
+)
+def test_si_only_balance_is_the_root_of_its_quartic(log10_k):
+    """Si exchange alone: SiO2 + 2 Fe = Si + 2 FeO (Rubie et al. 2015, Eq. 6) on KLB1.
+
+    Reference: the quartic of the module docstring. The reaction makes FeO, so the end FeO is
+    above the start and dIW rises; discrimination: a Si reaction with 1 Fe per Si (FeO made 1
+    per Si) moves the root by more than 1 %.
+    """
+    out = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'Si': log10_k})
+    s_ref = _quartic_si(10.0**log10_k)
+    assert out['n_Si'] == pytest.approx(s_ref, rel=1e-12)
+    assert out['n_O'] == 0.0
+    _closed(out)
+    assert out['x_FeO'] > FEO0 / UNITS0
+    s = Polynomial([0.0, 1.0])
+    n0, u0, f0, s0 = 1.0, UNITS0 / FE0, FEO0 / FE0, SIO20 / FE0
+    one_fe = s * (f0 + s) ** 2 * (n0) - 10.0**log10_k * (s0 - s) * (u0) * (n0 - s) ** 2
+    wrong = _root(one_fe, min(SIO20, FE0), FE0)
+    assert abs(wrong / s_ref - 1.0) > 0.01
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_large_silicate_gives_the_open_buffer_form():
+    """A silicate 10^6 times larger than the metal keeps its FeO: the closed O balance then
+    equals ``exchange_metal`` at dIW = 2 log10(x_FeO,start / x_Fe,end), x_O = K 10^(dIW/2), to
+    1e-6; the Earth-like silicate departs from that form by more than 1 %. At either size the
+    returned state meets ``exchange_metal`` at its own dIW (same K_D definition)."""
+    entry = {
+        'form': 'exchange_KD', 'element': 'O', 'a': LOG10_K_O, 'b': 0.0, 'c': 0.0, 'd': 0.0,
+        'e': 0.0, 'dIW_factor': 1.0, 'eps': {},
+    }  # fmt: skip
+
+    def open_x(d_iw):
+        return exchange_metal({'O': entry}, 60.0, 4000.0, d_iw, elements=('O',))['O']
+
+    for scale in (1.0e6, 1.0):
+        out = exchange_balance(
+            FE0, UNITS0 * scale, FEO0 * scale, SIO20 * scale, {'O': LOG10_K_O}
+        )
+        assert out['x_O'] == pytest.approx(open_x(out['dIW']), rel=1e-12)
+        fixed_silicate = open_x(2 * math.log10(FEO0 / UNITS0 / out['x_Fe']))
+        if scale > 1.0:
+            assert out['x_O'] == pytest.approx(fixed_silicate, rel=1e-6)
+        else:
+            assert abs(out['x_O'] / fixed_silicate - 1.0) > 0.01
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=60, derandomize=True, deadline=None)
+@given(
+    lk_o=st.floats(-6.0, 6.0),
+    lk_si=st.floats(-6.0, 6.0),
+    feo_frac=st.floats(1e-4, 0.3),
+    metal=st.floats(0.05, 3.0),
+)
+def test_joint_balance_meets_both_laws_and_closes_the_ledger(lk_o, lk_si, feo_frac, metal):
+    """O and Si together, over log10 K from -6 to 6, a silicate FeO share from 1e-4 to 0.3 and a
+    metal from 0.05 to 3 times the KLB1 case: both conditions hold to 1e-10 in log10, Fe, O and
+    Si close, every reservoir stays positive (seed fixed by derandomize)."""
+    fe0, feo0 = FE0 * metal, UNITS0 * feo_frac
+    out = exchange_balance(fe0, UNITS0, feo0, SIO20, {'O': lk_o, 'Si': lk_si})
+    _closed(out, fe0=fe0, feo0=feo0)
+    assert math.log10(out['x_O'] * out['x_Fe'] / out['x_FeO']) == pytest.approx(lk_o, abs=1e-10)
+    lhs = math.log10(out['x_Si'] * out['x_FeO'] ** 2 / (out['x_SiO2'] * out['x_Fe'] ** 2))
+    assert lhs == pytest.approx(lk_si, abs=1e-10)
