@@ -545,3 +545,27 @@ def test_exchange_split_asserts_that_the_returned_metal_meets_every_law(monkeypa
     monkeypatch.setattr(core_split, 'EXCHANGE_D_RESIDUAL_TOL', 0.0)
     with pytest.raises(RuntimeError, match='D_residual'):
         split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
+
+
+def test_exchange_balance_raises_when_a_law_misses_balance_tol(monkeypatch):
+    """The returned state must meet each law to BALANCE_TOL: with the bound at 0, the round-off
+    residual of a converged balance (about 3e-15 in log10) raises RuntimeError."""
+    out = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': LOG10_K_O, 'Si': LOG10_K_SI})
+    assert 0.0 < max(abs(out['residual_O']), abs(out['residual_Si'])) <= core_split.BALANCE_TOL
+    monkeypatch.setattr(core_split, 'BALANCE_TOL', 0.0)
+    with pytest.raises(RuntimeError, match='misses its laws'):
+        exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': LOG10_K_O, 'Si': LOG10_K_SI})
+
+
+def test_a_broken_si_ledger_alone_raises():
+    """A start state with 1e-9 more SiO2, 2e-9 less FeO and 2e-9 more Fe (relative to the SiO2)
+    keeps the Fe and O ledgers and both masses, and breaks only the Si ledger: RuntimeError."""
+    lk = {'O': LOG10_K_O, 'Si': LOG10_K_SI}
+    w = {'S': 0.01}
+    bal = core_split._balance_at_mass(lk, 0.0, M_METAL, M_SIL, w, KLB1)
+    flags = core_split._exchange_flags(bal, M_METAL, M_SIL, w, KLB1)
+    assert abs(flags['ledger_Si']) <= 1e-12
+    d = 1e-9 * bal['S0']
+    broken = {**bal, 'S0': bal['S0'] + d, 'F0': bal['F0'] - 2 * d, 'N0': bal['N0'] + 2 * d}
+    with pytest.raises(RuntimeError, match="'ledger_Si': 9.99"):
+        core_split._exchange_flags(broken, M_METAL, M_SIL, w, KLB1)
