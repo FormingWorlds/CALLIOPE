@@ -607,6 +607,14 @@ def test_a_balance_with_3_roots_is_refused():
         exchange_balance(1e-3, 1.0, 0.1, 0.4, {'O': -2.0, 'Si': 0.1549}, 0.0, 1.0)
 
 
+def test_a_root_count_of_0_beside_a_balance_is_refused(monkeypatch):
+    """A count of 0 roots where the solver finds a balance is a failed count, not a pass."""
+    monkeypatch.setattr(core_split, '_count_roots', lambda *args: [])
+    with pytest.raises(core_split._RootCount, match='finds no root') as err:
+        exchange_balance(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 0.0001)
+    assert not isinstance(err.value, core_split._ManyRoots)
+
+
 def test_root_count_finds_the_3_roots_of_an_independent_solution():
     """Canary: the 3 roots of N0 0.1, U0 2, F0 0.5, S0 1 mol, log10 K 0 (Si) and -1 (O) at slope
     1, from a solution of the 2 laws written apart from CALLIOPE, as n_Si / S0 to 1e-8; at slope
