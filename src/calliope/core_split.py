@@ -280,7 +280,7 @@ ROOT_SAMPLES = 4096  # points of the Si miss in one group
 
 
 class _RootCount(ValueError):
-    """A root count that finds more than 1 root or does not settle."""
+    """A root count that does not find exactly 1 root or does not settle."""
 
 
 class _ManyRoots(_RootCount):
@@ -515,7 +515,8 @@ def exchange_balance(
     ------
     ValueError
         An input outside its domain, a residual with no sign change in its bracket, a balance
-        with more than 1 root (listed as n_Si / SiO2), or a root count past ROOT_BOXES.
+        with more than 1 root (listed as n_Si / SiO2), or a root count that finds no root or
+        runs past ROOT_BOXES.
     RuntimeError
         An equation residual above BALANCE_TOL at the root.
 
@@ -545,6 +546,8 @@ def exchange_balance(
     lk = {el: _check(f'log10_k[{el!r}]', v, signed=True) for el, v in log10_k.items()}
     if count_roots and len(lk) == 2 and slope != 0.0:  # slope 0 or 1 element: 1 root
         roots = _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope)
+        if not roots:
+            raise _RootCount('the root count finds no root of the balance')
         if len(roots) > 1:
             listed = ', '.join(f'{r:.6g}' for r in roots)
             raise _ManyRoots(f'the balance has {len(roots)} roots, n_Si / SiO2 = {listed}')
@@ -796,11 +799,11 @@ def split_core_mantle(
         ``w_fixed``, an ``M_metal`` of 0, ``oxides`` that sum above 100 wt%, have no cation
         other than Fe and Si (above 1e-12 of the units) or lack FeO or SiO2 above 0, no start
         Fe that gives the end metal (also when the lowest start Fe with a balance ends above
-        it), a returned balance with more than 1 root or a root count that fails (naming the
-        Si law, ``P_eq`` and ``T_eq``), an
-        end silicate FeO cation fraction below :data:`FEO_FLOOR`, or a metal with iron below
-        :data:`IRON_FLOOR`. Without it: no ``dIW``. On both paths: ``oxides`` that is not a
-        dict, names an unknown oxide or has a value that is not finite and >= 0.
+        it), a returned balance whose root count finds 0 or more than 1 root or fails (naming
+        the Si law, ``P_eq`` and ``T_eq``), an end silicate FeO cation fraction below
+        :data:`FEO_FLOOR`, or a metal with iron below :data:`IRON_FLOOR`. Without it: no
+        ``dIW``. On both paths: ``oxides`` that is not a dict, names an unknown oxide or has a
+        value that is not finite and >= 0.
     calliope.metal.PartitionTableError
         A law name that is not held, a law in ``laws`` that is not a D law of its element,
         or an ``exchange`` law that is not an exchange law of its element.
