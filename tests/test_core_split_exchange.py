@@ -485,7 +485,7 @@ def test_exchange_split_with_a_si_D_law_meets_D_at_its_own_dIW(d):
 @pytest.mark.reference_pinned
 def test_closed_single_stage_against_siebert_2012_report_case(validation_plot, legend_clear):
     """Report case, no tolerance against the data: Fischer et al. 2015 laws at the Siebert et al.
-    2012 single stage (53 GPa, 3600 K; p. 8: 1.3 wt% O and 6 wt% Si at IW-2.3 with 8 wt% FeO in
+    2012 single stage (53 GPa, 3600 K; p. 196: 1.3 wt% O and 6 wt% Si at IW-2.3 with 8 wt% FeO in
     the mantle). Siebert et al. 2012 is part of the Fischer et al. 2015 data, so it is not an
     independent check. Over a start FeO of 0.5 to 16 wt% (other KLB1 oxides scaled to the KLB1
     sum) the ledgers close, and the Si exchange makes FeO: the end silicate FeO stays above 8 wt%

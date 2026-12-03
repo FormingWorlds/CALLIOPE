@@ -128,9 +128,11 @@ Suer et al. (2023)[^cite-suer2023] give an uncertainty of up to 20 % on their Ta
 | C | `fischer2020_eq1` | the C law above |
 | N | `suer2023_line` | the N law above |
 | S | `suer2023_line` | the S law above |
+| O | `fischer2015_t2` | exchange law of Fischer et al. (2015)[^cite-fischer2015] Table 2 (p. 184): a 0.6, b -3800, c 22; mole basis, single-cation silicate; 5-100 GPa, 2073-5700 K, dIW -4.04 to -0.59 (fit rows of supplement Table A3); covariance of supplement Table A8; used only by `exchange` |
+| Si | `fischer2015_t2` | exchange law of Fischer et al. (2015)[^cite-fischer2015] Table 2: a 1.3, b -13500, c 0; 6-100 GPa, 2273-5700 K, dIW -4.04 to -0.59; covariance of supplement Table A7; used only by `exchange` |
 | S | `suer2017_eq7` | Suer et al. (2017)[^cite-suer2017] Eq. 7 with log10 in every term: a -3.50, b 3000, c 33 (Table 3), f 1, `log10_C_S` -5.372 (Fig. 6, pyrolite), eps O 14; mole basis (their Eq. 1), single-cation melt basis assumed; 1-91 GPa, 1873-4100 K (p. 91), dIW -1.7 to -1.0 (p. 90) |
 
-The file `partition_coefficients_placeholder.toml` holds the first 4 laws. The file `partition_laws_core.toml` holds `suer2017_eq7`.
+The file `partition_coefficients_placeholder.toml` holds the first 4 laws. The file `partition_laws_core.toml` holds `suer2017_eq7` and the 2 `fischer2015_t2` laws.
 
 `calliope.metal.register_law(element, name, law, ...)` adds a law of H, C, N or S under a new name. The core split takes it by name; for the metal reservoir, see [Use a registered law in the metal reservoir](#use-a-registered-law-in-the-metal-reservoir). The guide [Add a partition law to the core split](../How-to/core_split_law.md) shows both kinds of law in full.
 
@@ -160,17 +162,17 @@ Rules of the registry:
 - A function must raise `ValueError` for a point that it cannot evaluate. The core split handles that error; inside the damped passes of the iron-rich root rule it keeps the first root. Any other exception from the function ends the split, also inside the damped passes.
 - `calliope.metal.check_law(entry, element)` gives the same check for an entry passed to the split.
 
-`calliope.core_split.split_core_mantle(bulk_kg, M_metal, M_silicate, *, dIW, P_eq=60.0, T_eq=4000.0, laws=None, w_fixed=None, oxides=KLB1, nbo_t=2.6)` returns `(core_kg, mantle_kg, flags)`.
+`calliope.core_split.split_core_mantle(bulk_kg, M_metal, M_silicate, *, dIW=None, P_eq=60.0, T_eq=4000.0, laws=None, w_fixed=None, oxides=KLB1, nbo_t=2.6, exchange=None)` returns `(core_kg, mantle_kg, flags)`.
 
 | Input | Unit | Rule |
 |---|---|---|
 | `bulk_kg` | kg | bulk mass per element of H, C, N, S; finite and >= 0; O and Si raise `ValueError` |
-| `M_metal`, `M_silicate` | kg | finite; `M_metal` >= 0, `M_silicate` > 0; with `M_metal` 0 no law is evaluated, the core is 0 and the mantle the bulk |
-| `dIW` | log10 units | finite, no default; with a law that has an FeO term (the default S law) at most $-2\log_{10} x'_\mathrm{Fe}$ of the start metal (`w_fixed`; +0.06 for 2 wt% O, +0.11 for 2 wt% O and 3 wt% Si), else `ValueError`; below about -600 `ValueError` (X_FeO underflows) |
+| `M_metal`, `M_silicate` | kg | finite; `M_metal` >= 0, `M_silicate` > 0; with `M_metal` 0 no law is evaluated, the core is 0 and the mantle the bulk; with `exchange` `M_metal` > 0, and both are end masses |
+| `dIW` | log10 units | required without `exchange` and refused with it (`ValueError`); finite; with a law that has an FeO term (the default S law) at most $-2\log_{10} x'_\mathrm{Fe}$ of the start metal (`w_fixed`; +0.06 for 2 wt% O, +0.11 for 2 wt% O and 3 wt% Si), else `ValueError`; below about -600 `ValueError` (X_FeO underflows) |
 | `P_eq`, `T_eq` | GPa, K | finite and > 0 |
 | `laws` | | law per element of `bulk_kg`, a name or a D-law entry of that element; elements not given take `tagawa2021_eq2`, `fischer2020_eq1`, `suer2023_line`, `suer2017_eq7`; `laws` itself must be a dict, and a key outside `bulk_kg` raises `ValueError`; a value that is not a law name or an entry that passes `check_law` raises `PartitionTableError` |
-| `w_fixed` | kg per kg | metal mass fractions of elements outside `bulk_kg` (O, Si), each from 0 to below 1, sum below 1 |
-| `oxides`, `nbo_t` | wt%, none | melt composition (silicate units of the mole bases) and NBO/T; the FeO of a law with `f` comes from `dIW`, $X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\mathrm{dIW}/2}$ |
+| `w_fixed` | kg per kg | metal mass fractions of elements outside `bulk_kg` (O, Si), each from 0 to below 1, sum below 1; an element of `exchange` raises `ValueError` |
+| `oxides`, `nbo_t` | wt%, none | melt composition (silicate units of the mole bases) and NBO/T; with `exchange`, `oxides` is the start silicate, used as given (not scaled to 100 wt%); the FeO of a law with `f` comes from `dIW`, $X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\mathrm{dIW}/2}$ |
 
 | Output | Unit | Meaning |
 |---|---|---|
@@ -181,6 +183,8 @@ Rules of the registry:
 | `flags['metal']['beyond_FeS']` | | 1 when the metal holds more S than Fe, past FeS (flag only, no clamp) |
 | `flags['metal']['root_rule']` | | 1 when the damped passes of a relaxed split past FeS replaced the first root with one that holds more Fe, else 0 |
 | `flags[e]['P_GPa']`, `['T_K']`, `['dIW']` | GPa, K, log10 units | distance outside each range, 0 inside, NaN for an unknown range |
+| `flags['O']`, `flags['Si']` | | with `exchange`: `out_of_range`, `P_GPa`, `T_K` and `dIW` of the exchange law, at `dIW_eq` |
+| `flags['balance']` | | with `exchange` only, see [O and Si exchange](#o-and-si-exchange) |
 | `flags[e]['D_residual']` | | relative difference between the core mass fraction of `e` in the metal and $D$ at the returned split times its silicate mass fraction, 0 for no core mass |
 
 Errors of the split (the [core split solver](core_split_solver.md) gives the steps):
@@ -190,6 +194,34 @@ Errors of the split (the [core split solver](core_split_solver.md) gives the ste
 - The split raises `ValueError` (the iron runs out) when the common passes leave Fe below $10^{-8}$, or when they do not settle after the first passes ran out of iron.
 - A relaxed return with more S than Fe in moles runs up to 20000 damped passes from the start metal (20000 more evaluations of the laws when they do not settle). The split takes their root when it holds more Fe and is another metal.
 - A metal composition that does not settle in 50 plain and 2 x 1000 relaxed passes, or a broken ledger, raises `RuntimeError`.
+
+### O and Si exchange
+
+`exchange` is a dict of `'O'` and/or `'Si'` to a law: a name of `get_law` (`fischer2015_t2`) or an entry. With it, the metal takes O and Si from the silicate in a closed Fe-O-Si balance, and `dIW` is a result ([O and Si exchange](../Explanations/core_split_exchange.md)).
+
+| Rule | Error |
+|---|---|
+| keys `'O'` and/or `'Si'`, not empty, a dict | `ValueError` |
+| each law an `exchange_KD` entry of its element; for Si also a mole-basis `log10_linear` $D$ law over single cations with `e` 0 and no `eps` ($\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$) | `PartitionTableError` naming the field |
+| `dIW` left out, `M_metal` > 0, `w_fixed` without O or Si of `exchange` | `ValueError` |
+| a balance residual with no sign change in its bracket | `ValueError` |
+| an end silicate FeO cation fraction below `FEO_FLOOR` (1e-6), or end metal iron below `IRON_FLOOR` (1e-8 by mass) | `ValueError` |
+| a law residual of the balance above `BALANCE_TOL` (1e-10, log10); an Fe, O or Si ledger, the end metal or the end silicate mass off by more than 1e-12 relative; a `D_residual` of H, C, N or S above `EXCHANGE_D_RESIDUAL_TOL` (1e-9) | `RuntimeError` |
+
+`flags['balance']`:
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `dIW_eq` | log10 units | $2\log_{10}(X_\mathrm{FeO}/x_\mathrm{Fe})$ of the end state; the H, C, N and S laws read it |
+| `n_O`, `n_Si` | mol | O and Si moved into the metal |
+| `w_O`, `w_Si` | kg per kg | metal mass fractions of O and Si at the end |
+| `x_FeO` | | end silicate FeO cation fraction |
+| `oxides_end` | wt% | end silicate oxides over the end silicate mass, the oxides of `oxides` with FeO and SiO2 replaced |
+| `M_metal_start`, `M_silicate_start` | kg | start metal and silicate masses; the end masses are `M_metal` and `M_silicate` |
+| `ledger_Fe`, `ledger_O`, `ledger_Si` | | relative miss of each ledger, start minus end over start |
+| `residual_O`, `residual_Si` | log10 | miss of each exchange law at the end state |
+
+`calliope.core_split.exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0)` solves the balance alone at constant $K_\mathrm{D}$: start metal Fe, silicate cation units, FeO and SiO2 in mol, `log10_k` a dict of `'O'` and/or `'Si'` to $\log_{10} K_\mathrm{D}$, `n_other` the mol of S and N in the metal. It returns the moved and end moles, the mole fractions, `dIW` and the residuals.
 
 ### Use a registered law in the metal reservoir
 
@@ -208,3 +240,4 @@ Each law keeps its `placeholder` flag ([Placeholder warning](#placeholder-warnin
 [^cite-suer2023]: T.-A. Suer, C. Jackson, D. S. Grewal, C. Dalou, T. Lichtenberg, *[The distribution of volatile elements during rocky planet formation](https://doi.org/10.3389/feart.2023.1159412)*, Frontiers in Earth Science, 11, 1159412, 2023. [SciX](https://scixplorer.org/abs/2023FrEaS..1159412S/abstract).
 [^cite-badro2015]: J. Badro, J. P. Brodholt, H. Piet, J. Siebert, F. J. Ryerson, *[Core formation and core composition from coupled geochemical and geophysical constraints](https://doi.org/10.1073/pnas.1505672112)*, Proceedings of the National Academy of Sciences, 112, 12310-12314, 2015. [SciX](https://scixplorer.org/abs/2015PNAS..11212310B/abstract).
 [^cite-suer2017]: T.-A. Suer, J. Siebert, L. Remusat, N. Menguy, G. Fiquet, *[A sulfur-poor terrestrial core inferred from metal-silicate partitioning experiments](https://doi.org/10.1016/j.epsl.2017.04.016)*, Earth and Planetary Science Letters, 469, 84-97, 2017. [SciX](https://scixplorer.org/abs/2017E%26PSL.469...84S/abstract).
+[^cite-fischer2015]: R. A. Fischer, Y. Nakajima, A. J. Campbell, D. J. Frost, D. Harries, F. Langenhorst, N. Miyajima, K. Pollok, D. C. Rubie, *[High pressure metal-silicate partitioning of Ni, Co, V, Cr, Si, and O](https://doi.org/10.1016/j.gca.2015.06.026)*, Geochimica et Cosmochimica Acta, 167, 177-194, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.167..177F/abstract).
