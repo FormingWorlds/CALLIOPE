@@ -727,7 +727,8 @@ def test_a_root_count_groups_rows_within_1_5_box_sides(monkeypatch):
         return real(ys, gap)
 
     monkeypatch.setattr(core_split, '_root_groups', spy)
-    core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.680837}, 0.0, 0.50592)
+    args = (0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.680837}, 0.0, 0.50592)
+    assert core_split._count_roots(*args) == pytest.approx([0.129607520015125], rel=1e-8)
     assert gaps == [pytest.approx(1.5 * 1400.0 / 64.0 / 2.0**35, rel=1e-12)]
 
 
