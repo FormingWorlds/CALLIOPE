@@ -638,10 +638,14 @@ def test_a_balance_with_3_roots_is_refused():
 
 
 def test_a_root_count_of_0_beside_a_balance_is_refused(monkeypatch):
-    """A count of 0 roots where the solver finds a balance is a failed count, not a pass."""
-    monkeypatch.setattr(core_split, '_count_roots', lambda *args: [])
+    """A count of 0 roots where the solver finds a balance (it solves without the count) is a
+    failed count, not a pass."""
+    args = (0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 0.0001)
+    monkeypatch.setattr(core_split, '_count_roots', lambda *a: [])
+    out = exchange_balance(*args, count_roots=False)
+    assert max(abs(out['residual_O']), abs(out['residual_Si'])) <= 1e-10
     with pytest.raises(core_split._RootCount, match='finds no root') as err:
-        exchange_balance(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 0.0001)
+        exchange_balance(*args)
     assert not isinstance(err.value, core_split._ManyRoots)
 
 
@@ -777,6 +781,22 @@ def test_split_refuses_a_lowest_start_fe_with_more_balances():
             {}, 0.15 * M_earth, 0.85 * M_earth,
             exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
         )  # fmt: skip
+
+
+def test_split_names_the_floor_of_a_start_fe_whose_count_finds_no_root(monkeypatch):
+    """A count of 0 roots at the floor of the start-Fe search (the case of 3 balances, with the
+    count stubbed to find none) is refused with the floor named, without the remark that
+    another start Fe can give 1 root."""
+    monkeypatch.setattr(core_split, '_count_roots', lambda *args: [])
+    floor = r'floor of the search \(1e-9 of the end Fe-O-Si metal\), 8\.958e\+14 kg'
+    with pytest.raises(
+        ValueError, match=rf'Si law .* M_metal 8\.95.*{floor}.*finds no root'
+    ) as err:
+        split_core_mantle(
+            {}, 0.15 * M_earth, 0.85 * M_earth,
+            exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
+        )  # fmt: skip
+    assert 'follows 1 root' not in str(err.value)
 
 
 def test_split_names_the_lowest_start_fe_with_a_balance_above_the_floor(monkeypatch):
@@ -1078,8 +1098,8 @@ def test_an_exchange_that_leaves_too_little_iron_is_refused(monkeypatch):
         ({'FeO': 30.0, 'SiO2': 69.0, 'MgO': 1e-15}, 'a cation other than Fe and Si'),
         ({'FeO': 30.0, 'SiO2': 69.0, 'MgO': 1e-11}, 'a cation other than Fe and Si'),
         ({ox: 2.0 * wt for ox, wt in KLB1.items()}, 'sum to'),
-        ({ox: wt / 100.0 for ox, wt in KLB1.items()}, r'sum to 0\.99.*below 95'),
-        ({ox: wt * 94.9 / sum(KLB1.values()) for ox, wt in KLB1.items()}, 'below 95'),
+        ({ox: wt / 100.0 for ox, wt in KLB1.items()}, r'sum to 0\.99.*at least 95 wt%'),
+        ({ox: wt * 94.9 / sum(KLB1.values()) for ox, wt in KLB1.items()}, 'at least 95 wt%'),
         ({**KLB1, 'XyZ': 1.0}, "'XyZ'"),
         (None, 'oxides must be a dict'),
     ],
