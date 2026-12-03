@@ -15,6 +15,9 @@ Each case below says why the check exists, what it tests, how we know the right 
 - $x$, a mole fraction in the metal; $X$, a mole fraction in the silicate, with one mole per mole of cations (the single-cation basis).
 - $\Delta\mathrm{IW}$, the oxygen fugacity relative to the iron-wüstite (IW) buffer, $2\log_{10}(X_\mathrm{FeO}/x_\mathrm{Fe})$.
 - KLB1, the peridotite silicate that CALLIOPE uses by default (8.1 wt% FeO).
+- $N_0$, $F_0$, $S_0$, $U_0$: the start moles of Fe in the metal, and of FeO, SiO2 and cation units in the silicate.
+- Closed balance: Fe, O and Si move only between the metal and the silicate, so the total of each stays the same.
+- Open form: the O law solved for $x_\mathrm{O}$, $x_\mathrm{O} = K_\mathrm{D}\,10^{\Delta\mathrm{IW}/2}$, with the silicate FeO held at its start value. The O case takes $x_\mathrm{Fe} = 1$ (the start metal); the large-silicate case takes the $x_\mathrm{Fe}$ of the end metal.
 
 All cases use the metal and silicate masses of an Earth-mass planet with a core mass fraction of 0.325.
 
@@ -35,7 +38,7 @@ $$
 ![Metal O mole fraction against log10 K_D(O): balance points on the cubic, the open form above](../assets/validation/core_split_exchange_o_cubic.svg#only-light){ width="80%" }
 ![Metal O mole fraction against log10 K_D(O): balance points on the cubic, the open form above](../assets/validation/core_split_exchange_o_cubic_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is $\log_{10} K_\mathrm{D}(\mathrm{O})$ and the y-axis the O mole fraction of the metal, on a log scale. The line is the root of the cubic and the round points are the balance of CALLIOPE. The dashed line is the open form, with the silicate FeO kept at its start value. The square is the Fischer et al. (2015) value at 60 GPa and 4000 K. A pass means that the points lie on the line and below the dashed line.
+**How to read the plot.** The x-axis is $\log_{10} K_\mathrm{D}(\mathrm{O})$ and the y-axis the O mole fraction of the metal, on a log scale. The line is the root of the cubic and the round points are the balance of CALLIOPE. The dashed line is the open form at the start state: start silicate FeO and pure Fe metal. The square is the Fischer et al. (2015) value at 60 GPa and 4000 K. A pass means that the points lie on the line and below the dashed line.
 
 ??? info "Test details"
     - Reference: the cubic above, from the mass balance of Fe and O and $K_\mathrm{D}(\mathrm{O})$ of Fischer et al. (2015), p. 182.
@@ -45,7 +48,7 @@ $$
 
 ## Si moved by the Si exchange alone
 
-**Why this check exists.** The Si reaction SiO2 + 2 Fe = Si + 2 FeO (Rubie et al. (2015)[^cite-rubie2015], Eq. 6, p. 93) makes 2 FeO for each Si that enters the metal. A code that makes only 1 FeO per Si gets a wrong Si content and a mantle that is too reduced.
+**Why this check exists.** The Si reaction SiO2 + 2 Fe = Si + 2 FeO (Rubie et al. (2015)[^cite-rubie2015], Eq. 6, p. 93) makes 2 FeO for each Si that enters the metal. A code that takes 1 Fe and makes 1 FeO per Si, in place of 2, gets a wrong Si content and a mantle that is too reduced.
 
 **What it tests.** A pure Fe metal on the KLB1 silicate, with the Si reaction only, for $\log_{10} K_\mathrm{D}(\mathrm{Si})$ from -4 to 0 and at the Fischer et al. (2015)[^cite-fischer2015] value at 60 GPa and 4000 K. With $s$ the moles of Si that move and $S_0$ the start moles of SiO2, the law gives one quartic in $s$:
 
@@ -87,7 +90,7 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 
 ??? info "Test details"
     - Reference: the open form of the O law at the start silicate FeO (analytical limit).
-    - Tolerance: the gap falls at every step; the slope per decade is -1 to 0.05 from a size of 100 on; the gap is above 1 % at the Earth-like size and below 1e-6 at $10^6$; the returned state meets `exchange_metal` at its own $\Delta\mathrm{IW}$ to relative 1e-12.
+    - Tolerance: the gap falls at every step; the slope per decade is -1 within 0.05 from a size of 100 on; the gap is above 1 % at the Earth-like size and below 1e-6 at $10^6$; the returned state meets `exchange_metal` at its own $\Delta\mathrm{IW}$ to relative 1e-12.
     - Test id: `tests/test_core_split_exchange.py::test_a_large_silicate_gives_the_open_buffer_form` (unit tier)
     - Command: `pytest tests/test_core_split_exchange.py -k open_buffer`
 
@@ -99,12 +102,12 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 
 **How we know the right answer.** The values are copied by hand from the paper and its supplement, and the test holds them as numbers.
 
-**Why it matters.** The width of the band shows how well the data constrain each law. Over 1 sigma of the O law, the core O of an Earth-like split at 60 GPa and 4000 K goes from 4.1 to 5.8 wt% ([O and Si exchange](../Explanations/core_split_exchange.md#how-reliable-it-is)).
+**Why it matters.** Every exchange split uses these numbers. Over 1 sigma of the O law at this point, the core O of an Earth-like split at 60 GPa and 4000 K goes from 4.1 to 5.8 wt% ([O and Si exchange](../Explanations/core_split_exchange.md#how-reliable-it-is)).
 
 ![log10 K_D of O and Si at 60 GPa against temperature, with the 1-sigma band of each fit](../assets/validation/core_split_exchange_fischer2015.svg#only-light){ width="80%" }
 ![log10 K_D of O and Si at 60 GPa against temperature, with the 1-sigma band of each fit](../assets/validation/core_split_exchange_fischer2015_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the temperature over the range of the data, at 60 GPa, and the y-axis $\log_{10} K_\mathrm{D}$. The lines are the 2 laws and the shaded bands their 1-sigma uncertainty from the covariance. The plot shows the laws; the test asserts the numbers behind them.
+**How to read the plot.** The x-axis is the temperature over the range of the data, at 60 GPa, and the y-axis $\log_{10} K_\mathrm{D}$. The lines are the 2 laws and the shaded bands their 1-sigma uncertainty from the covariance. The width of the band shows how well the data constrain each law. The plot shows the laws; the test asserts the numbers behind them.
 
 | Law | $a$ | $b$ (K) | $c$ (K/GPa) | $P$ (GPa) | $T$ (K) | $\Delta\mathrm{IW}$ |
 |---|---|---|---|---|---|---|
@@ -119,9 +122,9 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 
 ## The single stage of Siebert et al. (2012)
 
-**Why this check exists.** This case compares a full exchange split with a published model result. It is a report, not a test against a tolerance: Siebert et al. (2012)[^cite-siebert2012] is part of the data of Fischer et al. (2015)[^cite-fischer2015], so it is not an independent check.
+**Why this check exists.** A closed split that loses Fe, O or Si fails its ledgers, and a Si reaction that makes no FeO leaves the mantle too reduced. This case runs a full exchange split at a published point and checks both. It does not test the result against the values of Siebert et al. (2012)[^cite-siebert2012], because that paper is part of the data of Fischer et al. (2015)[^cite-fischer2015], so it is not an independent check.
 
-**What it tests.** Siebert et al. (2012), p. 196, find that a single stage at 53 GPa and 3600 K gives a core with 1.3 wt% O and 6 wt% Si at IW-2.3. IW-2.3 is the present redox state of the mantle, with about 8 wt% FeO (p. 195). The case runs the split at that point, with the Fischer et al. (2015) laws, a pure Fe start metal and a start silicate FeO of 0.5 to 16 wt%. It checks that the Fe, O and Si ledgers close, and records the end state.
+**What it tests.** Siebert et al. (2012), p. 196, find that a single stage at 53 GPa and 3600 K gives a core with 1.3 wt% O and 6 wt% Si at $\Delta\mathrm{IW} = -2.3$. $\Delta\mathrm{IW} = -2.3$ is the present redox state of the mantle, with about 8 wt% FeO (p. 195). The case runs the split at that point, with the Fischer et al. (2015) laws, a pure Fe start metal and a start silicate FeO of 0.5 to 16 wt%. It checks that the Fe, O and Si ledgers close, and records the end state.
 
 **How we know the right answer.** There is no right answer here. The case shows how the closed balance differs from a model that holds the mantle FeO fixed.
 

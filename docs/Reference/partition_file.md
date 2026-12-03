@@ -202,8 +202,10 @@ Errors of the split (the [core split solver](core_split_solver.md) gives the ste
 | Rule | Error |
 |---|---|
 | keys `'O'` and/or `'Si'`, not empty, a dict | `ValueError` |
-| each law an `exchange_KD` entry of its element; for Si also a mole-basis `log10_linear` $D$ law over single cations with `e` 0 and no `eps` ($\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$) | `PartitionTableError` naming the field |
+| each law an `exchange_KD` entry of its element; for Si also a mole-basis `log10_linear` $D$ law over single cations with `e` 0, no `eps` and `d` times `dIW_factor` $\le 0$ ($\log_{10} K_\mathrm{D} = \log_{10} D + \Delta\mathrm{IW}$) | `PartitionTableError` naming the field |
 | `dIW` left out, `M_metal` > 0, `w_fixed` without O or Si of `exchange` | `ValueError` |
+| `oxides` with FeO and SiO2 above 0, and no value below 0 or not finite | `ValueError` naming the oxide |
+| a start Fe exists: the bracket starts at 1e-9 of the end Fe-O-Si metal and moves up by 10 while the balance has no root; a silicate that reduces to more metal than `M_metal` from there, or no start Fe up to the total that gives the end metal | `ValueError` |
 | a balance residual with no sign change in its bracket | `ValueError` |
 | an end silicate FeO cation fraction below `FEO_FLOOR` (1e-6), or end metal iron below `IRON_FLOOR` (1e-8 by mass) | `ValueError` |
 | a law residual of the balance above `BALANCE_TOL` (1e-10, log10); an Fe, O or Si ledger, the end metal or the end silicate mass off by more than 1e-12 relative; a `D_residual` of H, C, N or S above `EXCHANGE_D_RESIDUAL_TOL` (1e-9) | `RuntimeError` |
@@ -214,14 +216,14 @@ Errors of the split (the [core split solver](core_split_solver.md) gives the ste
 |---|---|---|
 | `dIW_eq` | log10 units | $2\log_{10}(X_\mathrm{FeO}/x_\mathrm{Fe})$ of the end state; the H, C, N and S laws read it |
 | `n_O`, `n_Si` | mol | O and Si moved into the metal |
-| `w_O`, `w_Si` | kg per kg | metal mass fractions of O and Si at the end |
+| `w_O`, `w_Si` | kg per kg | metal mass fractions of O and Si at the end, exchanged or held fixed by `w_fixed` |
 | `x_FeO` | | end silicate FeO cation fraction |
 | `oxides_end` | wt% | end silicate oxides over the end silicate mass, the oxides of `oxides` with FeO and SiO2 replaced |
-| `M_metal_start`, `M_silicate_start` | kg | start metal and silicate masses; the end masses are `M_metal` and `M_silicate` |
+| `M_metal_start`, `M_silicate_start` | kg | start Fe of the metal (pure Fe, without the H, C, N and S of the split) and start silicate; the end masses are `M_metal` and `M_silicate` |
 | `ledger_Fe`, `ledger_O`, `ledger_Si` | | relative miss of each ledger, start minus end over start |
 | `residual_O`, `residual_Si` | log10 | miss of each exchange law at the end state |
 
-`calliope.core_split.exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0)` solves the balance alone at constant $K_\mathrm{D}$: start metal Fe, silicate cation units, FeO and SiO2 in mol, `log10_k` a dict of `'O'` and/or `'Si'` to $\log_{10} K_\mathrm{D}$, `n_other` the mol of S and N in the metal. It returns the moved and end moles, the mole fractions, `dIW` and the residuals.
+`calliope.core_split.exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0)` solves the balance alone at constant $K_\mathrm{D}$: start metal Fe, silicate cation units, FeO and SiO2 in mol, `log10_k` a dict of `'O'` and/or `'Si'` to $\log_{10} K_\mathrm{D}$, `n_other` the mol of S and N in the metal. `si_diw_slope` is the slope of $\log_{10} K_\mathrm{D}(\mathrm{Si})$ in $\Delta\mathrm{IW}$: 0 for an `exchange_KD` law, $1 + d \cdot$ `dIW_factor` for a mole-basis $D$ law of Si, at most 1. It returns the moved and end moles, the mole fractions, `dIW` and the residuals. An input outside its domain (FeO plus SiO2 above `units0` included), or a residual with no sign change in its bracket, raises `ValueError`; a residual above `BALANCE_TOL` raises `RuntimeError`.
 
 ### Use a registered law in the metal reservoir
 

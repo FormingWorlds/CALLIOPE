@@ -2,7 +2,7 @@
 
 How much of the H, C, N and S of a planet goes into its core when the core forms?
 
-**The short answer.** The split divides the bulk mass of each element between the core (the metal) and the mantle (the silicate). No mass is lost, and the ratio of the two mass fractions equals the partition coefficient $D$ of the element. $D$ says how strongly the element prefers the metal. CALLIOPE takes $D$ from a law at one pressure, one temperature and one redox state. $D$ depends on the metal composition, so the code repeats the calculation until the metal stops changing. In the tutorial planet the core takes 0.871 to 0.992 of the S, depending on the [redox state](#the-redox-state). The split runs on its own: PROTEUS does not call it.
+**The short answer.** The split divides the bulk mass of each element between the core (the metal) and the mantle (the silicate). No mass is lost, and the ratio of the two mass fractions equals the partition coefficient $D$ of the element. $D$ says how strongly the element prefers the metal. CALLIOPE takes $D$ from a law at one pressure, one temperature and one redox state. $D$ depends on the metal composition, so the code repeats the calculation until the metal stops changing. In the tutorial planet the core takes 0.871 to 0.992 of the S, depending on the [redox state](#the-redox-state). The split runs on its own: PROTEUS does not call it. With `exchange`, the metal also takes O and Si from the silicate, and $\Delta\mathrm{IW}$ is a result ([O and Si exchange](core_split_exchange.md)).
 
 To run the split, follow the [core split tutorial](../Tutorials/core_split.md). Every argument, output flag and error is in the [partition file reference](../Reference/partition_file.md#named-laws-and-the-core-split).
 
@@ -45,7 +45,7 @@ The equilibration point $(P_\mathrm{eq}, T_\mathrm{eq})$ is the pressure and tem
 
 ### The redox state
 
-$\Delta\mathrm{IW}$ is the oxygen fugacity relative to the iron-wüstite buffer in log10 units. It has no default, and it is the one redox input of the split. With `exchange` it is a result instead ([O and Si exchange](core_split_exchange.md#the-redox-state-is-a-result)). The H, C and N laws read it through their $\Delta\mathrm{IW}$ term. The S law has no such term. Its redox dependence is the FeO of the melt: S enters the metal as FeS in exchange for the FeO of the melt, so $D_\mathrm{S}$ rises with the FeO. The split computes the FeO mole fraction of the melt, $X_\mathrm{FeO}$, from $\Delta\mathrm{IW}$ and the iron of the metal in each pass. It uses the definition of Suer et al. (2017, p. 90)[^cite-suer2017] for ideal mixing, $\Delta\mathrm{IW} = 2\log_{10}(X_\mathrm{FeO}/X_\mathrm{Fe})$:
+$\Delta\mathrm{IW}$ is the oxygen fugacity relative to the iron-wüstite buffer in log10 units. Without `exchange` it is a required argument, and it is the one redox input of the split. With `exchange` it is a result instead ([O and Si exchange](core_split_exchange.md#the-redox-state-is-a-result)). The H, C and N laws read it through their $\Delta\mathrm{IW}$ term. The S law has no such term. Its redox dependence is the FeO of the melt: S enters the metal as FeS in exchange for the FeO of the melt, so $D_\mathrm{S}$ rises with the FeO. The split computes the FeO mole fraction of the melt, $X_\mathrm{FeO}$, from $\Delta\mathrm{IW}$ and the iron of the metal in each pass. It uses the definition of Suer et al. (2017, p. 90)[^cite-suer2017] for ideal mixing, $\Delta\mathrm{IW} = 2\log_{10}(X_\mathrm{FeO}/X_\mathrm{Fe})$:
 
 $$
 X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\Delta\mathrm{IW}/2},
@@ -80,6 +80,7 @@ The split evaluates each law at the given point. It does not move the point to t
 | `flags['metal']['S_over_Fe']` | S to Fe mole ratio of the metal | none |
 | `flags['metal']['beyond_FeS']` | 1 when the metal holds more S than Fe in moles, past FeS; with other light elements in the metal this happens below $x_\mathrm{S} = 0.5$. A flag only: the split does not clamp the metal | none |
 | `flags['metal']['root_rule']` | 1 when the iron-rich root rule (next section) replaced the first root, else 0 | none |
+| `flags['O']`, `flags['Si']`, `flags['balance']` | with `exchange`: the range flags of the exchange laws, and the end state of the balance ([reference](../Reference/partition_file.md#o-and-si-exchange)) | none |
 
 ## How the solver finds the split
 

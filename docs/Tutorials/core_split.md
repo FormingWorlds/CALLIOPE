@@ -9,8 +9,8 @@ By the end of it you will:
 - have seen how $\Delta\mathrm{IW}$ sets the S split and what the metal flag says;
 - have seen what a point at a core-mantle boundary pressure does to the S split;
 - have added a simple S law of your own and used it in the split;
-- have checked the element ledger, bulk = core + mantle.
-- have let the metal take O and Si from the silicate, and read the redox state that results.
+- have checked the element ledger, bulk = core + mantle;
+- have let the metal take O and Si from the silicate, read the redox state that results, and used an exchange law of your own.
 
 You should already have done the [metal reservoir tutorial](metal_reservoir.md). The physics is in the section [Core and mantle split at an equilibration point](../Explanations/core_split.md). Every input and output is on the [partition file reference](../Reference/partition_file.md#named-laws-and-the-core-split). Run the steps in order in one Python session. The whole tutorial runs in a few seconds.
 
@@ -180,5 +180,26 @@ except ValueError as err:
 ```console
 dIW is a result of the exchange balance; leave it out with exchange
 ```
+
+An exchange law of your own goes in as an entry, in place of the name: `register_law` takes no O or Si law. `metal.get_law` returns a copy, so you can change it freely. Here the Si law is 0.1 higher in $\log_{10} K_\mathrm{D}$:
+
+```python
+from calliope import metal
+
+own_si = metal.get_law('Si', 'fischer2015_t2')
+own_si['a'] += 0.1  # a Si law 0.1 higher in log10 K_D
+laws = {'O': 'fischer2015_t2', 'Si': own_si}
+_, _, flags7 = split_core_mantle(bulk, M_metal, M_silicate, exchange=laws)
+bal = flags7['balance']
+print(f"metal O {100 * bal['w_O']:.2f} wt%, metal Si {100 * bal['w_Si']:.2f} wt%")
+print(f"dIW {bal['dIW_eq']:.2f}, silicate FeO {bal['oxides_end']['FeO']:.2f} wt%")
+```
+
+```console
+metal O 5.29 wt%, metal Si 7.86 wt%
+dIW -1.59, silicate FeO 16.05 wt%
+```
+
+The metal takes more Si, and the silicate gets more FeO.
 
 [^cite-fischer2015]: R. A. Fischer, Y. Nakajima, A. J. Campbell, D. J. Frost, D. Harries, F. Langenhorst, N. Miyajima, K. Pollok, D. C. Rubie, *[High pressure metal-silicate partitioning of Ni, Co, V, Cr, Si, and O](https://doi.org/10.1016/j.gca.2015.06.026)*, Geochimica et Cosmochimica Acta, 167, 177-194, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.167..177F/abstract).
