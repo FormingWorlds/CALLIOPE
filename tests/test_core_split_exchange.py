@@ -12,6 +12,7 @@ close between start and end and both equilibrium conditions hold. Hypothesis tes
 from __future__ import annotations
 
 import math
+from decimal import Decimal, localcontext
 
 import numpy as np
 import pytest
@@ -30,7 +31,7 @@ from calliope.metal import (
 )
 
 hypothesis = pytest.importorskip('hypothesis')
-from hypothesis import assume, given, settings  # noqa: E402
+from hypothesis import example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -559,8 +560,8 @@ def test_a_broken_si_ledger_alone_raises():
 
 @pytest.mark.physics_invariant
 def test_fitted_si_D_law_with_O_exchanged_has_one_root_and_meets_its_laws(monkeypatch):
-    """A Si D law of slope 0.05 (d = -0.95) with O exchanged: every balance of the split is
-    counted with 1 root, and the split closes its ledgers."""
+    """A Si D law of slope 0.05 (d = -0.95) with O exchanged: the split counts its returned
+    balance once, with 1 root, and closes its ledgers."""
     counts, count = [], core_split._count_roots
 
     def spy(*args):
@@ -572,7 +573,26 @@ def test_fitted_si_D_law_with_O_exchanged_has_one_root_and_meets_its_laws(monkey
     bal = split_core_mantle({}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': law})[2][
         'balance'
     ]
-    assert counts and set(counts) == {1}
+    assert counts == [1]
+    assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+
+
+def test_split_counts_the_roots_of_its_returned_balance_only(monkeypatch):
+    """A constant D of Si (slope 1) with O at 60 GPa, 4000 K: the start-Fe search passes a
+    start Fe whose balance has 3 roots, while the returned balance has 1. The split counts only
+    the returned balance and closes its ledgers."""
+    counts, count = [], core_split._count_roots
+
+    def spy(*args):
+        counts.append(len(count(*args)))
+        return counts[-1] * [0.5]
+
+    monkeypatch.setattr(core_split, '_count_roots', spy)
+    law = {**SI_D, 'a': 0.0}
+    bal = split_core_mantle({}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': law})[2][
+        'balance'
+    ]
+    assert counts == [1]
     assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
 
 
@@ -594,6 +614,39 @@ def test_root_count_finds_the_3_roots_of_an_independent_solution():
     )
 
 
+def test_root_count_finds_the_3_roots_at_slope_one_half():
+    """Canary at slope 0.5, where every log10 term of the Si law moves with the slope: the 3
+    roots of an independent 40-digit solution of the 2 laws, as n_Si / S0 to 1e-8."""
+    roots = core_split._count_roots(
+        0.0015, 3.2061, 0.0857, 3.1081, {'O': -0.4, 'Si': -0.24}, 0.0, 0.5
+    )
+    assert roots == pytest.approx(
+        [3.3611991764376e-4, 1.89916715780791e-3, 0.898885654300953], rel=1e-8
+    )
+    assert len(roots) == 3
+
+
+def test_a_balance_whose_count_needs_2_million_boxes_is_solved():
+    """At slope -1 with the root near Fe exhaustion (2 n_Si close to N0), the count needs about
+    2.1 million boxes and finds the 1 root of an independent 40-digit solution."""
+    args = (8.12293373473107e-4, 1.0, 4.513614805137928e-3, 0.5327007302995479)
+    lk = {'O': -3.8177551810929433, 'Si': 1.5347483271715525}
+    bal = exchange_balance(*args, lk, 0.0, -1.0)
+    assert bal['n_Si'] / args[3] == pytest.approx(7.61566474993741e-4, rel=1e-8)
+    assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= core_split.BALANCE_TOL
+
+
+def test_split_names_the_law_p_and_t_of_a_root_count_past_its_cap(monkeypatch):
+    """A root count past ROOT_BOXES in the split names the Si law, P_eq and T_eq too."""
+    monkeypatch.setattr(core_split, 'ROOT_BOXES', 100)
+    with pytest.raises(
+        ValueError, match=r'Si law .*-0\.95.* at P_eq 60.* T_eq 4000.*not settle'
+    ):
+        split_core_mantle(
+            {}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'd': -0.95}}
+        )
+
+
 def test_split_names_the_law_p_and_t_of_a_balance_with_more_roots(monkeypatch):
     """The split refuses a balance with more than 1 root, naming the Si law, P_eq and T_eq."""
     monkeypatch.setattr(core_split, '_count_roots', lambda *args: [0.1, 0.2, 0.3])
@@ -604,38 +657,56 @@ def test_split_names_the_law_p_and_t_of_a_balance_with_more_roots(monkeypatch):
 
 
 def test_a_root_count_past_its_box_cap_is_refused(monkeypatch):
-    """A count that needs more boxes than ROOT_BOXES raises ValueError."""
-    monkeypatch.setattr(core_split, 'ROOT_BOXES', 100)
-    with pytest.raises(ValueError, match='root count did not settle'):
-        exchange_balance(1e-3, 1.0, 0.1, 0.4, {'O': -2.0, 'Si': 0.1549}, 0.0, 0.5)
+    """The canary count needs 31172 boxes, past its first 4096: a cap of 10000 stops it on a later
+    level with ValueError."""
+    monkeypatch.setattr(core_split, 'ROOT_BOXES', 10_000)
+    with pytest.raises(ValueError, match='root count did not settle within 10000 boxes'):
+        exchange_balance(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 1.0)
+
+
+def _exact_residuals(res, x, y, slope):
+    """log10 miss of the O and Si laws at logit point (x, y) from the mole fractions, in 60 digits;
+    each amount is a sum or product of positive parts so no digits cancel."""
+    with localcontext() as ctx:
+        ctx.prec = 60
+        fe0, units0, feo0, sio20 = (Decimal(v) for v in res)
+        share = lambda v: 1 / (1 + (-Decimal(v)).exp())  # noqa: E731
+        n, sio2 = sio20 * share(y), sio20 * share(-y)
+        lo = max(2 * n - fe0, Decimal(0))
+        w = feo0 + 2 * n - lo
+        n_o, feo = lo + w * share(x), w * share(-x)
+        fe = w * share(x) if lo else fe0 - 2 * n + w * share(x)
+        units = units0 - feo0 - sio20 + feo + sio2
+        tot = fe + n_o + n
+        x_fe, x_feo = fe / tot, feo / units
+        r_o = (x_fe * (n_o / tot) / x_feo).log10()
+        r_si = ((n / tot) * x_feo**2 / ((sio2 / units) * x_fe**2)).log10()
+        return float(r_o), float(r_si - 2 * Decimal(slope) * (x_feo / x_fe).log10())
 
 
 @settings(max_examples=200, derandomize=True, deadline=None)
 @given(
-    a=st.tuples(*[st.floats(-6.0, 1.0)] * 4),
+    a=st.tuples(*[st.floats(-6.0, 1.0)] * 3),
+    other=st.floats(-11.9, 1.0),
     s=st.floats(-1.0, 1.0),
-    x=st.tuples(*[st.floats(-30.0, 30.0)] * 2),
-    w=st.tuples(*[st.floats(1e-6, 5.0)] * 2),
+    x=st.tuples(*[st.floats(-700.0, 700.0)] * 2),
+    w=st.tuples(*[st.floats(-9.0, 1.5)] * 2),
     t=st.tuples(*[st.floats(0.0, 1.0)] * 2),
 )
-def test_box_enclosure_holds_the_residuals_at_points_inside(a, s, x, w, t):
-    """The bounds of each residual on a box hold the residual at a point inside the box, from
-    the amounts as linear forms in n_O and n_Si."""
-    fe0, other, feo0, sio20 = (10.0**v for v in a)
-    box = [np.array([v]) for v in (x[0], x[0] + w[0], x[1], x[1] + w[1])]
-    bounds = core_split._bounds((fe0, other + feo0 + sio20, feo0, sio20, 0.0), *box)
-    n_si = sio20 / (1.0 + math.exp(-(x[1] + t[1] * w[1])))
-    lo = max(2.0 * n_si - fe0, 0.0)
-    n_o = lo + (feo0 + 2.0 * n_si - lo) / (1.0 + math.exp(-(x[0] + t[0] * w[0])))
-    amounts = {
-        'O': n_o, 'Si': n_si, 'Fe': fe0 + n_o - 2.0 * n_si, 'T': fe0 + 2.0 * n_o - n_si,
-        'FeO': feo0 - n_o + 2.0 * n_si, 'SiO2': sio20 - n_si,
-        'U': other + feo0 + sio20 - n_o + n_si,
-    }  # fmt: skip
-    assume(min(amounts.values()) > 1e-6 * max(amounts.values()))
-    for coef in core_split._residual_terms(s):
+@example(a=(0.0, -1.0, math.log10(0.9)), other=math.log10(3e-12), s=0.0, x=(40.0, 40.0),
+         w=(-9.0, -9.0), t=(0.5, 0.5))  # fmt: skip
+def test_box_enclosure_holds_the_residuals_at_points_inside(a, other, s, x, w, t):
+    """The bounds of each residual on a box hold, within 1e-9, its value at a point inside the
+    box from the mole fractions in 60 digits, up to |logit| 700 and other cations down to 1e-12
+    of the units (FeO plus SiO2 subtracted in float there)."""
+    fe0, feo0, sio20 = (10.0**v for v in a)
+    res = (fe0, 10.0**other * (feo0 + sio20) + feo0 + sio20, feo0, sio20)
+    box = [np.array([v]) for v in (x[0], x[0] + 10.0 ** w[0], x[1], x[1] + 10.0 ** w[1])]
+    bounds = core_split._bounds((*res, 0.0), *box)
+    point = [x[k] + t[k] * 10.0 ** w[k] for k in (0, 1)]
+    exact = _exact_residuals(res, *point, s)
+    for coef, r in zip(core_split._residual_terms(s), exact):
         r_lo, r_hi = core_split._enclose(bounds, coef)
-        r = sum(c * math.log10(amounts[k]) for k, c in coef.items())
         assert r_lo[0] <= r + 1e-9
         assert r - 1e-9 <= r_hi[0]
 
