@@ -12,6 +12,7 @@ close between start and end and both equilibrium conditions hold. Hypothesis tes
 from __future__ import annotations
 
 import math
+import re
 from decimal import Decimal, localcontext
 
 import numpy as np
@@ -554,8 +555,11 @@ def test_a_broken_si_ledger_alone_raises():
     assert abs(flags['ledger_Si']) <= 1e-12
     d = 1e-9 * bal['S0']
     broken = {**bal, 'S0': bal['S0'] + d, 'F0': bal['F0'] - 2 * d, 'N0': bal['N0'] + 2 * d}
-    with pytest.raises(RuntimeError, match="'ledger_Si': 9.99"):
+    with pytest.raises(RuntimeError, match='breaks a ledger') as err:
         core_split._exchange_flags(broken, M_METAL, M_SIL, w, KLB1)
+    led = {k: float(v) for k, v in re.findall(r"'ledger_(\w+)': ([-+.\de]+)", str(err.value))}
+    assert led['Si'] == pytest.approx(1e-9, rel=1e-5)
+    assert max(abs(led['Fe']), abs(led['O'])) <= 1e-12
 
 
 @pytest.mark.physics_invariant
