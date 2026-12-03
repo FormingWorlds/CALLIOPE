@@ -282,7 +282,8 @@ def test_exchange_split_keeps_the_metal_mass_and_closes_every_ledger():
 
     The end metal (Fe, O and Si of the moved moles plus the volatile core masses) is M_metal
     and the end silicate is M_silicate, both to 1e-12; Fe, O and Si close to 1e-12; both laws
-    hold to 1e-10; dIW_eq is 2 log10(x_FeO / x'_Fe) of the returned silicate and metal; the
+    hold to 1e-10; an oxide that does not exchange keeps its mass, and the end oxides sum to 100
+    wt% less the part KLB1 leaves out, both to 1e-12; dIW_eq is 2 log10(x_FeO / x'_Fe) of the returned silicate and metal; the
     volatile ledger holds and both exchange laws are in range at this point.
     """
     core, mantle, flags = split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
@@ -302,6 +303,10 @@ def test_exchange_split_keeps_the_metal_mass_and_closes_every_ledger():
     x_feo = cation_fraction(bal['oxides_end'], 'FeO')
     assert bal['dIW_eq'] == pytest.approx(2 * math.log10(x_feo / _x_fe(w)), abs=1e-12)
     assert bal['oxides_end']['FeO'] > KLB1['FeO']  # the Si exchange makes FeO
+    scale = bal['M_silicate_start'] / M_SIL  # the part oxides leave out keeps its mass
+    assert bal['oxides_end']['MgO'] == pytest.approx(KLB1['MgO'] * scale, rel=1e-12)
+    total = sum(bal['oxides_end'].values())
+    assert total == pytest.approx(100.0 - (100.0 - sum(KLB1.values())) * scale, rel=1e-12)
     for el, m in BULK.items():
         assert core[el] + mantle[el] == pytest.approx(m, rel=1e-12)
     assert flags['O']['out_of_range'] == 0 and flags['Si']['out_of_range'] == 0
@@ -526,9 +531,8 @@ def test_exchange_split_asserts_that_the_returned_metal_meets_every_law(monkeypa
     """An exchange split raises RuntimeError when a volatile law misses the returned metal by
     more than EXCHANGE_D_RESIDUAL_TOL (here set to 0 to trip it); the default bound passes."""
     _, _, flags = split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
-    assert (
-        0.0 < max(flags[el]['D_residual'] for el in BULK) <= core_split.EXCHANGE_D_RESIDUAL_TOL
-    )
+    assert 0.0 < max(flags[el]['D_residual'] for el in BULK) <= 1e-9
+    assert core_split.EXCHANGE_D_RESIDUAL_TOL == pytest.approx(1e-9, rel=1e-15)
     monkeypatch.setattr(core_split, 'EXCHANGE_D_RESIDUAL_TOL', 0.0)
     with pytest.raises(RuntimeError, match='D_residual'):
         split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
@@ -538,7 +542,8 @@ def test_exchange_balance_raises_when_a_law_misses_balance_tol(monkeypatch):
     """The returned state must meet each law to BALANCE_TOL: with the bound below 0, the
     residual of a converged balance (round-off, or exactly 0) raises RuntimeError."""
     out = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': LOG10_K_O, 'Si': LOG10_K_SI})
-    assert max(abs(out['residual_O']), abs(out['residual_Si'])) <= core_split.BALANCE_TOL
+    assert max(abs(out['residual_O']), abs(out['residual_Si'])) <= 1e-10
+    assert core_split.BALANCE_TOL == pytest.approx(1e-10, rel=1e-15)
     monkeypatch.setattr(core_split, 'BALANCE_TOL', -1.0)
     with pytest.raises(RuntimeError, match='misses its laws'):
         exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': LOG10_K_O, 'Si': LOG10_K_SI})
@@ -559,6 +564,32 @@ def test_a_broken_si_ledger_alone_raises():
     led = {k: float(v) for k, v in re.findall(r"'ledger_(\w+)': ([-+.\de]+)", str(err.value))}
     assert led['Si'] == pytest.approx(1e-9, rel=1e-5)
     assert max(abs(led['Fe']), abs(led['O'])) <= 1e-12
+
+
+@pytest.mark.parametrize('broken', ['metal', 'silicate'])
+def test_a_broken_metal_or_silicate_mass_alone_raises(broken):
+    """With every ledger closed, an M_metal 1e-9 above the end metal (S at 1 % of M_metal), or
+    a start silicate 1e-9 above the one solved, raises RuntimeError; the message gives that
+    end mass off its target by the miss this makes and the other on its target to 1e-12."""
+    lk, w = {'O': LOG10_K_O, 'Si': LOG10_K_SI}, {'S': 0.01}
+    bal = core_split._balance_at_mass(lk, 0.0, M_METAL, M_SIL, w, KLB1)
+    m_metal, miss = M_METAL, 1e-9 * bal['M_silicate_start'] / M_SIL
+    if broken == 'metal':
+        m_metal, miss = M_METAL * (1.0 + 1e-9), (1.0 + 0.01 * 1e-9) / (1.0 + 1e-9) - 1.0
+    else:
+        bal = {**bal, 'M_silicate_start': bal['M_silicate_start'] * (1.0 + 1e-9)}
+    with pytest.raises(RuntimeError, match='breaks a ledger') as err:
+        core_split._exchange_flags(bal, m_metal, M_SIL, w, KLB1)
+    led = [float(v) for v in re.findall(r"'ledger_\w+': ([-+.\de]+)", str(err.value))]
+    assert len(led) == 3 and max(abs(v) for v in led) <= 1e-12
+    num = r'([-+.\de]+)'
+    got = re.search(rf'end metal {num} kg against {num}, end silicate {num} kg against {num}',
+                    str(err.value))  # fmt: skip
+    rel = {
+        k: float(got[i]) / float(got[i + 1]) - 1.0 for k, i in (('metal', 1), ('silicate', 3))
+    }
+    assert rel[broken] == pytest.approx(miss, rel=1e-3)
+    assert abs(rel['silicate' if broken == 'metal' else 'metal']) <= 1e-12
 
 
 @pytest.mark.physics_invariant
@@ -614,15 +645,43 @@ def test_a_root_count_of_0_beside_a_balance_is_refused(monkeypatch):
     assert not isinstance(err.value, core_split._ManyRoots)
 
 
-def test_root_count_finds_the_3_roots_of_an_independent_solution():
-    """Canary: the 3 roots of N0 0.1, U0 2, F0 0.5, S0 1 mol, log10 K 0 (Si) and -1 (O) at slope
-    1, from a solution of the 2 laws written apart from CALLIOPE, as n_Si / S0 to 1e-8; at slope
-    0 the same reservoirs have 1 root."""
-    roots = core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 1.0)
-    assert roots == pytest.approx([0.035060572257, 0.093664285569, 0.533100449028], rel=1e-8)
-    assert (
-        len(core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 0.0)) == 1
-    )
+@pytest.mark.parametrize(
+    ('n_other', 'expected'),
+    [
+        (0.0, [0.035060572257, 0.093664285569, 0.533100449028]),
+        (0.01, [0.04003913300691, 0.07987405493808, 0.539893600896]),
+        (0.05, [0.5639848887961]),
+    ],
+)
+def test_root_count_finds_the_roots_of_an_independent_solution(n_other, expected):
+    """Canary: the roots of N0 0.1, U0 2, F0 0.5, S0 1 mol, log10 K 0 (Si) and -1 (O) at slope
+    1 with n_other mol of other metal elements, from a 40-digit solution of the 2 laws written
+    apart from CALLIOPE, as n_Si / S0 to 1e-8; at slope 0 the same reservoirs have 1 root."""
+    args = (0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, n_other)
+    assert core_split._count_roots(*args, 1.0) == pytest.approx(expected, rel=1e-8)
+    assert len(core_split._count_roots(*args, 0.0)) == 1
+
+
+def test_a_balance_solved_without_the_count_returns_1_of_its_3_roots():
+    """count_roots=False solves the 3-root balance of the refusal test without the count: it
+    returns 1 of the 3 roots the count finds (to 1e-8), which meets both laws to 1e-10."""
+    args = (1e-3, 1.0, 0.1, 0.4, {'O': -2.0, 'Si': 0.1549}, 0.0, 1.0)
+    roots = core_split._count_roots(*args)
+    out = exchange_balance(*args, count_roots=False)
+    assert len(roots) == 3
+    assert min(abs(out['n_Si'] / 0.4 / r - 1.0) for r in roots) <= 1e-8
+    assert max(abs(out['residual_O']), abs(out['residual_Si'])) <= 1e-10
+
+
+def test_exchange_laws_out_of_their_range_are_flagged():
+    """At 2 GPa, below the pressures of the Fischer et al. 2015 data, both exchange laws give
+    out_of_range 1 with the distance of 2 GPa below their range; 2500 K is inside it."""
+    _, _, flags = split_core_mantle({}, M_METAL, M_SIL, P_eq=2.0, T_eq=2500.0, exchange=FISCHER)
+    laws = {el: metal.get_law(el, 'fischer2015_t2') for el in ('O', 'Si')}
+    for el, law in laws.items():
+        assert flags[el]['out_of_range'] == 1
+        assert flags[el]['P_GPa'] == pytest.approx(law['P_range_GPa'][0] - 2.0, abs=1e-12)
+        assert law['T_range_K'][0] < 2500.0 and flags[el]['T_K'] == 0.0
 
 
 def test_root_count_finds_the_3_roots_at_slope_one_half():
@@ -644,7 +703,7 @@ def test_a_balance_whose_count_needs_2_million_boxes_is_solved():
     lk = {'O': -3.8177551810929433, 'Si': 1.5347483271715525}
     bal = exchange_balance(*args, lk, 0.0, -1.0)
     assert bal['n_Si'] / args[3] == pytest.approx(7.61566474993741e-4, rel=1e-8)
-    assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= core_split.BALANCE_TOL
+    assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= 1e-10
 
 
 def test_a_root_count_holds_its_memory_to_chunks_of_boxes():
@@ -676,14 +735,26 @@ def test_root_groups_are_runs_of_neighbouring_rows_in_logit():
 
 
 @pytest.mark.timeout(120)
-def test_root_count_separates_the_close_pair_below_a_fold():
+def test_root_count_separates_the_close_pair_below_a_fold(monkeypatch):
     """1e-9 below the fold of the canary reservoirs in log10 K_Si, 2 of the 3 roots lie 5e-5
-    apart and their kept boxes join one group; the sign changes of the Si miss inside the group
-    count both, so the count is 3."""
-    k = 0.15116706913607197 - 1e-9
-    roots = core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': k}, 0.0, 1.0)
-    assert len(roots) == 3
-    assert 0.0501 < roots[0] < roots[1] < 0.0502 < 0.7336 < roots[2] < 0.7337
+    apart in logit and their kept boxes join one group; the sign changes of the Si miss at 4096
+    points of the group count both, each within the group width over 4096 of an independent
+    40-digit solution. With 2 points per group the pair lies between the same 2 points and
+    counts as 0, so 1 root is left."""
+    groups, split = [], core_split._root_groups
+    monkeypatch.setattr(
+        core_split, '_root_groups', lambda *a: groups.append(split(*a)) or groups[-1]
+    )
+    args = (0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.15116706913607197 - 1e-9}, 0.0, 1.0)
+    roots = core_split._count_roots(*args)
+    y = max(groups[0], key=len)
+    width = 1.0 / (1.0 + math.exp(-max(y))) - 1.0 / (1.0 + math.exp(-min(y)))
+    assert len(roots) == 3 and 0.7336 < roots[2] < 0.7337
+    assert roots[:2] == pytest.approx(
+        [0.0501816806227597, 0.0501841340627985], abs=width / 4096
+    )
+    monkeypatch.setattr(core_split, 'ROOT_SAMPLES', 2)
+    assert [0.7336 < r < 0.7337 for r in core_split._count_roots(*args)] == [True]
 
 
 def test_root_count_takes_a_flat_single_root():
@@ -790,9 +861,10 @@ def test_a_root_count_past_its_box_cap_is_refused(monkeypatch):
         exchange_balance(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 1.0)
 
 
-def _exact_residuals(res, x, y, slope):
-    """log10 miss of the O and Si laws at logit point (x, y) from the mole fractions, in 60
-    digits; each amount is a sum or product of positive parts so no digits cancel."""
+def _exact_residuals(res, x, y, slope, other=0.0):
+    """log10 miss of the O and Si laws at logit point (x, y) from the mole fractions, with
+    ``other`` mol of other metal elements, in 60 digits; each amount is a sum or product of
+    positive parts so no digits cancel."""
     with localcontext() as ctx:
         ctx.prec = 60
         fe0, units0, feo0, sio20 = (Decimal(v) for v in res)
@@ -803,7 +875,7 @@ def _exact_residuals(res, x, y, slope):
         n_o, feo = lo + w * share(x), w * share(-x)
         fe = w * share(x) if lo else fe0 - 2 * n + w * share(x)
         units = units0 - feo0 - sio20 + feo + sio2
-        tot = fe + n_o + n
+        tot = fe + n_o + n + Decimal(other)
         x_fe, x_feo = fe / tot, feo / units
         r_o = (x_fe * (n_o / tot) / x_feo).log10()
         r_si = ((n / tot) * x_feo**2 / ((sio2 / units) * x_fe**2)).log10()
@@ -818,19 +890,22 @@ def _exact_residuals(res, x, y, slope):
     x=st.tuples(*[st.floats(-700.0, 700.0)] * 2),
     w=st.tuples(*[st.floats(-9.0, 1.5)] * 2),
     t=st.tuples(*[st.floats(0.0, 1.0)] * 2),
+    metal=st.one_of(st.just(None), st.floats(-12.0, 2.0)),
 )
 @example(a=(0.0, -1.0, math.log10(0.9)), other=math.log10(3e-12), s=0.0, x=(40.0, 40.0),
-         w=(-9.0, -9.0), t=(0.5, 0.5))  # fmt: skip
-def test_box_enclosure_holds_the_residuals_at_points_inside(a, other, s, x, w, t):
+         w=(-9.0, -9.0), t=(0.5, 0.5), metal=None)  # fmt: skip
+def test_box_enclosure_holds_the_residuals_at_points_inside(a, other, s, x, w, t, metal):
     """The bounds of each residual on a box hold, within 1e-9, its value at a point inside the
-    box from the mole fractions in 60 digits, up to |logit| 700 and other cations down to 1e-12
-    of the units (FeO plus SiO2 subtracted in float there)."""
+    box from the mole fractions in 60 digits, up to |logit| 700, other cations down to 1e-12
+    of the units (FeO plus SiO2 subtracted in float there) and other metal from 0 or 1e-12 to
+    100 mol."""
+    n_other = 0.0 if metal is None else 10.0**metal
     fe0, feo0, sio20 = (10.0**v for v in a)
     res = (fe0, 10.0**other * (feo0 + sio20) + feo0 + sio20, feo0, sio20)
     box = [np.array([v]) for v in (x[0], x[0] + 10.0 ** w[0], x[1], x[1] + 10.0 ** w[1])]
-    bounds = core_split._bounds((*res, 0.0), *box)
+    bounds = core_split._bounds((*res, n_other), *box)
     point = [x[k] + t[k] * 10.0 ** w[k] for k in (0, 1)]
-    exact = _exact_residuals(res, *point, s)
+    exact = _exact_residuals(res, *point, s, n_other)
     for coef, r in zip(core_split._residual_terms(s), exact):
         r_lo, r_hi = core_split._enclose(bounds, coef)
         assert r_lo[0] <= r + 1e-9
@@ -969,13 +1044,14 @@ def test_exchange_with_an_oxide_set_it_cannot_use_is_refused(change, match):
         split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER, oxides=oxides)
 
 
-def test_balance_reports_the_metal_o_and_si_held_fixed():
+@pytest.mark.parametrize(('moved', 'held', 'w'), [('Si', 'O', 0.03), ('O', 'Si', 0.05)])
+def test_balance_reports_the_metal_o_and_si_held_fixed(moved, held, w):
     """flags['balance'] gives the metal O and Si whether exchanged or held fixed by w_fixed."""
     _, _, flags = split_core_mantle(
-        {}, M_METAL, M_SIL, exchange={'Si': 'fischer2015_t2'}, w_fixed={'O': 0.03}
+        {}, M_METAL, M_SIL, exchange={moved: 'fischer2015_t2'}, w_fixed={held: w}
     )
-    assert flags['balance']['w_O'] == pytest.approx(0.03, rel=1e-15)
-    assert flags['balance']['w_Si'] > 0.0
+    assert flags['balance'][f'w_{held}'] == pytest.approx(w, rel=1e-15)
+    assert flags['balance'][f'w_{moved}'] > 0.0
 
 
 def test_a_residual_with_no_sign_change_in_its_bracket_is_refused():
@@ -1130,7 +1206,7 @@ def test_with_si_alone_the_si_residual_has_one_root_at_slopes_up_to_1(
         (10.0**log_fe, 1.0, 10.0**log_feo, sio2), {'Si': log_k_si}, 0.0, slope
     )
     assert seen == [1]
-    assert abs(bal['residual_Si']) <= core_split.BALANCE_TOL
+    assert abs(bal['residual_Si']) <= 1e-10
 
 
 @settings(max_examples=40, derandomize=True, deadline=None)
@@ -1151,4 +1227,4 @@ def test_with_constant_K_D_the_si_residual_has_one_root(
     args = (10.0**log_fe, 1.0, 10.0**log_feo, sio2)
     seen, bal = _si_sign_changes(args, {'O': log_k_o, 'Si': log_k_si}, other)
     assert seen == [1]
-    assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= core_split.BALANCE_TOL
+    assert max(abs(bal['residual_O']), abs(bal['residual_Si'])) <= 1e-10
