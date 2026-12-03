@@ -275,7 +275,9 @@ class _NoRoot(ValueError):
 
 
 ROOT_BOXES = 50_000_000  # boxes the root count may test before it refuses
-ROOT_MERGE = 1e-6  # roots closer than this, relative in n_Si, count as one
+ROOT_MERGE = 1e-6  # kept boxes closer than this in logit(n_Si / SiO2) join one group
+ROOT_CHUNK = 1 << 17  # boxes bounded at once, which caps the memory of a count
+ROOT_SAMPLES = 4096  # points of the Si miss in one group
 
 
 class _RootCount(ValueError):
@@ -347,43 +349,55 @@ def _count_roots(fe0, units0, feo0, sio20, lk, n_other, slope):
     """n_Si / sio20 of each root of the O and Si balance, from bounds on boxes.
 
     Boxes in (x, y) of _bounds, each from -700 to 700, are split in 4 until a residual bound
-    excludes 0 (no root in the box) or the box side is below 1e-9. A root lies in a kept box.
-    Kept boxes within ROOT_MERGE (relative in n_Si) of the next join one group, which counts as
-    1 root. ValueError for a group wider than ROOT_MERGE (it may hold close roots) and past
-    ROOT_BOXES boxes.
+    excludes 0 (no root in the box) or the box side is below 1e-9, ROOT_CHUNK boxes at a time.
+    A root lies in a kept box. Kept boxes join groups (_root_groups); in each group the roots
+    are the sign changes of the Si miss along n_Si, with n_O from the O law, at up to
+    ROOT_SAMPLES box centres, so 2 roots closer than the spacing of those centres (at most 1e-9
+    in logit, or the group width over ROOT_SAMPLES) count as 0 or 1. _RootCount past ROOT_BOXES.
     """
     res = (fe0, units0, feo0, sio20, n_other)
     terms = list(zip(_residual_terms(slope), (lk['O'], lk['Si'])))
     g = np.linspace(-700.0, 700.0, 65)
     corners = np.stack([v.ravel() for v in np.meshgrid(g[:-1], g[:-1])], 1)
-    h, tested = g[1] - g[0], 0
+    h, tested = g[1] - g[0], len(corners)
     while True:
-        tested += len(corners)
-        if tested > ROOT_BOXES:
-            raise _RootCount(f'the root count did not settle within {ROOT_BOXES} boxes')
-        x, y = corners[:, 0], corners[:, 1]
-        b = _bounds(res, x, x + h, y, y + h)
         live = np.ones(len(corners), bool)
-        for coef, k in terms:
-            lo, hi = _enclose(b, coef, k)
-            live &= (lo <= 1e-9) & (hi >= -1e-9)
+        for i in range(0, len(corners), ROOT_CHUNK):
+            c = corners[i : i + ROOT_CHUNK]
+            b = _bounds(res, c[:, 0], c[:, 0] + h, c[:, 1], c[:, 1] + h)
+            for coef, k in terms:
+                lo, hi = _enclose(b, coef, k)
+                live[i : i + ROOT_CHUNK] &= (lo <= 1e-9) & (hi >= -1e-9)
         corners = corners[live]
         if not len(corners) or h < 1e-9:
             break
+        tested += 4 * len(corners)
+        if tested > ROOT_BOXES:
+            raise _RootCount(f'the root count did not settle within {ROOT_BOXES} boxes')
         h /= 2.0
         corners = np.concatenate([corners + d for d in ((0, 0), (h, 0), (0, h), (h, h))])
+    miss = _balance_parts(fe0, units0, feo0, sio20, lk, n_other, slope)[3]
     roots = []
-    for r in np.sort(_shares(corners[:, 1] + h / 2.0)):
-        if roots and r - roots[-1][-1] <= ROOT_MERGE * r:
-            roots[-1].append(r)
+    for group in _root_groups(corners[:, 1] + h / 2.0):
+        ys = np.unique(group)
+        ys = ys[np.linspace(0, len(ys) - 1, min(len(ys), ROOT_SAMPLES)).astype(int)]
+        ys = np.concatenate([[ys[0] - h], ys, [ys[-1] + h]])
+        up = np.array([miss(*_split(v)) >= 0.0 for v in ys])
+        roots += [
+            _split((ys[k] + ys[k + 1]) / 2.0)[0] for k in np.flatnonzero(up[1:] != up[:-1])
+        ]
+    return roots
+
+
+def _root_groups(ys):
+    """Sorted logit values in groups whose neighbours lie within ROOT_MERGE."""
+    groups = []
+    for v in np.sort(ys):
+        if groups and v - groups[-1][-1] <= ROOT_MERGE:
+            groups[-1].append(float(v))
         else:
-            roots.append([r])
-    for c in roots:  # a joined group wider than ROOT_MERGE may hold close roots
-        if c[-1] - c[0] > ROOT_MERGE * c[-1]:
-            raise _RootCount(
-                f'the root count cannot resolve n_Si / SiO2 {c[0]:.6g} to {c[-1]:.6g}'
-            )
-    return [float(np.mean(c)) for c in roots]
+            groups.append([float(v)])
+    return groups
 
 
 def _logit_root(f, what):
@@ -396,6 +410,55 @@ def _logit_root(f, what):
         raise _NoRoot(f'{what} does not change sign in its bracket: {fa!r}, {fb!r}')
     v = brentq(lambda x: f(*_split(x)), -_V_EDGE, _V_EDGE, xtol=1e-15, maxiter=500)
     return _split(v)
+
+
+def _balance_parts(fe0, units0, feo0, sio20, lk, n_other, slope):
+    """The law residuals, the inner O solve, the n_Si map of a logit share, and the Si miss with
+    the O law met, of exchange_balance."""
+    lg = math.log10
+
+    def residuals(n_o, n_si, fe, feo, sio2):
+        tot, units = fe + n_o + n_si + n_other, units0 - n_o + n_si
+        r_o = r_si = 0.0
+        if 'O' in lk:
+            r_o = lg(n_o) + lg(fe) + lg(units) - lg(feo) - 2 * lg(tot) - lk['O']
+        if 'Si' in lk:
+            r_si = lg(n_si) + 2 * lg(feo) + lg(tot) - lg(sio2) - lg(units) - 2 * lg(fe)
+            r_si -= lk['Si'] + slope * 2 * (lg(feo) - lg(units) - lg(fe) + lg(tot))
+        return r_o, r_si
+
+    def inner(n_si, sio2, fe_base):
+        """(n_O, Fe, FeO) with the O law met at n_Si; fe_base = fe0 - 2 n_Si."""
+        feo_s = feo0 + 2 * n_si
+        if 'O' not in lk:
+            return 0.0, fe_base, feo_s
+        lo = max(0.0, -fe_base)
+        width = feo_s - lo
+
+        def parts(t, tc):
+            n_o = lo + width * t
+            return n_o, (width * t if lo > 0.0 else fe_base + n_o), width * tc
+
+        def res_o(t, tc):
+            n_o, fe, feo = parts(t, tc)
+            return residuals(n_o, n_si, fe, feo, sio2)[0]
+
+        return parts(*_logit_root(res_o, 'the O residual'))
+
+    hi = sio20 if 'O' in lk else min(sio20, fe0 / 2)
+
+    def outer(s, sc):
+        n_si = hi * s
+        if hi == sio20:
+            return n_si, sio20 * sc, fe0 - 2 * n_si
+        return n_si, sio20 - n_si, fe0 * sc
+
+    def res_si(s, sc):
+        n_si, sio2, fe_base = outer(s, sc)
+        n_o, fe, feo = inner(n_si, sio2, fe_base)
+        return residuals(n_o, n_si, fe, feo, sio2)[1]
+
+    return residuals, inner, outer, res_si
 
 
 def exchange_balance(
@@ -451,7 +514,7 @@ def exchange_balance(
     The balance has 1 root at slope 0 (the 2 laws are the conditions for a minimum of an
     ideal Gibbs energy that is strictly convex in n_O and n_Si) and with 1 element exchanged
     at slope <= 1 (the residual rises with its extent). With both elements and a slope other
-    than 0 it can have 3; then _count_roots counts them before the solve.
+    than 0 it can have 3; then, with count_roots, _count_roots counts them before the solve.
     """
     fe0, units0 = _check('Fe', fe0, positive=True), _check('units', units0, positive=True)
     feo0, sio20 = _check('FeO', feo0, positive=True), _check('SiO2', sio20, positive=True)
@@ -475,51 +538,11 @@ def exchange_balance(
         if len(roots) > 1:
             listed = ', '.join(f'{r:.6g}' for r in roots)
             raise _RootCount(f'the balance has {len(roots)} roots, n_Si / SiO2 = {listed}')
-    lg = math.log10
-
-    def residuals(n_o, n_si, fe, feo, sio2):
-        tot, units = fe + n_o + n_si + n_other, units0 - n_o + n_si
-        r_o = r_si = 0.0
-        if 'O' in lk:
-            r_o = lg(n_o) + lg(fe) + lg(units) - lg(feo) - 2 * lg(tot) - lk['O']
-        if 'Si' in lk:
-            r_si = lg(n_si) + 2 * lg(feo) + lg(tot) - lg(sio2) - lg(units) - 2 * lg(fe)
-            r_si -= lk['Si'] + slope * 2 * (lg(feo) - lg(units) - lg(fe) + lg(tot))
-        return r_o, r_si
-
-    def inner(n_si, sio2, fe_base):
-        """(n_O, Fe, FeO) with the O law met at n_Si; fe_base = fe0 - 2 n_Si."""
-        feo_s = feo0 + 2 * n_si
-        if 'O' not in lk:
-            return 0.0, fe_base, feo_s
-        lo = max(0.0, -fe_base)
-        width = feo_s - lo
-
-        def parts(t, tc):
-            n_o = lo + width * t
-            return n_o, (width * t if lo > 0.0 else fe_base + n_o), width * tc
-
-        def res_o(t, tc):
-            n_o, fe, feo = parts(t, tc)
-            return residuals(n_o, n_si, fe, feo, sio2)[0]
-
-        return parts(*_logit_root(res_o, 'the O residual'))
-
+    residuals, inner, outer, res_si = _balance_parts(
+        fe0, units0, feo0, sio20, lk, n_other, slope
+    )
     n_si, sio2, fe_base = 0.0, sio20, fe0
     if 'Si' in lk:
-        hi = sio20 if 'O' in lk else min(sio20, fe0 / 2)
-
-        def outer(s, sc):
-            n_si = hi * s
-            if hi == sio20:
-                return n_si, sio20 * sc, fe0 - 2 * n_si
-            return n_si, sio20 - n_si, fe0 * sc
-
-        def res_si(s, sc):
-            n_si, sio2, fe_base = outer(s, sc)
-            n_o, fe, feo = inner(n_si, sio2, fe_base)
-            return residuals(n_o, n_si, fe, feo, sio2)[1]
-
         n_si, sio2, fe_base = outer(*_logit_root(res_si, 'the Si residual'))
     n_o, fe, feo = inner(n_si, sio2, fe_base)
     tot, units = fe + n_o + n_si + n_other, units0 - n_o + n_si
@@ -610,6 +633,15 @@ def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides, count=False):
         f = balanced(mid)
         lo, a, fa = (mid, a, fa) if f is None else (lo, mid, f)
     if fa >= 0.0:
+        if len(lk) == 2 and slope != 0.0:  # the probe took 1 root; others may lie below target
+            try:
+                solve(a, True)
+            except _RootCount as err:
+                raise _RootCount(
+                    f'for M_metal {m_metal:.6g} kg the lowest start Fe with a balance is {a:.6g} '
+                    f'kg, where {err}; the search follows 1 root, so another start Fe can give a '
+                    'balance with 1 root'
+                ) from err
         cause = (
             f'no start Fe below {a:.6g} kg has an exchange balance, and that start Fe'
             if lo > 0.0
@@ -832,16 +864,20 @@ def split_core_mantle(
             raise PartitionTableError(f'laws[{el!r}] = {spec!r:.60}: {err}') from err
     start = {**fixed, **dict.fromkeys(bulk, 0.0)}
 
+    def balance(w, count=False):
+        try:
+            return _balance_at_mass(lk, slope, m_metal, m_sil, w, oxides, count)
+        except _RootCount as err:
+            law = exchange['Si']
+            law = law if isinstance(law, str) else {k: ex_entries['Si'].get(k) for k in 'abcd'}
+            raise ValueError(
+                f'Si law {law} at P_eq {p_eq:g} GPa, T_eq {t_eq:g} K: {err}'
+            ) from err
+
     def evaluate(w, w_melt):
         d, at_iw, melt = {}, d_iw, oxides
         if lk:
-            ex = _exchange_flags(
-                _balance_at_mass(lk, slope, m_metal, m_sil, w, oxides),
-                m_metal,
-                m_sil,
-                w,
-                oxides,
-            )
+            ex = _exchange_flags(balance(w), m_metal, m_sil, w, oxides)
             at_iw, melt = ex['dIW_eq'], ex['oxides_end']
             w = {**w, **{el: ex[f'w_{el}'] for el in lk}}
         for el in bulk:
@@ -874,15 +910,7 @@ def split_core_mantle(
             )
     w_ret = {**fixed, **{el: core[el] / m_metal for el in bulk}} if m_metal else w
     if lk:
-        try:  # the count runs once, at the returned balance
-            bal = _balance_at_mass(lk, slope, m_metal, m_sil, w_ret, oxides, count=True)
-        except _RootCount as err:
-            law = exchange['Si']
-            law = law if isinstance(law, str) else {k: ex_entries['Si'].get(k) for k in 'abcd'}
-            raise ValueError(
-                f'Si law {law} at P_eq {p_eq:g} GPa, T_eq {t_eq:g} K: {err}'
-            ) from err
-        ex = _exchange_flags(bal, m_metal, m_sil, w_ret, oxides)
+        ex = _exchange_flags(balance(w_ret, count=True), m_metal, m_sil, w_ret, oxides)
         if ex['x_FeO'] < FEO_FLOOR:
             raise ValueError(
                 f'the end silicate FeO cation fraction {ex["x_FeO"]:.3g} is below '
