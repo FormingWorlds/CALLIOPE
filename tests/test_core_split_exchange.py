@@ -385,3 +385,56 @@ def test_exchange_split_with_a_si_D_law_meets_D_at_its_own_dIW(d):
     x_si = n['Si'] / total
     assert math.log10(x_si / x_sio2) == pytest.approx(-1.0 + d * bal['dIW_eq'], abs=1e-10)
     assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+
+
+@pytest.mark.reference_pinned
+def test_closed_single_stage_against_siebert_2012_report_case(validation_plot, legend_clear):
+    """Report case, no tolerance against the data: Fischer et al. 2015 laws at the Siebert et al.
+    2012 single stage (53 GPa, 3600 K; p. 8: 1.3 wt% O and 6 wt% Si at IW-2.3 with 8 wt% FeO in
+    the mantle). Siebert et al. 2012 is part of the Fischer et al. 2015 data, so it is not an
+    independent check. Over a start FeO of 0.5 to 16 wt% (other KLB1 oxides scaled to the KLB1
+    sum) the ledgers close, and the Si exchange makes FeO: the end silicate FeO stays above 8 wt%
+    and dIW_eq above IW-2.3, so the closed single stage from a pure Fe metal does not reach the
+    end state of Siebert et al. (2012).
+    """
+    total = sum(KLB1.values())
+    start = np.linspace(0.5, 16.0, 8)
+    rows = []
+    for feo in start:
+        scale = (total - feo) / (total - KLB1['FeO'])
+        oxides = {ox: (feo if ox == 'FeO' else wt * scale) for ox, wt in KLB1.items()}
+        _, _, flags = split_core_mantle(
+            {}, M_METAL, M_SIL, P_eq=53.0, T_eq=3600.0, exchange=FISCHER, oxides=oxides
+        )
+        bal = flags['balance']
+        assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+        rows.append(
+            (100 * bal['w_O'], 100 * bal['w_Si'], bal['dIW_eq'], bal['oxides_end']['FeO'])
+        )
+    w_o, w_si, d_iw, feo_end = (np.array(c) for c in zip(*rows))
+    assert feo_end.min() > 8.0 and d_iw.min() > -2.3
+    assert np.all(np.diff(w_o) > 0) and np.all(np.diff(w_si) < 0)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        size = plt.rcParams['xtick.labelsize']
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.6, 3.2), sharex=True)
+        ax1.plot(start, w_o, 'o-', label='O')
+        ax1.plot(start, w_si, 's-', label='Si')
+        ax1.axhline(1.3, ls='--', color=ax1.lines[0].get_color(), alpha=0.6, label='Siebert O')
+        ax1.axhline(6.0, ls=':', color=ax1.lines[1].get_color(), alpha=0.8, label='Siebert Si')
+        ax1.set_ylabel('metal wt%', fontsize=size)
+        ax2.plot(start, d_iw, 'o-', label='balance')
+        ax2.axhline(-2.3, ls='--', alpha=0.6, label='Siebert')
+        ax2.set_ylabel('dIW', fontsize=size)
+        for ax in (ax1, ax2):
+            ax.minorticks_off()
+        fig.supxlabel('start silicate FeO [wt%]', fontsize=size)
+        ax1.legend(loc='upper left', bbox_to_anchor=(1.0, 1.0), fontsize=size)
+        ax2.legend(loc='upper left', bbox_to_anchor=(1.0, 1.0), fontsize=size)
+        fig.tight_layout()
+        legend_clear(fig)
+        return fig
+
+    validation_plot(figure, 'core_split_exchange_siebert2012')
