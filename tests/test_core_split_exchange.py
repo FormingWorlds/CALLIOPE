@@ -826,6 +826,26 @@ def test_box_enclosure_holds_the_residuals_at_points_inside(a, other, s, x, w, t
         assert r - 1e-9 <= r_hi[0]
 
 
+def test_box_enclosure_holds_the_residuals_at_the_fe_exhaustion_edge():
+    """At 2 n_Si = fe0 the Fe left, fe0 - 2 n_Si, is a difference near 0, and with the O share
+    near 0 (x near -700) the Fe amount is that difference alone; its bounds hold the 60-digit
+    residuals only with the round-off of fe0 added."""
+    fe0, units0, feo0, sio20 = (
+        0.10017601070194451,
+        16.661066566072197,
+        15.056027792216312,
+        1.6050387501637882,
+    )
+    x, y, w = -692.6285736081954, -3.435417583476693, 1.8860129477519696e-13
+    box = [np.array([v]) for v in (x, x + w, y, y)]
+    bounds = core_split._bounds((fe0, units0, feo0, sio20, 0.0), *box)
+    exact = _exact_residuals((fe0, units0, feo0, sio20), x + w / 2.0, y, 0.0)
+    for coef, r in zip(core_split._residual_terms(0.0), exact):
+        r_lo, r_hi = core_split._enclose(bounds, coef)
+        assert r_lo[0] <= r + 1e-9
+        assert r - 1e-9 <= r_hi[0]
+
+
 def test_si_D_law_with_a_positive_dIW_term_is_refused():
     """D_Si = K_D (x_Fe / X_FeO)^2, so log10 D = log10 K_D - dIW. A d dIW_factor above 0 gives a
     Si residual with up to 3 roots and is refused; exchange_balance refuses a slope above 1."""
@@ -969,11 +989,19 @@ def test_an_exchange_that_leaves_too_little_iron_is_refused(monkeypatch):
     [
         ({'FeO': 30.0, 'SiO2': 70.0}, 'a cation other than Fe and Si'),
         ({'FeO': 30.0, 'SiO2': 69.0, 'MgO': 1e-15}, 'a cation other than Fe and Si'),
+        ({'FeO': 30.0, 'SiO2': 69.0, 'MgO': 1e-11}, 'a cation other than Fe and Si'),
         ({ox: 2.0 * wt for ox, wt in KLB1.items()}, 'sum to'),
         ({**KLB1, 'XyZ': 1.0}, "'XyZ'"),
         (None, 'oxides must be a dict'),
     ],
-    ids=['FeO and SiO2 only', 'trace MgO', 'sum above 100', 'unknown oxide', 'None'],
+    ids=[
+        'FeO and SiO2 only',
+        'trace MgO',
+        'MgO below 1e-12',
+        'sum above 100',
+        'unknown oxide',
+        'None',
+    ],
 )
 def test_exchange_with_a_silicate_it_cannot_close_is_refused(oxides, match):
     """With exchange, the oxides sum to at most 100 wt%, name known oxides, and hold a cation
