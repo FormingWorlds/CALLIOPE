@@ -202,7 +202,8 @@ def test_si_only_balance_is_the_root_of_its_quartic(validation_plot, legend_clea
 @pytest.mark.reference_pinned
 def test_a_large_silicate_gives_the_open_buffer_form(validation_plot, legend_clear):
     """A silicate much larger than the metal keeps its FeO, so the closed O balance tends to the
-    open form of ``exchange_metal``, x_O = K 10^(dIW/2) at dIW = 2 log10(x_FeO,start / x_Fe,end).
+    open form of ``exchange_metal``, x_O = K 10^(dIW/2) at dIW = 2 log10(x_FeO,start /
+    x_Fe,end).
 
     Reference: that open form. Over a silicate 1 to 10^6 times the Earth-like one, the gap to it
     falls at every step, as 1 / size from 100 times on (slope -1 to 0.05 per decade), and is
@@ -448,31 +449,34 @@ def test_exchange_metal_takes_the_si_D_law_as_K_D_equal_to_D_10_dIW(d_iw):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('d', [0.0, -0.4])
-def test_exchange_split_with_a_si_D_law_meets_D_at_its_own_dIW(d):
-    """With the Si D law, the split ends where x_Si / x_SiO2 = D(dIW_eq) = 10^(a + d dIW_eq)
-    (to 1e-10 in log10) and Fe, O and Si close; the d term moves the end state."""
-    _, _, flags = split_core_mantle(
-        {}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'd': d}}
-    )
-    bal = flags['balance']
+def test_exchange_split_with_a_si_D_law_of_si4_equals_its_K_D_law():
+    """With O exchanged, a Si D law with d dIW_factor = -1 (Si4+: log10 D = log10 K_D - dIW)
+    ends where x_Si / x_SiO2 = D(dIW_eq) to 1e-10 in log10, and equals the split of the
+    exchange_KD law with the same a, b, c to 1e-12."""
+    k_law = {**metal.get_law('Si', 'fischer2015_t2'), 'a': -1.0, 'b': 0.0, 'c': 0.0}
+    splits = [
+        split_core_mantle({}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': law})[2]
+        for law in ({**SI_D, 'd': -1.0}, k_law)
+    ]
+    bal = splits[0]['balance']
+    total, n = metal._metal_moles({'O': bal['w_O'], 'Si': bal['w_Si']})
     x_sio2 = cation_fraction(bal['oxides_end'], 'SiO2')
-    w = {'O': bal['w_O'], 'Si': bal['w_Si']}
-    total, n = metal._metal_moles(w)
-    x_si = n['Si'] / total
-    assert math.log10(x_si / x_sio2) == pytest.approx(-1.0 + d * bal['dIW_eq'], abs=1e-10)
-    assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+    assert math.log10(n['Si'] / total / x_sio2) == pytest.approx(
+        -1.0 - bal['dIW_eq'], abs=1e-10
+    )
+    for key in ('w_O', 'w_Si', 'dIW_eq', 'x_FeO'):
+        assert bal[key] == pytest.approx(splits[1]['balance'][key], rel=1e-12)
 
 
 @pytest.mark.reference_pinned
 def test_closed_single_stage_against_siebert_2012_report_case(validation_plot, legend_clear):
-    """Report case, no tolerance against the data: Fischer et al. 2015 laws at the Siebert et al.
-    2012 single stage (53 GPa, 3600 K; p. 196: 1.3 wt% O and 6 wt% Si at IW-2.3 with 8 wt% FeO in
-    the mantle). Siebert et al. 2012 is part of the Fischer et al. 2015 data, so it is not an
-    independent check. Over a start FeO of 0.5 to 16 wt% (other KLB1 oxides scaled to the KLB1
-    sum) the ledgers close, and the Si exchange makes FeO: the end silicate FeO stays above 8 wt%
-    and dIW_eq above IW-2.3, so the closed single stage from a pure Fe metal does not reach the
-    end state of Siebert et al. (2012).
+    """Report case, no tolerance against the data: Fischer et al. 2015 laws at the Siebert et
+    al. 2012 single stage (53 GPa, 3600 K; p. 196: 1.3 wt% O and 6 wt% Si at IW-2.3 with 8 wt%
+    FeO in the mantle). Siebert et al. 2012 is part of the Fischer et al. 2015 data, so it is
+    not an independent check. Over a start FeO of 0.5 to 16 wt% (other KLB1 oxides scaled to the
+    KLB1 sum) the ledgers close, and the Si exchange makes FeO: the end silicate FeO stays above
+    8 wt% and dIW_eq above IW-2.3, so the closed single stage from a pure Fe metal does not
+    reach the end state of Siebert et al. (2012).
     """
     total = sum(KLB1.values())
     start = np.linspace(0.5, 16.0, 8)
@@ -518,8 +522,8 @@ def test_closed_single_stage_against_siebert_2012_report_case(validation_plot, l
 
 
 def test_exchange_split_asserts_that_the_returned_metal_meets_every_law(monkeypatch):
-    """An exchange split raises RuntimeError when a volatile law misses the returned metal by more
-    than EXCHANGE_D_RESIDUAL_TOL (here set to 0 to trip it); the default bound passes."""
+    """An exchange split raises RuntimeError when a volatile law misses the returned metal by
+    more than EXCHANGE_D_RESIDUAL_TOL (here set to 0 to trip it); the default bound passes."""
     _, _, flags = split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
     assert (
         0.0 < max(flags[el]['D_residual'] for el in BULK) <= core_split.EXCHANGE_D_RESIDUAL_TOL
@@ -530,11 +534,11 @@ def test_exchange_split_asserts_that_the_returned_metal_meets_every_law(monkeypa
 
 
 def test_exchange_balance_raises_when_a_law_misses_balance_tol(monkeypatch):
-    """The returned state must meet each law to BALANCE_TOL: with the bound at 0, the round-off
-    residual of a converged balance (about 3e-15 in log10) raises RuntimeError."""
+    """The returned state must meet each law to BALANCE_TOL: with the bound below 0, the
+    residual of a converged balance (round-off, or exactly 0) raises RuntimeError."""
     out = exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': LOG10_K_O, 'Si': LOG10_K_SI})
-    assert 0.0 < max(abs(out['residual_O']), abs(out['residual_Si'])) <= core_split.BALANCE_TOL
-    monkeypatch.setattr(core_split, 'BALANCE_TOL', 0.0)
+    assert max(abs(out['residual_O']), abs(out['residual_Si'])) <= core_split.BALANCE_TOL
+    monkeypatch.setattr(core_split, 'BALANCE_TOL', -1.0)
     with pytest.raises(RuntimeError, match='misses its laws'):
         exchange_balance(FE0, UNITS0, FEO0, SIO20, {'O': LOG10_K_O, 'Si': LOG10_K_SI})
 
@@ -553,48 +557,87 @@ def test_a_broken_si_ledger_alone_raises():
         core_split._exchange_flags(broken, M_METAL, M_SIL, w, KLB1)
 
 
+def test_si_D_law_whose_K_D_varies_with_dIW_is_refused_with_O_exchanged():
+    """With O exchanged, only a constant log10 K_Si (slope 0) has a balance shown to be unique
+    (the ideal Gibbs energy is convex in the 2 extents). At slope 1 (a constant D) a balance
+    with 3 roots exists, so a Si D law with d dIW_factor other than -1 is refused with O."""
+    with pytest.raises(metal.PartitionTableError, match="'d'"):
+        split_core_mantle({}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': SI_D})
+    with pytest.raises(ValueError, match='si_diw_slope'):
+        exchange_balance(1e-3, 1.0, 0.1, 0.4, {'O': -2.0, 'Si': 0.1549}, 0.0, 1.0)
+
+
 def test_si_D_law_with_a_positive_dIW_term_is_refused():
-    """D_Si = K_D (X_FeO / x_Fe)^2, so log10 D falls with dIW. A d dIW_factor above 0 gives a Si
-    residual with up to 3 roots and is refused; exchange_balance refuses a slope above 1."""
+    """D_Si = K_D (x_Fe / X_FeO)^2, so log10 D = log10 K_D - dIW. A d dIW_factor above 0 gives a
+    Si residual with up to 3 roots and is refused; exchange_balance refuses a slope above 1."""
     bad = {**SI_D, 'd': 0.5}
     with pytest.raises(metal.PartitionTableError, match="'d'"):
         metal.check_partition_table({**metal.load_partition_table(), 'Si': bad}, ('Si',))
     with pytest.raises(metal.PartitionTableError, match="'d'"):
-        split_core_mantle({}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': bad})
+        split_core_mantle({}, M_METAL, M_SIL, exchange={'Si': bad})
     with pytest.raises(ValueError, match='si_diw_slope'):
         exchange_balance(FE0, UNITS0, FEO0, SIO20, {'Si': -1.0}, si_diw_slope=1.5)
 
 
 def test_a_metal_far_smaller_than_the_silicate_is_split():
-    """The start-metal bracket scales with M_metal: a metal 1e-10 of the silicate splits, and its O
-    equals that of a metal 1e-8 of the silicate to 1e-3 (both near the open limit)."""
-    w = [
-        split_core_mantle({}, r * M_SIL, M_SIL, exchange=FISCHER)[2]['balance']['w_O']
+    """The start-metal bracket scales with M_metal: a metal 1e-10 of the silicate splits, and
+    its O equals that of a metal 1e-8 of the silicate to 1e-3 (both near the open limit)."""
+    bal = [
+        split_core_mantle({}, r * M_SIL, M_SIL, exchange=FISCHER)[2]['balance']
         for r in (1e-10, 1e-8)
     ]
-    assert w[0] == pytest.approx(w[1], rel=1e-3)
+    assert bal[0]['w_O'] == pytest.approx(bal[1]['w_O'], rel=1e-3)
+    assert max(abs(bal[0][k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('d', [0.0, -1.0])
-def test_si_only_split_with_a_D_law_and_s_in_the_bulk_meets_D(d):
-    """Si exchange alone with a Si D law and S in the metal. At a tiny start metal the balance has
-    no root (the S keeps x_Si below D), so the start-metal bracket moves up to the first start
-    metal with a balance; the split ends at x_Si / x_SiO2 = D(dIW_eq) to 1e-10 in log10."""
+@pytest.mark.parametrize(
+    ('a', 'd', 'bulk', 'w_fixed', 'moves'),
+    [
+        (-1.0, 0.0, {'S': 8e20}, None, True),
+        (0.5, 0.0, {}, {'S': 0.3}, True),
+        (-1.0, 0.0, {}, {'S': 0.9}, True),
+        (-1.0, -1.0, {'S': 8e20}, None, False),
+    ],
+    ids=['S in bulk', 'S 0.3, edge above target', 'S 0.9, edge near target', 'slope 0'],
+)
+def test_si_only_split_with_a_D_law_and_s_in_the_metal_meets_D(
+    monkeypatch, a, d, bulk, w_fixed, moves
+):
+    """Si exchange alone with a Si D law of slope 1 (d = 0) and S in the metal: at a small start
+    Fe the S keeps x_Si below D and the balance has no root, so the start-Fe bracket moves up to
+    the lowest start Fe with a balance, also when that lies above the end metal. The split ends
+    at x_Si / x_SiO2 = D(dIW_eq) to 1e-10 in log10 with closed ledgers. Slope 0 needs no
+    move."""
+    misses = []
+    root = core_split._logit_root
+
+    def counted(f, what):
+        try:
+            return root(f, what)
+        except core_split._NoRoot:
+            misses.append(what)
+            raise
+
+    monkeypatch.setattr(core_split, '_logit_root', counted)
     core, _, flags = split_core_mantle(
-        {'S': 8e20}, M_METAL, M_SIL, exchange={'Si': {**SI_D, 'd': d}}
+        bulk, M_METAL, M_SIL, exchange={'Si': {**SI_D, 'a': a, 'd': d}}, w_fixed=w_fixed
     )
     bal = flags['balance']
-    total, n = metal._metal_moles({'Si': bal['w_Si'], 'S': core['S'] / M_METAL})
+    w_s = core.get('S', 0.0) / M_METAL + (w_fixed or {}).get('S', 0.0)
+    total, n = metal._metal_moles({'Si': bal['w_Si'], 'S': w_s})
     x_sio2 = cation_fraction(bal['oxides_end'], 'SiO2')
     assert math.log10(n['Si'] / total / x_sio2) == pytest.approx(
-        -1.0 + d * bal['dIW_eq'], abs=1e-10
+        a + d * bal['dIW_eq'], abs=1e-10
     )
+    assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+    assert bool(misses) is moves
 
 
 def test_a_silicate_that_reduces_to_more_metal_than_m_metal_is_refused():
-    """At 129 GPa and 5440 K the laws reduce the KLB1 silicate of a planet with core fraction 0.129
-    into 2.1 times M_metal even from no start metal, so no start metal exists: ValueError."""
+    """At 129 GPa and 5440 K the laws reduce the KLB1 silicate of a planet with core fraction
+    0.129 into 2.1 times M_metal even from no start metal, so no start metal exists:
+    ValueError."""
     with pytest.raises(ValueError, match='more metal than M_metal'):
         split_core_mantle(
             {}, 0.129 * M_earth, 0.871 * M_earth, P_eq=129.0, T_eq=5440.0, exchange=FISCHER
@@ -618,7 +661,8 @@ def test_exchange_balance_refuses_more_feo_and_sio2_than_silicate_units():
     ids=['no FeO', 'no SiO2', 'negative', 'NaN'],
 )
 def test_exchange_with_an_oxide_set_it_cannot_use_is_refused(change, match):
-    """With exchange, the silicate needs FeO and SiO2 above 0 and every oxide finite and >= 0."""
+    """With exchange, the silicate needs FeO and SiO2 above 0 and every oxide finite and >=
+    0."""
     oxides = {k: v for k, v in {**KLB1, **change}.items() if v is not None}
     with pytest.raises(ValueError, match=match):
         split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER, oxides=oxides)
@@ -629,12 +673,13 @@ def test_balance_reports_the_metal_o_and_si_held_fixed():
     _, _, flags = split_core_mantle(
         {}, M_METAL, M_SIL, exchange={'Si': 'fischer2015_t2'}, w_fixed={'O': 0.03}
     )
-    assert flags['balance']['w_O'] == 0.03 and flags['balance']['w_Si'] > 0.0
+    assert flags['balance']['w_O'] == pytest.approx(0.03, rel=1e-15)
+    assert flags['balance']['w_Si'] > 0.0
 
 
 def test_a_residual_with_no_sign_change_in_its_bracket_is_refused():
-    """Si alone with a D law (slope 1), 1e-9 of the Fe and 1 % other metal moles: x_Si cannot reach
-    D before the Fe runs out, so the Si residual is negative at both ends: ValueError."""
+    """Si alone with a D law (slope 1), 1e-9 of the Fe and 1 % other metal moles: x_Si cannot
+    reach D before the Fe runs out, so the Si residual is negative at both ends: ValueError."""
     with pytest.raises(ValueError, match='does not change sign'):
         exchange_balance(
             FE0 * 1e-9, UNITS0, FEO0, SIO20, {'Si': -1.0}, n_other=FE0 * 0.01, si_diw_slope=1.0
@@ -642,7 +687,77 @@ def test_a_residual_with_no_sign_change_in_its_bracket_is_refused():
 
 
 def test_an_exchange_that_leaves_too_little_iron_is_refused(monkeypatch):
-    """The end metal (about 12 wt% O and Si) has iron below IRON_FLOOR set to 0.95: ValueError."""
+    """The end metal (about 12 wt% O and Si) has iron below IRON_FLOOR set to 0.95:
+    ValueError."""
     monkeypatch.setattr(core_split, 'IRON_FLOOR', 0.95)
     with pytest.raises(ValueError, match='iron below'):
         split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER)
+
+
+@pytest.mark.parametrize(
+    ('oxides', 'match'),
+    [
+        ({'FeO': 30.0, 'SiO2': 70.0}, 'a cation other than Fe and Si'),
+        ({ox: 2.0 * wt for ox, wt in KLB1.items()}, 'sum to'),
+        ({**KLB1, 'XyZ': 1.0}, "'XyZ'"),
+        (None, 'oxides must be a dict'),
+    ],
+    ids=['FeO and SiO2 only', 'sum above 100', 'unknown oxide', 'None'],
+)
+def test_exchange_with_a_silicate_it_cannot_close_is_refused(oxides, match):
+    """With exchange, the oxides sum to at most 100 wt%, name known oxides, and hold a cation
+    other than Fe and Si (else the cation units can reach 0 when all FeO and SiO2 move)."""
+    with pytest.raises(ValueError, match=match):
+        split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER, oxides=oxides)
+
+
+def test_exchange_balance_refuses_a_silicate_of_feo_and_sio2_only():
+    """FeO + SiO2 = units0 leaves no other cation, so the units can reach 0: ValueError."""
+    with pytest.raises(ValueError, match='units0'):
+        exchange_balance(1.0, 1.0, 0.25, 0.75, {'O': 0.0, 'Si': -2.0})
+
+
+def test_no_start_fe_up_to_the_total_gives_the_end_metal():
+    """A metal of 1e12 kg on a silicate of 1 kg: even all Fe-O-Si as start Fe is below
+    M_metal."""
+    with pytest.raises(ValueError, match='no start Fe up to'):
+        split_core_mantle({}, 1e12, 1.0, exchange=FISCHER)
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    log_k_o=st.floats(-5.0, 2.0),
+    log_k_si=st.floats(-6.0, 2.0),
+    log_fe=st.floats(-6.0, 2.0),
+    log_feo=st.floats(-4.0, -0.6),
+    sio2=st.floats(0.05, 0.6),
+    log_other=st.one_of(st.just(None), st.floats(-4.0, 1.0)),
+)
+def test_with_constant_K_D_the_si_residual_has_one_root(
+    log_k_o, log_k_si, log_fe, log_feo, sio2, log_other
+):
+    """At constant K_D (slope 0) the Si residual of the O and Si balance changes sign once over
+    its bracket (a 240-point logit grid), for any reservoirs, K_D and other metal."""
+    seen = []
+    root = core_split._logit_root
+
+    def scan(f, what):
+        if what == 'the Si residual':
+            v = np.concatenate(
+                [[-700.0, -200.0], np.linspace(-40.0, 40.0, 236), [200.0, 700.0]]
+            )
+            r = np.sign([f(*core_split._split(x)) for x in v])
+            seen.append(int(np.sum(r[1:] != r[:-1])))
+        return root(f, what)
+
+    other = 0.0 if log_other is None else 10.0**log_other
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(core_split, '_logit_root', scan)
+        try:
+            exchange_balance(
+                10.0**log_fe, 1.0, 10.0**log_feo, sio2, {'O': log_k_o, 'Si': log_k_si}, other
+            )
+        except ValueError:
+            pass
+    assert seen
+    assert seen[0] <= 1
