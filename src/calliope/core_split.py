@@ -256,6 +256,7 @@ def _relaxed_passes(evaluate, start, fixed, common, lam_all=None, passes=None):
 
 
 BALANCE_TOL = 1e-10  # largest equation residual [log10] of an accepted balance
+EXCHANGE_D_RESIDUAL_TOL = 1e-9  # largest D_residual of an exchange split (measured up to 4e-13)
 FEO_FLOOR = 1e-6  # end silicate FeO cation fraction below which an exchange split is refused
 _START_EDGE = 1e-9  # share of the Fe-O-Si mass kept out of each end of the start-metal bracket
 _V_EDGE = 700.0  # logit bracket end: the reservoir that vanishes keeps a share e^-700 ~ 1e-304
@@ -572,7 +573,9 @@ def split_core_mantle(
     RuntimeError
         A metal composition that settles neither in :data:`MAX_PASSES` plain passes nor in
         2 x :data:`MAX_RELAXED_PASSES` relaxed passes, or a split that breaks the element
-        ledger, the Fe, O or Si ledger or the metal or silicate mass of the exchange.
+        ledger, the Fe, O or Si ledger or the metal or silicate mass of the exchange, or an
+        exchange split whose returned metal misses a volatile law by more than
+        :data:`EXCHANGE_D_RESIDUAL_TOL` (``D_residual``).
     """
     bulk = {}
     for el, m in bulk_kg.items():
@@ -715,5 +718,11 @@ def split_core_mantle(
                 f'T_eq {t_eq:g} K, dIW {d_iw:g} (distance {shown})'
             )
     if lk:
+        worst = max((flags[el]['D_residual'] for el in bulk), default=0.0)
+        if worst > EXCHANGE_D_RESIDUAL_TOL:
+            raise RuntimeError(
+                f'the metal of the final balance misses a volatile law: D_residual {worst:.3g} '
+                f'above EXCHANGE_D_RESIDUAL_TOL {EXCHANGE_D_RESIDUAL_TOL:g}'
+            )
         flags['balance'] = ex
     return core, mantle, flags
