@@ -30,7 +30,7 @@ from calliope.metal import (
 )
 
 hypothesis = pytest.importorskip('hypothesis')
-from hypothesis import given, settings  # noqa: E402
+from hypothesis import assume, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -557,14 +557,86 @@ def test_a_broken_si_ledger_alone_raises():
         core_split._exchange_flags(broken, M_METAL, M_SIL, w, KLB1)
 
 
-def test_si_D_law_whose_K_D_varies_with_dIW_is_refused_with_O_exchanged():
-    """With O exchanged, only a constant log10 K_Si (slope 0) has a balance shown to be unique
-    (the ideal Gibbs energy is convex in the 2 extents). At slope 1 (a constant D) a balance
-    with 3 roots exists, so a Si D law with d dIW_factor other than -1 is refused with O."""
-    with pytest.raises(metal.PartitionTableError, match="'d'"):
-        split_core_mantle({}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': SI_D})
-    with pytest.raises(ValueError, match='si_diw_slope'):
+@pytest.mark.physics_invariant
+def test_fitted_si_D_law_with_O_exchanged_has_one_root_and_meets_its_laws(monkeypatch):
+    """A Si D law of slope 0.05 (d = -0.95) with O exchanged: every balance of the split is
+    counted with 1 root, and the split closes its ledgers."""
+    counts, count = [], core_split._count_roots
+
+    def spy(*args):
+        counts.append(len(count(*args)))
+        return counts[-1] * [0.5]
+
+    monkeypatch.setattr(core_split, '_count_roots', spy)
+    law = {**SI_D, 'd': -0.95}
+    bal = split_core_mantle({}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': law})[2][
+        'balance'
+    ]
+    assert counts and set(counts) == {1}
+    assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
+
+
+def test_a_balance_with_3_roots_is_refused():
+    """At slope 1 (a constant D of Si) with O exchanged this balance has 3 roots, one near
+    n_Si / SiO2 = 0.545: ValueError listing them."""
+    with pytest.raises(ValueError, match=r'3 roots.*0\.545'):
         exchange_balance(1e-3, 1.0, 0.1, 0.4, {'O': -2.0, 'Si': 0.1549}, 0.0, 1.0)
+
+
+def test_root_count_finds_the_3_roots_of_an_independent_solution():
+    """Canary: the 3 roots of N0 0.1, U0 2, F0 0.5, S0 1 mol, log10 K 0 (Si) and -1 (O) at slope
+    1, from a solution of the 2 laws written apart from CALLIOPE, as n_Si / S0 to 1e-8; at slope
+    0 the same reservoirs have 1 root."""
+    roots = core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 1.0)
+    assert roots == pytest.approx([0.035060572257, 0.093664285569, 0.533100449028], rel=1e-8)
+    assert (
+        len(core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.0}, 0.0, 0.0)) == 1
+    )
+
+
+def test_split_names_the_law_p_and_t_of_a_balance_with_more_roots(monkeypatch):
+    """The split refuses a balance with more than 1 root, naming the Si law, P_eq and T_eq."""
+    monkeypatch.setattr(core_split, '_count_roots', lambda *args: [0.1, 0.2, 0.3])
+    with pytest.raises(ValueError, match=r'Si law .*-0\.95.* at P_eq 60.* T_eq 4000.*3 roots'):
+        split_core_mantle(
+            {}, M_METAL, M_SIL, exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'd': -0.95}}
+        )
+
+
+def test_a_root_count_past_its_box_cap_is_refused(monkeypatch):
+    """A count that needs more boxes than ROOT_BOXES raises ValueError."""
+    monkeypatch.setattr(core_split, 'ROOT_BOXES', 100)
+    with pytest.raises(ValueError, match='root count did not settle'):
+        exchange_balance(1e-3, 1.0, 0.1, 0.4, {'O': -2.0, 'Si': 0.1549}, 0.0, 0.5)
+
+
+@settings(max_examples=200, derandomize=True, deadline=None)
+@given(
+    a=st.tuples(*[st.floats(-6.0, 1.0)] * 4),
+    s=st.floats(-1.0, 1.0),
+    x=st.tuples(*[st.floats(-30.0, 30.0)] * 2),
+    w=st.tuples(*[st.floats(1e-6, 5.0)] * 2),
+    t=st.tuples(*[st.floats(0.0, 1.0)] * 2),
+)
+def test_box_enclosure_holds_the_residuals_at_points_inside(a, s, x, w, t):
+    """The bounds of each residual on a box hold the residual at a point inside the box."""
+    fe0, units0, feo0, sio20 = (10.0**v for v in a)
+    units0 += feo0 + sio20
+    forms = core_split._forms(fe0, units0, feo0, sio20, 0.0)
+    o_max = feo0 + 2.0 * sio20
+    xs = [(x[0], x[0] + w[0]), (x[1], x[1] + w[1])]
+    edges = [core_split._shares(np.array(e)) * m for e, m in zip(xs, (o_max, sio20))]
+    pt = [core_split._shares(np.array(e[0] + ti * (e[1] - e[0]))) * m
+          for e, ti, m in zip(xs, t, (o_max, sio20))]  # fmt: skip
+    amounts = {k: a0 + a1 * pt[0] + a2 * pt[1] for k, (a0, a1, a2) in forms.items()}
+    assume(min(amounts.values()) > 0.0)
+    for coef in core_split._residual_terms(s):
+        lo, hi, _ = core_split._enclose(
+            forms, coef, *(np.array([e]) for e in (*edges[0], *edges[1]))
+        )
+        r = sum(c * math.log10(amounts[k]) for k, c in coef.items())
+        assert lo[0] <= r + 1e-9
+        assert r - 1e-9 <= hi[0]
 
 
 def test_si_D_law_with_a_positive_dIW_term_is_refused():
