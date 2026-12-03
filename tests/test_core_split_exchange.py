@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from numpy.polynomial import Polynomial
 
-from calliope import metal
+from calliope import core_split, metal
 from calliope.constants import M_earth
 from calliope.core_split import exchange_balance, split_core_mantle
 from calliope.metal import (
@@ -533,3 +533,15 @@ def test_closed_single_stage_against_siebert_2012_report_case(validation_plot, l
         return fig
 
     validation_plot(figure, 'core_split_exchange_siebert2012')
+
+
+def test_exchange_split_asserts_that_the_returned_metal_meets_every_law(monkeypatch):
+    """An exchange split raises RuntimeError when a volatile law misses the returned metal by more
+    than EXCHANGE_D_RESIDUAL_TOL (here set to 0 to trip it); the default bound passes."""
+    _, _, flags = split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
+    assert (
+        0.0 < max(flags[el]['D_residual'] for el in BULK) <= core_split.EXCHANGE_D_RESIDUAL_TOL
+    )
+    monkeypatch.setattr(core_split, 'EXCHANGE_D_RESIDUAL_TOL', 0.0)
+    with pytest.raises(RuntimeError, match='D_residual'):
+        split_core_mantle(BULK, M_METAL, M_SIL, exchange=FISCHER)
