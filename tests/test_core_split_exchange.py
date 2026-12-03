@@ -689,12 +689,46 @@ def test_split_refuses_a_lowest_start_fe_with_more_balances():
     3 balances and the search follows 1 root, so another start Fe can give a balance with 1 root
     (1.03 times the end metal does). ValueError naming the law, M_metal, the floor and the 3
     balances, not a metal excess of the silicate alone."""
-    floor = r'start Fe at the floor of the search \(1e-9 of the end metal\), 8\.958e\+14 kg'
+    floor = r'floor of the search \(1e-9 of the end Fe-O-Si metal\), 8\.958e\+14 kg'
     with pytest.raises(ValueError, match=rf'Si law .* M_metal 8\.95.*{floor}.*3 roots'):
         split_core_mantle(
             {}, 0.15 * M_earth, 0.85 * M_earth,
             exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
         )  # fmt: skip
+
+
+def test_split_names_the_lowest_start_fe_with_a_balance_above_the_floor(monkeypatch):
+    """Where start Fe below 1e-6 of the end metal has no balance, the refusal of more roots
+    names the lowest start Fe with a balance, not the floor of the search."""
+    real = core_split.exchange_balance
+
+    def stub(fe0, units0, feo0, sio20, lk, n_other=0.0, slope=0.0, count_roots=True):
+        if fe0 * metal._mass('Fe') < 1e-6 * 0.15 * M_earth:
+            raise core_split._NoRoot('no balance below 1e-6 of the end metal')
+        if count_roots:
+            raise core_split._ManyRoots('the balance has 3 roots')
+        return real(fe0, units0, feo0, sio20, lk, n_other, slope, False)
+
+    monkeypatch.setattr(core_split, 'exchange_balance', stub)
+    with pytest.raises(ValueError, match=r'lowest start Fe with a balance, 8\.958e\+17 kg'):
+        split_core_mantle(
+            {}, 0.15 * M_earth, 0.85 * M_earth,
+            exchange={'O': 'fischer2015_t2', 'Si': {**SI_D, 'a': 0.0}},
+        )  # fmt: skip
+
+
+def test_a_root_count_groups_rows_within_1_5_box_sides(monkeypatch):
+    """The count groups kept boxes whose rows lie within 1.5 times the final box side
+    (1400 / 64 / 2^35), so a gap of 1 empty row opens a new group."""
+    gaps, real = [], core_split._root_groups
+
+    def spy(ys, gap):
+        gaps.append(gap)
+        return real(ys, gap)
+
+    monkeypatch.setattr(core_split, '_root_groups', spy)
+    core_split._count_roots(0.1, 2.0, 0.5, 1.0, {'O': -1.0, 'Si': 0.680837}, 0.0, 0.50592)
+    assert gaps == [pytest.approx(1.5 * 1400.0 / 64.0 / 2.0**35, rel=1e-12)]
 
 
 def test_a_root_count_past_its_cap_at_the_search_floor_is_a_failed_count(monkeypatch):
