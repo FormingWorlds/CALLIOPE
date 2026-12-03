@@ -637,8 +637,9 @@ def test_a_balance_whose_count_needs_2_million_boxes_is_solved():
 
 
 def test_a_root_count_holds_its_memory_to_chunks_of_boxes():
-    """The slope -1 count tests 1.03 million boxes on its largest level; evaluated in chunks of
-    ROOT_CHUNK boxes it stays below 150 MB (traced), against about 400 MB in one block."""
+    """The slope -1 count tests 1.03 million boxes on its largest level; built from its kept
+    parents in chunks of ROOT_CHUNK boxes it stays below 30 MB (traced), against about 400 MB
+    in one block."""
     import tracemalloc
 
     tracemalloc.start()
@@ -650,7 +651,7 @@ def test_a_root_count_holds_its_memory_to_chunks_of_boxes():
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
-    assert peak < 150e6
+    assert peak < 30e6
     assert roots == pytest.approx([7.61566474993741e-4], rel=1e-8)
 
 
