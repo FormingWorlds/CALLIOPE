@@ -41,6 +41,7 @@ nav:
       - Mass balance & solver: Explanations/mass_balance.md
       - Metal reservoir: Explanations/metal.md
       - Core and mantle split: Explanations/core_split.md
+      - O and Si exchange: Explanations/core_split_exchange.md
       - Authoritative-oxygen mode: Explanations/authoritative_oxygen.md
       - Coupling to PROTEUS: Explanations/proteus_coupling.md
       - Backend comparison: Explanations/cross_backend_comparison.md
@@ -54,6 +55,7 @@ nav:
       - Solubility: Validation/solubility.md
       - Solve: Validation/solve.md
       - Metal reservoir: Validation/metal.md
+      - O and Si exchange: Validation/core_split_exchange.md
       - Structure: Validation/structure.md
 
   - Reference:

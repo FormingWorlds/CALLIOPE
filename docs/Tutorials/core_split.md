@@ -1,6 +1,6 @@
 # Core and mantle split
 
-When a planet forms its core, the metal takes part of the H, C, N and S with it. This tutorial divides the bulk mass of these elements between the core and the mantle with `calliope.core_split.split_core_mantle`. The split happens once, at one pressure, temperature and redox state: the equilibration point.
+When a planet forms its core, the metal takes part of the H, C, N and S with it. This tutorial divides the bulk mass of these elements between the core and the mantle with `calliope.core_split.split_core_mantle`. The split happens once, at one pressure and one temperature, the equilibration point, and at one redox state. In Steps 1 to 5 you give the redox state; in Step 6 the split computes it.
 
 By the end of it you will:
 
@@ -9,7 +9,8 @@ By the end of it you will:
 - have seen how $\Delta\mathrm{IW}$ sets the S split and what the metal flag says;
 - have seen what a point at a core-mantle boundary pressure does to the S split;
 - have added a simple S law of your own and used it in the split;
-- have checked the element ledger, bulk = core + mantle.
+- have checked the element ledger, bulk = core + mantle;
+- have let the metal take O and Si from the silicate, read the redox state that results, and used an exchange law of your own.
 
 You should already have done the [metal reservoir tutorial](metal_reservoir.md). The physics is in the section [Core and mantle split at an equilibration point](../Explanations/core_split.md). Every input and output is on the [partition file reference](../Reference/partition_file.md#named-laws-and-the-core-split). Run the steps in order in one Python session. The whole tutorial runs in a few seconds.
 
@@ -145,3 +146,60 @@ True
 ```
 
 The split checks this ledger itself on every call and raises `RuntimeError` above $10^{-12}$ of the bulk. Here the largest error is of the order of 1e-16 of the bulk, the round-off of one addition.
+
+## Step 6: let the metal take O and Si
+
+So far the metal O and Si were fixed values. With `exchange`, the metal takes them from the FeO and SiO2 of the silicate until the laws of Fischer et al. (2015)[^cite-fischer2015] hold ([O and Si exchange](../Explanations/core_split_exchange.md)). The redox state $\Delta\mathrm{IW}$ is then a result, so the split takes no `dIW`.
+
+```python
+laws = {'O': 'fischer2015_t2', 'Si': 'fischer2015_t2'}
+core6, mantle6, flags6 = split_core_mantle(bulk, M_metal, M_silicate, exchange=laws)
+bal = flags6['balance']
+print(f"metal O {100 * bal['w_O']:.2f} wt%, metal Si {100 * bal['w_Si']:.2f} wt%")
+print(f"dIW {bal['dIW_eq']:.2f}, silicate FeO {bal['oxides_end']['FeO']:.2f} wt%")
+print(f"start metal {bal['M_metal_start']:.4e} kg, S core share {core6['S'] / bulk['S']:.3f}")
+print(f"O out of range {flags6['O']['out_of_range']}, Si out of range {flags6['Si']['out_of_range']}")
+```
+
+```console
+metal O 4.86 wt%, metal Si 7.21 wt%
+dIW -1.65, silicate FeO 15.38 wt%
+start metal 1.9325e+24 kg, S core share 0.899
+O out of range 0, Si out of range 0
+```
+
+The Si reaction gives FeO to the silicate, so the silicate FeO rises from the 8.1 wt% of KLB1 to 15.4 wt%. The metal starts with $1.9325 \times 10^{24}$ kg of Fe and ends with the mass `M_metal`. The S share differs from Step 1, because the S law reads the metal composition and $\Delta\mathrm{IW}$, and both differ here. A `dIW` with `exchange` is refused:
+
+```python
+try:
+    split_core_mantle(bulk, M_metal, M_silicate, dIW=-1.5, exchange=laws)
+except ValueError as err:
+    print(err)
+```
+
+```console
+dIW is a result of the exchange balance; leave it out with exchange
+```
+
+`register_law` does not take O or Si laws, so give your own exchange law as an entry in place of its name. `get_law` returns a copy of the packaged law, so a change to the copy does not change the packaged law. Here the Si law is 0.1 higher in $\log_{10} K_\mathrm{D}$:
+
+```python
+from calliope.metal import get_law
+
+own_si = get_law('Si', 'fischer2015_t2')
+own_si['a'] += 0.1  # a Si law 0.1 higher in log10 K_D
+laws = {'O': 'fischer2015_t2', 'Si': own_si}
+_, _, flags7 = split_core_mantle(bulk, M_metal, M_silicate, exchange=laws)
+bal = flags7['balance']
+print(f"metal O {100 * bal['w_O']:.2f} wt%, metal Si {100 * bal['w_Si']:.2f} wt%")
+print(f"dIW {bal['dIW_eq']:.2f}, silicate FeO {bal['oxides_end']['FeO']:.2f} wt%")
+```
+
+```console
+metal O 5.29 wt%, metal Si 7.86 wt%
+dIW -1.59, silicate FeO 16.05 wt%
+```
+
+The metal takes more Si, and the silicate gets more FeO.
+
+[^cite-fischer2015]: R. A. Fischer, Y. Nakajima, A. J. Campbell, D. J. Frost, D. Harries, F. Langenhorst, N. Miyajima, K. Pollok, D. C. Rubie, *[High pressure metal-silicate partitioning of Ni, Co, V, Cr, Si, and O](https://doi.org/10.1016/j.gca.2015.06.026)*, Geochimica et Cosmochimica Acta, 167, 177-194, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.167..177F/abstract).

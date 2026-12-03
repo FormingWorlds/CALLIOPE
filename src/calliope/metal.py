@@ -152,9 +152,14 @@ def _check_read_values(el, entry):
 
     H, C, N and S use :func:`mass_D` (``log10_linear``, every basis); O and Si use
     :func:`exchange_metal` (``exchange_KD``, ``K_D`` on the mole basis, with only the
-    a, b and c terms).
+    a, b and c terms). Si also takes a ``log10_linear`` D on the mole basis over single
+    cations, without an e term and with d dIW_factor <= 0: log10 K_D = log10 D + dIW, so the dIW
+    slope of log10 K_D is at most 1, above which the Si balance alone can have 3 roots. With O
+    also exchanged, the core split counts the roots of each balance.
     """
-    if el in EXCHANGE_ELEMENTS:
+    if el == 'Si' and entry['form'] == 'log10_linear':
+        need = {'quantity': 'D', 'basis': 'mole', 'silicate_basis': 'single_cation', 'e': 0.0}
+    elif el in EXCHANGE_ELEMENTS:
         need = {'form': 'exchange_KD', 'quantity': 'K_D', 'basis': 'mole', 'dIW_factor': 1.0}
         need |= {'d': 0.0, 'e': 0.0}
     else:
@@ -164,6 +169,11 @@ def _check_read_values(el, entry):
             raise PartitionTableError(
                 f'{el!r}: {field!r} must be {value!r} for this element, got {entry[field]!r}'
             )
+    if el == 'Si' and entry['form'] == 'log10_linear' and entry['d'] * entry['dIW_factor'] > 0:
+        raise PartitionTableError(
+            f"'Si': {'d'!r} times 'dIW_factor' must be <= 0 for a D law, got "
+            f'{entry["d"]!r} times {entry["dIW_factor"]!r}'
+        )
     if el in EXCHANGE_ELEMENTS and entry['eps']:
         raise PartitionTableError(f'{el!r}: {"eps"!r} must be empty for an exchange law')
     for field in (f for f in OPTIONAL_TERMS if el in EXCHANGE_ELEMENTS and f in entry):
@@ -680,7 +690,8 @@ def exchange_metal(table, p_gpa, t_k, d_iw, oxides=KLB1, elements=('O', 'Si'), c
         beyond the float range (naming the law and its P, T and dIW), or O and Si that
         leave no iron in the metal (with ``check``) or are not finite.
     """
-    for el in elements:
+    si_d = 'Si' in elements and table['Si']['form'] == 'log10_linear'
+    for el in (e for e in elements if not (e == 'Si' and si_d)):
         _need_form(table[el], 'exchange_KD')
     x = {}
     if 'O' in elements:
@@ -688,8 +699,12 @@ def exchange_metal(table, p_gpa, t_k, d_iw, oxides=KLB1, elements=('O', 'Si'), c
         x['O'] = k_d * _pow10(d_iw / 2.0, 'O exchange', p_gpa, t_k, d_iw)
     if 'Si' in elements:
         x_sio2 = cation_fraction(oxides, 'SiO2')
-        k_d = _pow10(log10_D(table['Si'], p_gpa, t_k, 0.0), 'Si law', p_gpa, t_k, d_iw)
-        x['Si'] = k_d * x_sio2 * _pow10(-d_iw, 'Si exchange', p_gpa, t_k, d_iw)
+        if si_d:  # mole-basis D = x_Si / x_SiO2
+            x['Si'] = _pow10(log10_D(table['Si'], p_gpa, t_k, d_iw), 'Si law', p_gpa, t_k, d_iw)
+            x['Si'] *= x_sio2
+        else:
+            k_d = _pow10(log10_D(table['Si'], p_gpa, t_k, 0.0), 'Si law', p_gpa, t_k, d_iw)
+            x['Si'] = k_d * x_sio2 * _pow10(-d_iw, 'Si exchange', p_gpa, t_k, d_iw)
     total = sum(x.values())
     if not math.isfinite(total):
         raise ValueError(
@@ -708,6 +723,8 @@ _PACKAGED = {
     ('N', 'suer2023_line'): (PLACEHOLDER_FILE, 'N'),
     ('S', 'suer2023_line'): (PLACEHOLDER_FILE, 'S'),
     ('S', 'suer2017_eq7'): (CORE_LAWS_FILE, 'S'),
+    ('O', 'fischer2015_t2'): (CORE_LAWS_FILE, 'O'),
+    ('Si', 'fischer2015_t2'): (CORE_LAWS_FILE, 'Si'),
 }
 
 
@@ -790,7 +807,8 @@ def check_partition_table(table, elements):
 
     Each law must be an entry of its own element that keeps the rules of a partition file and
     holds every field that the evaluator reads, or a callable law with its function and
-    declarations, as :func:`check_law` checks it. O and Si need an ``exchange_KD`` entry. The
+    declarations, as :func:`check_law` checks it. O needs an ``exchange_KD`` entry, Si an
+    ``exchange_KD`` entry or a ``log10_linear`` D on the mole basis. The
     covariance, which no calculation reads, is not checked.
 
     Parameters
@@ -822,9 +840,10 @@ def check_partition_table(table, elements):
         entry = table[el]
         if not isinstance(entry, dict) or entry.get('element') != el:
             raise PartitionTableError(f'{el!r}: needs a law entry of {el!r}')
-        if el in EXCHANGE_ELEMENTS and entry.get('form') != 'exchange_KD':
+        forms = ('exchange_KD', 'log10_linear') if el == 'Si' else ('exchange_KD',)
+        if el in EXCHANGE_ELEMENTS and entry.get('form') not in forms:
             raise PartitionTableError(
-                f'{el!r}: needs an exchange_KD entry, got {entry.get("form")!r}'
+                f'{el!r}: needs a law of form {" or ".join(forms)}, got {entry.get("form")!r}'
             )
         func = entry.get('form') == 'callable'
         lacks = [k for k in RANGES + (() if func else ('eps',)) if k not in entry]
