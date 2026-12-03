@@ -1003,6 +1003,8 @@ def test_an_exchange_that_leaves_too_little_iron_is_refused(monkeypatch):
         ({'FeO': 30.0, 'SiO2': 69.0, 'MgO': 1e-15}, 'a cation other than Fe and Si'),
         ({'FeO': 30.0, 'SiO2': 69.0, 'MgO': 1e-11}, 'a cation other than Fe and Si'),
         ({ox: 2.0 * wt for ox, wt in KLB1.items()}, 'sum to'),
+        ({ox: wt / 100.0 for ox, wt in KLB1.items()}, r'sum to 0\.99.*below 95'),
+        ({ox: wt * 94.9 / sum(KLB1.values()) for ox, wt in KLB1.items()}, 'below 95'),
         ({**KLB1, 'XyZ': 1.0}, "'XyZ'"),
         (None, 'oxides must be a dict'),
     ],
@@ -1011,12 +1013,14 @@ def test_an_exchange_that_leaves_too_little_iron_is_refused(monkeypatch):
         'trace MgO',
         'MgO below 1e-12',
         'sum above 100',
+        'fractions, not wt%',
+        'sum 94.9',
         'unknown oxide',
         'None',
     ],
 )
 def test_exchange_with_a_silicate_it_cannot_close_is_refused(oxides, match):
-    """With exchange, the oxides sum to at most 100 wt%, name known oxides, and hold a cation
+    """With exchange, the oxides sum to 95-100 wt%, name known oxides, and hold a cation
     other than Fe and Si above 1e-12 of the cation units (else the units can reach 0 when
     all FeO and SiO2 move)."""
     with pytest.raises(ValueError, match=match):
@@ -1039,10 +1043,11 @@ def test_split_without_exchange_refuses_oxides_it_cannot_read(oxides, match):
         split_core_mantle(BULK, M_METAL, M_SIL, dIW=-2.0, oxides=oxides)
 
 
-def test_exchange_with_oxides_scaled_to_100_wt_percent_is_split():
-    """KLB1 scaled to a sum of 100 wt% (to round-off) is at the limit of the sum rule and
+@pytest.mark.parametrize('total', [95.0, 100.0])
+def test_exchange_with_oxides_scaled_to_a_limit_of_the_sum_is_split(total):
+    """KLB1 scaled to a sum of 95 or 100 wt% (to round-off) is at a limit of the sum rule and
     splits with closed ledgers."""
-    oxides = {ox: wt * 100.0 / sum(KLB1.values()) for ox, wt in KLB1.items()}
+    oxides = {ox: wt * total / sum(KLB1.values()) for ox, wt in KLB1.items()}
     bal = split_core_mantle({}, M_METAL, M_SIL, exchange=FISCHER, oxides=oxides)[2]['balance']
     assert max(abs(bal[k]) for k in ('ledger_Fe', 'ledger_O', 'ledger_Si')) <= 1e-12
     assert bal['w_O'] > 0.0 and bal['w_Si'] > 0.0
