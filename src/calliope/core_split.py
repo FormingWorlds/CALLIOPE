@@ -279,7 +279,7 @@ def _logit_root(f, what):
     return _split(v)
 
 
-def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0):
+def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0, si_diw_slope=0.0):
     """Closed Fe-O-Si exchange of a metal and a silicate at constant K_D.
 
     The reactions FeO(sil) = Fe(met) + O(met) and SiO2(sil) + 2 Fe(met) = Si(met) + 2 FeO(sil)
@@ -299,6 +299,9 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0):
         ``log10 K_D`` of ``'O'`` and/or ``'Si'``; an element left out does not exchange.
     n_other : float
         Moles of the other metal elements of the mole basis (S, N) [mol], >= 0.
+    si_diw_slope : float
+        log10 K_Si is ``log10_k['Si'] + si_diw_slope dIW`` at the dIW of the state: 1 + d for
+        a mole-basis D law of Si with a d dIW term (``log10 K_D = log10 D + dIW``).
 
     Returns
     -------
@@ -318,6 +321,7 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0):
     fe0, units0 = _check('Fe', fe0, positive=True), _check('units', units0, positive=True)
     feo0, sio20 = _check('FeO', feo0, positive=True), _check('SiO2', sio20, positive=True)
     n_other = _check('n_other', n_other)
+    slope = _check('si_diw_slope', si_diw_slope, signed=True)
     if not isinstance(log10_k, dict) or not set(log10_k) <= {'O', 'Si'}:
         raise ValueError(f"log10_k must map 'O' and/or 'Si' to log10 K_D, got {log10_k!r}")
     lk = {el: _check(f'log10_k[{el!r}]', v, signed=True) for el, v in log10_k.items()}
@@ -330,7 +334,7 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0):
             r_o = lg(n_o) + lg(fe) + lg(units) - lg(feo) - 2 * lg(tot) - lk['O']
         if 'Si' in lk:
             r_si = lg(n_si) + 2 * lg(feo) + lg(tot) - lg(sio2) - lg(units) - 2 * lg(fe)
-            r_si -= lk['Si']
+            r_si -= lk['Si'] + slope * 2 * (lg(feo) - lg(units) - lg(fe) + lg(tot))
         return r_o, r_si
 
     def inner(n_si, sio2, fe_base):
@@ -382,29 +386,31 @@ def exchange_balance(fe0, units0, feo0, sio20, log10_k, n_other=0.0):
 
 
 def _exchange_laws(exchange, p_eq, t_eq):
-    """log10 K_D(P, T) of each exchanged element, and its checked entry."""
+    """Checked entries, log10 K_D(P, T) and the dIW slope of log10 K_Si (1 + d for a Si D law)."""
     if not (
         isinstance(exchange, dict) and exchange and set(exchange) <= set(EXCHANGE_ELEMENTS)
     ):
         raise ValueError(
             f"exchange takes 'O' and 'Si' (one or both) mapped to a law, got {exchange!r}"
         )
-    entries, lk = {}, {}
+    entries, lk, slope = {}, {}, 0.0
     for el, spec in exchange.items():
         try:
             entry = get_law(el, spec) if isinstance(spec, str) else spec
             if not isinstance(entry, dict) or entry.get('element') != el:
                 raise PartitionTableError(f'needs a law entry of {el!r}')
             entry = _checked(entry, el)
+            if el == 'Si' and entry['form'] == 'log10_linear':
+                slope = 1.0 + entry['d'] * entry['dIW_factor']
         except PartitionTableError as err:
             raise PartitionTableError(
-                f'exchange[{el!r}] = {spec!r:.60} is not an exchange_KD law on the mole basis: {err}'
+                f'exchange[{el!r}] = {spec!r:.60} is not an exchange law of its element: {err}'
             ) from err
         entries[el], lk[el] = entry, log10_D(entry, p_eq, t_eq, 0.0)
-    return entries, lk
+    return entries, lk, slope
 
 
-def _balance_at_mass(lk, m_metal, m_sil, w_other, oxides):
+def _balance_at_mass(lk, slope, m_metal, m_sil, w_other, oxides):
     """Exchange balance whose end metal is ``m_metal`` [kg] with mass fractions ``w_other``.
 
     The start metal is pure Fe and the start silicate has ``oxides``; their Fe-O-Si mass is
@@ -422,7 +428,7 @@ def _balance_at_mass(lk, m_metal, m_sil, w_other, oxides):
 
     def solve(m0):
         u0 = units_kg * (total - m0)
-        return exchange_balance(m0 / m_fe, u0, x_feo * u0, x_sio2 * u0, lk, n_other)
+        return exchange_balance(m0 / m_fe, u0, x_feo * u0, x_sio2 * u0, lk, n_other, slope)
 
     def excess(m0):
         out = solve(m0)
@@ -520,7 +526,9 @@ def split_core_mantle(
         NBO/T of the silicate.
     exchange : dict or None
         ``'O'`` and/or ``'Si'`` to an ``exchange_KD`` law on the mole basis (a name for
-        :func:`calliope.metal.get_law`, such as ``'fischer2015_t2'``, or an entry): the metal,
+        :func:`calliope.metal.get_law`, such as ``'fischer2015_t2'``, or an entry); Si also
+        takes a ``log10_linear`` D law on the mole basis (log10 K_D = log10 D + dIW, its d term
+        read at the dIW of the balance). The metal,
         pure Fe at the start, exchanges O and Si with the silicate of ``oxides`` until both
         laws hold at (P_eq, T_eq). The start metal mass is the root that makes the end metal
         ``M_metal`` and the end silicate ``M_silicate``. Each pass of the fixed point solves
@@ -560,7 +568,7 @@ def split_core_mantle(
         with iron below :data:`IRON_FLOOR`. Without it: no ``dIW``.
     calliope.metal.PartitionTableError
         A law name that is not held, a law in ``laws`` that is not a D law of its element,
-        or an ``exchange`` law that is not an ``exchange_KD`` law of its element.
+        or an ``exchange`` law that is not an exchange law of its element.
     RuntimeError
         A metal composition that settles neither in :data:`MAX_PASSES` plain passes nor in
         2 x :data:`MAX_RELAXED_PASSES` relaxed passes, or a split that breaks the element
@@ -580,7 +588,7 @@ def split_core_mantle(
     m_sil = _check('M_silicate', M_silicate, positive=True)
     p_eq = _check('P_eq', P_eq, positive=True)
     t_eq = _check('T_eq', T_eq, positive=True)
-    ex_entries, lk = {}, {}
+    ex_entries, lk, slope = {}, {}, 0.0
     if exchange is None:
         if dIW is None:
             raise ValueError('dIW is required without exchange')
@@ -590,7 +598,7 @@ def split_core_mantle(
             raise ValueError(
                 'dIW is a result of the exchange balance; leave it out with exchange'
             )
-        ex_entries, lk = _exchange_laws(exchange, p_eq, t_eq)
+        ex_entries, lk, slope = _exchange_laws(exchange, p_eq, t_eq)
         d_iw = None  # each pass evaluates its laws at the dIW of its balance
         if m_metal == 0.0:
             raise ValueError('M_metal must be > 0 with exchange')
@@ -623,7 +631,11 @@ def split_core_mantle(
         d, at_iw, melt = {}, d_iw, oxides
         if lk:
             ex = _exchange_flags(
-                _balance_at_mass(lk, m_metal, m_sil, w, oxides), m_metal, m_sil, w, oxides
+                _balance_at_mass(lk, slope, m_metal, m_sil, w, oxides),
+                m_metal,
+                m_sil,
+                w,
+                oxides,
             )
             at_iw, melt = ex['dIW_eq'], ex['oxides_end']
             w = {**w, **{el: ex[f'w_{el}'] for el in lk}}
@@ -656,7 +668,7 @@ def split_core_mantle(
             )
     w_ret = {**fixed, **{el: core[el] / m_metal for el in bulk}} if m_metal else w
     if lk:
-        ex = _balance_at_mass(lk, m_metal, m_sil, w_ret, oxides)
+        ex = _balance_at_mass(lk, slope, m_metal, m_sil, w_ret, oxides)
         ex = _exchange_flags(ex, m_metal, m_sil, w_ret, oxides)
         if ex['x_FeO'] < FEO_FLOOR:
             raise ValueError(
