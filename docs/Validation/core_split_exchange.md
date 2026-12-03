@@ -8,6 +8,7 @@ Validation here means that we run the code on a case where another source gives 
 The right answer comes from a polynomial that follows from mass balance, from the open form of the same law, or from a published table.
 If this part of the code is wrong, the core gets the wrong O and Si, and the mantle the wrong FeO and the wrong redox state $\Delta\mathrm{IW}$.
 Each case below says why the check exists, what it tests, how we know the right answer and why it matters; the box "Test details" gives the reference, the tolerance, the test id and the command.
+The last case, the single stage of Siebert et al. (2012), is a report case: it has no right answer and records how the closed balance differs from a published model.
 
 **Terms used on this page.**
 
@@ -124,7 +125,7 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 
 **Why this check exists.** A closed split that loses Fe, O or Si fails its ledgers, and a Si reaction that makes no FeO leaves the mantle too reduced. This case runs a full exchange split at a published point and checks both. It does not test the result against the values of Siebert et al. (2012)[^cite-siebert2012], because that paper is part of the data of Fischer et al. (2015)[^cite-fischer2015], so it is not an independent check.
 
-**What it tests.** Siebert et al. (2012), p. 196, find that a single stage at 53 GPa and 3600 K gives a core with 1.3 wt% O and 6 wt% Si at $\Delta\mathrm{IW} = -2.3$. $\Delta\mathrm{IW} = -2.3$ is the present redox state of the mantle, with about 8 wt% FeO (p. 195). The case runs the split at that point, with the Fischer et al. (2015) laws, a pure Fe start metal and a start silicate FeO of 0.5 to 16 wt%. It checks that the Fe, O and Si ledgers close, and records the end state.
+**What it tests.** Siebert et al. (2012), p. 196, find that a single stage at 53 GPa and 3600 K gives a core with 1.3 wt% O and 6 wt% Si at $\Delta\mathrm{IW} = -2.3$. $\Delta\mathrm{IW} = -2.3$ is the present redox state of the mantle, with about 8 wt% FeO (p. 195). The case runs the split at that point, with the Fischer et al. (2015) laws, a pure Fe start metal and a start silicate FeO of 0.5 to 16 wt%. Each start silicate is KLB1 with its FeO set to the start value and the other KLB1 oxides scaled so that the sum stays the KLB1 sum of 99.29 wt%. It checks that the Fe, O and Si ledgers close, and records the end state.
 
 **How we know the right answer.** There is no right answer here. The case shows how the closed balance differs from a model that holds the mantle FeO fixed.
 
@@ -140,7 +141,7 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 ??? info "Test details"
     - Reference: Siebert et al. (2012), pp. 195-196 (report only, no tolerance against the data).
     - Tolerance: the Fe, O and Si ledgers close to 1e-12; the end FeO stays above 8 wt% and $\Delta\mathrm{IW}$ above -2.3; the metal O rises and the metal Si falls with the start FeO.
-    - Test id: `tests/test_core_split_exchange.py::test_closed_single_stage_against_siebert_2012_report_case` (unit tier)
+    - Test id: `tests/test_core_split_exchange.py::test_closed_single_stage_against_siebert_2012_report_case` (unit tier, report case without the `reference_pinned` marker)
     - Command: `pytest tests/test_core_split_exchange.py -k siebert`
 
 [^cite-fischer2015]: R. A. Fischer, Y. Nakajima, A. J. Campbell, D. J. Frost, D. Harries, F. Langenhorst, N. Miyajima, K. Pollok, D. C. Rubie, *[High pressure metal-silicate partitioning of Ni, Co, V, Cr, Si, and O](https://doi.org/10.1016/j.gca.2015.06.026)*, Geochimica et Cosmochimica Acta, 167, 177-194, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.167..177F/abstract).
