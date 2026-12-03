@@ -96,6 +96,7 @@ The numerical error is much smaller. Over 309 exchange splits (9 Earth-like poin
 
 - **Close roots.** 2 or 3 roots between 2 neighbouring points of a group (about $6 \times 10^{-10}$ apart in the logit of the moved Si share, or the group width over 4096) count as 0 or 1, so a balance with 3 roots there is taken as 1 root.
 - **Near Fe exhaustion.** With O exchanged, the end Fe loses digits and can raise `RuntimeError`.
+- **Memory.** A count stores the kept boxes of 1 level at a time. The largest of 400 random inputs (3.3 $\times 10^{7}$ boxes tested) needs 0.33 GB; a count near the cap of $5 \times 10^{7}$ boxes can need 0.5 to 1.5 GB (extrapolated, not measured).
 - **The start-Fe search.** It follows 1 root and assumes, unproved, that the end metal grows with the start Fe; a law with 3 roots can break this. With a constant $D$ of Si (slope 1), KLB1, 60 GPa, 4000 K, `M_metal` of 0.15 and `M_silicate` of 0.85 Earth masses, the split is refused at the floor of the search, while a start Fe of 1.03 times the end metal gives a balance with 1 root ($\Delta\mathrm{IW} = -0.91$). A scan of the start Fe for each balance with 1 root would remove this refusal.
 
 **Where this is checked.** The [O and Si exchange](../Validation/core_split_exchange.md) page checks each reaction against its polynomial, the limit of a very large silicate, the packaged laws, and a published single stage.
