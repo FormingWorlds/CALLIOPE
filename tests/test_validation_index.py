@@ -1,7 +1,8 @@
 """Tests for the case table of `docs/Validation/index.md`.
 
 Contract: every test that carries `reference_pinned` (on the function, its class or its
-module) appears in the table, and every test id in the table names such a test. A
+module) appears in the table, and every test id in the table names such a test or a report
+case of REPORT_CASES. A
 shorthand id `::name` replaces the last part of the id before it in the same cell.
 """
 
@@ -20,6 +21,11 @@ INDEX = ROOT / 'docs' / 'Validation' / 'index.md'
 
 # Carries the marker of its module but checks only an environment setting.
 NOT_A_CASE = {'tests/test_cross_code_consistency.py::test_required_env_guards'}
+# Listed in the table without the marker: a report case has no right answer to pin.
+REPORT_CASES = {
+    'tests/test_core_split_exchange.py::'
+    'test_closed_single_stage_against_siebert_2012_report_case'
+}
 
 
 def _pinned(nodes) -> bool:
@@ -87,14 +93,16 @@ def index_ids(text: str) -> set[str]:
 
 
 def test_index_lists_every_reference_pinned_test():
-    """The table names each reference-pinned test once in some row, and nothing else."""
+    """The table names each reference-pinned test once in some row, the report cases, and
+    nothing else."""
     pinned = pinned_tests(ROOT / 'tests')
     listed = index_ids(INDEX.read_text())
     # 28 pinned test functions exist; an empty scan would pass the set checks vacuously
     assert len(pinned) >= 28
     assert NOT_A_CASE <= pinned, 'stale NOT_A_CASE entry'
     assert sorted(pinned - NOT_A_CASE - listed) == [], 'pinned tests missing from the index'
-    assert sorted(listed - pinned) == [], 'index ids that name no reference-pinned test'
+    assert REPORT_CASES <= listed - pinned, 'report case unlisted or pinned'
+    assert sorted(listed - pinned - REPORT_CASES) == [], 'index ids that name no pinned test'
 
 
 def test_scan_follows_function_class_and_module_marks(tmp_path):
