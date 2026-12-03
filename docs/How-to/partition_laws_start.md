@@ -2,7 +2,7 @@
 
 This page is for you if you have fitted metal-silicate partition coefficients and want to use the fits in CALLIOPE. A partition coefficient $D$ is the ratio of the concentration of an element in the liquid metal to its concentration in the silicate melt. A partition law gives $D$ as a function of pressure, temperature, oxygen fugacity and, for some laws, the composition of the metal and the melt. In the example of this page, a law of your own with $D_\mathrm{S}$ = 61 instead of the 173 of the packaged S law of the metal reservoir lowers the share of S in the core of an Earth-like case from 0.9881 to 0.9671. This page lists the pages to read, says what a law must look like, shows how to add and check one, and states what CALLIOPE cannot do.
 
-**The short answer.** You can add a law for H, C, N or S as a partition file entry or as a Python function. You do not edit the CALLIOPE source code. The core split (`split_core_mantle`) uses a registered law by its name. The metal reservoir uses the same law through its partition table; it is part of the equilibrium solve (`equilibrium_atmosphere`, a call named "the solve" below). An O or Si fit goes into the metal reservoir only, as an exchange law of your own partition file: see [What works and what does not](#what-works-and-what-does-not).
+**The short answer.** You can add a law for H, C, N or S as a partition file entry or as a Python function. You do not edit the CALLIOPE source code. The core split (`split_core_mantle`) uses a registered law by its name. The metal reservoir is part of the equilibrium solve (`equilibrium_atmosphere`, a call named "the solve" below). It uses the same law through its partition table, which `partition_table(laws=...)` builds. An O or Si fit goes into the metal reservoir only, as an exchange law of your own partition file: see [What works and what does not](#what-works-and-what-does-not).
 
 Run the code blocks on this page in order, in one Python session. Each block uses the names of the blocks before it.
 
@@ -22,7 +22,7 @@ Run the code blocks on this page in order, in one Python session. Each block use
 | Function | `calliope.core_split.split_core_mantle` | `equilibrium_atmosphere` or `equilibrium_atmosphere_authoritative_O` with `metal_mass` above 0 |
 | What it computes | core and mantle masses of a bulk inventory | gas, melt and metal masses at chemical equilibrium |
 | O and Si | fixed metal mass fractions (`w_fixed`) | fixed (`w_O_core`, `w_Si_core`) or an exchange law (`O_mode_core`, `Si_mode_core` = `'partition'`) |
-| How it takes a law | `laws={'S': name}`, or a law entry | the table in `ddict['partition_table']` |
+| How it takes a law | `laws={'S': name}`, or a law entry | `ddict['partition_table'] = partition_table(laws={'S': name})` |
 | Default laws | `DEFAULT_LAWS` in `calliope/core_split.py` | the packaged file `partition_coefficients_placeholder.toml` |
 | Point of evaluation | `P_eq` and `T_eq` (default 60 GPa and 4000 K), and `dIW` (required, no default) | `P_eq` and `T_eq` of `ddict` (required), and `dIW_eq` (required unless `dIW_eq_mode = 'from_FeO'`, which takes the $\Delta\mathrm{IW}$ of the melt FeO and the metal) |
 
@@ -101,7 +101,7 @@ The steps are short here; [Add a partition law to the core split](core_split_law
 
 4. Compute the law by hand at one point and compare the result with the value that `log10_D` returns. A wrong number in a file entry loads without an error, so you need a check by hand or against the paper to find it.
 
-5. Use the law by its name in the core split. For the metal reservoir, see [the next section](#use-the-same-law-in-the-metal-reservoir).
+5. Use the law by its name: in the core split with `laws={'S': name}`, and in the metal reservoir with `partition_table(laws={'S': name})` ([next section](#use-the-same-law-in-the-metal-reservoir)).
 
 An example law on the mass basis, as a partition file entry, registered and checked:
 
@@ -157,16 +157,13 @@ At this point only the default N law is outside its range, so the core split log
 
 ## Use the same law in the metal reservoir
 
-The metal reservoir reads its laws only from `ddict['partition_table']`. A registered name alone does not reach it. Load the packaged table, replace the entry of one element with your law, and pass the table:
-
-!!! warning "Check a law that you build by hand"
-    The solve does not check the fields of an entry. Check every entry that you build or change by hand with `calliope.metal.check_law(entry, 'S')` (with its element), and put the law that `check_law` returns into the table, `table['S'] = check_law(entry, 'S')`: it fills in the fields that the solve reads. The raw entry can still fail inside the solve, for example without `eps` (`KeyError`) or with an empty range `[]` (`IndexError` after the solve). Laws from `load_partition_table`, `get_law` and `register_law` are checked.
+The metal reservoir reads its laws only from `ddict['partition_table']`. A registered name alone does not reach it. `calliope.metal.partition_table` builds the table: it loads the packaged file and puts your law in place of the law of its element. Pass that table:
 
 ```python
 import numpy as np
 
 from calliope.constants import M_core_earth, volatile_species
-from calliope.metal import get_law, load_partition_table
+from calliope.metal import load_partition_table, partition_table
 from calliope.solve import equilibrium_atmosphere, get_target_from_params
 
 ddict = {
@@ -180,8 +177,7 @@ for sp in volatile_species:
 metal = {'metal_mass': M_core_earth, 'P_eq': 50.0, 'T_eq': 3500.0, 'dIW_eq': -1.0}
 target = get_target_from_params(ddict)
 
-table = load_partition_table()  # a new copy of the packaged laws
-table['S'] = get_law('S', 'example_s')  # your law replaces one element
+table = partition_table(laws={'S': 'example_s'})  # your law replaces one element
 for name, tab in (('packaged', load_partition_table()), ('example_s', table)):
     np.random.seed(0)  # the solver draws random start guesses
     out = equilibrium_atmosphere(
@@ -200,6 +196,8 @@ The example law is on the mass basis, so `S_D_metal` is $10^{1.785714} = 61.054$
 
 The point (50 GPa, 3500 K, `dIW_eq` = -1) is a free choice for the check. `fO2_shift_IW` = +0.5 sets only the gas and the melt at the surface. With `dIW_eq_mode = 'from_FeO'`, the default melt `silicate_oxides` (the KLB-1 peridotite) and this metal give $\Delta\mathrm{IW}$ = -2.48 instead.
 
+### Why the 2 shares agree
+
 The S core share of the solve and of the core split agree for 3 reasons:
 
 - the example law is on the mass basis and has no metal or melt term, so its $D$ does not change with the O and Si of the metal (2 and 3 wt% in the core split, 0 in the solve);
@@ -208,9 +206,12 @@ The S core share of the solve and of the core split agree for 3 reasons:
 
 A law with a mole basis or an $\varepsilon_j$ term, a partly molten mantle, or a large share of S in the gas gives different shares.
 
-The other elements keep the packaged laws. The solve logs a placeholder warning once per process when the `meta` table of the partition table marks it as a placeholder. A copy of the packaged table keeps this mark.
+### Placeholder laws and the check of the table
 
-The solve checks only that each element it needs has an entry, and it refuses a form other than `log10_linear` or a function law. A misspelt basis or the law of another element runs without an error and gives a wrong $D$. A coefficient given as `True` or `False` runs as 1 or 0. A missing field, a coefficient that is a string or `None`, or an `eps` that is not a dict raises `KeyError`, `TypeError` or `AttributeError` from inside the solve.
+- The other elements keep the packaged laws, which are placeholders. The solve logs one warning per process for each set of placeholder laws that it uses. In the run above, the packaged table gives "the metal partition laws are placeholders" and the table with `example_s` gives "the metal partition laws of H, C, N are placeholders".
+- A law is a placeholder exactly when its entry has `placeholder = true`. A law that you write and register, or give without the flag, is not a placeholder, also when you put it into a table by hand. A copy of a packaged law keeps `placeholder = true`, also when you change it or register it under a new name, until you set it to false. The `placeholder` of the `meta` table of a partition table does not decide: changing it has no effect on the warning ([placeholder warning](../Reference/partition_file.md#placeholder-warning)).
+- Before its first pass, the solve checks each law that it uses. A bad law raises `PartitionTableError` with the element and the field ([checks](../Reference/partition_file.md#checks-before-the-first-pass)).
+- A table built by hand works too: `table = load_partition_table()`, then `table['S'] = get_law('S', 'example_s')`. For an entry that you write or change by hand, put `check_law(entry, 'S')` into the table, not the raw entry: `table['S'] = check_law(entry, 'S')`. `check_law` reports a bad field at once and fills in the fields that the solve reads, such as an empty `eps`. The entry must name its element (`'element': 'S'`).
 
 ## What works and what does not
 

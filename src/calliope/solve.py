@@ -20,10 +20,10 @@ from .constants import (
 from .metal import (
     _OXIDES,
     KLB1,
-    PartitionTableError,
     _mass,
     _metal_moles,
     cation_fraction,
+    check_partition_table,
     exchange_metal,
     load_partition_table,
     mass_D,
@@ -1939,9 +1939,10 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     times ``rtol`` (at least 10 kg) with ``o_budget``. ``<e>_kg_total`` stays gas plus
     melt and excludes the core; the bulk inventory is ``<e>_kg_total + <e>_kg_core``.
     ``<e>_D_out_of_range`` is 1 for each element whose law runs outside its (P, T, dIW)
-    range or on an unknown range (O and Si only in 'partition' mode); such a law, the
-    ideal activities of 'partition' mode and a table marked placeholder each warn once
-    per process.
+    range or on an unknown range (O and Si only in 'partition' mode); such a law and the
+    ideal activities of 'partition' mode each warn once per process. The used laws whose
+    entry has ``placeholder`` true (an entry without the flag is not a placeholder) warn
+    once per process and set of elements.
 
     Raises
     ------
@@ -1949,9 +1950,13 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         No convergence in 30 passes, or a solved state that breaks the element closure.
     ValueError
         A metal field that breaks its rule, or metal with no melt (Phi_global 0).
+    PartitionTableError
+        A law of the partition table that the solve uses breaks its rule
+        (``calliope.metal.check_partition_table``).
     """
     check_metal_fields(ddict)
-    table = ddict.get('partition_table') or load_partition_table()
+    table = ddict.get('partition_table')
+    table = load_partition_table() if table is None else table
     m_metal, m_melt = ddict['metal_mass'], ddict['M_mantle'] * ddict['Phi_global']
     if not m_melt > 0:
         raise ValueError(
@@ -1960,23 +1965,24 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     oxides = ddict.get('silicate_oxides', KLB1)
     nbo_t = ddict.get('silicate_nbo_t', 2.6)
     p_eq, t_eq = ddict['P_eq'], ddict['T_eq']
-    fixed, modes = {}, {}
-    for el in ('O', 'Si'):
-        modes[el] = ddict.get(f'{el}_mode_core', 'fixed')
-        fixed[el] = float(ddict.get(f'w_{el}_core', 0.0))
-        if modes[el] == 'partition':
-            _warn_metal_once(
-                el,
-                'ideal',
-                f"{el}_mode_core 'partition' uses ideal activities in metal and melt; "
-                'activity coefficients are not included',
-            )
-    if table['meta']['placeholder']:
-        _warn_metal_once('table', 'placeholder', 'the metal partition laws are placeholders')
+    modes = {el: ddict.get(f'{el}_mode_core', 'fixed') for el in ('O', 'Si')}
+    fixed = {el: float(ddict.get(f'w_{el}_core', 0.0)) for el in ('O', 'Si')}
     partitioned = tuple(el for el in ('O', 'Si') if modes[el] == 'partition')
-    missing = [el for el in ('H', 'C', 'N', 'S') + partitioned if el not in table]
-    if missing:
-        raise PartitionTableError(f'the partition table has no law for {missing}')
+    used = ('H', 'C', 'N', 'S') + partitioned
+    check_partition_table(table, used)
+    for el in partitioned:
+        _warn_metal_once(
+            el,
+            'ideal',
+            f"{el}_mode_core 'partition' uses ideal activities in metal and melt; "
+            'activity coefficients are not included',
+        )
+    placeholders = [el for el in used if table[el].get('placeholder', False)]
+    if placeholders:
+        which = '' if len(placeholders) == len(used) else f' of {", ".join(placeholders)}'
+        _warn_metal_once(
+            'table', 'placeholder' + which, f'the metal partition laws{which} are placeholders'
+        )
     w = {**fixed, 'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 0.0}
     w_melt = {'H': 0.0, 'C': 0.0}
     tol = ddict.get('tol_w_core', 1e-6)

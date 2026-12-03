@@ -17,3 +17,8 @@
   vertical-align: baseline !important;
   font-size: 1em !important;
 }
+
+/* back-link: placed against its item, one per footnote */
+.md-typeset .footnote > ol > li { position: relative; padding-right: 1em; }
+.md-typeset .footnote-backref { position: absolute; }
+.md-typeset .footnote-backref ~ .footnote-backref { display: none; }

@@ -2,7 +2,7 @@
 
 How much of the H, C, N and S of a planet goes into its core when the core forms?
 
-**The short answer.** The split divides the bulk mass of each element between the core (the metal) and the mantle (the silicate). No mass is lost, and the ratio of the two mass fractions equals the partition coefficient $D$ of the element. $D$ says how strongly the element prefers the metal. CALLIOPE takes $D$ from a law at one pressure, one temperature and one redox state. $D$ depends on the metal composition, so the code repeats the calculation until the metal stops changing. In the tutorial planet the core takes 0.871 to 0.992 of the S, depending on the [redox state](#the-redox-state). The split runs on its own: PROTEUS does not call it.
+**The short answer.** The split divides the bulk mass of each element between the core (the metal) and the mantle (the silicate). No mass is lost, and the ratio of the two mass fractions equals the partition coefficient $D$ of the element. $D$ says how strongly the element prefers the metal. CALLIOPE takes $D$ from a law at one pressure, one temperature and one redox state. $D$ depends on the metal composition, so the code repeats the calculation until the metal stops changing. In the tutorial planet the core takes 0.871 to 0.992 of the S, depending on the [redox state](#the-redox-state). The split runs on its own: PROTEUS does not call it. With `exchange`, the metal also takes O and Si from the silicate, and $\Delta\mathrm{IW}$ is a result ([O and Si exchange](core_split_exchange.md)).
 
 To run the split, follow the [core split tutorial](../Tutorials/core_split.md). Every argument, output flag and error is in the [partition file reference](../Reference/partition_file.md#named-laws-and-the-core-split).
 
@@ -45,7 +45,7 @@ The equilibration point $(P_\mathrm{eq}, T_\mathrm{eq})$ is the pressure and tem
 
 ### The redox state
 
-$\Delta\mathrm{IW}$ is the oxygen fugacity relative to the iron-wüstite buffer in log10 units. It has no default, and it is the one redox input of the split. The H, C and N laws read it through their $\Delta\mathrm{IW}$ term. The S law has no such term. Its redox dependence is the FeO of the melt: S enters the metal as FeS in exchange for the FeO of the melt, so $D_\mathrm{S}$ rises with the FeO. The split computes the FeO mole fraction of the melt, $X_\mathrm{FeO}$, from $\Delta\mathrm{IW}$ and the iron of the metal in each pass. It uses the definition of Suer et al. (2017, p. 90)[^cite-suer2017] for ideal mixing, $\Delta\mathrm{IW} = 2\log_{10}(X_\mathrm{FeO}/X_\mathrm{Fe})$:
+$\Delta\mathrm{IW}$ is the oxygen fugacity relative to the iron-wüstite buffer in log10 units. Without `exchange` it is a required argument, and it is the one redox input of the split. With `exchange` it is a result instead ([O and Si exchange](core_split_exchange.md#the-redox-state-is-a-result)). The H, C and N laws read it through their $\Delta\mathrm{IW}$ term. The S law has no such term. Its redox dependence is the FeO of the melt: S enters the metal as FeS in exchange for the FeO of the melt, so $D_\mathrm{S}$ rises with the FeO. The split computes the FeO mole fraction of the melt, $X_\mathrm{FeO}$, from $\Delta\mathrm{IW}$ and the iron of the metal in each pass. It uses the definition of Suer et al. (2017, p. 90)[^cite-suer2017] for ideal mixing, $\Delta\mathrm{IW} = 2\log_{10}(X_\mathrm{FeO}/X_\mathrm{Fe})$:
 
 $$
 X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\Delta\mathrm{IW}/2},
@@ -57,7 +57,7 @@ $X_\mathrm{FeO}$ cannot be larger than 1. Above $\Delta\mathrm{IW} = -2\log_{10}
 
 ### The fixed metal elements
 
-`w_fixed` holds the metal mass fractions of O and Si. The split does not change them (see [Limits](#limits)).
+`w_fixed` holds the metal mass fractions of O and Si. The split does not change them (see [Limits](#limits)). With `exchange`, the metal takes each exchanged element from the silicate instead, and $\Delta\mathrm{IW}$ becomes a result ([O and Si exchange](core_split_exchange.md)). `w_fixed` can still hold an element that is not exchanged, such as Si when only O is exchanged. An exchanged element in `w_fixed` raises `ValueError`.
 
 ### The melt
 
@@ -80,6 +80,7 @@ The split evaluates each law at the given point. It does not move the point to t
 | `flags['metal']['S_over_Fe']` | S to Fe mole ratio of the metal | none |
 | `flags['metal']['beyond_FeS']` | 1 when the metal holds more S than Fe in moles, past FeS; with other light elements in the metal this happens below $x_\mathrm{S} = 0.5$. A flag only: the split does not clamp the metal | none |
 | `flags['metal']['root_rule']` | 1 when the iron-rich root rule (next section) replaced the first root, else 0 | none |
+| `flags['O']`, `flags['Si']`, `flags['balance']` | with `exchange`: the range flags of the exchange laws, and the end state of the balance ([reference](../Reference/partition_file.md#o-and-si-exchange)) | mixed (see the reference) |
 
 ## How the solver finds the split
 
@@ -101,7 +102,7 @@ Each limit below says what the code does when a value is outside it.
 - **A law outside the range of its data.** The split flags it and logs one warning per process. It does not move the point.
 - **A metal with no Fe left, or passes that do not settle.** The split raises `ValueError` when the iron runs out and `RuntimeError` otherwise. In the sweep of random inputs, 416 of 5500 splits raise `ValueError` and 10 raise `RuntimeError`.
 - **An element ledger that does not close** to $10^{-12}$ of the bulk. The split raises `RuntimeError`.
-- **O and Si are not split.** Their bulk is the O and Si of the rock, and CALLIOPE does not hold the rock. `split_core_mantle` refuses O and Si in its bulk and takes their metal mass fractions as fixed values (`w_fixed`). The code has no split of O and Si by their exchange $K_D$.
+- **O and Si are not bulk elements.** Their bulk is the O and Si of the rock. `split_core_mantle` refuses O and Si in its bulk. It takes their metal mass fractions as fixed values (`w_fixed`), or, with `exchange`, solves them from the silicate ([O and Si exchange](core_split_exchange.md)).
 - **The melt basis of the S law is an assumption.** Suer et al. (2017)[^cite-suer2017] do not state the mole basis of the melt for $X_\mathrm{FeO}$ and $C_\mathrm{S}$. CALLIOPE takes $X_\mathrm{FeO}$ from $\Delta\mathrm{IW}$, uses $\log_{10} C_\mathrm{S} = -5.372$ as given and assumes the single-cation basis. The [Suer et al. (2017) S runs](../Validation/metal.md#suer-et-al-2017-s-runs) case shows how well this reproduces their Table 1.
 - **One $C_\mathrm{S}$ for every melt.** The S law uses $\log_{10} C_\mathrm{S} = -5.372$ of a pyrolite melt, from Fig. 6 of Suer et al. (2017)[^cite-suer2017], for every melt composition.
 
