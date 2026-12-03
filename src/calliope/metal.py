@@ -153,8 +153,8 @@ def _check_read_values(el, entry):
     H, C, N and S use :func:`mass_D` (``log10_linear``, every basis); O and Si use
     :func:`exchange_metal` (``exchange_KD``, ``K_D`` on the mole basis, with only the
     a, b and c terms). Si also takes a ``log10_linear`` D on the mole basis over single
-    cations, without an e term and with d dIW_factor <= 0 (log10 K_D = log10 D + dIW, so
-    log10 D falls with dIW; a rising D gives a closed balance with up to 3 roots).
+    cations, without an e term and with d dIW_factor <= 0 (log10 K_D = log10 D + dIW, so log10 D
+    does not rise with dIW; a rising D gives a closed balance with up to 3 roots).
     """
     if el == 'Si' and entry['form'] == 'log10_linear':
         need = {'quantity': 'D', 'basis': 'mole', 'silicate_basis': 'single_cation', 'e': 0.0}
@@ -170,7 +170,8 @@ def _check_read_values(el, entry):
             )
     if el == 'Si' and entry['form'] == 'log10_linear' and entry['d'] * entry['dIW_factor'] > 0:
         raise PartitionTableError(
-            f"'Si': {'d'!r} times 'dIW_factor' must be <= 0 for a D law, got {entry['d']!r}"
+            f"'Si': {'d'!r} times 'dIW_factor' must be <= 0 for a D law, got "
+            f'{entry["d"]!r} times {entry["dIW_factor"]!r}'
         )
     if el in EXCHANGE_ELEMENTS and entry['eps']:
         raise PartitionTableError(f'{el!r}: {"eps"!r} must be empty for an exchange law')
