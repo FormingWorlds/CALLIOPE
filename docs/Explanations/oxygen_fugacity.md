@@ -56,6 +56,34 @@ with $R = 8.31441$ J K$^{-1}$ mol$^{-1}$. Bower et al. (2022)[^cite-bower2022] a
 !!! note "Choice of buffer"
     CALLIOPE defaults to Hirschmann (2021) because it accounts for the variable stoichiometry of wüstite, which the JANAF-based stoichiometric-FeO fits do not, and because it is the calibration that atmodeller's Hirschmann composite uses above 1000 K. At 1 bar the three buffers differ as follows: Hirschmann is $0.23$ dex more oxidising than Fischer at $T = 1500$ K, $0.10$ dex at 2000 K, within $0.01$ dex near 2500 K, and $0.11$ dex more reducing at 3000 K. Against O'Neill, Hirschmann is $0.22$ dex more reducing at 1500 K, $0.35$ dex more oxidising at 2000 K, and $0.95$ dex more oxidising at 3000 K. The choice therefore matters at the few-tenths-of-a-dex level for inferred partial pressures across most of the magma-ocean range. Fischer and O'Neill are available as `OxygenFugacity('fischer')` and `OxygenFugacity('oneill')`, or as `fO2_model='fischer'` and `fO2_model='oneill'` on a solve. See [Backend comparison](cross_backend_comparison.md) for the cross-backend comparison.
 
+## The IW buffer below the wüstite stability limit
+
+What does $\Delta\mathrm{IW}$ measure when the surface is too cool for wüstite to be stable? Below a limit between 833 and 865 K, wüstite breaks down to iron and magnetite (Fe$_3$O$_4$), so iron with wüstite is a metastable pair. CALLIOPE keeps the Hirschmann fit at every temperature, so below the limit $\Delta\mathrm{IW}$ is measured from this metastable Fe-FeO equilibrium.
+
+The limit differs by source:
+
+- 864.73 K (591.6 °C), Chaudron's point: the last row of Table 4 of Vallet & Carel (1989)[^cite-valletcarel1989].
+- 838 K (565 °C): the change from the IW to the IM buffer in Table 1 of Frost (1991)[^cite-frost1991].
+- 833 K: the lower end of the Fe-FeO fit of O'Neill & Pownceby (1993)[^cite-oneillpownceby1993], their Eq. 8a.
+
+At the 7 temperatures of Vallet & Carel Table 4, from 865 to 1000 K, the Hirschmann fit lies within 0.08 dex of all 3 sources.
+
+The stable reference below the limit is iron with magnetite, the iron-magnetite (IM) buffer. At 700 K and below it lies at a lower $f_{\mathrm{O}_2}$ than the Hirschmann fit:
+
+| $T$ (K) | IM of Frost (1991), Table 1 | IM from Fe$_3$O$_4$ of Chase (1998), [table Fe-032](https://janaf.nist.gov/tables/Fe-032.txt) |
+|---|---|---|
+| 700 | 0.18 dex lower | 0.30 dex lower |
+| 600 | 0.42 dex lower | 0.60 dex lower |
+
+Frost derives his IM fit from 2 other fits of his table. The second column uses $\log_{10} f_{\mathrm{O}_2}^\mathrm{IM} = -\tfrac{1}{2}\log_{10} K_f$, with $K_f$ the formation constant of Fe$_3$O$_4$ from 3 Fe and 2 O$_2$.
+
+For example, $\Delta\mathrm{IW} = -2$ at 700 K gives $\log_{10} f_{\mathrm{O}_2} = -34.67$. Measured from IM, the same $f_{\mathrm{O}_2}$ is $-1.82$ dex (Frost) or $-1.70$ dex (Chase).
+
+Where the buffer reaches these temperatures:
+
+- In PROTEUS the outgassing solve uses the larger of the magma temperature and `outgas.T_floor`, 700 K by default ([PROTEUS coupling](proteus_coupling.md)), so by default it reaches 700 K, below every value of the limit.
+- `hirschmann` returns its value below 1000 K without a warning. `sastre27_flags` sets bit 1, `FLAG_T_EXTRAPOLATED`, below 1000 K ([Limits and flags](#limits-and-flags)).
+
 ## The IW buffer above 100 GPa: `sastre27`
 
 How does the IW buffer behave at the base of a super-Earth magma ocean, far above the 100 GPa where the Hirschmann fit is calibrated?
@@ -225,6 +253,7 @@ CALLIOPE's PROTEUS-side default is `fO2_shift_IW = 4.0`, consistent with a near-
 [^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov/)*, Journal of Physical and Chemical Reference Data Monograph 9, 1998.
 [^cite-dasgupta2022]: R. Dasgupta, E. Falksen, A. Pal, C. Sun, *[The fate of nitrogen during parent body partial melting and accretion of the inner Solar System bodies at reducing conditions](https://doi.org/10.1016/j.gca.2022.09.012)*, Geochimica et Cosmochimica Acta, 336, 291-307, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.336..291D/abstract).
 [^cite-fischer2011]: R. A. Fischer, A. J. Campbell, G. A. Shofner, O. T. Lord, P. Dera, V. B. Prakapenka, *[Equation of state and phase diagram of FeO](https://doi.org/10.1016/j.epsl.2011.02.025)*, Earth and Planetary Science Letters, 304, 496-502, 2011. [SciX](https://scixplorer.org/abs/2011E%26PSL.304..496F/abstract).
+[^cite-frost1991]: B. R. Frost, *[Introduction to oxygen fugacity and its petrologic importance](https://doi.org/10.1515/9781501508684-004)*, Reviews in Mineralogy, 25, 1-10, 1991.
 [^cite-frostmccammon2008]: D. J. Frost, C. A. McCammon, *[The redox state of Earth's mantle](https://doi.org/10.1146/annurev.earth.36.031207.124322)*, Annual Review of Earth and Planetary Sciences, 36, 389-420, 2008. [SciX](https://scixplorer.org/abs/2008AREPS..36..389F/abstract).
 [^cite-gaillard2022]: F. Gaillard, F. Bernadou, M. Roskosz, M. A. Bouhifd, Y. Marrocchi, G. Iacono-Marziano, M. Moreira, B. Scaillet, G. Rogerie, *[Redox controls during magma ocean degassing](https://doi.org/10.1016/j.epsl.2021.117255)*, Earth and Planetary Science Letters, 577, 117255, 2022. [SciX](https://scixplorer.org/abs/2022E%26PSL.57717255G/abstract).
 [^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: a revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
@@ -232,7 +261,9 @@ CALLIOPE's PROTEUS-side default is `fO2_shift_IW = 4.0`, consistent with a near-
 [^cite-nicholls2024]: H. Nicholls, T. Lichtenberg, D. J. Bower, R. Pierrehumbert, *[Magma ocean evolution at arbitrary redox state](https://doi.org/10.1029/2024JE008576)*, Journal of Geophysical Research: Planets, 129, e2024JE008576, 2024. [SciX](https://scixplorer.org/abs/2024JGRE..12908576N/abstract).
 [^cite-nicholls2026]: H. Nicholls, T. Lichtenberg, R. D. Chatterjee, C. M. Guimond, E. Postolec, R. T. Pierrehumbert, *[Volatile-rich evolution of molten super-Earth L 98-59 d](https://doi.org/10.1038/s41550-026-02815-8)*, Nature Astronomy, 10, 809-817, 2026. [SciX](https://scixplorer.org/abs/2026NatAs..10..809N/abstract).
 [^cite-oneilleggins2002]: H. St. C. O'Neill, S. M. Eggins, *[The effect of melt composition on trace element partitioning: an experimental investigation of the activity coefficients of FeO, NiO, CoO, MoO$_2$ and MoO$_3$ in silicate melts](https://doi.org/10.1016/S0009-2541(01)00414-4)*, Chemical Geology, 186, 151-181, 2002. [SciX](https://scixplorer.org/abs/2002ChGeo.186..151O/abstract).
+[^cite-oneillpownceby1993]: H. St. C. O'Neill, M. I. Pownceby, *[Thermodynamic data from redox reactions at high temperatures. I. An experimental and theoretical assessment of the electrochemical method using stabilized zirconia electrolytes, with revised values for the Fe-"FeO", Co-CoO, Ni-NiO and Cu-Cu$_2$O oxygen buffers, and new data for the W-WO$_2$ buffer](https://doi.org/10.1007/bf01046533)*, Contributions to Mineralogy and Petrology, 114, 296-314, 1993. [SciX](https://scixplorer.org/abs/1993CoMP..114..296O/abstract).
 [^cite-sossi2020]: P. A. Sossi, A. D. Burnham, J. Badro, A. Lanzirotti, M. Newville, H. St. C. O'Neill, *[Redox state of Earth's magma ocean and its Venus-like early atmosphere](https://doi.org/10.1126/sciadv.abd1387)*, Science Advances, 6, eabd1387, 2020. [SciX](https://scixplorer.org/abs/2020SciA....6.1387S/abstract).
+[^cite-valletcarel1989]: P. Vallet, C. Carel, *[The Fe-O (iron-oxygen) phase diagram in the range of the nonstoichiometric monoxide and magnetite at the Fe-rich limit: reduction diagrams](https://doi.org/10.1007/bf02877494)*, Bulletin of Alloy Phase Diagrams, 10, 209-218, 1989.
 [^cite-wadhwa2001]: M. Wadhwa, *[Redox state of Mars' upper mantle and crust from Eu anomalies in shergottite pyroxenes](https://doi.org/10.1126/science.1057594)*, Science, 291, 1527-1530, 2001. [SciX](https://scixplorer.org/abs/2001Sci...291.1527W/abstract).
 [^cite-komabayashi2014]: T. Komabayashi, *[Thermodynamics of melting relations in the system Fe-FeO at high pressure: Implications for oxygen in the Earth's core](https://doi.org/10.1002/2014JB010980)*, Journal of Geophysical Research: Solid Earth, 119, 4164-4177, 2014. [SciX](https://scixplorer.org/abs/2014JGRB..119.4164K/abstract).
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
