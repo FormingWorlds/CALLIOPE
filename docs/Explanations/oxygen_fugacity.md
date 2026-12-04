@@ -58,31 +58,33 @@ with $R = 8.31441$ J K$^{-1}$ mol$^{-1}$. Bower et al. (2022)[^cite-bower2022] a
 
 ## The IW buffer below the wüstite stability limit
 
-What does $\Delta\mathrm{IW}$ measure when the surface is too cool for wüstite to be stable? Below a limit between 833 and 865 K, wüstite breaks down to iron and magnetite (Fe$_3$O$_4$), so iron with wüstite is a metastable pair. CALLIOPE keeps the Hirschmann fit at every temperature, so below the limit $\Delta\mathrm{IW}$ is measured from this metastable Fe-FeO equilibrium.
+What does $\Delta\mathrm{IW}$ measure when the surface is too cool for wüstite to be stable? Below Chaudron's point, where iron, wüstite and magnetite (Fe$_3$O$_4$) coexist, wüstite breaks down to iron and magnetite, so iron with wüstite is a metastable pair. CALLIOPE keeps the Hirschmann fit at every temperature, so there $\Delta\mathrm{IW}$ is measured from the metastable Fe-FeO equilibrium.
 
-The limit differs by source:
+The sources place the change at different temperatures:
 
 - 864.73 K (591.6 °C), Chaudron's point: the last row of Table 4 of Vallet & Carel (1989)[^cite-valletcarel1989].
 - 838 K (565 °C): the change from the IW to the IM buffer in Table 1 of Frost (1991)[^cite-frost1991].
-- 833 K: the lower end of the Fe-FeO fit of O'Neill & Pownceby (1993)[^cite-oneillpownceby1993], their Eq. 8a.
 
-At the 7 temperatures of Vallet & Carel Table 4, from 865 to 1000 K, the Hirschmann fit lies within 0.08 dex of all 3 sources.
+The 833 K of O'Neill & Pownceby (1993)[^cite-oneillpownceby1993] is the lower end of the temperature range of their Fe-FeO fit (Eq. 8a), not a stability limit. At the 7 temperatures of Vallet & Carel Table 4, from 865 to 1000 K, the Hirschmann fit lies within 0.08 dex of all 3 sources.
 
-The stable reference below the limit is iron with magnetite, the iron-magnetite (IM) buffer. At 700 K and below it lies at a lower $f_{\mathrm{O}_2}$ than the Hirschmann fit:
+The stable reference below the limit is iron with magnetite, the iron-magnetite (IM) buffer. The table gives how far the IM buffer lies below the Hirschmann fit at the same temperature:
 
 | $T$ (K) | IM of Frost (1991), Table 1 | IM from Fe$_3$O$_4$ of Chase (1998), [table Fe-032](https://janaf.nist.gov/tables/Fe-032.txt) |
 |---|---|---|
-| 700 | 0.18 dex lower | 0.30 dex lower |
-| 600 | 0.42 dex lower | 0.60 dex lower |
+| 700 | 0.18 dex | 0.30 dex |
+| 600 | 0.42 dex | 0.60 dex |
 
-Frost derives his IM fit from 2 other fits of his table. The second column uses $\log_{10} f_{\mathrm{O}_2}^\mathrm{IM} = -\tfrac{1}{2}\log_{10} K_f$, with $K_f$ the formation constant of Fe$_3$O$_4$ from 3 Fe and 2 O$_2$.
+Frost's IM line crosses the Hirschmann fit at 802 K, and between 802 and 838 K it lies up to 0.06 dex above the fit. Frost derives the IM line from the quartz-iron-fayalite (QIF) and fayalite-magnetite-quartz (FMQ) lines of his table, $\log_{10} K_\mathrm{IM} = \tfrac{1}{4}(\log_{10} K_\mathrm{FMQ} + 3 \log_{10} K_\mathrm{QIF})$ (Table 1, note 3, p. 5). The Chase column uses $\log_{10} f_{\mathrm{O}_2}^\mathrm{IM} = -\tfrac{1}{2}\log_{10} K_f$, with $K_f$ the formation constant of Fe$_3$O$_4$ from 3 Fe and 2 O$_2$.
 
-For example, $\Delta\mathrm{IW} = -2$ at 700 K gives $\log_{10} f_{\mathrm{O}_2} = -34.67$. Measured from IM, the same $f_{\mathrm{O}_2}$ is $-1.82$ dex (Frost) or $-1.70$ dex (Chase).
+For example, $\Delta\mathrm{IW} = -2$ at 700 K gives $\log_{10} f_{\mathrm{O}_2} = -34.67$. This is 1.82 dex below the IM buffer of Frost, or 1.70 dex below that of Chase.
 
-Where the buffer reaches these temperatures:
+### Where CALLIOPE evaluates the buffer below 1000 K
 
 - In PROTEUS the outgassing solve uses the larger of the magma temperature and `outgas.T_floor`, 700 K by default ([PROTEUS coupling](proteus_coupling.md)), so by default it reaches 700 K, below every value of the limit.
-- `hirschmann` returns its value below 1000 K without a warning. `sastre27_flags` sets bit 1, `FLAG_T_EXTRAPOLATED`, below 1000 K ([Limits and flags](#limits-and-flags)).
+- A solve evaluates `OxygenFugacity(fO2_model)(T, fO2_shift)`. For `hirschmann` and `sastre27` this is the 1 bar Hirschmann fit, with no warning and no flag below 1000 K.
+- A direct call `OxygenFugacity().sastre27(T, P_bar)` below 1000 K logs a warning, once per process, that the buffer is used outside its well-constrained range. `sastre27_flags` then returns flag value 1, `FLAG_T_EXTRAPOLATED` ([Limits and flags](#limits-and-flags)).
+
+**Where this is checked.** No test pins the IM values, the limit temperatures or the crossing at 802 K. They come from Frost (1991) Table 1 and JANAF table Fe-032. `test_flags_mark_each_limit` in `tests/test_iw_pressure.py` checks that `sastre27_flags` returns `FLAG_T_EXTRAPOLATED` at 700 K.
 
 ## The IW buffer above 100 GPa: `sastre27`
 
@@ -139,7 +141,7 @@ The widths are a smoothing choice, not physics; their effect on the buffer is ch
 The Hirschmann fit has a step where it changes from its fcc/bcc coefficients to its hcp coefficients (their Eq. 18). Below the anchor, `sastre27` equals `hirschmann` bit for bit, also through `OxygenFugacity.sastre27(T, P_bar)`, except near this step:
 
 - From 1000 K, `sastre27` blends the 2 coefficient sets over 2 GPa on each side of the boundary, so it has no step there. The blend changes the buffer by about 0.01 dex at most.
-- Below 1000 K the boundary is held at 19.9 GPa, and `sastre27` keeps the step of the fit. It is a rise that grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values carry the flag `FLAG_T_EXTRAPOLATED` (bit 1, see [Limits and flags](#limits-and-flags)).
+- Below 1000 K the boundary is held at 19.9 GPa, and `sastre27` keeps the step of the fit. It is a rise that grows as $T$ falls: 0.19 dex at 800 K, 0.45 dex at 600 K and 1.5 dex at 300 K. These values have flag value 1, `FLAG_T_EXTRAPOLATED` (see [Limits and flags](#limits-and-flags)).
 - Above 4300 K the boundary is held at 75 GPa, above the hot anchor, so that step does not reach `sastre27` ([Anchor and blends](#anchor-and-blends)).
 
 Between 3000 and about 3162 K the blend window covers the hot anchor, and every value above the anchor blend moves by up to 0.013 dex. [Validation](../Validation/oxygen_fugacity.md#continuity-and-monotonicity-of-sastre27) gives the tested bounds, including the step in $T$ of at most 0.0090 dex at 1000 K.
