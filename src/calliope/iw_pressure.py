@@ -150,7 +150,8 @@ def fe_volume(P, T, phase):
     """PALEOS Fe volume [cm3/mol] of `phase` ('solid' hcp or 'liquid') at P [GPa], T [K].
 
     Valid from 60 GPa, the lowest pressure of the table: below it the 60 GPa value is returned
-    without a warning. `sastre27` calls it only above its anchors (P > 66.509 GPa)."""
+    without a warning, and T is held to 300-30000 K the same way. `sastre27` calls it only above
+    its anchors, from `P_ANCHOR_HOT` up."""
     P, T = np.broadcast_arrays(np.asarray(P, dtype=float), np.asarray(T, dtype=float))
     spline = _fe_table()[phase]
     (p0, p1), (t0, t1) = spline.get_knots()[0][[0, -1]], spline.get_knots()[1][[0, -1]]
