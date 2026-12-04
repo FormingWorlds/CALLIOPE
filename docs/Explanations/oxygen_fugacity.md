@@ -112,6 +112,8 @@ The volumes come from 3 sources:
 
 The code has no FeO melting curve, so FeO also changes to liquid at the iron melting curve. Where the 2 curves differ, solid FeO with liquid iron would give a lower slope: by 7.5 % at 100 GPa, 6.8 % at 136 GPa and 4.9 % at 330 GPa, at the iron melting temperature.
 
+Between the hot anchor (66.509 GPa) and the gamma-epsilon-liquid triple point of iron (98.5 GPa, 3712 K, Anzellini et al. (2013)[^cite-anzellini2013]), stable solid iron below the melting curve is fcc in part of the field, but the term uses hcp iron, the only solid phase of the iron table. A 1 % larger solid iron volume where fcc is stable lowers `sastre27` by up to 0.026 dex, from 3000 K to the melting curve, and the offset carries to higher pressure. The volume step of iron at the fcc/hcp transition is not sourced here, so this is an estimate per percent of volume step, not a bound.
+
 Above the melting curve the term combines 2 references. The anchor value is the buffer of solid Fe and solid FeO (IW), but the slope above it uses the volumes of the liquids. The buffer of liquid Fe and liquid FeO, which Hirschmann (2022)[^cite-hirschmann2022] calls IW*, differs from IW by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
 
 ### Anchor and blends
