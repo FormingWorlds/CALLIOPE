@@ -114,9 +114,11 @@ The volumes come from 3 sources:
 
 The code has no FeO melting curve, so FeO also changes to liquid at the iron melting curve. Where the 2 curves differ, solid FeO with liquid iron would give a lower slope: by 7.5 % at 100 GPa, 6.8 % at 136 GPa and 4.9 % at 330 GPa, at the iron melting temperature.
 
-Near the hot anchor solid iron has 2 phases: fcc (gamma iron, cubic) and hcp (epsilon iron, hexagonal). They meet the liquid at the gamma-epsilon-liquid triple point, 98.5 GPa and 3712 K (Anzellini et al. (2013)[^cite-anzellini2013]). Between the hot anchor (66.509 GPa) and that point, stable solid iron below the melting curve is fcc above the fcc/hcp line of the PALEOS iron phase diagram, but the term uses hcp iron, the only solid phase of the iron table. A 1 % larger solid iron volume where fcc is stable lowers `sastre27` by up to 0.026 dex, from 3000 K to about 100 K above the melting curve (the melting blend), and the offset carries unchanged to higher pressure. The volume step of iron at the fcc/hcp transition is not sourced here, so this is a rate per percent of volume step, not a bound. No test pins it.
+Near the hot anchor solid iron has 2 phases: fcc (gamma iron, cubic) and hcp (epsilon iron, hexagonal). They meet the liquid at the gamma-epsilon-liquid triple point, 98.5 GPa and 3712 K (Anzellini et al. (2013)[^cite-anzellini2013]). Between the hot anchor (66.509 GPa) and that point, stable solid iron below the melting curve is fcc above the fcc/hcp line of the PALEOS iron phase diagram. The term uses hcp iron there, the only solid phase of the iron table. A 1 % larger solid iron volume where fcc is stable lowers `sastre27` by up to 0.026 dex. The shift acts from 3000 K to about 100 K above the melting curve, where the solid-to-liquid blend ends, and it stays the same at higher pressure. The volume step of iron at the fcc/hcp transition is not sourced here, so 0.026 dex is the effect per 1 % of volume step, not a bound.
 
 Above the melting curve the term combines 2 references. The anchor value is the buffer of solid Fe and solid FeO (IW), but the slope above it uses the volumes of the liquids. The buffer of liquid Fe and liquid FeO, which Hirschmann (2022)[^cite-hirschmann2022] calls IW*, differs from IW by -0.63 to +0.66 dex at 100 GPa between 3000 and 8428 K.
+
+**Where this is checked.** The FeO melting limit is a known limit of the [iron melting curve case](../Validation/oxygen_fugacity.md#iron-melting-curve). No test pins the fcc shift or the IW* difference.
 
 ### Anchor and blends
 
