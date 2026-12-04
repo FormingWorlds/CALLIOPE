@@ -286,6 +286,8 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **Why it matters.** It is the reason for the hot anchor ([explanation](../Explanations/oxygen_fugacity.md#anchor-and-blends)).
 
+**Known limit.** The Hirschmann fit is calibrated from 1000 to 3000 K. Above 3000 K its value at the hot anchor is an extrapolation in temperature: $\log_{10} f\mathrm{O_2}$ = 8.18 at 3200 K, 7.92 at 4000 K and 8.22 at 6000 K (in bar), and every value of `sastre27` above the anchor starts from it. These values carry the flag `FLAG_T_EXTRAPOLATED`. A comparison with an independent high-pressure IW buffer puts about 1 dex of their difference at 6000 K on this extrapolation. No test pins these values.
+
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the step at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step.svg#only-light){ width="80%" }
 ![The Hirschmann buffer from 50 to 150 GPa at 5 temperatures, with the step at its fcc/hcp boundary and the 2 anchor pressures](../assets/validation/iw_pressure_hirschmann_held_boundary_step_dark.svg#only-dark){ width="80%" }
 

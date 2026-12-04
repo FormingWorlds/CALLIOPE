@@ -147,7 +147,10 @@ def _fe_table():
 
 
 def fe_volume(P, T, phase):
-    """PALEOS Fe volume [cm3/mol] of `phase` ('solid' hcp or 'liquid') at P [GPa], T [K]."""
+    """PALEOS Fe volume [cm3/mol] of `phase` ('solid' hcp or 'liquid') at P [GPa], T [K].
+
+    Valid from 60 GPa, the lowest pressure of the table: below it the 60 GPa value is returned
+    without a warning. `sastre27` calls it only above its anchors (P > 66.509 GPa)."""
     P, T = np.broadcast_arrays(np.asarray(P, dtype=float), np.asarray(T, dtype=float))
     spline = _fe_table()[phase]
     (p0, p1), (t0, t1) = spline.get_knots()[0][[0, -1]], spline.get_knots()[1][[0, -1]]
@@ -165,7 +168,9 @@ def p_feo_b1_top(T):
 
 def volume_slope(P, T, dt_melt=DT_MELT):
     """2 (V_FeO - V_Fe) / (R T ln 10) [1/GPa], blended from solid to liquid across `dt_melt`
-    around the iron melting curve (a step at the curve when `dt_melt` is 0)."""
+    around the iron melting curve (a step at the curve when `dt_melt` is 0).
+
+    Valid from 60 GPa, as `fe_volume`; `sastre27` calls it only above its anchors."""
     T = np.asarray(T, dtype=float)
     dT = T - t_melt_fe(P)
     phi = smoothstep(dT / dt_melt + 0.5) if dt_melt > 0 else (dT > 0).astype(float)
