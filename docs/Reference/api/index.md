@@ -9,6 +9,8 @@ src/calliope/
 ├── __init__.py          # version string only
 ├── constants.py         # molar masses, element list, plotting colours
 ├── oxygen_fugacity.py   # OxygenFugacity (IW buffer parameterisations)
+├── iw_pressure.py       # sastre27 IW buffer above 100 GPa, sastre27_flags
+├── data/                # paleos_fe_volumes.npz (iron volume table of sastre27)
 ├── chemistry.py         # ModifiedKeq (six redox couples)
 ├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2}
 ├── solve.py             # equilibrium_atmosphere() and supporting functions
@@ -37,7 +39,8 @@ src/calliope/
 
 ### Oxygen fugacity
 
-- [`calliope.oxygen_fugacity`](calliope.oxygen_fugacity.md) - `OxygenFugacity` class with three model methods (`hirschmann` default, `fischer`, `oneill`). Returns $\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) + \Delta\mathrm{IW}$.
+- [`calliope.oxygen_fugacity`](calliope.oxygen_fugacity.md) - `OxygenFugacity` class with four model methods (`hirschmann` default, `fischer`, `oneill`, `sastre27`). Returns $\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) + \Delta\mathrm{IW}$.
+- [`calliope.iw_pressure`](calliope.iw_pressure.md) - the `sastre27` IW buffer above 100 GPa: the Fe-FeO volume term on the Hirschmann (2021) anchor, the PALEOS Fe and Komabayashi (2014) FeO volumes, the Anzellini et al. (2013) melting curve, and the flags of the limits a value passes.
 
 ### Metal and core split
 

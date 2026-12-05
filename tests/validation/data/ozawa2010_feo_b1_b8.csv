@@ -1,0 +1,22 @@
+# FeO structure observed by in situ X-ray diffraction in a laser-heated diamond-anvil cell, Ozawa et al. (2010), Phys. Earth Planet. Inter. 179, 157-163, https://doi.org/10.1016/j.pepi.2009.11.005, Table 1 (p. 159).
+# The 18 heated points of the 3 runs; the 300 K points (no structure given) are left out. P from the hcp-Fe equation of state; P_err is the value in brackets of the table.
+# The paper draws the B1/B8 boundary through these points with a Clapeyron slope of 63 +- 13 MPa/K from the triple point near 65 GPa and 1000 K (p. 161).
+P_GPa,P_err_GPa,T_K,structure
+200.8,2.2,2140,B8
+187.6,2.7,2510,B8
+199.5,3.1,2840,B8
+187.6,3.1,2840,B8
+202.6,2.8,2600,B8
+193.5,3.9,3400,B1
+205.6,3.4,3100,B8
+208.0,4.1,3490,B1
+183.0,3.2,2920,B1
+208.1,4.3,3600,B1
+203.8,3.8,3290,B1
+207.1,4.2,3560,B1
+207.2,4.6,3800,B1
+202.8,4.6,3800,B1
+189.8,3.2,2860,B8
+206.1,3.8,3270,B8
+187.6,4.6,2130,B8
+208.4,4.5,3730,B1

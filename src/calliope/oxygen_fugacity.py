@@ -13,7 +13,7 @@ log = logging.getLogger('fwl.' + __name__)
 DEFAULT_FO2_MODEL = 'hirschmann'
 
 # Names accepted for the IW buffer, one per OxygenFugacity model method.
-FO2_MODELS = ('hirschmann', 'fischer', 'oneill')
+FO2_MODELS = ('hirschmann', 'fischer', 'oneill', 'sastre27')
 
 # Hirschmann (2021, GCA 313, 74) Table 1. Each parameter is
 # m = m0 + m1*P + m2*P**2 + m3*P**3 + m4*P**0.5 with P in GPa, and
@@ -55,9 +55,8 @@ class OxygenFugacity:
     def __init__(self, model=DEFAULT_FO2_MODEL):
         if model not in FO2_MODELS:
             raise ValueError(f'Unknown IW buffer {model!r}; expected one of {FO2_MODELS}.')
-        self.callmodel = (
-            self._hirschmann_1bar if model == 'hirschmann' else getattr(self, model)
-        )
+        one_bar = model in ('hirschmann', 'sastre27')  # sastre27 equals hirschmann at 1 bar
+        self.callmodel = self._hirschmann_1bar if one_bar else getattr(self, model)
 
     def __call__(self, T, fO2_shift=0):
         """Return log10 fO2"""
@@ -119,3 +118,23 @@ class OxygenFugacity:
         T_b = np.clip(T, *_H21_FCC_HCP_T_RANGE)
         hcp = P > x0 + x1 * T_b + x2 * T_b**2
         return np.where(hcp, evaluate(_H21_HCP), evaluate(_H21_FCC_BCC))[()]
+
+    def sastre27(self, T, P_bar=1.0):
+        """Hirschmann (2021) IW extended above its 100 GPa limit with the Fe-FeO volume term.
+
+        Equal to `hirschmann` at the 1 bar reference and wherever P <= 66.509 GPa (and
+        P <= 100 GPa below 3000 K), except within 2 GPa of its fcc/hcp boundary at T >= 1000 K;
+        above, see `calliope.iw_pressure.sastre27`, which also
+        gives the flags (`sastre27_flags`) of the limits a value passes. P in bar.
+        """
+        from .iw_pressure import _as_float, _sastre27
+
+        T, P_bar = _as_float(T, P_bar)
+        return _sastre27(T, P_bar * _BAR_TO_GPA, self.hirschmann(T, P_bar))
+
+    def sastre27_flags(self, T, P_bar=1.0):
+        """Flag mask of `calliope.iw_pressure.sastre27_flags` with P in bar."""
+        from .iw_pressure import _as_float, _flags
+
+        T, P_bar = _as_float(T, P_bar)
+        return _flags(T, P_bar * _BAR_TO_GPA)

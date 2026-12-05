@@ -31,6 +31,7 @@ nav:
       - Core and mantle split: Tutorials/core_split.md
       - Reproducing the Earth fiducial: Tutorials/earth_fiducial.md
       - Mars-like atmosphere: Tutorials/mars_fiducial.md
+      - IW buffer at depth: Tutorials/iw_buffer_at_depth.md
 
   - Explanations:
       - Model overview: Explanations/model.md
@@ -67,6 +68,7 @@ nav:
           - Chemistry: Reference/api/calliope.chemistry.md
           - Solubility: Reference/api/calliope.solubility.md
           - Oxygen fugacity: Reference/api/calliope.oxygen_fugacity.md
+          - IW buffer above 100 GPa: Reference/api/calliope.iw_pressure.md
           - Structure: Reference/api/calliope.structure.md
           - Constants: Reference/api/calliope.constants.md
       - Metal reservoir and partition file: Reference/partition_file.md

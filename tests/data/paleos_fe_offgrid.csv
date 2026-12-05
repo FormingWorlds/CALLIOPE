@@ -1,0 +1,15 @@
+# PALEOS Fe molar volume [cm3/mol] (M = 55.845 g/mol) at off-grid points where sastre27 uses the phase, from PALEOS https://github.com/maraattia/PALEOS commit beca8146e28b51b7c03762ddfd0759d284ffef8a: iron_eos.get_iron_eos("solid-epsilon" or "liquid").density(P [Pa], T [K]).
+# Each point is the middle of its grid cell in log P and log T; each volume is PALEOS evaluated there, not an interpolation of the packaged table.
+# The packaged table fills 41 hcp cells by extrapolation (60 to 880 GPa, 13925 to 30000 K, at least 8419 K above the iron melting curve plus DT_MELT / 2, where sastre27 gives hcp no weight) and no liquid cell; the 4 x 4 spline support of every point here holds PALEOS solutions only.
+phase,P_GPa,T_K,V_cm3_mol
+solid,93.87782431797959,2043.8762071738831,5.188745441933047
+solid,261.175699114914,2778.356184386382,4.303820632143509
+solid,495.0668647482478,3776.7762353825,3.6898045500596677
+solid,938.4150263682184,1503.561700881818,3.0642970390298436
+solid,2966.9547443047754,5985.786944906638,2.1407210234819543
+solid,8254.308035105389,9486.832980505142,1.4757543062258025
+liquid,93.87782431797959,5133.984912485345,5.532172383962119
+liquid,296.8103114494979,8136.817737996093,4.429628073405393
+liquid,726.6119161125466,12895.98704124682,3.557938300196331
+liquid,2021.4931114416152,20438.762071738875,2.6322438472542906
+liquid,3831.804644088472,27783.561843863823,2.1671654193033834
