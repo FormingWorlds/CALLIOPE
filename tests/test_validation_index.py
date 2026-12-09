@@ -18,15 +18,12 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / 'docs' / 'Validation' / 'index.md'
 
-# Carry the marker of their module but check only the environment and the atmodeller API.
+# Tests that have the marker of their module but are not validation cases.
 NOT_A_CASE = {
-    f'tests/test_cross_code_consistency.py::{name}'
-    for name in (
-        'test_required_env_guards',
-        'test_atm_api_check_covers_each_name_used',
-        'test_atmodeller_without_2x_api_skips_or_fails',
-        'test_solve_atmodeller_names_each_unconverged_case',
-    )
+    'tests/test_cross_code_consistency.py::test_required_env_guards',
+    'tests/test_cross_code_consistency.py::test_atm_api_check_covers_each_name_used',
+    'tests/test_cross_code_consistency.py::test_atmodeller_without_2x_api_skips_or_fails',
+    'tests/test_cross_code_consistency.py::test_solve_atmodeller_names_each_unconverged_case',
 }
 
 

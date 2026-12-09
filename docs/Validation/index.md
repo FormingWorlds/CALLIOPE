@@ -59,7 +59,7 @@ pytest -m reference_pinned tests
 | [O and Si exchange](core_split_exchange.md#the-single-stage-of-siebert-et-al-2012) | Single stage of Siebert et al. (2012)[^cite-siebert2012], report case: no right answer against the Siebert values | `tests/test_core_split_exchange.py::test_closed_single_stage_against_siebert_2012_report_case` | Siebert et al. (2012)[^cite-siebert2012], pp. 195-196 | unit tier; plot pair |
 | [Structure](structure.md) | Earth core mass fraction | `tests/test_structure.py::test_calculate_mantle_mass_recovers_wang_2018_earth_core_fraction` | Wang et al. (2018)[^cite-wang2018] | unit tier; plot pair |
 
-The CI job of the pull requests runs the unit and smoke tiers. The nightly workflow runs all tiers, and its cross-code job installs atmodeller and runs `tests/test_cross_code_consistency.py`. That file also holds `test_required_env_guards`, which has the marker of the file but checks only the `CHEM_CROSS_CODE_REQUIRED` setting.
+The CI job of the pull requests runs the unit and smoke tiers. The nightly workflow runs all tiers, and its cross-code job installs atmodeller and runs `tests/test_cross_code_consistency.py`. That file also holds tests that have the marker of the file but are not validation cases: they check the `CHEM_CROSS_CODE_REQUIRED` setting, the check of the atmodeller API and the convergence check of the atmodeller solve. `NOT_A_CASE` in `tests/test_validation_index.py` lists them.
 
 ## Plots written by the tests
 

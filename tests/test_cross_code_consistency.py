@@ -106,8 +106,8 @@ pytestmark = [
     pytest.mark.timeout(180),
 ]
 
-# NASA Glenn 9-coefficient reference log10(K_p) values from atmodeller 1.0.2
-# across T in {1500, 2000, 2500, 3000} K (rounded to 6 decimal places).
+# log10(K_p) from the NASA Glenn 9-coefficient fits (McBride, Zehe & Gordon 2002,
+# NASA/TP-2002-211556) at T in {1500, 2000, 2500, 3000} K, rounded to 6 decimal places.
 NASA_GLENN_LOG10_K_REF: dict[float, dict[str, float]] = {
     1500.0: {
         'janaf_H2': -5.723739,
@@ -1822,8 +1822,9 @@ def test_calliope_vs_atmodeller_72_case_gas_only_grid(
                 f'{cid} reconstructed {el} mass mismatch'
             )
 
-        # Measured relative O residuals (12 authO cases): CALLIOPE <= 1.17e-10 (rtol=1e-5),
-        # atmodeller <= 4.52e-11 (atol=1e-6); 1e-9 gives 8.5x/22x margins (<= 2.7e-5 dex fO2).
+        # Measured relative O residuals (12 authO cases): CALLIOPE <= 5.6e-10 (authO_low_T1500),
+        # atmodeller <= 5.1e-15. The 1e-9 bound holds for this bit pattern of g; a g 3 ulp lower
+        # gives 3.6e-9 for CALLIOPE.
         cal_o_tgt = float(case['cal_targets']['O'])
         cal_o_rel = abs(rec_masses['O'] - cal_o_tgt) / cal_o_tgt
         assert cal_o_rel <= 1.0e-9, (
