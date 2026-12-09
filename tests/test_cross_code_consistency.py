@@ -79,16 +79,17 @@ _check_cross_code_required_env('atmodeller')
 _check_cross_code_required_env('molmass')
 atmodeller = pytest.importorskip('atmodeller')
 molmass = pytest.importorskip('molmass')
-from atmodeller import (  # noqa: E402
-    ChemicalSpecies,
-    EquilibriumModel,
-    Parameters,
-    SolverParameters,
-)
-from atmodeller.jax_utils import as_j64  # noqa: E402
-from atmodeller.output import Output  # noqa: E402
-from atmodeller.parameters import FixedActivityConstraint  # noqa: E402
-from atmodeller.state import Planet  # noqa: E402
+_ATM_API = ('ChemicalSpecies', 'EquilibriumModel', 'FixedActivityConstraint', 'Output')
+_ATM_MISSING = [
+    n
+    for n in (*_ATM_API, 'Parameters', 'Planet', 'SolverParameters')
+    if not hasattr(atmodeller, n)
+]
+if _ATM_MISSING:
+    _msg = f'the cross-code test needs the atmodeller 2.x API, missing {_ATM_MISSING}'
+    if os.environ.get('CHEM_CROSS_CODE_REQUIRED') == '1':
+        pytest.fail(_msg, pytrace=False)
+    pytest.skip(_msg, allow_module_level=True)
 from molmass import Formula  # noqa: E402
 
 pytestmark = [
@@ -1215,6 +1216,29 @@ def _leaf(table: dict[str, Any], key: str, idx: int) -> float:
     return float(np.ravel(table[key])[idx])
 
 
+def _solve_atmodeller(species, cases, elements, planet, label, activity_constraints=None):
+    """Solve the cases as one atmodeller batch, assert convergence, return ``to_dict()``."""
+    out = atmodeller.EquilibriumModel(
+        atmodeller.Parameters(
+            atmodeller.Planet.from_species(
+                species, temperature=np.array([c['T_K'] for c in cases]), **planet
+            ),
+            activity_constraints=activity_constraints,
+            mass_constraints={
+                el: np.array([c['atm_targets'][el] for c in cases]) for el in elements
+            },
+            solver_parameters=atmodeller.SolverParameters(
+                atol=1.0e-6, rtol=1.0e-4, max_steps=1024, max_starts=10
+            ),
+        )
+    ).solve_with_default()
+    assert isinstance(out, atmodeller.Output)
+    ok = np.asarray(out.checked_solution.success, dtype=bool)
+    failed = [cases[i]['case_id'] for i in np.where(~ok)[0]]
+    assert np.all(ok), f'atmodeller {label} solve failed on {failed}'
+    return out.to_dict()
+
+
 def _guarded_log10_ratio(p1: float, p2: float) -> float:
     """Return log10(p1 / p2), or nan if either pressure is non-positive."""
     if p1 <= 0.0 or p2 <= 0.0:
@@ -1304,7 +1328,8 @@ def test_atmodeller_without_2x_api_skips_or_fails(tmp_path, required):
         timeout=120,
     )
     assert '2.x API' in run.stdout, run.stdout[-2000:]
-    assert (run.returncode == 0) == (required == ''), run.stdout[-2000:]
+    # Exit 5: the module skips, so no test is collected; exit 2: collection fails.
+    assert run.returncode == (2 if required else 5), run.stdout[-2000:]
 
 
 def test_calliope_equilibrium_constants_and_reaction_quotients_vs_nasa_glenn(
@@ -1534,16 +1559,13 @@ def test_calliope_vs_atmodeller_72_case_gas_only_grid(
             )
 
     species_names = ('H2O', 'H2', 'O2', 'CO2', 'CO', 'CH4', 'N2', 'H3N', 'S2', 'O2S', 'H2S')
-    gas_species = tuple(ChemicalSpecies.create_gas(sp) for sp in species_names)
+    gas_species = tuple(atmodeller.ChemicalSpecies.create_gas(sp) for sp in species_names)
     sp_map = {sp.name: sp for sp in gas_species}
 
-    # Verify NASA_GLENN_LOG10_K_REF matches atmodeller's live get_gibbs_over_RT polynomials.
+    # Verify NASA_GLENN_LOG10_K_REF against atmodeller's live standard_gibbs_over_RT.
     ln10 = math.log(10.0)
     for t_k, ref_dict in NASA_GLENN_LOG10_K_REF.items():
-        g = {
-            name: float(np.squeeze(sp.standard_gibbs_over_RT(as_j64(t_k), as_j64(1.0))))
-            for name, sp in sp_map.items()
-        }
+        g = {name: float(sp.standard_gibbs_over_RT(t_k, 1.0)) for name, sp in sp_map.items()}
         assert -(g['H2_g'] + 0.5 * g['O2_g'] - g['H2O_g']) / ln10 == pytest.approx(
             ref_dict['janaf_H2'], rel=0.0, abs=1.0e-6
         )
@@ -1562,76 +1584,39 @@ def test_calliope_vs_atmodeller_72_case_gas_only_grid(
             ref_dict['janaf_H2S'], rel=0.0, abs=1.0e-6
         )
 
-    solver_params = SolverParameters(atol=1.0e-6, rtol=1.0e-4, max_steps=1024, max_starts=10)
     fo2_fischer = OxygenFugacity('fischer')
 
-    # CALLIOPE takes g = G M / R^2 as a Python float, not the solved atmodeller g, which can differ
-    # in the last bits: with g 3 ulp lower, a CALLIOPE authoritative-O O residual reaches 3.6e-9.
+    # CALLIOPE takes g = G M / R^2 as a Python float, not the solved atmodeller g, which
+    # can differ in the last bits: with g 3 ulp lower, a CALLIOPE authoritative-O O
+    # residual reaches 3.6e-9.
     g_surf = gravitational_constant * m_earth / r_earth**2
-    n_buf = len(buffered_cases)
-    planet_buf = Planet.from_species(
-        gas_species,
-        planet_mass=np.full(n_buf, m_earth),
-        core_mass_fraction=np.full(n_buf, cmf),
-        mantle_melt_fraction=np.zeros(n_buf),
-        surface_radius=np.full(n_buf, r_earth),
-        temperature=np.array([c['T_K'] for c in buffered_cases]),
-    )
+    planet = {
+        'planet_mass': m_earth,
+        'core_mass_fraction': cmf,
+        'mantle_melt_fraction': 0.0,
+        'surface_radius': r_earth,
+    }
     f_o2_arr = np.array(
         [float(10.0 ** fo2_fischer(c['T_K'], c['fO2_shift_IW'])) for c in buffered_cases]
     )
-    mdl_buf = EquilibriumModel(
-        Parameters(
-            planet_buf,
-            activity_constraints={'O2_g': FixedActivityConstraint(f_o2_arr)},
-            mass_constraints={
-                el: np.array([c['atm_targets'][el] for c in buffered_cases])
-                for el in ('H', 'C', 'N', 'S')
-            },
-            solver_parameters=solver_params,
-        )
-    )
-    out_buf = mdl_buf.solve_with_default()
-    assert isinstance(out_buf, Output)
-    buf_success = np.asarray(out_buf.checked_solution.success, dtype=bool)
-    buf_failed = [buffered_cases[i]['case_id'] for i in np.where(~buf_success)[0]]
-    assert np.all(buf_success), f'atmodeller buffered solve failed on {buf_failed}'
-    dict_buf = out_buf.to_dict()
-    pp_buf = dict_buf['gas']['species']['partial_pressure']
-    ptot_buf = np.ravel(np.asarray(dict_buf['gas']['phase']['pressure']))
-    g_atm = float(np.ravel(np.asarray(dict_buf['state']['surface_gravity']))[0])
-    assert math.isclose(g_atm, g_surf, rel_tol=1.0e-12)
-
-    # Solve 12 authoritative-O cases in atmodeller and assert per-case solver convergence.
-    n_auth = len(autho_cases)
-    planet_auth = Planet.from_species(
+    dict_buf = _solve_atmodeller(
         gas_species,
-        planet_mass=np.full(n_auth, m_earth),
-        core_mass_fraction=np.full(n_auth, cmf),
-        mantle_melt_fraction=np.zeros(n_auth),
-        surface_radius=np.full(n_auth, r_earth),
-        temperature=np.array([c['T_K'] for c in autho_cases]),
+        buffered_cases,
+        ('H', 'C', 'N', 'S'),
+        planet,
+        'buffered',
+        {'O2_g': atmodeller.FixedActivityConstraint(f_o2_arr)},
     )
-    mdl_auth = EquilibriumModel(
-        Parameters(
-            planet_auth,
-            activity_constraints=None,
-            mass_constraints={
-                el: np.array([c['atm_targets'][el] for c in autho_cases])
-                for el in ('H', 'C', 'N', 'S', 'O')
-            },
-            solver_parameters=solver_params,
-        )
+    dict_auth = _solve_atmodeller(
+        gas_species, autho_cases, ('H', 'C', 'N', 'S', 'O'), planet, 'authO'
     )
-    out_auth = mdl_auth.solve_with_default()
-    assert isinstance(out_auth, Output)
-    auth_success = np.asarray(out_auth.checked_solution.success, dtype=bool)
-    auth_failed = [autho_cases[i]['case_id'] for i in np.where(~auth_success)[0]]
-    assert np.all(auth_success), f'atmodeller authO solve failed on {auth_failed}'
-    dict_auth = out_auth.to_dict()
+    for d in (dict_buf, dict_auth):
+        assert np.allclose(d['state']['surface_gravity'], g_surf, rtol=1.0e-12, atol=0.0)
+    pp_buf = dict_buf['gas']['species']['partial_pressure']
+    ptot_buf = np.ravel(dict_buf['gas']['phase']['pressure'])
     pp_auth = dict_auth['gas']['species']['partial_pressure']
     moles_auth = dict_auth['gas']['species']['number_moles']
-    ptot_auth = np.ravel(np.asarray(dict_auth['gas']['phase']['pressure']))
+    ptot_auth = np.ravel(dict_auth['gas']['phase']['pressure'])
 
     checked: list[tuple[float, float, float]] = []
 
