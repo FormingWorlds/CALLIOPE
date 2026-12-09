@@ -177,7 +177,7 @@ A box "Test details" ends each case.
 - after a solve with gas only (no melt), $\log_{10} Q$ of each reaction, for example $Q = p_\mathrm{H_2}\, p_\mathrm{O_2}^{0.5} / p_\mathrm{H_2O}$, against $\log_{10}$ of the code's $K$ per mole of product, to a relative 1e-12;
 - the offset of $\log_{10} Q$ from $\log_{10} K_\mathrm{NASA}$, the NASA Glenn value per mole of product. Each offset must lie within 0.002 dex of a stored offset.
 
-**How we know the right answer.** NASA Glenn data[^cite-mcbride2002] are polynomial fits of the thermodynamic properties of each species, with 9 coefficients per temperature interval; the test holds their $\log_{10} K$ values, taken from atmodeller 1.0.2. CALLIOPE uses its own JANAF and Schaefer fits, which give a different $\log_{10} K$ than the NASA Glenn fits. So the expected offsets are not zero: they are stored values, a regression snapshot. The largest stored offset is that of CH$_4$, 0.100 dex at 2000 K. The checks of $\log_{10} Q$ against the code's own $K$, in contrast, are exact identities of the solve.
+**How we know the right answer.** NASA Glenn data[^cite-mcbride2002] are polynomial fits of the thermodynamic properties of each species, with 9 coefficients per temperature interval; the test holds their $\log_{10} K$ values, rounded to 6 decimal places. The 72-case cross-code test, `test_calliope_vs_atmodeller_72_case_gas_only_grid`, computes the same values from the Gibbs energies of the installed atmodeller and checks that they agree within 1e-6 in $\log_{10} K$. CALLIOPE uses its own JANAF and Schaefer fits, which give a different $\log_{10} K$ than the NASA Glenn fits. So the expected offsets are not zero: they are stored values, a regression snapshot. The largest stored offset is that of CH$_4$, 0.100 dex at 2000 K. The checks of $\log_{10} Q$ against the code's own $K$, in contrast, are exact identities of the solve.
 
 **Why it matters.** This case covers `janaf_CO`, `janaf_SO2` and `schaefer_CH4`, which no other case on this page checks, and it records how far the chemistry of CALLIOPE lies from the data that atmodeller uses.
 
@@ -189,7 +189,7 @@ A box "Test details" ends each case.
 **Known limit.** The offsets from NASA Glenn are a regression snapshot: the case fails if an offset moves, but it does not say which data set is right. `schaefer_C` has no case. `schaefer_H` appears only in the first case, as the alternative constant that $G_\mathrm{eq}$ must differ from. The test does not call atmodeller. It sits in the cross-code test file, which is skipped without atmodeller, so it runs in the nightly cross-code job.
 
 ??? info "Test details"
-    - Reference: NASA Glenn thermodynamic data[^cite-mcbride2002] (cross-code check, values from atmodeller 1.0.2).
+    - Reference: NASA Glenn thermodynamic data[^cite-mcbride2002] (cross-code check; the stored values agree with atmodeller within 1e-6 in $\log_{10} K$, checked in the 72-case test).
     - Tolerance: exact O$_2$ factor; relative 1e-12 for $G_\mathrm{eq}$, the shift ratio and $\log_{10} Q$; offset from NASA Glenn within 0.002 dex of the stored offset.
     - Test id: `tests/test_cross_code_consistency.py::test_calliope_equilibrium_constants_and_reaction_quotients_vs_nasa_glenn`
     - Command: `pytest tests/test_cross_code_consistency.py -k nasa_glenn` (integration tier; skips without atmodeller)

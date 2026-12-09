@@ -18,8 +18,13 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / 'docs' / 'Validation' / 'index.md'
 
-# Carries the marker of its module but checks only an environment setting.
-NOT_A_CASE = {'tests/test_cross_code_consistency.py::test_required_env_guards'}
+# Tests that have the marker of their module but are not validation cases.
+NOT_A_CASE = {
+    'tests/test_cross_code_consistency.py::test_required_env_guards',
+    'tests/test_cross_code_consistency.py::test_atm_api_check_covers_each_name_used',
+    'tests/test_cross_code_consistency.py::test_atmodeller_without_2x_api_skips_or_fails',
+    'tests/test_cross_code_consistency.py::test_solve_atmodeller_names_each_unconverged_case',
+}
 
 
 def _pinned(nodes) -> bool:
