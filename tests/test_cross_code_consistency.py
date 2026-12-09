@@ -43,6 +43,8 @@ import importlib
 import logging
 import math
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -1274,6 +1276,35 @@ def test_required_env_guards(monkeypatch):
         _check_cross_code_required_env('_nonexistent_cross_code_module_r62')
     monkeypatch.setenv('CHEM_CROSS_CODE_REQUIRED', '0')
     _check_cross_code_required_env('_nonexistent_cross_code_module_r62')
+
+
+@pytest.mark.parametrize('required', ['', '1'], ids=['optional', 'required'])
+def test_atmodeller_without_2x_api_skips_or_fails(tmp_path, required):
+    """An atmodeller without the 2.x API skips this module, or fails it when required."""
+    (tmp_path / 'atmodeller').mkdir()
+    (tmp_path / 'atmodeller' / '__init__.py').write_text('SpeciesNetwork = object\n')
+    env = {**os.environ, 'CHEM_CROSS_CODE_REQUIRED': required}
+    env['PYTHONPATH'] = os.pathsep.join(filter(None, [str(tmp_path), env.get('PYTHONPATH')]))
+    run = subprocess.run(
+        [
+            sys.executable,
+            '-m',
+            'pytest',
+            __file__,
+            '-rs',
+            '-p',
+            'no:cacheprovider',
+            '-o',
+            'addopts=',
+        ],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert '2.x API' in run.stdout, run.stdout[-2000:]
+    assert (run.returncode == 0) == (required == ''), run.stdout[-2000:]
 
 
 def test_calliope_equilibrium_constants_and_reaction_quotients_vs_nasa_glenn(
