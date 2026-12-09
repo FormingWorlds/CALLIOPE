@@ -39,6 +39,7 @@ Verifies:
 
 from __future__ import annotations
 
+import ast
 import importlib
 import logging
 import math
@@ -1337,24 +1338,19 @@ def test_required_env_guards(monkeypatch):
     _check_cross_code_required_env('_nonexistent_cross_code_module_r62')
 
 
-# The atmodeller 2.x names the tests below call, typed apart from _ATM_API.
-ATM_API_USED = (
-    'ChemicalSpecies',
-    'EquilibriumModel',
-    'FixedActivityConstraint',
-    'Output',
-    'Parameters',
-    'Planet',
-    'SolverParameters',
-)
-
-
-@pytest.mark.parametrize('name', ATM_API_USED)
-def test_missing_atm_api_names_each_name(name):
-    """The 2.x API check reports each name the test uses when only that name is absent."""
-    stub = types.SimpleNamespace(**{n: object for n in ATM_API_USED if n != name})
-    assert _missing_atm_api(stub) == [name]
-    assert _missing_atm_api(atmodeller) == []
+def test_atm_api_check_covers_each_name_used():
+    """The 2.x API check lists every atmodeller name this module uses and reports each one."""
+    used = {
+        n.attr
+        for n in ast.walk(ast.parse(Path(__file__).read_text(encoding='utf-8')))
+        if isinstance(n, ast.Attribute)
+        and isinstance(n.value, ast.Name)
+        and n.value.id == 'atmodeller'
+    }
+    assert used == set(_ATM_API)
+    for name in sorted(used):
+        stub = types.SimpleNamespace(**{n: object for n in used if n != name})
+        assert _missing_atm_api(stub) == [name]
 
 
 @pytest.mark.parametrize('required', [None, '1'], ids=['optional', 'required'])
@@ -1362,17 +1358,15 @@ def test_atmodeller_without_2x_api_skips_or_fails(tmp_path, required):
     """An atmodeller without the 2.x API skips this module, or fails it when required."""
     (tmp_path / 'atmodeller').mkdir()
     (tmp_path / 'atmodeller' / '__init__.py').write_text('SpeciesNetwork = object\n')
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ('CHEM_CROSS_CODE_REQUIRED', 'PYTEST_ADDOPTS')
-    }
+    env = dict(os.environ)
+    env.pop('PYTEST_ADDOPTS', None)
+    env.pop('CHEM_CROSS_CODE_REQUIRED', None)
     if required:
         env['CHEM_CROSS_CODE_REQUIRED'] = required
     env['PYTHONPATH'] = os.pathsep.join(filter(None, [str(tmp_path), env.get('PYTHONPATH')]))
-    cmd = [sys.executable, '-m', 'pytest', __file__, '--collect-only', '-rs', '-o', 'addopts=']
     run = subprocess.run(
-        [*cmd, '-p', 'no:cacheprovider'],
+        [sys.executable, '-m', 'pytest', __file__, '--collect-only', '-rs']
+        + ['-o', 'addopts=', '-p', 'no:cacheprovider'],
         env=env,
         cwd=tmp_path,
         capture_output=True,
