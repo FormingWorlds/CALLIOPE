@@ -25,6 +25,7 @@ NOT_A_CASE = {
         'test_required_env_guards',
         'test_atm_api_check_covers_each_name_used',
         'test_atmodeller_without_2x_api_skips_or_fails',
+        'test_solve_atmodeller_names_each_unconverged_case',
     )
 }
 

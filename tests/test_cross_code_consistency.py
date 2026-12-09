@@ -1378,6 +1378,37 @@ def test_atmodeller_without_2x_api_skips_or_fails(tmp_path, required):
     assert run.returncode == (2 if required else 5), run.stdout[-2000:]
 
 
+def test_solve_atmodeller_names_each_unconverged_case(monkeypatch):
+    """The batch solve returns the output of a converged batch and fails on an unconverged case."""
+
+    class _Out:
+        def __init__(self, success):
+            self.checked_solution = types.SimpleNamespace(success=np.array(success))
+
+        def to_dict(self):
+            return {'batch': 'out'}
+
+    cases = [
+        {'T_K': 1500.0, 'atm_targets': {'O': 1.0}, 'case_id': c} for c in ('c0', 'c1', 'c2')
+    ]
+    for success, failed in (([True] * 3, None), ([True, False, True], 'c1')):
+        stub = types.SimpleNamespace(
+            Output=_Out,
+            EquilibriumModel=lambda _p, s=success: types.SimpleNamespace(
+                solve_with_default=lambda: _Out(s)
+            ),
+            Parameters=lambda *a, **k: None,
+            Planet=types.SimpleNamespace(from_species=lambda *a, **k: None),
+            SolverParameters=lambda **k: None,
+        )
+        monkeypatch.setitem(globals(), 'atmodeller', stub)
+        if failed is None:
+            assert _solve_atmodeller((), cases, ('O',), {}, 'stub') == {'batch': 'out'}
+        else:
+            with pytest.raises(AssertionError, match=rf"stub solve failed on \['{failed}'\]"):
+                _solve_atmodeller((), cases, ('O',), {}, 'stub')
+
+
 def test_calliope_equilibrium_constants_and_reaction_quotients_vs_nasa_glenn(
     record_property, validation_plot
 ):
