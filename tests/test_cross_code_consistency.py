@@ -45,6 +45,7 @@ import math
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -79,12 +80,18 @@ _check_cross_code_required_env('atmodeller')
 _check_cross_code_required_env('molmass')
 atmodeller = pytest.importorskip('atmodeller')
 molmass = pytest.importorskip('molmass')
-_ATM_API = ('ChemicalSpecies', 'EquilibriumModel', 'FixedActivityConstraint', 'Output')
-_ATM_MISSING = [
-    n
-    for n in (*_ATM_API, 'Parameters', 'Planet', 'SolverParameters')
-    if not hasattr(atmodeller, n)
-]
+_ATM_API = (
+    'ChemicalSpecies EquilibriumModel FixedActivityConstraint Output '
+    'Parameters Planet SolverParameters'
+).split()
+
+
+def _missing_atm_api(module: Any) -> list[str]:
+    """Return the atmodeller 2.x names this module uses that ``module`` lacks."""
+    return [n for n in _ATM_API if not hasattr(module, n)]
+
+
+_ATM_MISSING = _missing_atm_api(atmodeller)
 if _ATM_MISSING:
     _msg = f'the cross-code test needs the atmodeller 2.x API, missing {_ATM_MISSING}'
     if os.environ.get('CHEM_CROSS_CODE_REQUIRED') == '1':
@@ -1216,8 +1223,36 @@ def _leaf(table: dict[str, Any], key: str, idx: int) -> float:
     return float(np.ravel(table[key])[idx])
 
 
-def _solve_atmodeller(species, cases, elements, planet, label, activity_constraints=None):
-    """Solve the cases as one atmodeller batch, assert convergence, return ``to_dict()``."""
+def _solve_atmodeller(
+    species: tuple[Any, ...],
+    cases: list[dict[str, Any]],
+    elements: tuple[str, ...],
+    planet: dict[str, float],
+    label: str,
+    activity_constraints: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Solve the cases as one atmodeller batch and assert that every case converged.
+
+    Parameters
+    ----------
+    species : tuple
+        atmodeller gas species of the network.
+    cases : list of dict
+        Cases with ``T_K`` [K], ``atm_targets`` (element mass [kg]) and ``case_id``.
+    elements : tuple of str
+        Elements whose mass in ``atm_targets`` constrains the solve.
+    planet : dict
+        Scalar ``Planet.from_species`` inputs, broadcast over the cases.
+    label : str
+        Name of the batch in the failure message.
+    activity_constraints : dict, optional
+        atmodeller activity constraints, for example a fixed O2 fugacity [bar].
+
+    Returns
+    -------
+    dict
+        ``Output.to_dict()`` of the batch; leaves are indexed by case.
+    """
     out = atmodeller.EquilibriumModel(
         atmodeller.Parameters(
             atmodeller.Planet.from_species(
@@ -1302,25 +1337,42 @@ def test_required_env_guards(monkeypatch):
     _check_cross_code_required_env('_nonexistent_cross_code_module_r62')
 
 
-@pytest.mark.parametrize('required', ['', '1'], ids=['optional', 'required'])
+# The atmodeller 2.x names the tests below call, typed apart from _ATM_API.
+ATM_API_USED = (
+    'ChemicalSpecies',
+    'EquilibriumModel',
+    'FixedActivityConstraint',
+    'Output',
+    'Parameters',
+    'Planet',
+    'SolverParameters',
+)
+
+
+@pytest.mark.parametrize('name', ATM_API_USED)
+def test_missing_atm_api_names_each_name(name):
+    """The 2.x API check reports each name the test uses when only that name is absent."""
+    stub = types.SimpleNamespace(**{n: object for n in ATM_API_USED if n != name})
+    assert _missing_atm_api(stub) == [name]
+    assert _missing_atm_api(atmodeller) == []
+
+
+@pytest.mark.parametrize('required', [None, '1'], ids=['optional', 'required'])
 def test_atmodeller_without_2x_api_skips_or_fails(tmp_path, required):
     """An atmodeller without the 2.x API skips this module, or fails it when required."""
     (tmp_path / 'atmodeller').mkdir()
     (tmp_path / 'atmodeller' / '__init__.py').write_text('SpeciesNetwork = object\n')
-    env = {**os.environ, 'CHEM_CROSS_CODE_REQUIRED': required}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ('CHEM_CROSS_CODE_REQUIRED', 'PYTEST_ADDOPTS')
+    }
+    if required:
+        env['CHEM_CROSS_CODE_REQUIRED'] = required
     env['PYTHONPATH'] = os.pathsep.join(filter(None, [str(tmp_path), env.get('PYTHONPATH')]))
+    cmd = [sys.executable, '-m', 'pytest', __file__, '--collect-only', '-rs', '-o', 'addopts=']
     run = subprocess.run(
-        [
-            sys.executable,
-            '-m',
-            'pytest',
-            __file__,
-            '-rs',
-            '-p',
-            'no:cacheprovider',
-            '-o',
-            'addopts=',
-        ],
+        [*cmd, '-p', 'no:cacheprovider'],
         env=env,
         cwd=tmp_path,
         capture_output=True,
@@ -1586,9 +1638,8 @@ def test_calliope_vs_atmodeller_72_case_gas_only_grid(
 
     fo2_fischer = OxygenFugacity('fischer')
 
-    # CALLIOPE takes g = G M / R^2 as a Python float, not the solved atmodeller g, which
-    # can differ in the last bits: with g 3 ulp lower, a CALLIOPE authoritative-O O
-    # residual reaches 3.6e-9.
+    # CALLIOPE takes g = G M / R^2 as a float, not the solved atmodeller g (last bits can
+    # differ; g 3 ulp lower takes a CALLIOPE authoritative-O O residual to 3.6e-9).
     g_surf = gravitational_constant * m_earth / r_earth**2
     planet = {
         'planet_mass': m_earth,
@@ -1610,8 +1661,10 @@ def test_calliope_vs_atmodeller_72_case_gas_only_grid(
     dict_auth = _solve_atmodeller(
         gas_species, autho_cases, ('H', 'C', 'N', 'S', 'O'), planet, 'authO'
     )
-    for d in (dict_buf, dict_auth):
-        assert np.allclose(d['state']['surface_gravity'], g_surf, rtol=1.0e-12, atol=0.0)
+    for d, cases in ((dict_buf, buffered_cases), (dict_auth, autho_cases)):
+        g_atm = np.asarray(d['state']['surface_gravity'])
+        assert g_atm.shape == (len(cases),)
+        assert np.allclose(g_atm, g_surf, rtol=1.0e-12, atol=0.0)
     pp_buf = dict_buf['gas']['species']['partial_pressure']
     ptot_buf = np.ravel(dict_buf['gas']['phase']['pressure'])
     pp_auth = dict_auth['gas']['species']['partial_pressure']
