@@ -374,6 +374,108 @@ def test_guess_without_offset_at_oxidised_root_converges(monkeypatch):
     )
 
 
+def test_search_start_goes_to_fsolve_with_opt_solver(monkeypatch):
+    """opt_solver=True (the default) alternates fsolve and trust-constr for random draws; the
+    attempt from the search start uses fsolve, so trust-constr never starts there, and the
+    result is the root of the cold start within its bound."""
+    target = _targets(0.1)
+    seed = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    real, starts = calsolve._warm_start_authoritative_O, []
+    monkeypatch.setattr(
+        calsolve,
+        '_warm_start_authoritative_O',
+        lambda *a: starts.append(real(*a)) or starts[-1],
+    )
+    real_min, tc = calsolve.opt.minimize, []
+
+    def spy(fun, x0, *args, **kwargs):
+        if fun is calsolve.obj_authoritative_O:
+            tc.append(tuple(np.asarray(x0, dtype=float)))
+        return real_min(fun, x0, *args, **kwargs)
+
+    monkeypatch.setattr(calsolve.opt, 'minimize', spy)
+    out = _solve_or_fail(
+        dict(target),
+        _ddict(),
+        fO2_hint=2.0,
+        p_guess={s: 1.0 for s in ('H2O', 'CO2', 'N2', 'S2')},
+        random_seed=42,
+        **{**SOLVE_KW, 'opt_solver': True, 'nguess': 3},
+    )
+    assert len(starts) == 1
+    assert tuple(np.asarray(starts[0], dtype=float)) not in tc
+    assert out['fO2_shift_derived'] == pytest.approx(
+        seed['fO2_shift_derived'], abs=seed['fO2_shift_uncertainty']
+    )
+
+
+def test_raising_residual_at_the_search_start_is_a_failed_attempt(monkeypatch):
+    """A residual that raises at the search start rejects that start like a failed attempt:
+    the solve ends with its own RuntimeError, not with the error of the residual."""
+    monkeypatch.setattr(
+        calsolve, '_warm_start_authoritative_O', lambda *a: (1.0, 1.0, 1.0, 1.0, 2.0)
+    )
+
+    def broken(*args, **kwargs):
+        raise ZeroDivisionError('residual at a degenerate state')
+
+    monkeypatch.setattr(calsolve, 'func_authoritative_O', broken)
+    try:
+        equilibrium_atmosphere_authoritative_O(
+            dict(_targets(0.1)),
+            _ddict(),
+            fO2_hint=2.0,
+            random_seed=42,
+            **{**SOLVE_KW, 'nguess': 2},
+        )
+        err = None
+    except Exception as exc:
+        err = exc
+    assert type(err) is RuntimeError, repr(err)
+    assert 'authoritative-O mode' in str(err)
+
+
+def test_overflow_in_the_search_falls_back_to_random_draws(monkeypatch, caplog):
+    """An OverflowError of the search is logged like the other numerical errors, and the
+    random draws converge."""
+
+    def overflow(*args):
+        raise OverflowError('secant point overflows')
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', overflow)
+    target = _targets(1.0)
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope'):
+        out = _solve_or_fail(
+            dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+        )
+    assert 'fO2 search for a consistent start failed' in caplog.text
+    assert np.all(_tol_ratio(out, target) <= 1.0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('zero', ['N', 'S'])
+def test_cold_start_with_a_zero_budget_converges(monkeypatch, zero):
+    """A zero N or S budget, a normal PROTEUS case, on the default path (the search first):
+    the solve closes every element, and the conditioning and its bound are finite."""
+    target = _targets(1.0)
+    if zero == 'S':  # the stoichiometric O of the S, as SO2, goes with it
+        target['O'] -= 2.0 * target['S'] / float(molar_mass['S']) * float(molar_mass['O'])
+    target[zero] = 0.0
+    real, searches = calsolve._warm_start_authoritative_O, []
+    monkeypatch.setattr(
+        calsolve, '_warm_start_authoritative_O', lambda *a: searches.append(a) or real(*a)
+    )
+    out = _solve_or_fail(
+        dict(target), _ddict(T=2000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    assert len(searches) == 1
+    assert np.all(_tol_ratio(out, target) <= 1.0)
+    assert np.isfinite(out['dlnO_dlog10fO2']) and out['dlnO_dlog10fO2'] > 0.0
+    assert np.isfinite(out['fO2_shift_uncertainty']) and out['fO2_shift_uncertainty'] > 0.0
+
+
 def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):
     """With nguess 1 a guess that fails raises at once; the search is not run for an attempt that never comes."""
     target = _targets(0.1)

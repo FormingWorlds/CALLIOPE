@@ -345,3 +345,43 @@ def test_conditioning_of_a_singular_system_is_nan(monkeypatch):
     slope, coupling = calsolve._o_budget_conditioning([30.0, 5.0, 1.0, 2.0, 1.5], {}, TARGET)
     assert np.isnan(slope)
     assert np.isnan(coupling)
+
+
+@pytest.mark.parametrize('rtol', [1e-5, 1e-8])
+def test_search_stop_follows_the_solver_tolerance(monkeypatch, rtol):
+    """A flat, curved g = 1.35e-5 x (1 + tanh(x) / 2), x = f - 10.1617, as at 1500 K with melt:
+    the start holds O to 1e-3 rtol, so it lies within 1e-3 rtol / 1.35e-5 dex of the root
+    (a fixed stop of 1e-6 in g leaves 0.058 dex here)."""
+    slope, root = 1.35e-5, 10.1617
+    calls = _mock_buffered(
+        monkeypatch, lambda f: slope * (f - root) * (1.0 + 0.5 * np.tanh(f - root))
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {'rtol': rtol}, None)
+    assert abs(x[4] - root) <= 1e-3 * rtol / slope
+    assert len(calls) < calsolve.WARM_START_MAX_SOLVES
+
+
+def test_noise_above_the_stop_ends_on_the_bracket_width(monkeypatch):
+    """g with 1e-9 of noise and rtol 1e-8: the stop 1e-11 lies below the noise; the bracket
+    narrows to WARM_START_BRACKET_DEX and the search returns the end with the smaller |g|."""
+
+    def g(f):
+        return 0.3 * (f - 8.97) + 1e-9 * np.sin(1e9 * f)
+
+    calls = _mock_buffered(monkeypatch, g)
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {'rtol': 1e-8}, None)
+    assert abs(g(x[4])) <= 2e-9
+    assert len(calls) < calsolve.WARM_START_MAX_SOLVES
+
+
+def test_failed_offset_is_not_solved_again_after_round_off(monkeypatch):
+    """The start 0.1 fails; the walk goes to 2.1 and steps back to (0.1 + 2) - 2, which is not 0.1
+    in binary: that offset is the stored failure, so 0.1 is solved once."""
+    calls = _mock_buffered(
+        monkeypatch,
+        lambda f: 0.3 * (f + 3.0),
+        bad=lambda f: 'raise' if abs(f - 0.1) < 1e-9 else False,
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 0.1, {}, None)
+    assert x[4] == pytest.approx(-3.0, abs=1e-6)
+    assert sum(abs(f - 0.1) < 1e-9 for f in calls) == 1
