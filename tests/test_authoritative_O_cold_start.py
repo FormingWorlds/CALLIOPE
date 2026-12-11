@@ -452,8 +452,12 @@ def test_overflow_in_an_attempt_is_a_failed_attempt(monkeypatch, site):
         raise OverflowError('residual overflows')
 
     monkeypatch.setattr(calsolve, 'func_authoritative_O', residual)
+    solve, attempts = calsolve.opt.fsolve, []
     if site != 'solver':
-        monkeypatch.setattr(calsolve.opt, 'fsolve', lambda *a, **k: (root.copy(), {}, 1, ''))
+        solve = lambda *a, **k: (root.copy(), {}, 1, '')  # noqa: E731
+    monkeypatch.setattr(
+        calsolve.opt, 'fsolve', lambda *a, **k: attempts.append(1) or solve(*a, **k)
+    )
     try:
         equilibrium_atmosphere_authoritative_O(
             dict(_targets(0.1)),
@@ -467,6 +471,7 @@ def test_overflow_in_an_attempt_is_a_failed_attempt(monkeypatch, site):
         err = exc
     assert type(err) is RuntimeError, repr(err)
     assert 'authoritative-O mode' in str(err)
+    assert len(attempts) == 2
 
 
 def test_overflow_in_the_search_falls_back_to_random_draws(monkeypatch, caplog):
