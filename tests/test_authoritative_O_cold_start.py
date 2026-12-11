@@ -234,19 +234,23 @@ def test_buffered_solve_without_generator_calls_the_draw_as_before(monkeypatch):
     """A buffered cold start without rng calls get_initial_pressures with its 3 old arguments only.
 
     Code outside this package replaces the draw with a function of that signature to seed it.
+    The replacement stops the solve after the first call, so a TypeError would surface instead.
     """
+
+    class _Drawn(Exception):
+        pass
+
     seen = []
 
     def old_signature(target_d, p_guess_max=calsolve.P_GUESS_MAX_BAR, n_extra=0):
         seen.append((p_guess_max, n_extra))
-        return (40.0, 6.0, 1.3, 1e-3)  # bar: near the low-inventory root at 3000 K
+        raise _Drawn
 
     monkeypatch.setattr(calsolve, 'get_initial_pressures', old_signature)
     target = _targets(0.1)
-    out = equilibrium_atmosphere(
-        {el: target[el] for el in 'HCNS'},
-        _ddict(T=3000.0, Phi=1.0),
-        **{**SOLVE_KW, 'nguess': 3},
-    )
-    assert seen and seen[0] == (calsolve.P_GUESS_MAX_BAR, 0)
-    assert out['P_surf'] > 0.0
+    with pytest.raises(_Drawn):
+        equilibrium_atmosphere(
+            {el: target[el] for el in 'HCNS'}, _ddict(T=3000.0, Phi=1.0), **SOLVE_KW
+        )
+    assert seen == [(calsolve.P_GUESS_MAX_BAR, 0)]
+    assert len(target) == 5
