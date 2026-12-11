@@ -1,0 +1,230 @@
+"""Tests for the cold start of ``equilibrium_atmosphere_authoritative_O`` in src/calliope/solve.py.
+
+A cold start (no ``p_guess``) first searches the fO2 offset at which the
+fixed-fO2 solve ``equilibrium_atmosphere`` holds the O budget, and starts the
+five-unknown solve from that consistent state. Contract clauses checked here:
+
+- the case of issue 55 (Earth mass, 1500 K, Phi 0, gas-only grid inventory
+  'low', gravity one float above G M / R^2) converges, and the derived offset
+  does not depend on the last bit of the gravity;
+- when fsolve stops without convergence from a warm start that already passes
+  the per-element gate, that warm start is the accepted root;
+- the result carries the conditioning ``dlnO_dlog10fO2`` and the implied fO2
+  uncertainty ``fO2_shift_uncertainty`` [dex], and the conditioning matches a
+  finite difference of the fixed-fO2 solve;
+- a failed search falls back to the random restarts; a given ``p_guess``
+  skips the search; a seed makes the result reproducible.
+
+Commands: docs/How-to/build_tests.md.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import numpy as np
+import pytest
+
+from calliope import solve as calsolve
+from calliope.constants import molar_mass, noble_gases, ocean_moles, volatile_species
+from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O
+
+logging.getLogger('fwl.calliope').setLevel(logging.WARNING)
+
+pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
+
+# Earth mass and radius of the cross-code gas-only grid; G M / R^2 = 9.930522397640205 m s-2
+M_EARTH = 5.972e24  # kg
+R_GRID = 6.335439e6  # m
+G_GRID = 6.67430e-11 * M_EARTH / R_GRID**2
+SOLVE_KW = dict(
+    rtol=1e-5, atol=1e10, xtol=1e-8, nguess=1000, opt_solver=False, print_result=False
+)
+
+
+def _targets(scale: float) -> dict:
+    """Gas-only grid inventory [kg]: H = scale ocean of H2, C = S = H, N = H/2 by mass, O stoichiometric."""
+    h = scale * float(ocean_moles * molar_mass['H2'])
+    n_h, n_c = h / molar_mass['H'], h / molar_mass['C']
+    n_n, n_s = 0.5 * h / molar_mass['N'], h / molar_mass['S']
+    n_o = 0.5 * n_h + 2.0 * n_c + 2.0 * n_s
+    moles = {'H': n_h, 'C': n_c, 'N': n_n, 'S': n_s, 'O': n_o}
+    return {el: n * float(molar_mass[el]) for el, n in moles.items()}
+
+
+def _ddict(gravity: float = G_GRID, T: float = 1500.0, Phi: float = 0.0) -> dict:
+    """Earth-mass planet with a 0.325 core fraction, every volatile on, no noble gases, Fischer IW."""
+    d = {
+        'M_mantle': (1.0 - 0.325) * M_EARTH,
+        'gravity': gravity,
+        'radius': R_GRID,
+        'Phi_global': Phi,
+        'T_magma': T,
+        'fO2_shift_IW': 2.0,
+        'fO2_model': 'fischer',
+    }
+    for sp in volatile_species:
+        d[sp + '_included'] = 1
+        d[sp + '_initial_bar'] = 0.0
+    for ng in noble_gases:
+        d[ng + '_included'] = 0
+        d[ng + '_initial_bar'] = 0.0
+        d[ng + '_ppmw'] = 0.0
+    return d
+
+
+def _gate_ratio(out: dict, target: dict, rtol: float = 1e-5) -> np.ndarray:
+    """|residual| over the per-element tolerance max(target rtol, 10 kg) for H, C, N, S, O."""
+    res = np.array([out[el + '_res'] for el in 'HCNSO'])
+    tol = np.maximum(np.array([target[el] for el in 'HCNSO']) * rtol, calsolve.TRUNC_MASS)
+    return np.abs(res) / tol
+
+
+@pytest.mark.physics_invariant
+def test_issue_55_one_ulp_above_converges():
+    """Issue 55: inventory 'low', 1500 K, Phi 0, gravity nextafter(G M / R^2) converges inside the gate."""
+    target = _targets(0.1)
+    g = float(np.nextafter(G_GRID, np.inf))
+    out = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(gravity=g), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    assert np.all(_gate_ratio(out, target) <= 1.0)
+    # oxidised root: the stoichiometric O budget puts S in SO2, so dIW is high but inside the box
+    assert 8.0 < out['fO2_shift_derived'] < 10.0
+    assert out['SO2_bar'] > 1e6 * out['S2_bar']
+
+
+@pytest.mark.physics_invariant
+def test_derived_offset_independent_of_last_bit_of_gravity():
+    """Gravities 5 floats below to 5 above G M / R^2 give one derived offset to 1e-6 dex."""
+    target = _targets(0.1)
+    dIW = []
+    for k in range(-5, 6):
+        g = G_GRID
+        for _ in range(abs(k)):
+            g = float(np.nextafter(g, np.inf if k > 0 else -np.inf))
+        out = equilibrium_atmosphere_authoritative_O(
+            dict(target), _ddict(gravity=g), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+        )
+        dIW.append(out['fO2_shift_derived'])
+    assert np.ptp(dIW) < 1e-6
+    assert len(dIW) == 11
+
+
+@pytest.mark.physics_invariant
+def test_maxfev_stop_accepts_warm_start_inside_gate():
+    """High inventory, 1500 K, Phi 1: fsolve stops on maxfev from the warm start; the warm start is the root."""
+    target = _targets(10.0)
+    out = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(Phi=1.0), fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'nguess': 1}
+    )
+    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert 9.0 < out['fO2_shift_derived'] < 11.0
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'scale,T,Phi',
+    [(10.0, 1500.0, 1.0), (0.1, 1500.0, 0.0), (1.0, 2000.0, 1.0), (0.1, 3000.0, 1.0)],
+    ids=['high-1500K-molten', 'low-1500K-frozen', 'default-2000K-molten', 'low-3000K-molten'],
+)
+def test_conditioning_matches_fixed_fO2_finite_difference(scale, T, Phi):
+    """dlnO/dlog10fO2 from the result agrees with a central difference of the fixed-fO2 O mass.
+
+    The two are independent routes: the Jacobian of the five-unknown residual at the
+    root, and two fixed-fO2 solves at +-0.05 dex. The cases span 4 orders of magnitude
+    of the conditioning; 2 % covers the second-order error of the 0.05 dex step.
+    """
+    target = _targets(scale)
+    d = _ddict(T=T, Phi=Phi)
+    out = equilibrium_atmosphere_authoritative_O(
+        dict(target), d, fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    f = out['fO2_shift_derived']
+    lnO = []
+    for x in (f - 0.05, f + 0.05):
+        np.random.seed(0)
+        fixed = equilibrium_atmosphere(
+            {el: target[el] for el in 'HCNS'},
+            {**d, 'fO2_shift_IW': x},
+            **{**SOLVE_KW, 'nguess': 7500},
+        )
+        lnO.append(np.log(fixed['O_kg_total']))
+    slope = (lnO[1] - lnO[0]) / 0.1
+    assert out['dlnO_dlog10fO2'] == pytest.approx(slope, rel=2e-2)
+    assert out['dlnO_dlog10fO2'] > 0.0  # more oxidised melt and gas hold more O
+    assert out['fO2_shift_uncertainty'] == pytest.approx(
+        1e-5 / out['dlnO_dlog10fO2'], rel=1e-12
+    )
+
+
+def test_failed_search_falls_back_to_random_restarts(monkeypatch):
+    """A fixed-fO2 solve that raises inside the search leads to the random restarts, which converge here."""
+    target = _targets(1.0)
+    calls = {'n': 0}
+
+    def failing(*args, **kwargs):
+        calls['n'] += 1
+        raise RuntimeError('fixed-fO2 solve failed')
+
+    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', failing)
+    out = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    assert calls['n'] == 1
+    assert np.all(_gate_ratio(out, target) <= 1.0)
+
+
+def test_no_bracket_inside_hard_box_falls_back():
+    """An O budget above the O at the top of the fO2 box gives no bracket; the restarts then raise as before."""
+    target = _targets(1.0)
+    target['O'] *= 1e3  # far above any O the gas and melt hold at dIW +12
+    with pytest.raises(RuntimeError, match='authoritative-O'):
+        equilibrium_atmosphere_authoritative_O(
+            dict(target),
+            _ddict(T=3000.0, Phi=1.0),
+            fO2_hint=2.0,
+            random_seed=42,
+            **{**SOLVE_KW, 'nguess': 5},
+        )
+    assert target['O'] > 1e20
+
+
+def test_given_p_guess_skips_the_search(monkeypatch):
+    """With p_guess the fixed-fO2 solve is not called."""
+    target = _targets(1.0)
+    seed = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    p_guess = {s: seed[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
+    p_guess['fO2_shift_IW'] = seed['fO2_shift_derived']
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('fixed-fO2 solve called with p_guess given')
+
+    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', forbidden)
+    out = equilibrium_atmosphere_authoritative_O(
+        dict(target),
+        _ddict(T=3000.0, Phi=1.0),
+        fO2_hint=2.0,
+        p_guess=p_guess,
+        random_seed=42,
+        **SOLVE_KW,
+    )
+    assert out['fO2_shift_derived'] == pytest.approx(seed['fO2_shift_derived'], abs=1e-6)
+    assert np.all(_gate_ratio(out, target) <= 1.0)
+
+
+def test_seeded_cold_start_is_reproducible():
+    """Two cold starts with the same seed give bitwise equal pressures and offset, even after other draws."""
+    target = _targets(0.1)
+    a = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(), fO2_hint=2.0, random_seed=7, **SOLVE_KW
+    )
+    np.random.seed(123)
+    np.random.uniform(size=17)
+    b = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(), fO2_hint=2.0, random_seed=7, **SOLVE_KW
+    )
+    assert a['fO2_shift_derived'] == b['fO2_shift_derived']
+    assert all(a[s + '_bar'] == b[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2', 'SO2'))
