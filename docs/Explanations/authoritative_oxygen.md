@@ -71,7 +71,15 @@ The floor `TRUNC_MASS` ($10\,\mathrm{kg}$, from `solve.py`) stops a target near 
 
 ### Why a cold start needs care
 
-A cold start is a call without `p_guess`. At an oxidised root the five unknowns span many orders of magnitude, so a solve from a random start often fails. Take an Earth-mass planet at 1500 K with no melt (melt fraction $\Phi_\mathrm{global} = 0$), on the Fischer et al. (2011)[^cite-fischer2011] buffer, with H, C and S masses of one tenth of the H in an Earth ocean each, N half of that, and the O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$. Its root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar. If `fsolve` reaches it from a random draw at all, the outcome depends on that one draw. A change of the surface gravity in its last binary digit can then change whether the solve converges. `tests/test_authoritative_O_cold_start.py::test_derived_offset_independent_of_last_bit_of_gravity` checks that, with the search below, the derived $\Delta\mathrm{IW}$ of this case does not depend on that digit.
+A cold start is a call without `p_guess`. At an oxidised root the five unknowns span many orders of magnitude, so a solve from a random start often fails. Example:
+
+- an Earth-mass planet at 1500 K with no melt (melt fraction $\Phi_\mathrm{global} = 0$), on the Fischer et al. (2011)[^cite-fischer2011] buffer;
+- H, C and S masses of one tenth of the H in an Earth ocean each, and N half of this mass;
+- the O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$.
+
+Its root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar. If `fsolve` reaches it from a random draw at all, the outcome depends on that one draw. A change of the surface gravity in its last binary digit can then change whether the solve converges.
+
+**Where this is checked.** `tests/test_authoritative_O_cold_start.py::test_derived_offset_independent_of_last_bit_of_gravity` checks that, with the search below, the derived $\Delta\mathrm{IW}$ of this case does not depend on that digit.
 
 ### Cold start from the buffered solve
 
@@ -86,22 +94,22 @@ The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N an
 
 A $\Delta\mathrm{IW}$ that failed once is not solved again in that search.
 
-### Steps of the search
+### Parts of the search
 
-The search has 3 steps:
+The search has 3 parts:
 
 1. Start at `fO2_hint` (default $+4.0$), clipped to $[-6, +8]$, the window of the random draws. While the buffered solve there fails, move the start 2 dex toward the centre, on to the far edge.
-2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. At a step whose buffered solve fails, solve at the midpoint between the last good $\Delta\mathrm{IW}$ and the failed one nearest to it; repeat until a midpoint gives a sign change or the gap is 0.25 dex, then step on. A root between 2 failed steps is not tried.
+2. Walk in moves of 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. If the buffered solve at a new point fails, solve at the midpoint between the last good $\Delta\mathrm{IW}$ and the nearest failed one. Repeat until a midpoint gives a sign change or the gap is 0.25 dex; in the second case the walk goes on 2 dex past the failed point. A root between 2 failed points is not tried.
 3. Narrow the bracket with the Illinois method. The bracket is the 2 values of $\Delta\mathrm{IW}$ where $g$ has opposite signs. Illinois is a secant method that keeps the root inside the bracket. The secant point is where the straight line through $g$ at the 2 ends crosses zero. If the buffered solve at a secant point fails, the bracket midpoint takes its place.
 
 The search ends at the first of these stops:
 
 - $|g| < 10^{-3}$ `rtol`: that buffered solve is the result;
-- the bracket is $10^{-8}$ dex wide (noise in $g$ prevents the first stop), the solves at a secant point and its midpoint both fail, or the search reaches 40 buffered solves: the buffered solve with the smallest $|g|$ is the result, if that $|g|$ is at most `rtol`.
+- no sign change of $g$ in $[-12, +12]$, 40 buffered solves, a bracket $10^{-8}$ dex wide (noise in $g$ prevents the first stop), or failed solves at a secant point and its midpoint: the buffered solve of the search with the smallest $|g|$ is the result, if that $|g|$ is at most `rtol`.
 
 ### From the search to the first attempt
 
-An attempt is one run of `fsolve` or `trust-constr` from one start; `nguess` is the largest number of attempts. The pressures and $\Delta\mathrm{IW}$ of the result of the search form one equilibrium, which random draws rarely give, and are the start of the first attempt. If `fsolve` does not converge from this start but the start passes the per-element test, the start is the root.
+An attempt is one run of `fsolve` or `trust-constr` from one start; `nguess` is the largest number of attempts. The pressures and $\Delta\mathrm{IW}$ of the result of the search form one equilibrium, which random draws rarely give, and are the start of the first attempt. If `fsolve` does not converge from this start but the start passes the per-element test, the start is the root; to first order it lies within `fO2_shift_uncertainty` of the $\Delta\mathrm{IW}$ where $g = 0$.
 
 A call with `p_guess` skips the search on its first attempt; [the how-to page](../How-to/authoritative_oxygen.md) gives the later attempts.
 
@@ -110,10 +118,8 @@ A call with `p_guess` skips the search on its first attempt; [the how-to page](.
 The search stops, logs a warning and gives no start in these cases:
 
 - the O budget is not positive;
-- the buffered solve fails at every start of step 1;
-- no sign change of $g$ lies in $[-12, +12]$;
-- the Illinois step ends by its second stop with $|g|$ above `rtol` at every buffered solve of that step (for example where $g$ jumps);
-- the step walk reaches 40 buffered solves;
+- the buffered solve fails at every start of part 1;
+- the search ends at one of the other stops with $|g|$ above `rtol` at every buffered solve (for example where $g$ jumps or keeps its sign in $[-12, +12]$);
 - a numerical error occurs outside a buffered solve.
 
 The attempts then start from random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. After a failed attempt from the search start, every later attempt starts from such a draw.
@@ -188,7 +194,7 @@ The authoritative-O mode is the right tool when atmospheric + dissolved O is a b
 2. **Inferring $\Delta\mathrm{IW}$ from observed composition.** Given a measured or assumed elemental inventory including O, the authoritative-O mode returns the $\Delta\mathrm{IW}$ consistent with that inventory at the chosen $T_\mathrm{magma}$ and $\Phi_\mathrm{global}$. This complements the buffered-mode forward calculation when the modelling question is "what redox state does this composition imply?".
 3. **Sensitivity studies that vary the O reservoir.** When sweeping over a mantle FeO inventory grid, the authoritative-O mode lets you specify the O budget directly rather than having to translate each grid point through a buffer offset first.
 
-For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; its cold start runs up to 40 buffered solves of up to 200 attempts each before the first attempt ([cost](../How-to/authoritative_oxygen.md#pitfalls)).
+For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; its cold start runs up to 40 buffered solves (each up to 200 attempts) before the first attempt of the five-unknown solve ([cost](../How-to/authoritative_oxygen.md#pitfalls)).
 
 ## Limitations
 
