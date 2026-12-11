@@ -97,7 +97,7 @@ The search stops, logs a warning and gives no start in these cases:
 - the buffered solve fails at every start of step 1;
 - no sign change of $g$ lies in $[-12, +12]$;
 - the buffered solves at a secant point and at its midpoint both fail;
-- the secant search does not reach $|g| < 10^{-6}$ in 60 secant steps;
+- the search reaches 40 buffered solves, Illinois steps included;
 - a numerical error occurs.
 
 The attempts then start from random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. After a failed attempt from the search start, every later attempt starts from such a draw.
