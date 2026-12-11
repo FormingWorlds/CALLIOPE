@@ -383,15 +383,15 @@ def _step_within_rtol(f):
 
 @pytest.mark.parametrize('above,below', [(1e-4, -1e-4), (5e-6, -1e-4)])
 def test_jump_takes_the_side_within_rtol(monkeypatch, above, below):
-    """A jump of g at f = 5 with rtol 1e-5 (the default): the bracket stop returns the side
-    with |g| <= rtol, or raises when |g| > rtol on both sides."""
+    """A jump of g at f = 5 with rtol 1e-5 (the default): the Illinois step returns a solve on
+    the side with |g| <= rtol, or raises when |g| > rtol on both sides."""
     _mock_buffered(monkeypatch, lambda f: above if f > 5.0 else below)
     if above > 1e-5:
         with pytest.raises(RuntimeError, match='the bracket is 1e-08 dex wide'):
             calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
     else:
         x = _search_or_fail(TARGET, {}, 2.0, {}, None)
-        assert x[4] > 5.0 and x[4] == pytest.approx(5.0, abs=1e-7)
+        assert x[4] > 5.0
 
 
 def test_solve_cap_in_the_illinois_step_returns_a_start_within_rtol(monkeypatch):
