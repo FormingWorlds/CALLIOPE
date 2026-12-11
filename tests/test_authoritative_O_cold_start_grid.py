@@ -21,6 +21,7 @@ from test_authoritative_O_cold_start import (
     SOLVE_KW,
     _ddict,
     _fixed_fO2_slope,
+    _solve_or_fail,
     _targets,
     _tol_ratio,
 )
@@ -41,7 +42,7 @@ def test_cold_start_converges_on_first_attempt(scale, T, Phi):
     """One attempt from the search start converges; dlnO/dlog10fO2 matches 2 fixed-fO2 solves to 1 %."""
     target = _targets(scale)
     d = _ddict(T=T, Phi=Phi)
-    out = equilibrium_atmosphere_authoritative_O(
+    out = _solve_or_fail(
         dict(target),
         d,
         fO2_hint=2.0,

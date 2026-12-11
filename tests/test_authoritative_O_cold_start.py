@@ -89,6 +89,14 @@ def _fixed_fO2_slope(target: dict, d: dict, f: float) -> float:
     return (lnO[1] - lnO[0]) / 0.1
 
 
+def _solve_or_fail(*args, **kwargs):
+    """Authoritative-O solve that must return: any exception fails the test by assertion."""
+    try:
+        return equilibrium_atmosphere_authoritative_O(*args, **kwargs)
+    except Exception as exc:
+        pytest.fail(f'the solve raised {type(exc).__name__}: {exc}')
+
+
 def _tol_ratio(out: dict, target: dict, rtol: float = 1e-5) -> np.ndarray:
     """|residual| over the per-element tolerance max(target rtol, 10 kg) for H, C, N, S, O."""
     res = np.array([out[el + '_res'] for el in 'HCNSO'])
@@ -131,7 +139,7 @@ def test_derived_offset_independent_of_last_bit_of_gravity():
 def test_maxfev_stop_accepts_search_start_inside_tolerance():
     """High inventory, 1500 K, Phi 1: fsolve stops on maxfev from the warm start; the warm start is the root."""
     target = _targets(10.0)
-    out = equilibrium_atmosphere_authoritative_O(
+    out = _solve_or_fail(
         dict(target), _ddict(Phi=1.0), fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'nguess': 1}
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)
@@ -264,15 +272,17 @@ def test_solves_without_generator_call_the_draw_as_before(monkeypatch):
 
     monkeypatch.setattr(calsolve, 'get_initial_pressures', old_signature)
     target = _targets(0.1)
-    with pytest.raises(_Drawn):
+    with pytest.raises(Exception) as buffered:
         equilibrium_atmosphere(
             {el: target[el] for el in 'HCNS'}, _ddict(T=3000.0, Phi=1.0), **SOLVE_KW
         )
+    assert buffered.type is _Drawn, buffered.value
     assert seen == [(calsolve.P_GUESS_MAX_BAR, 0)]
-    with pytest.raises(_Drawn):
+    with pytest.raises(Exception) as authoritative:
         equilibrium_atmosphere_authoritative_O(
             dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, **SOLVE_KW
         )
+    assert authoritative.type is _Drawn, authoritative.value
     assert seen == [(calsolve.P_GUESS_MAX_BAR, 0)] * 2
 
 
@@ -318,7 +328,7 @@ def test_guess_without_offset_at_oxidised_root_converges(monkeypatch):
     monkeypatch.setattr(
         calsolve, '_warm_start_authoritative_O', lambda *a: searches.append(a) or real(*a)
     )
-    out = equilibrium_atmosphere_authoritative_O(
+    out = _solve_or_fail(
         dict(target),
         _ddict(),
         fO2_hint=2.0,
@@ -368,7 +378,7 @@ def test_failed_conditioning_keeps_the_root(monkeypatch, result):
 
     monkeypatch.setattr(calsolve, '_o_budget_conditioning', broken)
     target = _targets(1.0)
-    out = equilibrium_atmosphere_authoritative_O(
+    out = _solve_or_fail(
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)

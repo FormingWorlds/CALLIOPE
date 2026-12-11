@@ -70,7 +70,10 @@ def test_search_passes_only_HCNS_budgets_to_the_buffered_solve(monkeypatch):
 def test_search_steps_down_when_the_hint_holds_too_much_O(monkeypatch):
     """A root below the hint is bracketed by steps of -2 dex and found."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f + 4.2))
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    try:
+        x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    except RuntimeError as exc:
+        pytest.fail(f'the search raised: {exc}')
     assert x[4] == pytest.approx(-4.2, abs=1e-6 / 0.5)
     assert calls[1:4] == [0.0, -2.0, -4.0]
 
