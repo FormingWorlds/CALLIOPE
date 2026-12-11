@@ -1294,6 +1294,7 @@ def equilibrium_atmosphere(
 # Cold start of the authoritative-O solve: step of the fO2 bracket search [dex], stop of the
 # 1-D search on |ln(O / O_target)|, its iteration limit, and restarts per fixed-fO2 solve.
 WARM_START_STEP_DEX = 2.0
+WARM_START_MIN_GAP_DEX = 0.25
 WARM_START_LN_O_TOL = 1.0e-6
 WARM_START_MAX_ITER = 60
 WARM_START_NGUESS = 200
@@ -1308,8 +1309,10 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     solve there fails, the start moves by ``WARM_START_STEP_DEX`` toward the window centre
     and on to the far edge.
     It then steps by ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until
-    the sign changes, passing over a step whose solve fails or does not close every element.
-    The Illinois (safeguarded secant) method narrows the bracket to ``WARM_START_LN_O_TOL``;
+    the sign changes. A step whose solve fails (an error, an element not closed, or no O) is
+    no bracket point: the search halves the gap between it and the last good offset, down to
+    ``WARM_START_MIN_GAP_DEX``, and then steps on past it. An offset that failed once is not
+    solved again. The Illinois (safeguarded secant) method narrows the bracket to ``WARM_START_LN_O_TOL``;
     a secant point whose solve fails is replaced by the bracket midpoint. The pressures of
     that solve and ``f`` agree with each other, which random draws of all five unknowns
     rarely do.
@@ -1342,8 +1345,17 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     if not target_d['O'] > 0.0:
         raise RuntimeError('the O budget %r kg is not positive' % target_d['O'])
     hcns = {el: target_d[el] for el in ('H', 'C', 'N', 'S')}
+    failed = {}
 
     def ln_ratio(f):
+        if f not in failed:
+            try:
+                return buffered(f)
+            except (RuntimeError, ArithmeticError, np.linalg.LinAlgError) as exc:
+                failed[f] = exc
+        raise RuntimeError('fixed-fO2 solve failed at %.3f: %s' % (f, failed[f])) from failed[f]
+
+    def buffered(f):
         out = equilibrium_atmosphere(hcns, {**ddict, 'fO2_shift_IW': f}, rng=rng, **solve_kw)
         if out.get('fallback'):
             raise RuntimeError('fixed-fO2 solve does not close every element at %.3f' % f)
@@ -1371,7 +1383,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 ) from exc
             a = na
     step = WARM_START_STEP_DEX if va < 0.0 else -WARM_START_STEP_DEX
-    b, last = a, 'none failed'
+    b, near, last = a, None, 'none failed'
     while abs(va) >= WARM_START_LN_O_TOL:
         nb = float(np.clip(b + step, FO2_HARD_MIN, FO2_HARD_MAX))
         if nb == b:
@@ -1383,11 +1395,27 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         try:
             vb, xb = ln_ratio(b)
         except RuntimeError as exc:
-            last = exc
-            continue
+            last, near = exc, b if near is None else near
+            # Halve between the last good offset a and the nearest failed one.
+            while abs(near - a) > WARM_START_MIN_GAP_DEX:
+                c = 0.5 * (a + near)
+                try:
+                    vc, xc = ln_ratio(c)
+                except RuntimeError as exc:
+                    last, near = exc, c
+                    continue
+                if abs(vc) < WARM_START_LN_O_TOL:
+                    return xc
+                if va * vc < 0.0:
+                    break
+                a, va, xa = c, vc, xc
+            else:
+                continue
+            b, vb, xb = c, vc, xc
+            break
         if va * vb <= 0.0:
             break
-        a, va, xa = b, vb, xb
+        a, va, xa, near = b, vb, xb, None
     else:
         return xa
     side = 0

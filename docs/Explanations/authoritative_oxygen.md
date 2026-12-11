@@ -75,17 +75,17 @@ A cold start is a call without `p_guess`. At an oxidised root the five unknowns 
 
 ### Cold start from the buffered solve
 
-On a cold start the solver first finds a consistent state by a search on $\Delta\mathrm{IW}$ alone. With noble gases included, it first solves the problem without them, which uses this search, and starts the full solve from that result.
+On a cold start the solver first finds a consistent state by a search on $\Delta\mathrm{IW}$ alone. With noble gases, it first solves without them by this search and starts from that result.
 
-The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$. The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it stops with an error, does not close every element, or holds no O. The search has 3 steps:
+The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$. The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it stops with an error (arithmetic and linear-algebra errors included), does not close every element, or holds no O; a $\Delta\mathrm{IW}$ that failed once is not solved again. The search has 3 steps:
 
-1. Start at `fO2_hint` (default $+4.0$), clipped to the redraw window $[-6, +8]$ of the random draws. While the buffered solve there fails, move the start by 2 dex toward the window centre and on to the far edge.
-2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. A step whose buffered solve fails is passed over.
+1. Start at `fO2_hint` (default $+4.0$), clipped to the draw window $[-6, +8]$. While the buffered solve there fails, move the start 2 dex toward the window centre, on to the far edge.
+2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. At a step whose buffered solve fails, halve the gap between it and the last good $\Delta\mathrm{IW}$ down to 0.25 dex, then step on past it.
 3. Narrow the bracket with the Illinois method, a secant method that keeps the root inside the bracket, until $|g| < 10^{-6}$. If the buffered solve at a secant point fails, the bracket midpoint takes its place.
 
-The pressures of that buffered solve and its $\Delta\mathrm{IW}$ belong to one equilibrium, which random draws rarely give. They are the first attempt of the five-unknown solve. If `fsolve` stops without convergence from this start, but the start itself passes the per-element test, the start is the root.
+The pressures and $\Delta\mathrm{IW}$ of that buffered solve form one equilibrium, which random draws rarely give, and are the first attempt of the five-unknown solve. If `fsolve` stops without convergence from this start, but the start itself passes the per-element test, the start is the root.
 
-A call with `p_guess` (PROTEUS passes the pressures of the previous step) starts from it, with $\Delta\mathrm{IW}$ from `p_guess['fO2_shift_IW']` or else from `fO2_hint`. Without noble gases, if that first attempt fails and `nguess` allows a second, the second attempt starts from the search. With noble gases, the later attempts start from random draws.
+A call with `p_guess` (PROTEUS passes the pressures of the previous step) starts from it, with $\Delta\mathrm{IW}$ from `p_guess['fO2_shift_IW']` or else from `fO2_hint`. If that attempt fails and `nguess` $\geq 2$, the next starts from the search without noble gases, and from random draws with them.
 
 ### Fallback to random draws
 
@@ -143,7 +143,7 @@ The bound is not the error of the returned root for the given budgets, which `fs
 
 For the 1500 K cases of the test grid (Fischer buffer), with and without melt, the roots lie between $\Delta\mathrm{IW} = +8.5$ and $+10.5$, $S$ lies between $10^{-5}$ and $2 \times 10^{-4}$, and the bound is about twice the O part, so at `rtol` $= 10^{-4}$ it is about 1 to 20 dex. For O budgets that a buffered solve sets at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.02 and 1.2, and the bound at `rtol` $= 10^{-4}$ is at most 0.01 dex.
 
-**Where this is checked.** In `tests/`: `test_authoritative_O_cold_start_grid.py` (the finite-difference $S$ in 24 cases, the 1500 K values above, the round trip, and budget perturbations near $\Delta\mathrm{IW} = -4$), `test_authoritative_O_cold_start.py` (budget perturbations at an oxidised root) and `test_authoritative_O_cold_start_unit.py` (a linear system with a noble gas).
+**Where this is checked.** Tests: `test_authoritative_O_cold_start_grid.py` (finite-difference $S$ in 24 cases, the 1500 K values, the round trip, perturbations near $\Delta\mathrm{IW} = -4$), `test_authoritative_O_cold_start.py` (perturbations at an oxidised root) and `test_authoritative_O_cold_start_unit.py` (a linear system with a noble gas).
 
 ## Buffer convention
 
