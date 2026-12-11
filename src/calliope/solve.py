@@ -1304,11 +1304,15 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
 
     Finds the IW offset ``f`` at which the fixed-fO2 solve ``equilibrium_atmosphere``
     of the H, C, N and S budgets holds the O budget, ``ln(O_kg_total(f) / O_target) = 0``.
-    It starts at ``fO2_hint`` clipped to ``[FO2_GUESS_MIN, FO2_GUESS_MAX]`` and steps by
-    ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until the sign changes;
-    a step whose solve fails or does not close every element is passed over. The Illinois
-    (safeguarded secant) method then narrows the bracket to ``WARM_START_LN_O_TOL``. The pressures of that solve
-    and ``f`` agree with each other, which random draws of all five unknowns rarely do.
+    It starts at ``fO2_hint`` clipped to ``[FO2_GUESS_MIN, FO2_GUESS_MAX]``; while the
+    solve there fails, the start moves by ``WARM_START_STEP_DEX`` toward the window centre
+    and on to the far edge.
+    It then steps by ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until
+    the sign changes, passing over a step whose solve fails or does not close every element.
+    The Illinois (safeguarded secant) method narrows the bracket to ``WARM_START_LN_O_TOL``;
+    a secant point whose solve fails is replaced by the bracket midpoint. The pressures of
+    that solve and ``f`` agree with each other, which random draws of all five unknowns
+    rarely do.
 
     Parameters
     ----------
@@ -1331,16 +1335,16 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     Raises
     ------
     RuntimeError
-        If the O budget is not positive, the solve at the start or inside the bracket fails,
-        no sign change lies in the box, or the search does not reach the stop.
+        If the O budget is not positive, no start in the window gives a solve, no sign change
+        lies in the box, the solves at a secant point and at the midpoint both fail, or the
+        search does not reach the stop.
     """
     if not target_d['O'] > 0.0:
         raise RuntimeError('the O budget %r kg is not positive' % target_d['O'])
     hcns = {el: target_d[el] for el in ('H', 'C', 'N', 'S')}
-    draw_kw = {} if rng is None else {'rng': rng}
 
     def ln_ratio(f):
-        out = equilibrium_atmosphere(hcns, {**ddict, 'fO2_shift_IW': f}, **draw_kw, **solve_kw)
+        out = equilibrium_atmosphere(hcns, {**ddict, 'fO2_shift_IW': f}, rng=rng, **solve_kw)
         if out.get('fallback'):
             raise RuntimeError('fixed-fO2 solve does not close every element at %.3f' % f)
         if not out['O_kg_total'] > 0.0:
@@ -1348,20 +1352,38 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         x = (out['H2O_bar'], out['CO2_bar'], out['N2_bar'], out['S2_bar'], f)
         return float(np.log(out['O_kg_total'] / target_d['O'])), x
 
-    a = float(np.clip(fO2_hint, FO2_GUESS_MIN, FO2_GUESS_MAX))
-    va, xa = ln_ratio(a)
+    a = a0 = float(np.clip(fO2_hint, FO2_GUESS_MIN, FO2_GUESS_MAX))
+    inward = (
+        WARM_START_STEP_DEX
+        if a < 0.5 * (FO2_GUESS_MIN + FO2_GUESS_MAX)
+        else -WARM_START_STEP_DEX
+    )
+    while True:
+        try:
+            va, xa = ln_ratio(a)
+            break
+        except RuntimeError as exc:
+            na = float(np.clip(a + inward, FO2_GUESS_MIN, FO2_GUESS_MAX))
+            if na == a:
+                raise RuntimeError(
+                    'no fixed-fO2 solve at the start offsets %.0f to %.0f (last: %s)'
+                    % (a0, a, exc)
+                ) from exc
+            a = na
     step = WARM_START_STEP_DEX if va < 0.0 else -WARM_START_STEP_DEX
-    b = a
+    b, last = a, 'none failed'
     while abs(va) >= WARM_START_LN_O_TOL:
         nb = float(np.clip(b + step, FO2_HARD_MIN, FO2_HARD_MAX))
         if nb == b:
             raise RuntimeError(
-                'no fO2_shift in [%.0f, %.0f] holds the O budget' % (FO2_HARD_MIN, FO2_HARD_MAX)
+                'no fO2_shift in [%.0f, %.0f] holds the O budget (last failed solve: %s)'
+                % (FO2_HARD_MIN, FO2_HARD_MAX, last)
             )
         b = nb
         try:
             vb, xb = ln_ratio(b)
-        except RuntimeError:
+        except RuntimeError as exc:
+            last = exc
             continue
         if va * vb <= 0.0:
             break
@@ -1371,7 +1393,11 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     side = 0
     for _ in range(WARM_START_MAX_ITER):
         c = (a * vb - b * va) / (vb - va)
-        vc, xc = ln_ratio(c)
+        try:
+            vc, xc = ln_ratio(c)
+        except RuntimeError:
+            c = 0.5 * (a + b)
+            vc, xc = ln_ratio(c)
         if abs(vc) < WARM_START_LN_O_TOL:
             return xc
         if vc * va > 0.0:
@@ -1500,8 +1526,9 @@ def equilibrium_atmosphere_authoritative_O(
         Initial guess for primary-species partial pressures [bar]. Keys
         must include ``'H2O'``, ``'CO2'``, ``'N2'``, ``'S2'``; the
         optional key ``'fO2_shift_IW'`` overrides ``fO2_hint`` for the
-        starting guess. If the first attempt from it fails, the second starts
-        from the fO2 search (see Notes). Non-dict raises TypeError; missing
+        starting guess. Without active noble gases, if the first attempt from it
+        fails and ``nguess`` allows a second, that one starts from the fO2 search
+        (see Notes). Non-dict raises TypeError; missing
         required keys or non-finite values raise ValueError.
     nsolve : int, default 1500
         Maximum number of inner-solver iterations per attempt.
@@ -1559,13 +1586,17 @@ def equilibrium_atmosphere_authoritative_O(
             Sensitivity of the O budget to the derived offset at fixed H, C, N
             and S budgets, ``d ln O / d log10 fO2`` [dimensionless]. Small in
             cool, oxidised states, where nearly all O sits in H2O, CO2 and SO2.
-            NaN if it cannot be computed.
+            NaN if it cannot be computed. With a metal reservoir, at the metal
+            partition of the last inner solve.
         - ``fO2_shift_uncertainty`` : float
             ``rtol (1 + sum_e |d ln O / d ln M_e|) / |dlnO_dlog10fO2|`` [dex], the
-            sum over the other budgets at fixed offset: the change of the derived
-            offset that the relative tolerance ``rtol`` of all budgets allows. Where
-            nearly all O sits in H2O, CO2 and SO2 the sum is close to 1. Infinite if
-            the sensitivity is 0, NaN if it is NaN.
+            sum over the other budgets (noble gases included) at fixed offset: the
+            first-order change of the derived offset that the acceptance tolerance
+            ``rtol`` on all budgets allows. It bounds the offset that the budgets
+            fix, not the error of the returned root, which fsolve usually takes
+            far below the tolerance. Where nearly all O sits in H2O, CO2 and SO2
+            the sum is close to 1. It ignores the ``TRUNC_MASS`` floor (10 kg).
+            Infinite if the sensitivity is 0 or NaN.
 
         As in ``equilibrium_atmosphere``, ``fO2_model`` names the IW buffer
         that ``fO2_shift_derived`` is referenced to, at 1 bar.
@@ -1588,7 +1619,8 @@ def equilibrium_atmosphere_authoritative_O(
     two-stage start calls this function for the core solve) the first attempt
     starts from the offset at which the fixed-fO2 solve of the H, C, N and S
     budgets holds the O budget (``_warm_start_authoritative_O``). With
-    ``p_guess``, the search gives the second attempt if the first fails. If
+    ``p_guess`` and without active noble gases, the search gives the second
+    attempt if the first fails. If
     fsolve does not converge from the search start but the start itself passes
     the per-element test, the start is the root. If the search fails, the
     attempts start from random draws.
@@ -1712,8 +1744,7 @@ def equilibrium_atmosphere_authoritative_O(
     # falls back to the global np.random state to preserve historical
     # non-deterministic behaviour for callers that do not opt in to
     # reproducibility.
-    rng = np.random.default_rng(random_seed) if random_seed is not None else np.random
-    search_rng = rng if random_seed is not None else None
+    rng = np.random.default_rng(random_seed) if random_seed is not None else None
 
     if print_result:
         log.info(
@@ -1800,9 +1831,7 @@ def equilibrium_atmosphere_authoritative_O(
                 warnings.filterwarnings('ignore', category=RuntimeWarning)
                 warnings.filterwarnings('ignore', category=UserWarning)
             try:
-                return _warm_start_authoritative_O(
-                    target_d, ddict, fO2_hint, solve_kw, search_rng
-                )
+                return _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng)
             except (RuntimeError, ZeroDivisionError, FloatingPointError, ValueError) as exc:
                 log.warning('fO2 search for a consistent start failed (%s); random draws', exc)
                 return None
@@ -1810,7 +1839,6 @@ def equilibrium_atmosphere_authoritative_O(
     # A cold start searches first; a given guess searches once its first attempt fails.
     searched = p_guess is None or bool(active)
     x_warm = search() if p_guess is None and not active else None
-    from_warm = x_warm is not None
     if x_warm is not None:
         x0 = x_warm
     elif p_guess is None:
@@ -1948,7 +1976,7 @@ def equilibrium_atmosphere_authoritative_O(
 
             # A failed attempt from the search start is replaced by that start itself if it
             # passes the same per-element test and the checks below.
-            if not success and from_warm:
+            if not success and x_warm is not None:
                 warm_res = np.abs(np.asarray(func_authoritative_O(x_warm, ddict, target_d)))
                 if np.all(warm_res <= elem_tolerance):
                     sol, success = np.array(x_warm, dtype=float), True
@@ -1993,19 +2021,16 @@ def equilibrium_atmosphere_authoritative_O(
                             sol_p,
                         )
 
-            if success:
+            if success or count == nguess - 1:
                 break
 
             # Restart: from the search start if it has not run yet, else from a random draw
             # (log-uniform pressures, fO2 from Uniform(-6, +8)).
-            from_warm = False
-            if not searched:
-                searched = True
-                x_warm = search()
-                from_warm = x_warm is not None
+            x_warm = None if searched else search()
+            searched = True
             x0 = (
                 x_warm
-                if from_warm
+                if x_warm is not None
                 else get_initial_pressures_with_fO2(
                     target_d,
                     fO2_hint,
@@ -2136,7 +2161,7 @@ def equilibrium_atmosphere_authoritative_O(
             slope = coupling = float('nan')
     outdict['dlnO_dlog10fO2'] = slope
     outdict['fO2_shift_uncertainty'] = (
-        rtol * (1.0 + coupling) / abs(slope) if slope else float('inf')
+        rtol * (1.0 + coupling) / abs(slope) if abs(slope) > 0.0 else float('inf')
     )
     outdict['fO2_model'] = ddict['fO2_model']
     if 'metal_mass' in ddict:

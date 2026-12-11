@@ -176,7 +176,7 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     out = equilibrium_atmosphere_authoritative_O(
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
-    assert calls['n'] == 1
+    assert calls['n'] == 5  # the start moves from the hint 2 down to the window edge -6
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 

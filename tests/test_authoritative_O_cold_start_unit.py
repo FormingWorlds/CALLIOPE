@@ -104,7 +104,7 @@ def test_solve_without_O_raises(monkeypatch):
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
     with pytest.raises(RuntimeError, match='holds no O'):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    assert calls == [2.0]  # the start point fails, so the search stops there
+    assert calls == pytest.approx([2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)  # start moves to -6
 
 
 def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
@@ -116,27 +116,16 @@ def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
     assert 4.0 <= calls[-1] <= 6.0
 
 
-def test_bracket_steps_past_a_failed_solve(monkeypatch):
-    """A fixed-fO2 solve that fails at f = 4 is skipped; the bracket [2, 6] holds the root 5.1."""
+@pytest.mark.parametrize('kind,root', [('raise', 5.1), ('fallback', 3.0)])
+def test_bracket_steps_past_a_bad_solve(monkeypatch, kind, root):
+    """A fixed-fO2 solve at f = 4 that raises, or does not close every element, is not a bracket point."""
     calls = _mock_buffered(
         monkeypatch,
-        lambda f: 0.3 * (f - 5.1),
-        bad=lambda f: 'raise' if abs(f - 4.0) < 1e-9 else False,
+        lambda f: 0.3 * (f - root),
+        bad=lambda f: kind if abs(f - 4.0) < 1e-9 else False,
     )
     x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    assert x[4] == pytest.approx(5.1, abs=1e-6 / 0.3)
-    assert calls[:3] == pytest.approx([2.0, 4.0, 6.0], abs=1e-12)
-
-
-def test_bracket_skips_a_fallback_state(monkeypatch):
-    """A fixed-fO2 result that does not close every element is not used as a bracket point."""
-    calls = _mock_buffered(
-        monkeypatch,
-        lambda f: 0.3 * (f - 3.0),
-        bad=lambda f: 'fallback' if abs(f - 4.0) < 1e-9 else False,
-    )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    assert x[4] == pytest.approx(3.0, abs=1e-6 / 0.3)
+    assert x[4] == pytest.approx(root, abs=1e-6 / 0.3)
     assert calls[:3] == pytest.approx([2.0, 4.0, 6.0], abs=1e-12)
 
 
@@ -179,11 +168,11 @@ def test_failed_start_moves_toward_the_window_centre(monkeypatch, hint, first):
 
 
 def test_start_failing_across_the_window_raises(monkeypatch):
-    """When every start in [FO2_GUESS_MIN, FO2_GUESS_MAX] fails, the search raises after 8 solves."""
+    """From the upper window edge every start down to the lower edge is tried; all failing raises."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f, bad=lambda f: 'raise')
-    with pytest.raises(RuntimeError, match='no fixed-fO2 solve in'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    assert len(calls) == 8
+    with pytest.raises(RuntimeError, match='start offsets 8 to -6'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 8.0, {}, None)
+    assert calls == pytest.approx([8.0, 6.0, 4.0, 2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)
 
 
 def test_failed_secant_point_is_replaced_by_the_midpoint(monkeypatch):
