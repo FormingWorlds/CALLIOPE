@@ -1,0 +1,98 @@
+"""Tests for _warm_start_authoritative_O in src/calliope/solve.py, with the fixed-fO2 solve mocked.
+
+The mocked buffered solve returns pressures [bar] and an O mass [kg] that depend on the
+fixed offset only. Contract clauses: the search returns the offset at which the O mass
+equals the budget, with the pressures of that solve; it raises RuntimeError when no offset
+in [FO2_HARD_MIN, FO2_HARD_MAX] holds the budget, when a solve holds no O, and when the
+search does not reach its stop. Commands: docs/How-to/build_tests.md.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from calliope import solve as calsolve
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
+O_TARGET = 1.8e20  # kg, the O of the low gas-only inventory
+TARGET = {'H': 1.55e19, 'C': 1.55e19, 'N': 7.75e18, 'S': 1.55e19, 'O': O_TARGET}
+
+
+def _mock_buffered(monkeypatch, ln_ratio_of_f):
+    """Replace the fixed-fO2 solve: O = O_TARGET exp(ln_ratio_of_f(f)); pressures follow f."""
+    calls = []
+
+    def fake(hcns, ddict, **kwargs):
+        f = ddict['fO2_shift_IW']
+        calls.append(f)
+        assert set(hcns) == {'H', 'C', 'N', 'S'}
+        return {
+            'O_kg_total': O_TARGET * np.exp(ln_ratio_of_f(f)),
+            'H2O_bar': 36.0 + f,
+            'CO2_bar': 6.0,
+            'N2_bar': 1.3,
+            'S2_bar': 10.0 ** (-f),
+        }
+
+    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
+    return calls
+
+
+@pytest.mark.physics_invariant
+def test_search_returns_the_offset_that_holds_the_budget(monkeypatch):
+    """ln(O/O_target) = 0.3 (f - 8.97): the root is 8.97, found to 1e-6 / 0.3 dex, with that solve's pressures."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.3 * (f - 8.97))
+    x = calsolve._warm_start_authoritative_O(TARGET, {'T_magma': 1500.0}, 2.0, {}, None)
+    assert x[4] == pytest.approx(8.97, abs=1e-6 / 0.3)
+    assert x[0] == pytest.approx(36.0 + x[4], rel=1e-12)
+    assert x[3] == pytest.approx(10.0 ** (-x[4]), rel=1e-12)
+    assert calls[:4] == [2.0, 4.0, 6.0, 8.0]  # 2 dex steps upward while O is short
+    assert len(calls) < 20  # 4 bracket steps, then a few Illinois steps
+
+
+def test_search_steps_down_when_the_hint_holds_too_much_O(monkeypatch):
+    """A root below the hint is bracketed by steps of -2 dex and found."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f + 4.2))
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(-4.2, abs=1e-6 / 0.5)
+    assert calls[1:4] == [0.0, -2.0, -4.0]
+
+
+def test_search_at_the_root_returns_the_hint(monkeypatch):
+    """A hint at which the O mass already equals the budget is returned after one solve."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.4 * (f - 2.0))
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert calls == [2.0]
+    assert x[4] == pytest.approx(2.0, abs=1e-12)
+
+
+def test_no_sign_change_in_the_box_raises(monkeypatch):
+    """An O budget above the O at FO2_HARD_MAX raises after the search reaches the box edge."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)  # ln ratio < 0 for f < 50
+    with pytest.raises(RuntimeError, match='holds the O budget'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert calls[-1] == calsolve.FO2_HARD_MAX
+    assert calls == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
+
+
+def test_solve_without_O_raises(monkeypatch):
+    """A fixed-fO2 solve that holds no O raises instead of taking the log of 0."""
+
+    def fake(hcns, ddict, **kwargs):
+        return {'O_kg_total': 0.0, 'H2O_bar': 0.0, 'CO2_bar': 0.0, 'N2_bar': 0.0, 'S2_bar': 0.0}
+
+    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
+    with pytest.raises(RuntimeError, match='holds no O'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert TARGET['O'] == pytest.approx(1.8e20, rel=1e-12)
+
+
+def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
+    """ln ratio jumping from -1 to +1 at f = 5 has no root; the search stops after its limit."""
+    calls = _mock_buffered(monkeypatch, lambda f: 1.0 if f > 5.0 else -1.0)
+    with pytest.raises(RuntimeError, match='did not reach'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert len(calls) == 3 + calsolve.WARM_START_MAX_ITER
+    assert 4.0 <= calls[-1] <= 6.0
