@@ -328,11 +328,36 @@ def test_guess_without_offset_at_oxidised_root_converges():
     )
 
 
-def test_failed_conditioning_keeps_the_root(monkeypatch):
-    """A numerical error in the conditioning gives NaN keys and keeps the converged root."""
+def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):
+    """With nguess 1 a guess that fails raises at once; the search is not run for an attempt that never comes."""
+    target = _targets(0.1)
+    seed = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    searches = []
+    monkeypatch.setattr(
+        calsolve, '_warm_start_authoritative_O', lambda *a: searches.append(a) or None
+    )
+    with pytest.raises(RuntimeError, match='authoritative-O'):
+        equilibrium_atmosphere_authoritative_O(
+            dict(target),
+            _ddict(),
+            fO2_hint=2.0,
+            p_guess={s: seed[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')},
+            random_seed=42,
+            **{**SOLVE_KW, 'nguess': 1},
+        )
+    assert searches == []
+
+
+@pytest.mark.parametrize('fail', [True, False], ids=['error', 'zero-sensitivity'])
+def test_failed_conditioning_keeps_the_root(monkeypatch, fail):
+    """A numerical error, or S = 0, keeps the converged root and gives an infinite offset bound."""
 
     def broken(*args, **kwargs):
-        raise FloatingPointError('overflow in a perturbed residual')
+        if fail:
+            raise FloatingPointError('overflow in a perturbed residual')
+        return 0.0, 1.0
 
     monkeypatch.setattr(calsolve, '_o_budget_conditioning', broken)
     target = _targets(1.0)
@@ -340,8 +365,8 @@ def test_failed_conditioning_keeps_the_root(monkeypatch):
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)
-    assert np.isnan(out['dlnO_dlog10fO2'])
-    assert np.isnan(out['fO2_shift_uncertainty'])
+    assert np.isnan(out['dlnO_dlog10fO2']) == fail
+    assert out['fO2_shift_uncertainty'] == float('inf')
 
 
 def test_zero_O_budget_raises_without_warnings():

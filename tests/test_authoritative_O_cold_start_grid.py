@@ -90,3 +90,35 @@ def test_budget_set_at_a_moderate_offset_returns_it(oceans, f0, T, Phi):
     assert abs(out['fO2_shift_derived'] - f0) <= out['fO2_shift_uncertainty']
     assert 0.02 <= out['dlnO_dlog10fO2'] <= 1.2
     assert out['fO2_shift_uncertainty'] <= 0.01
+
+
+@pytest.mark.physics_invariant
+def test_offset_bound_at_a_reduced_root_matches_budget_perturbations():
+    """At IW-4 the other budgets add less than the O tolerance; the bound still equals their sum.
+
+    5 Earth-mass planet, 10 oceans of H, 2000 K, Phi 1, rtol 1e-9; each budget is raised by
+    1e-6 in turn. The ratio to the O part lies below 1.9, so a fixed factor of 2 fails here.
+    """
+    h = 10.0 * float(ocean_moles * molar_mass['H2'])
+    hcns = {'H': h, 'C': h, 'N': 0.5 * h, 'S': h}
+    d = {
+        **_ddict(T=2000.0, Phi=1.0),
+        'M_mantle': 2.0134e25,
+        'gravity': 16.756,
+        'radius': 1.0902e7,
+        'fO2_shift_IW': -4.0,
+    }
+    kw = dict(rtol=1e-9, atol=1.0, xtol=1e-12, opt_solver=False, print_result=False)
+    fixed = equilibrium_atmosphere(hcns, d, rng=np.random.default_rng(0), **kw)
+    target = {**hcns, 'O': fixed['O_kg_total']}
+    base = equilibrium_atmosphere_authoritative_O(
+        dict(target), d, fO2_hint=-4.0, random_seed=42, **kw
+    )
+    shift = {}
+    for el in 'HCNSO':
+        t = {**target, el: target[el] * (1.0 + 1e-6)}
+        out = equilibrium_atmosphere_authoritative_O(t, d, fO2_hint=-4.0, random_seed=42, **kw)
+        shift[el] = (out['fO2_shift_derived'] - base['fO2_shift_derived']) / 1e-6
+    total = sum(abs(v) for v in shift.values())
+    assert base['fO2_shift_uncertainty'] == pytest.approx(1e-9 * total, rel=1e-2)
+    assert 1.2 < total / abs(shift['O']) < 1.9

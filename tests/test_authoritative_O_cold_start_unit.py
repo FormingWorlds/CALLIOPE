@@ -162,3 +162,92 @@ def test_curved_ln_ratio_converges_in_few_solves(monkeypatch):
     x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
     assert x[4] == pytest.approx(9.3, abs=1e-6)
     assert len(calls) < 20
+
+
+@pytest.mark.parametrize('hint,first', [(-12.0, [-6.0, -4.0, -2.0]), (12.0, [8.0, 6.0, 4.0])])
+def test_failed_start_moves_toward_the_window_centre(monkeypatch, hint, first):
+    """A failed solve at the clipped start is passed over; the start moves 2 dex toward the centre."""
+    edge = first[0]
+    calls = _mock_buffered(
+        monkeypatch,
+        lambda f: 0.3 * (f - 3.0),
+        bad=lambda f: 'raise' if abs(f - edge) < 1e-9 else False,
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, hint, {}, None)
+    assert x[4] == pytest.approx(3.0, abs=1e-6 / 0.3)
+    assert calls[:3] == pytest.approx(first, abs=1e-12)
+
+
+def test_start_failing_across_the_window_raises(monkeypatch):
+    """When every start in [FO2_GUESS_MIN, FO2_GUESS_MAX] fails, the search raises after 8 solves."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f, bad=lambda f: 'raise')
+    with pytest.raises(RuntimeError, match='no fixed-fO2 solve in'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert len(calls) == 8
+
+
+def test_failed_secant_point_is_replaced_by_the_midpoint(monkeypatch):
+    """A solve that fails at a secant point inside the bracket [4, 6] is replaced by one at the midpoint."""
+    calls = _mock_buffered(
+        monkeypatch,
+        lambda f: np.expm1(f - 5.5),
+        bad=lambda f: 'raise' if 5.02 < f < 5.2 else False,
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(5.5, abs=1e-5)
+    assert any(5.02 < f < 5.2 for f in calls)
+    assert calls[4] == pytest.approx(5.0, abs=1e-12)
+
+
+def test_box_edge_message_names_the_last_failed_solve(monkeypatch):
+    """O short everywhere and every step above the start failing: the message names the solve failure."""
+    _mock_buffered(monkeypatch, lambda f: -5.0, bad=lambda f: 'raise' if f > 3.0 else False)
+    with pytest.raises(RuntimeError, match='holds the O budget.*fixed-fO2 solve failed'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+
+
+def _linear_residuals(monkeypatch, jac, sol, target):
+    """Replace func_authoritative_O by the linear residual jac @ x - (jac @ sol), zero at sol."""
+    shift = jac @ sol
+    monkeypatch.setattr(
+        calsolve, 'func_authoritative_O', lambda x, d, t: list(jac @ np.asarray(x) - shift)
+    )
+
+
+@pytest.mark.physics_invariant
+def test_conditioning_is_the_implicit_derivative_of_a_linear_system(monkeypatch):
+    """For linear balances M = J x, S and the coupling sum equal direct re-solves of the system.
+
+    Rows and columns: H, C, N, S, O, He (included); N2 is zero, so its column and row are held.
+    One cross term is negative, so the sum of |terms| differs from |sum of terms|.
+    """
+    rng = np.random.default_rng(3)
+    jac = np.eye(6) * 4.0 + rng.uniform(0.1, 1.0, (6, 6))
+    jac[4, 1] = -3.0
+    sol = np.array([30.0, 5.0, 0.0, 2.0, 1.5, 0.4])
+    _linear_residuals(monkeypatch, jac, sol, TARGET)
+    mass = jac @ sol
+    target = dict(zip(['H', 'C', 'N', 'S', 'O', 'He'], mass))
+    keep = [0, 1, 3, 5]
+
+    def mass_O(budgets, f):
+        p = np.linalg.solve(jac[np.ix_(keep, keep)], budgets[keep] - jac[keep, 4] * f)
+        return jac[4, keep] @ p + jac[4, 4] * f
+
+    S = (mass_O(mass, 1.5 + 1e-3) - mass_O(mass, 1.5 - 1e-3)) / 2e-3 / mass[4]
+    terms = [
+        (mass_O(mass + 1e-3 * mass * (np.arange(6) == e), 1.5) / mass[4] - 1.0) / 1e-3
+        for e in keep
+    ]
+    slope, coupling = calsolve._o_budget_conditioning(sol, {'He_included': 1}, target)
+    assert slope == pytest.approx(S, rel=1e-6)
+    assert coupling == pytest.approx(sum(abs(t) for t in terms), rel=1e-6)
+    assert abs(sum(terms)) < 0.9 * coupling
+
+
+def test_conditioning_of_a_singular_system_is_nan(monkeypatch):
+    """Balances that do not depend on the pressures give a singular dG/dp: both values are NaN."""
+    monkeypatch.setattr(calsolve, 'func_authoritative_O', lambda x, d, t: [0.0] * 5)
+    slope, coupling = calsolve._o_budget_conditioning([30.0, 5.0, 1.0, 2.0, 1.5], {}, TARGET)
+    assert np.isnan(slope)
+    assert np.isnan(coupling)
