@@ -71,19 +71,19 @@ The floor `TRUNC_MASS` ($10\,\mathrm{kg}$, from `solve.py`) stops a target near 
 
 ### Why a cold start needs care
 
-A cold start is a call without `p_guess`. At an oxidised root the five unknowns span many orders of magnitude, so a solve from a random start often fails. Take an Earth-mass planet at 1500 K with no melt ($\Phi_\mathrm{global} = 0$), on the Fischer et al. (2011)[^cite-fischer2011] buffer, with H, C and S masses of one tenth of the H in an Earth ocean each, N half of that, and the O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$. Its root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar. `fsolve` rarely reaches it from a random draw, so the outcome depends on one lucky draw and can change with the last binary digit of an input; the tests show this for the surface gravity.
+A cold start is a call without `p_guess`. At an oxidised root the five unknowns span many orders of magnitude, so a solve from a random start often fails. Take an Earth-mass planet at 1500 K with no melt ($\Phi_\mathrm{global} = 0$), on the Fischer et al. (2011)[^cite-fischer2011] buffer, with H, C and S masses of one tenth of the H in an Earth ocean each, N half of that, and the O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$. Its root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar. `fsolve` rarely reaches it from a random draw, so the outcome depends on one lucky draw and can change with the last binary digit of an input, as the tests show for the surface gravity.
 
 ### Cold start from the buffered solve
 
 On a cold start the solver first finds a consistent state by a search on $\Delta\mathrm{IW}$ alone. With noble gases, it first solves without them by this search and starts from that result.
 
-The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$. The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it stops with an error (arithmetic and linear-algebra errors included), does not close every element, or holds no O; a $\Delta\mathrm{IW}$ that failed once is not solved again in that search. The search has 3 steps:
+The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$. The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it stops with an error (arithmetic and linear-algebra errors included), does not close every element, holds no O, or gives a non-finite value; a $\Delta\mathrm{IW}$ that failed once is not solved again in that search. The search has 3 steps:
 
 1. Start at `fO2_hint` (default $+4.0$), clipped to $[-6, +8]$, the draw window of the random $\Delta\mathrm{IW}$ draws. While the buffered solve there fails, move the start 2 dex toward the window centre, on to the far edge.
-2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. At a step whose buffered solve fails, solve at the midpoint between the last good $\Delta\mathrm{IW}$ and the nearest failed one; repeat until a midpoint gives a sign change or the gap is 0.25 dex, then step on.
+2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. At a step whose buffered solve fails, solve at the midpoint between the last good $\Delta\mathrm{IW}$ and the failed one nearest to it; repeat until a midpoint gives a sign change or the gap is 0.25 dex, then step on. A root between 2 failed steps is not tried.
 3. Narrow the bracket with the Illinois method, a secant method that keeps the root inside the bracket, until $|g| < 10^{-6}$. If the buffered solve at a secant point fails, the bracket midpoint takes its place.
 
-The pressures and $\Delta\mathrm{IW}$ of that buffered solve form one equilibrium, which random draws rarely give, and are the first attempt of the five-unknown solve. If `fsolve` stops without convergence from this start, but the start itself passes the per-element test, the start is the root.
+The pressures and $\Delta\mathrm{IW}$ of that buffered solve form one equilibrium, which random draws rarely give, and are the first attempt of the five-unknown solve. If `fsolve` does not converge from this start but the start passes the per-element test, the start is the root.
 
 A call with `p_guess` skips the search on its first attempt; [the how-to page](../How-to/authoritative_oxygen.md) gives the later attempts.
 
@@ -98,11 +98,11 @@ The search stops, logs a warning and gives no start in these cases:
 - no sign change of $g$ lies in $[-12, +12]$;
 - the buffered solves at a secant point and at its midpoint both fail;
 - the search reaches 40 buffered solves, Illinois steps included;
-- a numerical error occurs.
+- a numerical error occurs outside a buffered solve.
 
 The attempts then start from random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. After a failed attempt from the search start, every later attempt starts from such a draw.
 
-The buffered solve itself starts from random draws, so near a root it can fail at one $\Delta\mathrm{IW}$ by chance; that value then counts as failed in the search, which can miss the root. The random draws of the five-unknown solve do not always converge where the search failed.
+The buffered solve starts from random draws, so near a root it can fail by chance; the search then counts that $\Delta\mathrm{IW}$ as failed and can miss the root. The fallback does not cure this: random draws can fail at the same root.
 
 ### Ranges of the unknowns
 
@@ -168,10 +168,10 @@ For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" work
 
 ## Limitations
 
-- **Solubility-law calibration.** The Dasgupta N$_2$ and Gaillard S$_2$ solubility laws have explicit $\ln f_{\mathrm{O}_2}$ terms. Outside their calibration footprints the solver still produces a solution, but the implied O partitioning between dissolved S/N and atmospheric SO$_2$/N$_2$ extrapolates the underlying experimental data. The [solubility-laws validity envelope](solubility.md#validity-envelope) gives the temperature, pressure, and fO$_2$ ranges over which each law was fit. The authoritative-O entry point itself does not flag extrapolation; the caller is expected to consult the envelope.
+- **Solubility-law calibration.** The Dasgupta N$_2$ and Gaillard S$_2$ solubility laws have explicit $\ln f_{\mathrm{O}_2}$ terms. Outside their calibration footprints the solver still produces a solution, but the implied O partitioning between dissolved S/N and atmospheric SO$_2$/N$_2$ extrapolates the underlying experimental data. The [solubility-laws validity envelope](solubility.md#validity-envelope) gives the temperature, pressure, and fO$_2$ ranges over which each law was fit. The entry point does not flag extrapolation; the caller must consult the envelope.
 - **Solid-FeO buffering not modelled.** The chemistry assumes a single surface $\Delta\mathrm{IW}$ controls O speciation everywhere in the atmosphere. As $\Phi_\mathrm{global} \to 0$ the melt cannot buffer O against the gas-phase composition, but the entry point still produces a solution: at zero melt fraction the dissolved-mass channel is identically zero and the O constraint reduces to a pure atmospheric balance.
-- **Monotonicity not guaranteed pathologically.** For target O budgets so small that O is dominated by dissolved species at strongly reducing $\Delta\mathrm{IW}$, the residual surface can develop a second root in the $\Delta\mathrm{IW}$ direction. The cold-start search needs only a sign change of $g$, so it finds one of the roots. Failure raises `RuntimeError` with the final attempt's pressures and $\Delta\mathrm{IW}$ for diagnosis; the right response is usually to inspect whether the upstream O budget is physical, not to bump `nguess`.
-- **No O kinetics.** Like the buffered mode, the authoritative-O mode is a snapshot equilibrium computation. Time-resolved O evolution is the responsibility of the calling code (escape, ingassing, diffusion).
+- **Monotonicity not guaranteed pathologically.** For target O budgets so small that O is dominated by dissolved species at strongly reducing $\Delta\mathrm{IW}$, the residual surface can develop a second root in the $\Delta\mathrm{IW}$ direction. The cold-start search needs only a sign change of $g$, so it finds one of the roots. Failure raises `RuntimeError` with the final attempt's pressures and $\Delta\mathrm{IW}$ for diagnosis; the right response is usually to check the upstream O budget, not to raise `nguess`.
+- **No O kinetics.** Like the buffered mode, the authoritative-O mode is a snapshot equilibrium computation. The calling code handles time-resolved O evolution (escape, ingassing, diffusion).
 
 ## See also
 

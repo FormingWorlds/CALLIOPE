@@ -1314,12 +1314,13 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     solve there fails, the start moves by ``WARM_START_STEP_DEX`` toward the window centre
     and on to the far edge.
     It then steps by ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until
-    the sign changes. A step whose solve fails (an error, an element not closed, or no O) is
-    no bracket point: the search solves at the midpoint of the last good offset and the
-    nearest failed one until a midpoint brackets the root or the gap is
+    the sign changes. A step whose solve fails (an error, an element not closed, no O, or a
+    non-finite result) is no bracket point: the search solves at the midpoint of the last
+    good offset and the nearest failed one until a midpoint brackets the root or the gap is
     ``WARM_START_MIN_GAP_DEX``, and then steps on. An offset that failed once is not solved
-    again in this search. The buffered solve starts from random draws and can fail by chance
-    near a root; a root next to such an offset can then be missed. The Illinois (safeguarded
+    again in this search, and a root between 2 failed steps is not tried. The buffered solve
+    starts from random draws and can fail by chance near a root; a root next to such an
+    offset can then be missed. The Illinois (safeguarded
     secant) method narrows the bracket to ``WARM_START_LN_O_TOL``; a secant point whose solve
     fails is replaced by the midpoint. The pressures of that solve and ``f`` agree with each
     other, which random draws of all five unknowns rarely do. The search stops after
@@ -1375,6 +1376,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         if not out['O_kg_total'] > 0.0:
             raise RuntimeError('fixed-fO2 solve holds no O at fO2_shift = %.3f' % f)
         x = (out['H2O_bar'], out['CO2_bar'], out['N2_bar'], out['S2_bar'], f)
+        if not np.all(np.isfinite(x[:4] + (out['O_kg_total'],))):
+            raise RuntimeError('fixed-fO2 solve gives a non-finite result at %.3f' % f)
         return float(np.log(out['O_kg_total'] / target_d['O'])), x
 
     a = a0 = float(np.clip(fO2_hint, FO2_GUESS_MIN, FO2_GUESS_MAX))
@@ -1426,6 +1429,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 continue
             b, vb, xb = c, vc, xc
             break
+        if abs(vb) < WARM_START_LN_O_TOL:
+            return xb
         if va * vb <= 0.0:
             break
         a, va, xa, near = b, vb, xb, None
@@ -1777,6 +1782,7 @@ def equilibrium_atmosphere_authoritative_O(
         raise ValueError('nguess must be >= 1, got %d.' % nguess)
     if nsolve < 1:
         raise ValueError('nsolve must be >= 1, got %d.' % nsolve)
+    _check_guess_ceiling(p_guess_max)
 
     # Seeded RNG for the Monte-Carlo restart draws. random_seed=None
     # falls back to the global np.random state to preserve historical
