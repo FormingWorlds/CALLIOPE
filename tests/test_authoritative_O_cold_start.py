@@ -479,6 +479,24 @@ def test_cold_start_with_a_zero_budget_converges(monkeypatch, zero):
     assert np.isfinite(out['fO2_shift_uncertainty']) and out['fO2_shift_uncertainty'] > 0.0
 
 
+def test_search_uses_fsolve_only_with_opt_solver(monkeypatch):
+    """With opt_solver=True for the caller, the buffered solves of the search use fsolve only:
+    trust-constr there costs about 1 min per cold start. The spy stops at the first call."""
+    real_min = calsolve.opt.minimize
+
+    def spy(fun, *args, **kwargs):
+        if fun is calsolve.obj:
+            raise AssertionError('trust-constr in a buffered solve of the search')
+        return real_min(fun, *args, **kwargs)
+
+    monkeypatch.setattr(calsolve.opt, 'minimize', spy)
+    target = _targets(0.1)
+    out = _solve_or_fail(
+        dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'opt_solver': True}
+    )
+    assert np.all(_tol_ratio(out, target) <= 1.0)
+
+
 def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):
     """With nguess 1 a guess that fails raises at once; the search is not run for an attempt that never comes."""
     target = _targets(0.1)
