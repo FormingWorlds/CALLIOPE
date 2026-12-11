@@ -477,6 +477,11 @@ _NEG_H2O_GUESS = dict(zip(('H2O', 'CO2', 'N2', 'S2'), (4.0e4, 0.019, 3.7, 4.6e-1
 _NEG_H2O_GUESS_NO_H = dict(zip(('H2O', 'CO2', 'N2', 'S2'), (1.6, 520.0, 53.0, 3.8e-9)))
 
 
+def _no_warm_start(*args, **kwargs):
+    """Stand-in for the fO2 search that fails, so the cold start takes the random draw."""
+    raise RuntimeError('fO2 search off')
+
+
 def _spy_roots(monkeypatch):
     """Record every root fsolve returns, in call order, and whether it converged."""
     roots, converged, real = [], [], solve_mod.opt.fsolve
@@ -1357,6 +1362,8 @@ def test_authoritative_o_accepts_an_inert_negative_primary(monkeypatch, dIW, see
     recovers the buffered fO2 and the O budget. The fO2 offset is not a
     pressure and is never clipped, so the reducing case keeps it at -2.
     """
+    # the sign check is reached from the random draw; the fO2-search start has pN2 = 0
+    monkeypatch.setattr(solve_mod, '_warm_start_authoritative_O', _no_warm_start)
     roots, converged = _spy_roots(monkeypatch)
     r, tgt = _authoritative_o(_NO_N, seed=seed, dIW=dIW)
     assert roots[-1][2] < 0.0
