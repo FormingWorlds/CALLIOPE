@@ -12,6 +12,7 @@ call, so they run in < 100 ms each and are marked ``unit``.
 from __future__ import annotations
 
 import logging
+from unittest.mock import Mock
 
 import pytest
 
@@ -75,10 +76,13 @@ class TestTargetDRequiredKeys:
         with pytest.raises(KeyError, match=missing):
             equilibrium_atmosphere_authoritative_O(t, _ddict(), **_base_kwargs())
 
-    def test_extra_key_is_ignored(self):
+    def test_extra_key_is_ignored(self, monkeypatch):
         """Validation accepts unknown element keys (e.g. Cl) without
-        raising ValueError or KeyError; a convergence-time RuntimeError
-        from the solver loop is acceptable."""
+        raising ValueError or KeyError and passes them to the fO2 search,
+        stubbed to fail here; a convergence-time RuntimeError from the
+        solver loop is acceptable."""
+        search = Mock(side_effect=RuntimeError('stubbed search'))
+        monkeypatch.setattr('calliope.solve._warm_start_authoritative_O', search)
         t = _target()
         t['Cl'] = 1e18  # not a tracked element
         kwargs = _base_kwargs()
@@ -91,6 +95,7 @@ class TestTargetDRequiredKeys:
             pytest.fail(f'Extra key triggered validation error: {e!r}')
         except RuntimeError:
             pass  # convergence failure is acceptable
+        assert search.call_args.args[0]['Cl'] == pytest.approx(1e18, rel=1e-12)
 
         # Discrimination guard: confirm the test setup actually puts an
         # unknown element in t. A future _target() change that already
@@ -162,10 +167,12 @@ class TestFO2HintValidation:
             equilibrium_atmosphere_authoritative_O(_target(), _ddict(), **kwargs)
 
     @pytest.mark.parametrize('hint', [-12.0, -6.0, 0.0, 4.0, 8.0, 12.0])
-    def test_inside_bounds_accepted(self, hint):
-        """Valid hints inside [-12, +12] must pass validation; the solver
-        may not converge in one attempt but the entry-point check must
-        not raise ValueError."""
+    def test_inside_bounds_accepted(self, hint, monkeypatch):
+        """Valid hints inside [-12, +12] must pass validation and reach the
+        fO2 search unchanged; the search is stubbed to fail, so one random
+        draw follows and a convergence RuntimeError is acceptable."""
+        search = Mock(side_effect=RuntimeError('stubbed search'))
+        monkeypatch.setattr('calliope.solve._warm_start_authoritative_O', search)
         kwargs = _base_kwargs()
         kwargs['fO2_hint'] = hint
         kwargs['nguess'] = 1
@@ -178,10 +185,7 @@ class TestFO2HintValidation:
         except RuntimeError:
             pass  # convergence failure is acceptable
 
-        # Discrimination guard: confirm hint is genuinely inside the
-        # [-12, +12] band. Catches a parametrize drift that put an
-        # out-of-bounds value into the in-bounds sweep.
-        assert -12.0 <= hint <= 12.0
+        assert search.call_args.args[2] == hint
 
 
 # ---------------------------------------------------------------------------

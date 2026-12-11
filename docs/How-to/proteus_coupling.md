@@ -151,7 +151,7 @@ What the wrapper does on the first call: builds the four-element target $(m_\mat
 
 ### Worked example: authoritative-O mode (`from_O_budget`)
 
-In this mode the user fixes the total O mass and the chemistry returns the derived $\Delta\mathrm{IW}$. The `O_mode` is one of `"ppmw"`, `"kg"`, or `"FeO_mantle_wt_pct"` (never `"ic_chemistry"`, which the config-level validator rejects when `fO2_source = "from_O_budget"` because the chemistry needs a target to invert against). The `outgas.fO2_shift_IW` value becomes the initial-guess hint for the solver, not the buffered redox state; pick a value near the expected derived $\Delta\mathrm{IW}$ for fast convergence, but the solver tolerates a poor hint at the cost of more Monte-Carlo restarts.
+In this mode the user fixes the total O mass and the chemistry returns the derived $\Delta\mathrm{IW}$. The `O_mode` is one of `"ppmw"`, `"kg"`, or `"FeO_mantle_wt_pct"` (never `"ic_chemistry"`, which the config-level validator rejects when `fO2_source = "from_O_budget"` because the chemistry needs a target to invert against). The `outgas.fO2_shift_IW` value becomes the initial-guess hint for the solver, not the buffered redox state; a cold start begins its fO2 search there, and after the first call the first attempt starts there, so a value near the expected derived $\Delta\mathrm{IW}$ saves buffered solves.
 
 ```toml
 config_version = "3.0"
@@ -242,7 +242,7 @@ The TOML field names map to `equilibrium_atmosphere` keyword arguments as follow
 
 ## Warm-start behaviour
 
-For `Time > 1` yr, the wrapper builds `p_guess` from the previous-iteration `H2O_bar`, `CO2_bar`, `N2_bar`, `S2_bar` rows. For `Time = 0` (first call) the wrapper passes `p_guess = None` and lets CALLIOPE's Monte-Carlo initial-guess generator find the basin. If an element's target inventory drops below `mass_thresh`, the corresponding `p_guess` is forced to zero so that the solver does not waste iterations chasing a vanishing species.
+For `Time` $\ge 1$ yr, the wrapper builds `p_guess` from the previous-iteration `H2O_bar`, `CO2_bar`, `N2_bar`, `S2_bar` rows. Before that (the first call) the wrapper passes `p_guess = None`: in the buffered mode CALLIOPE's Monte-Carlo initial-guess generator finds the basin; with `planet.fO2_source = "from_O_budget"` CALLIOPE first searches $\Delta\mathrm{IW}$ with buffered solves ([cold start](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve)). From the second call on, the guess carries no $\Delta\mathrm{IW}$, so the first attempt starts at `outgas.fO2_shift_IW`; if it fails, the second attempt starts from the search. When a noble gas has a positive budget, the wrapper passes `p_guess = None` on every call, so every call is a cold start. If an element's target inventory drops below `mass_thresh`, the corresponding `p_guess` is forced to zero so that the solver does not waste iterations chasing a vanishing species.
 
 ## Common pitfalls
 

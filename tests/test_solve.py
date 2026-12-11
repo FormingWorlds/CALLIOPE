@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 import re
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -1357,6 +1358,12 @@ def test_authoritative_o_accepts_an_inert_negative_primary(monkeypatch, dIW, see
     recovers the buffered fO2 and the O budget. The fO2 offset is not a
     pressure and is never clipped, so the reducing case keeps it at -2.
     """
+    # the sign check is reached from the random draw; the fO2-search start has pN2 = 0
+    monkeypatch.setattr(
+        solve_mod,
+        '_warm_start_authoritative_O',
+        Mock(side_effect=RuntimeError('fO2 search off')),
+    )
     roots, converged = _spy_roots(monkeypatch)
     r, tgt = _authoritative_o(_NO_N, seed=seed, dIW=dIW)
     assert roots[-1][2] < 0.0
