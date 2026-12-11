@@ -1318,10 +1318,10 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until ``g`` changes sign.
     At a failed step it halves toward the last good offset, down to ``WARM_START_MIN_GAP_DEX``;
     a root between 2 failed steps is not tried. The Illinois method then narrows the bracket
-    until ``|g| < WARM_START_LN_O_RTOL * rtol`` or the bracket is ``WARM_START_BRACKET_DEX``
-    wide, and returns the solve with the smallest ``|g|`` if that is at most ``rtol``. An
-    offset that failed once is not
-    solved again. The search stops after ``WARM_START_MAX_SOLVES`` solves.
+    until ``|g| < WARM_START_LN_O_RTOL * rtol``. If the bracket is ``WARM_START_BRACKET_DEX``
+    wide, a solve fails at a secant point and at its midpoint, or the search reaches
+    ``WARM_START_MAX_SOLVES`` solves, it returns the solve with the smallest ``|g|`` if that
+    is at most ``rtol``. An offset that failed once is not solved again.
 
     Parameters
     ----------
@@ -1346,9 +1346,9 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ------
     RuntimeError
         If the O budget is not positive, no start in the window gives a solve, no sign change
-        lies in the box, the solves at a secant point and at the midpoint both fail, the
-        bracket narrows to ``WARM_START_BRACKET_DEX`` with ``|g| > rtol`` (a jump of ``g``), or
-        the search reaches ``WARM_START_MAX_SOLVES`` buffered solves.
+        lies in the box, or the Illinois step ends (bracket width, failed secant point and
+        midpoint, solve cap) with ``|g| > rtol`` at every solve; the step walk also stops at
+        ``WARM_START_MAX_SOLVES`` buffered solves.
     """
     if not target_d['O'] > 0.0:
         raise RuntimeError('the O budget %r kg is not positive' % target_d['O'])
@@ -1442,10 +1442,15 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     while abs(b - a) > WARM_START_BRACKET_DEX:
         c = (a * vb - b * va) / (vb - va)
         try:
-            vc, xc = ln_ratio(c)
-        except _FailedBufferedSolve:
-            c = 0.5 * (a + b)
-            vc, xc = ln_ratio(c)
+            try:
+                vc, xc = ln_ratio(c)
+            except _FailedBufferedSolve:
+                c = 0.5 * (a + b)
+                vc, xc = ln_ratio(c)
+        except RuntimeError:  # the solve cap, or a failed midpoint
+            if best[0] <= rtol:
+                return best[1]
+            raise
         if abs(vc) < ln_tol:
             return xc
         best = min(best, (abs(vc), xc), key=lambda t: t[0])
@@ -1592,8 +1597,9 @@ def equilibrium_atmosphere_authoritative_O(
         fO2 at INFO level.
     opt_solver : bool, default True
         If True, alternate between fsolve and trust-constr on each
-        restart so a basin one solver cannot escape gets a chance from
-        the other.
+        restart from a random draw so a basin one solver cannot escape
+        gets a chance from the other. The fO2 search and the attempt from
+        its start use fsolve only.
     random_seed : int or None, default None
         Seed for the Monte-Carlo restart RNG and for the draws of the fixed-fO2
         solves of the fO2 search. ``None`` uses the global
@@ -2209,7 +2215,7 @@ def equilibrium_atmosphere_authoritative_O(
             warnings.filterwarnings('ignore', category=RuntimeWarning)
         try:
             slope, coupling = _o_budget_conditioning(sol, ddict, target_d)
-        except (ZeroDivisionError, FloatingPointError, ValueError) as exc:
+        except (ArithmeticError, ValueError) as exc:
             log.debug('O budget conditioning failed (%s)', exc)
             slope = coupling = float('nan')
     outdict['dlnO_dlog10fO2'] = slope
