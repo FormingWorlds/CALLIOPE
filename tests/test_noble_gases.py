@@ -664,3 +664,35 @@ def test_authoritative_o_two_stage_fallback_warns(monkeypatch, caplog):
     # If the random draw did recover, noble mass still closes.
     if out is not None:
         assert out['He_kg_atm'] + out['He_kg_liquid'] == pytest.approx(target['He'], rel=1e-5)
+
+
+def test_guess_with_noble_gases_never_runs_the_fO2_search(monkeypatch):
+    """With noble gases, a failed attempt from p_guess is followed by random draws, not the fO2 search.
+
+    The search solves only the H, C, N and S budgets, so it cannot carry noble-gas targets.
+    """
+    ddict = _ddict(dIW=4.0)
+    np.random.seed(2)
+    legacy = equilibrium_atmosphere(
+        dict(_CHNOS, **_NOBLE), ddict, print_result=False, nguess=1000
+    )
+    target = dict(_CHNOS, **_NOBLE, O=legacy['O_kg_total'])
+    searches = []
+    monkeypatch.setattr(
+        calsolve, '_warm_start_authoritative_O', lambda *a: searches.append(a) or None
+    )
+    p_guess = {k: 1e3 for k in ('H2O', 'CO2', 'N2', 'S2', *noble_gases)}
+    try:
+        equilibrium_atmosphere_authoritative_O(
+            target,
+            ddict,
+            fO2_hint=-6.0,
+            p_guess=p_guess,
+            random_seed=0,
+            nguess=3,
+            print_result=False,
+            opt_solver=False,
+        )
+    except RuntimeError:
+        pass  # random draws may not converge in 3 attempts
+    assert searches == []

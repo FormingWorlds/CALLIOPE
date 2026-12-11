@@ -303,7 +303,7 @@ def test_metal_solve_passes_the_generator_to_the_draw(monkeypatch):
 
 
 @pytest.mark.physics_invariant
-def test_guess_without_offset_at_oxidised_root_converges():
+def test_guess_without_offset_at_oxidised_root_converges(monkeypatch):
     """A guess with the 4 root pressures and no offset (as PROTEUS passes after its first step) converges.
 
     The hint (+2) is 7 dex below the root, so the first attempt fails; the search then gives the
@@ -314,6 +314,10 @@ def test_guess_without_offset_at_oxidised_root_converges():
         dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
     p_guess = {s: seed[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
+    real, searches = calsolve._warm_start_authoritative_O, []
+    monkeypatch.setattr(
+        calsolve, '_warm_start_authoritative_O', lambda *a: searches.append(a) or real(*a)
+    )
     out = equilibrium_atmosphere_authoritative_O(
         dict(target),
         _ddict(),
@@ -323,6 +327,7 @@ def test_guess_without_offset_at_oxidised_root_converges():
         **{**SOLVE_KW, 'nguess': 2},
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)
+    assert len(searches) == 1  # the first attempt from the guess failed
     assert out['fO2_shift_derived'] == pytest.approx(
         seed['fO2_shift_derived'], abs=seed['fO2_shift_uncertainty']
     )
@@ -350,14 +355,16 @@ def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):
     assert searches == []
 
 
-@pytest.mark.parametrize('fail', [True, False], ids=['error', 'zero-sensitivity'])
-def test_failed_conditioning_keeps_the_root(monkeypatch, fail):
-    """A numerical error, or S = 0, keeps the converged root and gives an infinite offset bound."""
+@pytest.mark.parametrize(
+    'result', [None, (0.0, 1.0), (1e-3, float('nan'))], ids=['error', 'zero-S', 'nan-sum']
+)
+def test_failed_conditioning_keeps_the_root(monkeypatch, result):
+    """A numerical error, S = 0 or a NaN sum keeps the converged root and gives an infinite bound."""
 
     def broken(*args, **kwargs):
-        if fail:
+        if result is None:
             raise FloatingPointError('overflow in a perturbed residual')
-        return 0.0, 1.0
+        return result
 
     monkeypatch.setattr(calsolve, '_o_budget_conditioning', broken)
     target = _targets(1.0)
@@ -365,7 +372,7 @@ def test_failed_conditioning_keeps_the_root(monkeypatch, fail):
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)
-    assert np.isnan(out['dlnO_dlog10fO2']) == fail
+    assert np.isnan(out['dlnO_dlog10fO2']) == (result is None)
     assert out['fO2_shift_uncertainty'] == float('inf')
 
 
