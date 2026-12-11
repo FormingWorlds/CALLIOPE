@@ -938,6 +938,8 @@ def equilibrium_atmosphere(
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
+    # a call without a generator draws exactly as before: rng is passed only when given
+    draw_kw = {} if rng is None else {'rng': rng}
 
     if 'metal_mass' in ddict and '_metal_D' not in ddict:
         check_metal_fields(ddict)
@@ -1015,7 +1017,7 @@ def equilibrium_atmosphere(
 
     if p_guess is None:
         x0 = get_initial_pressures(
-            target_d, p_guess_max=p_guess_max, n_extra=len(active), rng=rng
+            target_d, p_guess_max=p_guess_max, n_extra=len(active), **draw_kw
         )
     else:
         # Validate up front so a missing key surfaces as a clear ValueError
@@ -1147,7 +1149,7 @@ def equilibrium_atmosphere(
                 break
 
             x0 = get_initial_pressures(
-                target_d, p_guess_max=p_guess_max, n_extra=len(active), rng=rng
+                target_d, p_guess_max=p_guess_max, n_extra=len(active), **draw_kw
             )
 
             # Alternate fsolve <-> trust-constr on each restart so a
