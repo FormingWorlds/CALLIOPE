@@ -450,7 +450,7 @@ def test_step_walk_returns_a_start_within_rtol_at_the_box_edge(monkeypatch):
     )
     x = _search_or_fail(TARGET, {}, 2.0, {}, None)
     assert calls[:6] == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
-    assert x[4] == 10.0
+    assert x[4] == pytest.approx(10.0, rel=0, abs=0)  # the solve at 10 itself
 
 
 def test_solve_cap_in_the_step_walk_returns_a_start_within_rtol(monkeypatch):

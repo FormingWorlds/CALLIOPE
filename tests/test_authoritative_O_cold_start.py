@@ -486,11 +486,19 @@ def test_search_uses_fsolve_only_with_opt_solver(monkeypatch):
             raise AssertionError('trust-constr in a buffered solve of the search')
         return real_min(fun, *args, **kwargs)
 
+    real_fsolve, buffered = calsolve.opt.fsolve, []
+
+    def fsolve_spy(func, *args, **kwargs):
+        buffered.append(func is calsolve.func)
+        return real_fsolve(func, *args, **kwargs)
+
     monkeypatch.setattr(calsolve.opt, 'minimize', spy)
+    monkeypatch.setattr(calsolve.opt, 'fsolve', fsolve_spy)
     target = _targets(0.1)
     out = _solve_or_fail(
         dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'opt_solver': True}
     )
+    assert any(buffered)  # the search ran its buffered solves, so the spy saw them
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
@@ -542,7 +550,7 @@ def test_search_start_within_rtol_lies_within_its_bound(monkeypatch):
     out = _solve_or_fail(
         dict(target), d, fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'nguess': 1}
     )
-    assert out['fO2_shift_derived'] == 10.0915
+    assert out['fO2_shift_derived'] == pytest.approx(10.0915, rel=0, abs=0)  # the start itself
     assert abs(out['fO2_shift_derived'] - 10.1617) <= out['fO2_shift_uncertainty']
 
 
