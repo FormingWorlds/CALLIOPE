@@ -79,13 +79,15 @@ On a cold start the solver first finds a consistent state by a search on $\Delta
 
 The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$. The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it stops with an error (arithmetic and linear-algebra errors included), does not close every element, or holds no O; a $\Delta\mathrm{IW}$ that failed once is not solved again. The search has 3 steps:
 
-1. Start at `fO2_hint` (default $+4.0$), clipped to the draw window $[-6, +8]$. While the buffered solve there fails, move the start 2 dex toward the window centre, on to the far edge.
-2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. At a step whose buffered solve fails, halve the gap between it and the last good $\Delta\mathrm{IW}$ down to 0.25 dex, then step on past it.
+1. Start at `fO2_hint` (default $+4.0$), clipped to $[-6, +8]$, the draw window of the random $\Delta\mathrm{IW}$ draws. While the buffered solve there fails, move the start 2 dex toward the window centre, on to the far edge.
+2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. At a step whose buffered solve fails, solve at the midpoint between the last good $\Delta\mathrm{IW}$ and the nearest failed one; repeat until a midpoint gives a sign change or the gap is 0.25 dex, then step on.
 3. Narrow the bracket with the Illinois method, a secant method that keeps the root inside the bracket, until $|g| < 10^{-6}$. If the buffered solve at a secant point fails, the bracket midpoint takes its place.
 
 The pressures and $\Delta\mathrm{IW}$ of that buffered solve form one equilibrium, which random draws rarely give, and are the first attempt of the five-unknown solve. If `fsolve` stops without convergence from this start, but the start itself passes the per-element test, the start is the root.
 
-A call with `p_guess` (PROTEUS passes the pressures of the previous step) starts from it, with $\Delta\mathrm{IW}$ from `p_guess['fO2_shift_IW']` or else from `fO2_hint`. If that attempt fails and `nguess` $\geq 2$, the next starts from the search without noble gases, and from random draws with them.
+A call with `p_guess` skips the search on its first attempt; [the how-to page](../How-to/authoritative_oxygen.md) gives the later attempts.
+
+**Where this is checked.** `tests/test_authoritative_O_cold_start_unit.py` (search steps and halving) and `tests/test_authoritative_O_cold_start.py` (real solves).
 
 ### Fallback to random draws
 
@@ -102,7 +104,7 @@ The attempts then start from random draws: the four pressures log-uniform over $
 
 ### Ranges of the unknowns
 
-The trust-region solver uses bounds $[0, 10^7]$ bar on each pressure (same as the buffered mode) and $[-12, +12]$ on $\Delta\mathrm{IW}$. The pressure bounds are physical; the fO2 bounds are wider than the $[-6, +8]$ redraw window so the solver has slack to escape a poor cold start without immediately hitting the constraint, but tight enough to reject runaway trajectories into thermodynamically meaningless regions. `fsolve` ignores these bounds, so after each solve CALLIOPE rejects a root with $\Delta\mathrm{IW}$ outside $[-12, +12]$, a pressure above the ceiling, or a root whose negative pressures, clipped at zero, no longer pass the per-element test (the buffered mode judges such a root by the sign check of [Mass balance & solver](mass_balance.md#solver-hybrid-powell-trust-region-with-monte-carlo-restart), step 4). An accepted root is reported with its pressures clipped at zero.
+The trust-region solver uses bounds $[0, 10^7]$ bar on each pressure (same as the buffered mode) and $[-12, +12]$ on $\Delta\mathrm{IW}$. The pressure bounds are physical; the $\Delta\mathrm{IW}$ bounds are wider than the $[-6, +8]$ draw window, so the solver can leave a poor cold start, but tight enough to reject runaway trajectories into thermodynamically meaningless regions. `fsolve` ignores these bounds, so after each solve CALLIOPE rejects a root with $\Delta\mathrm{IW}$ outside $[-12, +12]$, a pressure above the ceiling, or a root whose negative pressures, clipped at zero, no longer pass the per-element test (the buffered mode judges such a root by the sign check of [Mass balance & solver](mass_balance.md#solver-hybrid-powell-trust-region-with-monte-carlo-restart), step 4). An accepted root is reported with its pressures clipped at zero.
 
 ### Reproducibility
 

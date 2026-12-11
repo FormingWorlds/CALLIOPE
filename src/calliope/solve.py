@@ -1291,8 +1291,8 @@ def equilibrium_atmosphere(
     return outdict
 
 
-# Cold start of the authoritative-O solve: step of the fO2 bracket search [dex], stop of the
-# 1-D search on |ln(O / O_target)|, its iteration limit, and restarts per fixed-fO2 solve.
+# Cold start of the authoritative-O solve: step of the fO2 bracket search and smallest gap to a
+# failed offset when halving [dex], stop on |ln(O / O_target)|, iteration limit, restarts.
 WARM_START_STEP_DEX = 2.0
 WARM_START_MIN_GAP_DEX = 0.25
 WARM_START_LN_O_TOL = 1.0e-6
@@ -1310,12 +1310,13 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     and on to the far edge.
     It then steps by ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until
     the sign changes. A step whose solve fails (an error, an element not closed, or no O) is
-    no bracket point: the search halves the gap between it and the last good offset, down to
-    ``WARM_START_MIN_GAP_DEX``, and then steps on past it. An offset that failed once is not
-    solved again. The Illinois (safeguarded secant) method narrows the bracket to ``WARM_START_LN_O_TOL``;
-    a secant point whose solve fails is replaced by the bracket midpoint. The pressures of
-    that solve and ``f`` agree with each other, which random draws of all five unknowns
-    rarely do.
+    no bracket point: the search solves at the midpoint of the last good offset and the
+    nearest failed one until a midpoint brackets the root or the gap is
+    ``WARM_START_MIN_GAP_DEX``, and then steps on. An offset that failed once is not solved
+    again. The Illinois (safeguarded secant) method narrows the bracket to
+    ``WARM_START_LN_O_TOL``; a secant point whose solve fails is replaced by the midpoint.
+    The pressures of that solve and ``f`` agree with each other, which random draws of all
+    five unknowns rarely do.
 
     Parameters
     ----------
@@ -1351,7 +1352,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         if f not in failed:
             try:
                 return buffered(f)
-            except (RuntimeError, ArithmeticError, np.linalg.LinAlgError) as exc:
+            except (RuntimeError, ArithmeticError, ValueError) as exc:
                 failed[f] = exc
         raise RuntimeError('fixed-fO2 solve failed at %.3f: %s' % (f, failed[f])) from failed[f]
 

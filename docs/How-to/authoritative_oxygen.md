@@ -107,7 +107,7 @@ result_new = equilibrium_atmosphere_authoritative_O(
 )
 ```
 
-If you omit the `'fO2_shift_IW'` key in `p_guess`, the solver falls back to `fO2_hint` for the fifth unknown. With or without the key, if the first attempt fails, `nguess` is at least 2 and no noble gas is included, the second starts from the [cold-start search](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve). Supplying it from the previous call's `fO2_shift_derived` is the right choice when the inputs change slowly between calls (small time step, small budget perturbation): convergence then needs ${\sim}1$ to ${\sim}3$ `fsolve` iterations.
+If you omit the `'fO2_shift_IW'` key in `p_guess`, the solver falls back to `fO2_hint` for the fifth unknown. With or without the key, if the first attempt fails, `nguess` is at least 2 and no noble gas is included, the second starts from the [cold-start search](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve). With noble gases, the later attempts start from random draws. Supplying it from the previous call's `fO2_shift_derived` is the right choice when the inputs change slowly between calls (small time step, small budget perturbation): convergence then needs ${\sim}1$ to ${\sim}3$ `fsolve` iterations.
 
 ## Recipe 4 - reproducibility for regression tests
 
