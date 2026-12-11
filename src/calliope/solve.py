@@ -1596,7 +1596,7 @@ def equilibrium_atmosphere_authoritative_O(
             fix, not the error of the returned root, which fsolve usually takes
             far below the tolerance. Where nearly all O sits in H2O, CO2 and SO2
             the sum is close to 1. It ignores the ``TRUNC_MASS`` floor (10 kg).
-            Infinite if the sensitivity is 0 or NaN.
+            Infinite if the sensitivity is 0 or NaN, or the sum is NaN.
 
         As in ``equilibrium_atmosphere``, ``fO2_model`` names the IW buffer
         that ``fO2_shift_derived`` is referenced to, at 1 bar.
@@ -2160,9 +2160,8 @@ def equilibrium_atmosphere_authoritative_O(
             log.debug('O budget conditioning failed (%s)', exc)
             slope = coupling = float('nan')
     outdict['dlnO_dlog10fO2'] = slope
-    outdict['fO2_shift_uncertainty'] = (
-        rtol * (1.0 + coupling) / abs(slope) if abs(slope) > 0.0 else float('inf')
-    )
+    bound = rtol * (1.0 + coupling) / abs(slope) if abs(slope) > 0.0 else float('inf')
+    outdict['fO2_shift_uncertainty'] = float('inf') if np.isnan(bound) else bound
     outdict['fO2_model'] = ddict['fO2_model']
     if 'metal_mass' in ddict:
         mass_core_d = _core_masses(mass_int_d, ddict)

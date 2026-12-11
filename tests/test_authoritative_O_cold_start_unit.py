@@ -195,14 +195,6 @@ def test_box_edge_message_names_the_last_failed_solve(monkeypatch):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
 
 
-def _linear_residuals(monkeypatch, jac, sol, target):
-    """Replace func_authoritative_O by the linear residual jac @ x - (jac @ sol), zero at sol."""
-    shift = jac @ sol
-    monkeypatch.setattr(
-        calsolve, 'func_authoritative_O', lambda x, d, t: list(jac @ np.asarray(x) - shift)
-    )
-
-
 @pytest.mark.physics_invariant
 def test_conditioning_is_the_implicit_derivative_of_a_linear_system(monkeypatch):
     """For linear balances M = J x, S and the coupling sum equal direct re-solves of the system.
@@ -214,8 +206,10 @@ def test_conditioning_is_the_implicit_derivative_of_a_linear_system(monkeypatch)
     jac = np.eye(6) * 4.0 + rng.uniform(0.1, 1.0, (6, 6))
     jac[4, 1] = -3.0
     sol = np.array([30.0, 5.0, 0.0, 2.0, 1.5, 0.4])
-    _linear_residuals(monkeypatch, jac, sol, TARGET)
     mass = jac @ sol
+    monkeypatch.setattr(  # residual jac @ x - mass, zero at sol
+        calsolve, 'func_authoritative_O', lambda x, d, t: list(jac @ np.asarray(x) - mass)
+    )
     target = dict(zip(['H', 'C', 'N', 'S', 'O', 'He'], mass))
     keep = [0, 1, 3, 5]
 

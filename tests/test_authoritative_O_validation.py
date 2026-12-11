@@ -12,10 +12,10 @@ call, so they run in < 100 ms each and are marked ``unit``.
 from __future__ import annotations
 
 import logging
+from unittest.mock import Mock
 
 import pytest
 
-import calliope.solve
 from calliope.constants import volatile_species
 from calliope.solve import equilibrium_atmosphere_authoritative_O
 
@@ -81,13 +81,8 @@ class TestTargetDRequiredKeys:
         raising ValueError or KeyError and passes them to the fO2 search,
         stubbed to fail here; a convergence-time RuntimeError from the
         solver loop is acceptable."""
-        seen = []
-
-        def stub(target_d, ddict, fO2_hint, solve_kw, rng):
-            seen.append(target_d.get('Cl'))
-            raise RuntimeError('stubbed search')
-
-        monkeypatch.setattr(calliope.solve, '_warm_start_authoritative_O', stub)
+        search = Mock(side_effect=RuntimeError('stubbed search'))
+        monkeypatch.setattr('calliope.solve._warm_start_authoritative_O', search)
         t = _target()
         t['Cl'] = 1e18  # not a tracked element
         kwargs = _base_kwargs()
@@ -100,7 +95,7 @@ class TestTargetDRequiredKeys:
             pytest.fail(f'Extra key triggered validation error: {e!r}')
         except RuntimeError:
             pass  # convergence failure is acceptable
-        assert seen == [pytest.approx(1e18, rel=1e-12)]
+        assert search.call_args.args[0]['Cl'] == pytest.approx(1e18, rel=1e-12)
 
         # Discrimination guard: confirm the test setup actually puts an
         # unknown element in t. A future _target() change that already
@@ -176,13 +171,8 @@ class TestFO2HintValidation:
         """Valid hints inside [-12, +12] must pass validation and reach the
         fO2 search unchanged; the search is stubbed to fail, so one random
         draw follows and a convergence RuntimeError is acceptable."""
-        seen = []
-
-        def stub(target_d, ddict, fO2_hint, solve_kw, rng):
-            seen.append(fO2_hint)
-            raise RuntimeError('stubbed search')
-
-        monkeypatch.setattr(calliope.solve, '_warm_start_authoritative_O', stub)
+        search = Mock(side_effect=RuntimeError('stubbed search'))
+        monkeypatch.setattr('calliope.solve._warm_start_authoritative_O', search)
         kwargs = _base_kwargs()
         kwargs['fO2_hint'] = hint
         kwargs['nguess'] = 1
@@ -195,7 +185,7 @@ class TestFO2HintValidation:
         except RuntimeError:
             pass  # convergence failure is acceptable
 
-        assert seen == [hint]
+        assert search.call_args.args[2] == hint
 
 
 # ---------------------------------------------------------------------------
