@@ -24,7 +24,7 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
     """Replace the fixed-fO2 solve: O = O_TARGET exp(ln_ratio_of_f(f)); pressures follow f.
 
     At an offset where bad(f) is 'raise' the solve raises; where it is 'fallback' it returns a
-    state that does not close every element; where it is 'nan' or 'inf', a NaN pressure or an
+    state that does not close every element; where it is 'nan' or 'inf', a NaN S2 pressure or an
     infinite O mass; where it is an exception class, it raises that.
     """
     calls = []
@@ -40,10 +40,10 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
         return {
             'fallback': bad(f) == 'fallback',
             'O_kg_total': np.inf if bad(f) == 'inf' else O_TARGET * np.exp(ln_ratio_of_f(f)),
-            'H2O_bar': np.nan if bad(f) == 'nan' else 36.0 + f,
+            'H2O_bar': 36.0 + f,
             'CO2_bar': 6.0,
             'N2_bar': 1.3,
-            'S2_bar': 10.0 ** (-f),
+            'S2_bar': np.nan if bad(f) == 'nan' else 10.0 ** (-f),
         }
 
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
@@ -227,7 +227,10 @@ def test_no_offset_is_solved_twice(monkeypatch):
     monkeypatch.setattr(
         calsolve, 'WARM_START_MAX_SOLVES', 7
     )  # the 7 solves; a stored one is free
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 8.0, {}, None)
+    try:
+        x = calsolve._warm_start_authoritative_O(TARGET, {}, 8.0, {}, None)
+    except Exception as exc:
+        pytest.fail(f'the search raised {type(exc).__name__}: {exc}')
     assert x[4] == pytest.approx(9.0, abs=1e-6)
     assert len(calls) == len(set(calls)) == 7
     assert calls[:6] == pytest.approx([8.0, 6.0, 7.0, 7.5, 7.75, 10.0], abs=1e-12)
