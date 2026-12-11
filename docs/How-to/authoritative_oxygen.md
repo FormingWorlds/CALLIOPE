@@ -48,8 +48,9 @@ print(f"fO2 uncertainty   : {result['fO2_shift_uncertainty']:.2g} dex")
 
 The returned `result` dict carries every field that `equilibrium_atmosphere` returns, except `fallback`:
 
-- per species: `_bar`, `_vmr`, `_kg_atm`, `_kg_liquid`, `_kg_solid`, `_kg_total`;
-- per element: `_kg_atm`, `_res`;
+- per species `<sp>` (for example `H2O_bar`): `<sp>_bar`, `<sp>_vmr`, the masses `<sp>_kg_atm`, `<sp>_kg_liquid`, `<sp>_kg_solid`, `<sp>_kg_total` and the same 4 reservoirs in moles, `<sp>_mol_atm` to `<sp>_mol_total`;
+- per element `<el>` (H, C, N, S, O): `<el>_kg_atm`, `<el>_kg_liquid`, `<el>_kg_solid`, `<el>_kg_total`, `<el>_res`;
+- element ratios in the atmosphere by mass, such as `C/O_atm`;
 - totals: `P_surf`, `M_atm`, `atm_kg_per_mol`;
 - `fO2_model`: the name of the IW buffer of the solve, which the solve evaluates at 1 bar.
 
@@ -58,7 +59,7 @@ It adds 4 keys:
 - `fO2_shift_derived`: the converged $\Delta\mathrm{IW}$ [dex];
 - `O_res`: the residual of the fifth mass balance, for O [kg];
 - `dlnO_dlog10fO2`: the sensitivity of the O budget to $\Delta\mathrm{IW}$ [dimensionless];
-- `fO2_shift_uncertainty`: the change of $\Delta\mathrm{IW}$ that `rtol` allows on all five budgets [dex] ([How well the O budget sets $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#o-budget-conditioning)).
+- `fO2_shift_uncertainty`: the first-order change of $\Delta\mathrm{IW}$ that the tolerance `rtol` on all budgets allows [dex] ([How well the O budget sets $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#o-budget-conditioning)).
 
 ## Recipe 2 - round-trip from buffered mode
 
@@ -106,7 +107,7 @@ result_new = equilibrium_atmosphere_authoritative_O(
 )
 ```
 
-If you omit the `'fO2_shift_IW'` key in `p_guess`, the solver falls back to `fO2_hint` for the fifth unknown; if that first attempt fails, the second starts from the cold-start search. Supplying it from the previous call's `fO2_shift_derived` is the right choice when the inputs change slowly between calls (small time step, small budget perturbation): convergence then needs ${\sim}1$ to ${\sim}3$ `fsolve` iterations.
+If you omit the `'fO2_shift_IW'` key in `p_guess`, the solver falls back to `fO2_hint` for the fifth unknown. With or without the key, if the first attempt fails and no noble gas is included, the second starts from the [cold-start search](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve). Supplying it from the previous call's `fO2_shift_derived` is the right choice when the inputs change slowly between calls (small time step, small budget perturbation): convergence then needs ${\sim}1$ to ${\sim}3$ `fsolve` iterations.
 
 ## Recipe 4 - reproducibility for regression tests
 
@@ -133,7 +134,7 @@ The seed fixes the draws of the cold-start buffered solves and of the Monte-Carl
 - **`KeyError: target_d is missing required element keys: ['O']`** - you forgot to include `'O'` in `target_d`. The four-element dict that `get_target_from_params` returns is the buffered-mode input; in authoritative-O mode you have to add the O budget yourself.
 - **`ValueError: fO2_hint=...` outside `[-12, +12]`** - the hint must be a finite real number in the solver-bounds window. Common values lie in $[-4, +6]$; values outside $[-12, +12]$ are rejected up front because they almost always indicate a unit confusion (e.g. passing absolute $\log_{10} f_{\mathrm{O}_2}$ instead of the IW-buffer offset).
 - **`RuntimeError: Could not find solution ... (max attempts: N)`** - the cold-start search gave no accepted root and the Monte-Carlo restart loop exhausted. The integer `N` is whatever `nguess` was set to ($7500$ if the entry point is called directly with defaults; $1000$ if called through the PROTEUS wrapper). The failure message includes the final-attempt partial pressures and $\Delta\mathrm{IW}$. The diagnostic question is whether the target O budget is physically reachable at the supplied $(H, C, N, S, T_\mathrm{magma}, \Phi_\mathrm{global})$. Bumping `nguess` rarely helps; investigate whether the upstream inventory is consistent first.
-- **Large `fO2_shift_uncertainty`** - the solve converged, but the O budget sets $\Delta\mathrm{IW}$ only loosely, as in cool, oxidised states where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$. Lower `rtol`, or read the derived $\Delta\mathrm{IW}$ with this error.
+- **Large `fO2_shift_uncertainty`** - the solve converged, but the O budget sets $\Delta\mathrm{IW}$ only loosely, as in cool, oxidised states where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$. The key bounds how far $\Delta\mathrm{IW}$ can move while the budgets stay inside `rtol`, not the error of the returned root. Lower `rtol`, or read the derived $\Delta\mathrm{IW}$ with this bound.
 - **Extrapolated solubility laws** - the entry point does not flag extrapolation. The Dasgupta N$_2$ and Gaillard S$_2$ laws carry $\ln f_{\mathrm{O}_2}$ terms with finite calibration footprints; outside those footprints the dissolved-N and dissolved-S branches of the O balance are uncertain. Consult the [validity envelope](../Explanations/solubility.md#validity-envelope) before interpreting results at unusual $T_\mathrm{magma}$ or $\Delta\mathrm{IW}$.
 - **`p_guess` missing one of `'H2O'`, `'CO2'`, `'N2'`, `'S2'`** - the four primary keys are required. A missing `'fO2_shift_IW'` is fine and falls back to `fO2_hint`. Non-finite values in any key raise `ValueError`.
 
