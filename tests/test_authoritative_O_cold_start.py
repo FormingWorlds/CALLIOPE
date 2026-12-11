@@ -188,30 +188,31 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
-def test_no_bracket_inside_hard_box_falls_back(monkeypatch):
-    """An O budget above the O at the top of the fO2 box: the search finds no bracket, the restarts raise."""
+def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
+    """O budget 1e3 times the base at 3000 K: buffered solves fail from +9 up, the root lies near +8.0.
+
+    The search halves from the failed step at +10 toward the last good offset +8 and returns that root.
+    """
     target = _targets(1.0)
-    target['O'] *= 1e3  # far above any O the gas and melt hold at dIW +12
-    real, raised = calsolve._warm_start_authoritative_O, []
+    target['O'] *= 1e3
+    real, found = calsolve._warm_start_authoritative_O, []
 
     def spy(*args, **kwargs):
-        try:
-            return real(*args, **kwargs)
-        except RuntimeError as exc:
-            raised.append(str(exc))
-            raise
+        found.append(real(*args, **kwargs))
+        return found[-1]
 
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', spy)
-    with pytest.raises(RuntimeError, match='authoritative-O'):
-        equilibrium_atmosphere_authoritative_O(
-            dict(target),
-            _ddict(T=3000.0, Phi=1.0),
-            fO2_hint=2.0,
-            random_seed=42,
-            **{**SOLVE_KW, 'nguess': 5},
-        )
-    assert len(raised) == 1
-    assert 'holds the O budget' in raised[0]
+    out = _solve_or_fail(
+        dict(target),
+        _ddict(T=3000.0, Phi=1.0),
+        fO2_hint=2.0,
+        random_seed=42,
+        **{**SOLVE_KW, 'nguess': 1},
+    )
+    assert len(found) == 1
+    assert 8.0 < found[0][4] < 8.25
+    assert 8.0 < out['fO2_shift_derived'] < 8.25
+    assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
 def test_given_p_guess_skips_the_search(monkeypatch):
