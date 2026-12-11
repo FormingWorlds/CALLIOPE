@@ -5,7 +5,7 @@ CALLIOPE offers two equilibrium-chemistry entry points that share the same physi
 - `equilibrium_atmosphere` (the [buffered mode](mass_balance.md)) takes the oxygen fugacity $f_{\mathrm{O}_2}$ as an input via `ddict['fO2_shift_IW']` and solves for the four primary partial pressures $(p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2})$ against the H, C, N, S elemental budgets. Oxygen mass is *implicit*: it is whatever the chemistry requires at the prescribed buffer, and it can change freely between calls.
 - `equilibrium_atmosphere_authoritative_O` takes the total oxygen mass as a fifth budget alongside H, C, N, S, and solves for the four pressures *plus* $\Delta\mathrm{IW}$ as a fifth unknown.
 
-This page documents the augmented mass-balance system, the additional solver controls, and the inputs and outputs the two modes share.
+The sections below explain the augmented mass-balance system, how the solver finds the root, how well the O budget sets $\Delta\mathrm{IW}$, and the buffer convention. PROTEUS uses this mode when `planet.fO2_source = "from_O_budget"`, so the derived $\Delta\mathrm{IW}$ sets the redox state and the gas composition of the coupled run.
 
 ## When the two modes agree
 
@@ -47,9 +47,9 @@ $\Delta\mathrm{IW}$ enters the chemistry through the four channels listed on the
 
 The closure mechanism is intuitive: increasing $\Delta\mathrm{IW}$ (more oxidising) drives more H$_2$O at fixed H, more CO$_2$ at fixed C, and more SO$_2$ and dissolved S at fixed S. The Dasgupta N$_2$ solubility has a factor $\exp(-1.6\,\Delta\mathrm{IW})$ in its first term. This term alone would cut dissolved N by $e^{1.6} \approx 5$ per unit of $\Delta\mathrm{IW}$. Per unit step below $\Delta\mathrm{IW} = -4$ the cut is 4.7 to 4.95; from $-3$ to $-2$ it is 2.7 to 4.7. The second term does not depend on $\Delta\mathrm{IW}$, and from $+1$ to $+2$ it limits the cut to at most 1.1. These ranges hold for the default melt, 2000 to 3000 K, $p_{\mathrm{N_2}}$ of 1 to 100 bar and $p_\mathrm{tot}$ of 10 to 1000 bar. N$_2$ in the atmosphere takes up the slack. The aggregated atmospheric + dissolved O mass therefore monotonically increases with $\Delta\mathrm{IW}$ over the physically relevant range, which gives the 5-residual system a unique root for any feasible O target. The `tests/test_authoritative_O_monotonicity.py::TestMonotonicity::test_O_kg_total_strictly_increasing_with_fO2` property test pins this monotonicity over $\Delta\mathrm{IW} \in [-4, +6]$ at two $T_\mathrm{magma}$ values, with a sibling check at $\Phi_\mathrm{global} = 0.3$ over $\Delta\mathrm{IW} \in [-2, +4]$.
 
-## Solver: per-element residual test
+## How the solver finds the root
 
-`equilibrium_atmosphere_authoritative_O` uses the same hybrid `fsolve` + `trust-constr` outer loop as the buffered mode (see [Mass balance & solver](mass_balance.md#solver-hybrid-powell-trust-region-with-monte-carlo-restart)), with three differences in the acceptance test and the initial-guess generation.
+`equilibrium_atmosphere_authoritative_O` uses the same hybrid `fsolve` + `trust-constr` outer loop as the buffered mode (see [Mass balance & solver](mass_balance.md#solver-hybrid-powell-trust-region-with-monte-carlo-restart)). It differs in the acceptance test and in the first attempt of a solve.
 
 ### Per-element tolerance
 
@@ -64,18 +64,31 @@ is satisfied. The buffered mode never sees O in its residual vector, so the four
 The authoritative-O mode replaces the scalar bound with a per-element test:
 
 $$
-|r_e| < \max\left(r_\mathrm{tol} \cdot m_e^\mathrm{target}, \tfrac{a_\mathrm{tol}}{5}, \mathrm{TRUNC\_MASS}\right) \quad \forall e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}, \mathrm{O}\}.
+|r_e| \le \max\left(r_\mathrm{tol} \cdot m_e^\mathrm{target}, \mathrm{TRUNC\_MASS}\right) \quad \forall e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}, \mathrm{O}\}.
 $$
 
-The $a_\mathrm{tol}$ budget is split evenly across the five elements so the per-element floor stays in the kilogram range, and the `TRUNC_MASS` constant ($10\,\mathrm{kg}$, from `solve.py`) handles benign sub-kilogram noise that should not block convergence.
+The floor `TRUNC_MASS` ($10\,\mathrm{kg}$, from `solve.py`) stops a target near zero from asking for a residual of exactly zero. The test does not use $a_\mathrm{tol}$, which at planet scale ($\sim 10^{16}$ kg in PROTEUS) would let a small budget such as N close only to several percent.
+
+### Why a cold start needs care
+
+A cold start is a call without `p_guess`. At an oxidised root the five unknowns span many orders of magnitude, so a solve from a random start often fails. Take an Earth-mass planet at 1500 K with no melt ($\Phi_\mathrm{global} = 0$), on the Fischer et al. (2011)[^cite-fischer2011] buffer. Give it H, C and S masses of one tenth of the H in an Earth ocean each, N half of that, and the O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$. The root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar, because nearly all S sits in SO$_2$. From a random draw of the four pressures and $\Delta\mathrm{IW}$, `fsolve` reaches this root in only a few percent of attempts, so the solve succeeds or fails on one lucky draw, and a change of an input in its last bit can change the outcome.
 
 ### Cold start from the buffered solve
 
-The five unknowns span many orders of magnitude at an oxidised root: at 1500 K, with H, C and S budgets of one tenth of an Earth ocean of hydrogen each and the O to turn them into H$_2$O, CO$_2$ and SO$_2$, the root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar, because nearly all S sits in SO$_2$. From a random draw of the four pressures and $\Delta\mathrm{IW}$, `fsolve` reaches such a root in only a few percent of attempts, so a solve that depends on the draws succeeds or fails on one lucky draw, and a change of an input in its last bit can flip the outcome.
+On a cold start without active noble gases the solver first finds a consistent state by a search on $\Delta\mathrm{IW}$ alone:
 
-On a cold start (`p_guess=None`, no active noble gases) the solver therefore first finds a consistent state. It solves the buffered problem for the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$ and compares the O it holds with the O budget, $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. Starting at `fO2_hint`, it steps by 2 dex inside $[-12, +12]$ until $g$ changes sign, then narrows the bracket with the Illinois method until $|g| < 10^{-6}$. The pressures of that buffered solve and its $\Delta\mathrm{IW}$ are the first attempt of the five-unknown solve. Those pressures and that offset belong to one equilibrium, which random draws rarely provide. If `fsolve` stops without convergence from this start, but the start itself passes the per-element test, the start is the root.
+1. Solve the buffered problem for the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`.
+2. Compare the O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], with the O budget: $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$.
+3. Start at `fO2_hint` (default $+4.0$), clipped to $[-6, +8]$. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. A step whose buffered solve fails, or does not close every element, is passed over.
+4. Narrow the bracket with the Illinois method, a secant method that keeps the root inside the bracket, until $|g| < 10^{-6}$.
 
-If the search fails (a buffered solve does not converge, or no sign change lies in $[-12, +12]$), the solver falls back to random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. A call with `p_guess` (PROTEUS passes the state of the previous step) starts from it and does not search.
+The pressures of that buffered solve and its $\Delta\mathrm{IW}$ belong to one equilibrium, which random draws rarely give. They are the first attempt of the five-unknown solve. If `fsolve` stops without convergence from this start, but the start itself passes the per-element test, the start is the root.
+
+A call with `p_guess` (PROTEUS passes the pressures of the previous step) starts from it, with $\Delta\mathrm{IW}$ from `p_guess['fO2_shift_IW']` or else from `fO2_hint`. If that first attempt fails, the second attempt starts from the search. This covers a guess whose pressures belong to a root far from `fO2_hint`.
+
+### Fallback to random draws
+
+The search fails when the buffered solve at the start fails or holds no O, when no sign change lies in $[-12, +12]$, when the bracket does not close in 60 steps, or on a numerical error; the solver logs a warning. The attempts then start from random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. After a failed attempt from the search start, every later attempt starts from such a draw.
 
 ### Bounds
 
@@ -87,15 +100,19 @@ A `random_seed` argument (default `None`) seeds a `np.random.default_rng` for th
 
 ## How well the O budget sets $\Delta\mathrm{IW}$ { #o-budget-conditioning }
 
-The derived offset is only as well determined as the O budget depends on it. The result reports the sensitivity
+How precisely does the O budget fix the derived $\Delta\mathrm{IW}$? As precisely as the O mass changes with $\Delta\mathrm{IW}$: where a large change of $\Delta\mathrm{IW}$ moves the O mass only a little, the solve tolerance leaves $\Delta\mathrm{IW}$ loose.
+
+The result reports the sensitivity $S$ as `dlnO_dlog10fO2`. $S$ is the relative change of the O mass $M_\mathrm{O}$ [kg] per dex of $f_{\mathrm{O}_2}$ (1 dex is a factor of 10), at fixed H, C, N and S budgets:
 
 $$
 S = \frac{\mathrm{d} \ln M_\mathrm{O}}{\mathrm{d} \log_{10} f_{\mathrm{O}_2}}
 $$
 
-at fixed H, C, N and S budgets as `dlnO_dlog10fO2`, and the offset change that the relative O tolerance allows, `rtol` $/ |S|$, in dex as `fO2_shift_uncertainty`. CALLIOPE computes $S$ from the derivatives of the five residuals at the root by the implicit-function theorem; it agrees with a central difference of two buffered solves at $\pm 0.05$ dex to 0.3 % in the 24 gas-only test cases.
+CALLIOPE computes $S$ at the root from the derivatives of the five residuals by the implicit-function theorem, so the four pressures change with $\Delta\mathrm{IW}$ such that the H, C, N and S balances stay closed. The result also reports `fO2_shift_uncertainty` $=$ `rtol` $/ |S|$ in dex: the change of $\Delta\mathrm{IW}$ that the relative O tolerance `rtol` allows (default $10^{-5}$; PROTEUS passes `solver_rtol`, default $10^{-4}$). The H, C and S budgets have the same relative tolerance. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, they move $\Delta\mathrm{IW}$ by as much again, so the bound from all five tolerances is about twice `fO2_shift_uncertainty`. If $S$ cannot be computed, both keys are NaN; if $S = 0$, `fO2_shift_uncertainty` is infinite.
 
-When nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, extra O only adds trace O$_2$, so $S$ is small and the offset is loose. For the gas-only test inventories (O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$, so $\Delta\mathrm{IW} \approx +9$ to $+10$ at 1500 K), $S$ falls to about $10^{-5}$, and `rtol` $= 10^{-4}$ allows several dex. For budgets set by a buffered solve at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.026 and 1.15 and the offset is set to better than 0.004 dex at `rtol` $= 10^{-4}$. Check `fO2_shift_uncertainty` before reading meaning into a derived offset, and lower `rtol` where it is large.
+In such O-bound states extra O only adds trace O$_2$, so $S$ is small and $\Delta\mathrm{IW}$ is loose. For the gas-only test inventories at 1500 K, with roots at $\Delta\mathrm{IW} \approx +9$ to $+10$, $S$ lies between $10^{-5}$ and $2 \times 10^{-4}$, so `rtol` $= 10^{-4}$ allows 0.5 to 10 dex. For O budgets that a buffered solve sets at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.02 and 1.2, and `rtol` $= 10^{-4}$ sets $\Delta\mathrm{IW}$ to better than 0.004 dex. Check `fO2_shift_uncertainty` before you read meaning into a derived $\Delta\mathrm{IW}$, and lower `rtol` where it is large.
+
+**Where this is checked.** `tests/test_authoritative_O_cold_start_grid.py` compares $S$ with a central difference of two buffered solves at $\pm 0.05$ dex to 1 % in the 24 gas-only grid cases, pins the range at 1500 K, and checks the round trip at $\Delta\mathrm{IW} = +2$ and $-4$. `tests/test_authoritative_O_cold_start.py::test_other_budgets_double_the_offset_bound` checks the factor of two.
 
 ## Buffer convention
 
@@ -112,7 +129,7 @@ The authoritative-O mode is the right tool when atmospheric + dissolved O is a b
 2. **Inferring $\Delta\mathrm{IW}$ from observed composition.** Given a measured or assumed elemental inventory including O, the authoritative-O mode returns the $\Delta\mathrm{IW}$ consistent with that inventory at the chosen $T_\mathrm{magma}$ and $\Phi_\mathrm{global}$. This complements the buffered-mode forward calculation when the modelling question is "what redox state does this composition imply?".
 3. **Sensitivity studies that vary the O reservoir.** When sweeping over a mantle FeO inventory grid, the authoritative-O mode lets you specify the O budget directly rather than having to translate each grid point through a buffer offset first.
 
-For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; its cold start runs 6 to 11 buffered solves before the first attempt in the gas-only test cases, and a call with `p_guess` (as PROTEUS makes after its first step) starts from the previous state.
+For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; its cold start runs several buffered solves (the step search, then the secant search) before the first attempt, and a call with `p_guess` (as PROTEUS makes after its first step) starts from the previous state.
 
 ## Limitations
 

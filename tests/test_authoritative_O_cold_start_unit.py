@@ -111,21 +111,25 @@ def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
 def test_bracket_steps_past_a_failed_solve(monkeypatch):
     """A fixed-fO2 solve that fails at f = 4 is skipped; the bracket [2, 6] holds the root 5.1."""
     calls = _mock_buffered(
-        monkeypatch, lambda f: 0.3 * (f - 5.1), bad=lambda f: 'raise' if f == 4.0 else False
+        monkeypatch,
+        lambda f: 0.3 * (f - 5.1),
+        bad=lambda f: 'raise' if abs(f - 4.0) < 1e-9 else False,
     )
     x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
     assert x[4] == pytest.approx(5.1, abs=1e-6 / 0.3)
-    assert calls[:3] == [2.0, 4.0, 6.0]
+    assert calls[:3] == pytest.approx([2.0, 4.0, 6.0], abs=1e-12)
 
 
 def test_bracket_skips_a_fallback_state(monkeypatch):
     """A fixed-fO2 result that does not close every element is not used as a bracket point."""
     calls = _mock_buffered(
-        monkeypatch, lambda f: 0.3 * (f - 3.0), bad=lambda f: 'fallback' if f == 4.0 else False
+        monkeypatch,
+        lambda f: 0.3 * (f - 3.0),
+        bad=lambda f: 'fallback' if abs(f - 4.0) < 1e-9 else False,
     )
     x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
     assert x[4] == pytest.approx(3.0, abs=1e-6 / 0.3)
-    assert calls[:3] == [2.0, 4.0, 6.0]
+    assert calls[:3] == pytest.approx([2.0, 4.0, 6.0], abs=1e-12)
 
 
 def test_hint_outside_the_draw_window_starts_at_its_edge(monkeypatch):

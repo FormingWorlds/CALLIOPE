@@ -8,7 +8,7 @@ five-unknown solve from that consistent state. Contract clauses checked here:
   'low', gravity one float above G M / R^2) converges, and the derived offset
   does not depend on the last bit of the gravity;
 - when fsolve stops without convergence from a warm start that already passes
-  the per-element gate, that warm start is the accepted root;
+  the per-element test, that start is the accepted root;
 - the result carries the conditioning ``dlnO_dlog10fO2`` and the implied fO2
   uncertainty ``fO2_shift_uncertainty`` [dex], and the conditioning matches a
   finite difference of the fixed-fO2 solve;
@@ -89,7 +89,7 @@ def _fixed_fO2_slope(target: dict, d: dict, f: float) -> float:
     return (lnO[1] - lnO[0]) / 0.1
 
 
-def _gate_ratio(out: dict, target: dict, rtol: float = 1e-5) -> np.ndarray:
+def _tol_ratio(out: dict, target: dict, rtol: float = 1e-5) -> np.ndarray:
     """|residual| over the per-element tolerance max(target rtol, 10 kg) for H, C, N, S, O."""
     res = np.array([out[el + '_res'] for el in 'HCNSO'])
     tol = np.maximum(np.array([target[el] for el in 'HCNSO']) * rtol, calsolve.TRUNC_MASS)
@@ -98,13 +98,13 @@ def _gate_ratio(out: dict, target: dict, rtol: float = 1e-5) -> np.ndarray:
 
 @pytest.mark.physics_invariant
 def test_issue_55_one_ulp_above_converges():
-    """Issue 55: inventory 'low', 1500 K, Phi 0, gravity nextafter(G M / R^2) converges inside the gate."""
+    """Issue 55: inventory 'low', 1500 K, Phi 0, gravity nextafter(G M / R^2) converges inside the per-element test."""
     target = _targets(0.1)
     g = float(np.nextafter(G_GRID, np.inf))
     out = equilibrium_atmosphere_authoritative_O(
         dict(target), _ddict(gravity=g), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
-    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
     # oxidised root: the stoichiometric O budget puts S in SO2, so dIW is high but inside the box
     assert 8.0 < out['fO2_shift_derived'] < 10.0
     assert out['SO2_bar'] > 1e6 * out['S2_bar']
@@ -128,13 +128,13 @@ def test_derived_offset_independent_of_last_bit_of_gravity():
 
 
 @pytest.mark.physics_invariant
-def test_maxfev_stop_accepts_warm_start_inside_gate():
+def test_maxfev_stop_accepts_search_start_inside_tolerance():
     """High inventory, 1500 K, Phi 1: fsolve stops on maxfev from the warm start; the warm start is the root."""
     target = _targets(10.0)
     out = equilibrium_atmosphere_authoritative_O(
         dict(target), _ddict(Phi=1.0), fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'nguess': 1}
     )
-    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
     assert 9.0 < out['fO2_shift_derived'] < 11.0
 
 
@@ -178,7 +178,7 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
     assert calls['n'] == 1
-    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
 def test_no_bracket_inside_hard_box_falls_back(monkeypatch):
@@ -229,7 +229,7 @@ def test_given_p_guess_skips_the_search(monkeypatch):
         **SOLVE_KW,
     )
     assert out['fO2_shift_derived'] == pytest.approx(seed['fO2_shift_derived'], abs=1e-6)
-    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
 def test_seeded_cold_start_is_reproducible():
@@ -323,7 +323,7 @@ def test_guess_without_offset_at_oxidised_root_converges():
         random_seed=42,
         **{**SOLVE_KW, 'nguess': 2},
     )
-    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
     assert out['fO2_shift_derived'] == pytest.approx(
         seed['fO2_shift_derived'], abs=seed['fO2_shift_uncertainty']
     )
@@ -340,7 +340,7 @@ def test_failed_conditioning_keeps_the_root(monkeypatch):
     out = equilibrium_atmosphere_authoritative_O(
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
-    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
     assert np.isnan(out['dlnO_dlog10fO2'])
     assert np.isnan(out['fO2_shift_uncertainty'])
 

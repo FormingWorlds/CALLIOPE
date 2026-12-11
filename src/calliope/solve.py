@@ -2041,11 +2041,8 @@ def equilibrium_atmosphere_authoritative_O(
     mass_atm_d = _atmosphere_mass(sol_dict, fO2_derived, ddict)
     mass_int_d = _dissolved_mass(sol_dict, fO2_derived, ddict)
 
-    # Active noble gases join the reaction-network species and elements in the
-    # output schema. The output structure otherwise matches
-    # equilibrium_atmosphere plus the four authoritative-O keys (fO2_shift_derived,
-    # O_res, dlnO_dlog10fO2, fO2_shift_uncertainty). The PROTEUS-side wrapper consumes the same
-    # fields regardless of which solver mode ran.
+    # Output: the keys of equilibrium_atmosphere (active noble gases included) plus
+    # fO2_shift_derived, O_res, dlnO_dlog10fO2 and fO2_shift_uncertainty.
     out_species = list(volatile_species) + list(active)
     out_elements = list(element_list_chnos) + list(active)
 

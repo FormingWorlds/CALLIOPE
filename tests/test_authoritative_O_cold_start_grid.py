@@ -21,8 +21,8 @@ from test_authoritative_O_cold_start import (
     SOLVE_KW,
     _ddict,
     _fixed_fO2_slope,
-    _gate_ratio,
     _targets,
+    _tol_ratio,
 )
 
 from calliope.constants import molar_mass, ocean_moles
@@ -48,11 +48,11 @@ def test_cold_start_converges_on_first_attempt(scale, T, Phi):
         random_seed=42,
         **{**SOLVE_KW, 'nguess': 1},
     )
-    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
     assert -12.0 <= out['fO2_shift_derived'] <= 12.0
     slope = _fixed_fO2_slope(target, d, out['fO2_shift_derived'])
     assert out['dlnO_dlog10fO2'] == pytest.approx(slope, rel=1e-2)
-    if T == 1500.0:  # nearly all O in H2O, CO2 and SO2: the O budget sets the offset loosely
+    if T < 1600.0:  # nearly all O in H2O, CO2 and SO2: the O budget sets the offset loosely
         assert 1e-5 < out['dlnO_dlog10fO2'] < 2e-4
 
 
