@@ -45,7 +45,7 @@ def func_authoritative_O(x_arr, ddict, mass_target_d):
 
 $\Delta\mathrm{IW}$ enters the chemistry through the four channels listed on the [oxygen fugacity page](oxygen_fugacity.md#how-deltamathrmiw-enters-the-chemistry): the free $\mathrm{O_2}$ partial pressure, the modified equilibrium constants $G_\mathrm{eq}$, the Gaillard S$_2$ solubility, and the Dasgupta N$_2$ solubility. In the buffered mode $\Delta\mathrm{IW}$ is an input held fixed during the solve; in the authoritative-O mode it is a variable the solver adjusts in concert with the four pressures to satisfy the five-residual system.
 
-The closure mechanism is intuitive: increasing $\Delta\mathrm{IW}$ (more oxidising) drives more H$_2$O at fixed H, more CO$_2$ at fixed C, and more SO$_2$ and dissolved S at fixed S. The Dasgupta N$_2$ solubility has a factor $\exp(-1.6\,\Delta\mathrm{IW})$ in its first term. This term alone would cut dissolved N by $e^{1.6} \approx 5$ per unit of $\Delta\mathrm{IW}$. Per unit step below $\Delta\mathrm{IW} = -4$ the cut is 4.7 to 4.95; from $-3$ to $-2$ it is 2.7 to 4.7. The second term does not depend on $\Delta\mathrm{IW}$, and from $+1$ to $+2$ it limits the cut to at most 1.1. These ranges hold for the default melt, 2000 to 3000 K, $p_{\mathrm{N_2}}$ of 1 to 100 bar and $p_\mathrm{tot}$ of 10 to 1000 bar. N$_2$ in the atmosphere takes up the slack. The aggregated atmospheric + dissolved O mass therefore monotonically increases with $\Delta\mathrm{IW}$ over the physically relevant range, which gives the 5-residual system a unique root for any feasible O target. The `tests/test_authoritative_O_monotonicity.py::TestMonotonicity::test_O_kg_total_strictly_increasing_with_fO2` property test pins this monotonicity over $\Delta\mathrm{IW} \in [-4, +6]$ at two $T_\mathrm{magma}$ values, with a sibling check at $\Phi_\mathrm{global} = 0.3$ over $\Delta\mathrm{IW} \in [-2, +4]$.
+The closure mechanism is intuitive: increasing $\Delta\mathrm{IW}$ (more oxidising) drives more H$_2$O at fixed H, more CO$_2$ at fixed C, and more SO$_2$ and dissolved S at fixed S. The Dasgupta N$_2$ solubility has a factor $\exp(-1.6\,\Delta\mathrm{IW})$ in its first term. This term alone would cut dissolved N by $e^{1.6} \approx 5$ per unit of $\Delta\mathrm{IW}$. Per unit step below $\Delta\mathrm{IW} = -4$ the cut is 4.7 to 4.95; from $-3$ to $-2$ it is 2.7 to 4.7. The second term does not depend on $\Delta\mathrm{IW}$, and from $+1$ to $+2$ it limits the cut to at most 1.1. These ranges hold for the default melt, 2000 to 3000 K, $p_{\mathrm{N_2}}$ of 1 to 100 bar and $p_\mathrm{tot}$ of 10 to 1000 bar. N$_2$ in the atmosphere takes up the slack. The aggregated atmospheric + dissolved O mass therefore monotonically increases with $\Delta\mathrm{IW}$ over the physically relevant range, which gives the 5-residual system a unique root for an O target inside this range (the Limitations give the exception). The `tests/test_authoritative_O_monotonicity.py::TestMonotonicity::test_O_kg_total_strictly_increasing_with_fO2` property test pins this monotonicity over $\Delta\mathrm{IW} \in [-4, +6]$ at two $T_\mathrm{magma}$ values, with a sibling check at $\Phi_\mathrm{global} = 0.3$ over $\Delta\mathrm{IW} \in [-2, +4]$.
 
 ## How the solver finds the root
 
@@ -75,21 +75,35 @@ A cold start is a call without `p_guess`. At an oxidised root the five unknowns 
 
 ### Cold start from the buffered solve
 
-On a cold start the solver first finds a consistent state by a search on $\Delta\mathrm{IW}$ alone. With noble gases, it first solves without them by this search and starts from that result.
+On a cold start the solver first finds a consistent state by a search on $\Delta\mathrm{IW}$ alone. With noble gases, the solver first runs the whole cold start without them, then starts the full solve from that result, with each noble-gas pressure from its Henry's law.
 
-The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$, with `fsolve` only. The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it stops with a runtime, arithmetic or value error (linear algebra included), does not close every element, holds no O, or gives a non-finite value; a $\Delta\mathrm{IW}$ that failed once is not solved again in that search. The search has 3 steps:
+The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$, with `fsolve` only (no `trust-constr`). The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it:
+
+- stops with a runtime, arithmetic or value error (linear algebra included);
+- does not close every element;
+- holds no O;
+- gives a non-finite value.
+
+A $\Delta\mathrm{IW}$ that failed once is not solved again in that search.
+
+### Steps of the search
+
+The search has 3 steps:
 
 1. Start at `fO2_hint` (default $+4.0$), clipped to $[-6, +8]$, the window of the random draws. While the buffered solve there fails, move the start 2 dex toward the centre, on to the far edge.
 2. Step by 2 dex inside $[-12, +12]$ until $g$ changes sign: up while $g < 0$, down while $g > 0$. At a step whose buffered solve fails, solve at the midpoint between the last good $\Delta\mathrm{IW}$ and the failed one nearest to it; repeat until a midpoint gives a sign change or the gap is 0.25 dex, then step on. A root between 2 failed steps is not tried.
-3. Narrow the bracket, the 2 values of $\Delta\mathrm{IW}$ where $g$ has opposite signs, with the Illinois method, a secant method that keeps the root inside the bracket. The secant point is where the straight line through $g$ at the 2 ends crosses zero. If the buffered solve at a secant point fails, the bracket midpoint takes its place. The search stops when $|g| < 10^{-3}$ `rtol`. If noise in $g$ prevents that, it stops when the bracket is $10^{-8}$ dex wide and takes the buffered solve with the smallest $|g|$, if that is at most `rtol`.
+3. Narrow the bracket with the Illinois method. The bracket is the 2 values of $\Delta\mathrm{IW}$ where $g$ has opposite signs. Illinois is a secant method that keeps the root inside the bracket. The secant point is where the straight line through $g$ at the 2 ends crosses zero. If the buffered solve at a secant point fails, the bracket midpoint takes its place.
+
+The search ends at the first of these stops:
+
+- $|g| < 10^{-3}$ `rtol`: that buffered solve is the result;
+- the bracket is $10^{-8}$ dex wide (noise in $g$ prevents the first stop), the solves at a secant point and its midpoint both fail, or the search reaches 40 buffered solves: the buffered solve with the smallest $|g|$ is the result, if that $|g|$ is at most `rtol`.
 
 ### From the search to the first attempt
 
-The pressures and $\Delta\mathrm{IW}$ of that buffered solve form one equilibrium, which random draws rarely give, and are the first attempt of the five-unknown solve. If `fsolve` does not converge from this start but the start passes the per-element test, the start is the root.
+An attempt is one run of `fsolve` or `trust-constr` from one start; `nguess` is the largest number of attempts. The pressures and $\Delta\mathrm{IW}$ of the result of the search form one equilibrium, which random draws rarely give, and are the start of the first attempt. If `fsolve` does not converge from this start but the start passes the per-element test, the start is the root.
 
 A call with `p_guess` skips the search on its first attempt; [the how-to page](../How-to/authoritative_oxygen.md) gives the later attempts.
-
-**Where this is checked.** `tests/test_authoritative_O_cold_start_unit.py` (search steps and halving) and `tests/test_authoritative_O_cold_start.py` (real solves).
 
 ### Fallback to random draws
 
@@ -98,14 +112,15 @@ The search stops, logs a warning and gives no start in these cases:
 - the O budget is not positive;
 - the buffered solve fails at every start of step 1;
 - no sign change of $g$ lies in $[-12, +12]$;
-- the buffered solves at a secant point and at its midpoint both fail;
-- the bracket is $10^{-8}$ dex wide and $|g|$ is above `rtol` at both ends, so $g$ jumps there;
-- the search reaches 40 buffered solves, Illinois steps included;
+- the Illinois step ends by its second stop with $|g|$ above `rtol` at every buffered solve of that step (for example where $g$ jumps);
+- the step walk reaches 40 buffered solves;
 - a numerical error occurs outside a buffered solve.
 
 The attempts then start from random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. After a failed attempt from the search start, every later attempt starts from such a draw.
 
 The buffered solve starts from random draws, so near a root it can fail by chance; the search then counts that $\Delta\mathrm{IW}$ as failed and can miss the root. The fallback does not cure this: random draws can fail at the same root.
+
+**Where this is checked.** `tests/test_authoritative_O_cold_start_unit.py` (search steps and halving) and `tests/test_authoritative_O_cold_start.py` (real solves).
 
 ### Ranges of the unknowns
 
@@ -142,13 +157,13 @@ $$
 \delta_{\Delta\mathrm{IW}} = \frac{r_\mathrm{tol}}{|S|} \left( 1 + \sum_{e \ne \mathrm{O}} \left| \frac{\partial \ln M_\mathrm{O}}{\partial \ln M_e} \right| \right)
 $$
 
-The sum runs over H, C, N, S and each included noble gas. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, the sum is close to 1, so the bound is twice the part from O alone; at the root near $\Delta\mathrm{IW} = -4$ of `test_offset_bound_at_a_reduced_root_matches_budget_perturbations` it is 1.75 times that part.
+The sum runs over H, C, N, S and each included noble gas. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, the sum is close to 1, so the bound is twice the part from O alone; at a root near $\Delta\mathrm{IW} = -4$ it is 1.75 times that part (grid test below).
 
 Limits of the bound:
 
 - **First order.** At oxidised roots, where $S$ changes fast with $\Delta\mathrm{IW}$, a lower O budget can move $\Delta\mathrm{IW}$ further than the bound says.
 - **No mass floor.** The bound leaves out the 10 kg floor of the per-element test. This matters only for budgets below about $10\,\mathrm{kg} / r_\mathrm{tol}$.
-- **Metal reservoir.** With metal, $S$ and the other derivatives are taken at the metal partition of the last inner solve; the bound leaves out how the metal composition responds to the budgets.
+- **Metal reservoir.** The bound leaves out how the metal composition responds to the budgets, because the derivatives are taken at the metal partition of the last inner solve.
 - **$S$ zero or not computable.** `fO2_shift_uncertainty` is then infinite, and `dlnO_dlog10fO2` is 0 or NaN.
 - **Not the error of the root.** The bound is not the error of the returned root for the given budgets; `fsolve` usually takes that error far below the tolerance.
 
