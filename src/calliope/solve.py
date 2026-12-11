@@ -1332,8 +1332,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     fO2_hint : float
         First offset of the search [log10 units relative to IW].
     solve_kw : dict
-        Tolerances and limits passed to ``equilibrium_atmosphere``; its ``rtol`` (default
-        1e-5, as there) sets the stop on ``g``.
+        Tolerances, limits and solver choice passed to ``equilibrium_atmosphere``; its ``rtol``
+        (default 1e-5, as there) sets the stop on ``g``.
     rng : np.random.Generator or None
         Generator of the draws of the fixed-fO2 solve; None draws from the global state.
 
@@ -1873,7 +1873,7 @@ def equilibrium_atmosphere_authoritative_O(
         nsolve=nsolve,
         nguess=WARM_START_NGUESS,
         print_result=False,
-        opt_solver=opt_solver,
+        opt_solver=False,  # trust-constr in each of up to 40 buffered solves costs ~1 min
         p_guess_max=p_guess_max,
     )
 

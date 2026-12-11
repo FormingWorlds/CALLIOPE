@@ -377,8 +377,7 @@ def test_guess_without_offset_at_oxidised_root_converges(monkeypatch):
 def test_search_start_goes_to_fsolve_with_opt_solver(monkeypatch):
     """opt_solver=True (the default) alternates fsolve and trust-constr for random draws; the
     attempt from the search start uses fsolve, so trust-constr never starts there, and the
-    result is the root of the cold start within its bound. The buffered solves of the search
-    use fsolve only, which keeps the test near 1 s."""
+    result is the root of the cold start within its bound."""
     target = _targets(0.1)
     seed = equilibrium_atmosphere_authoritative_O(
         dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **SOLVE_KW
@@ -387,9 +386,7 @@ def test_search_start_goes_to_fsolve_with_opt_solver(monkeypatch):
     monkeypatch.setattr(
         calsolve,
         '_warm_start_authoritative_O',
-        lambda t, d, h, kw, rng: (
-            starts.append(real(t, d, h, {**kw, 'opt_solver': False}, rng)) or starts[-1]
-        ),
+        lambda *a: starts.append(real(*a)) or starts[-1],
     )
     real_min, tc = calsolve.opt.minimize, []
 
