@@ -52,6 +52,8 @@ def test_cold_start_converges_on_first_attempt(scale, T, Phi):
     assert -12.0 <= out['fO2_shift_derived'] <= 12.0
     slope = _fixed_fO2_slope(target, d, out['fO2_shift_derived'])
     assert out['dlnO_dlog10fO2'] == pytest.approx(slope, rel=1e-2)
+    if T == 1500.0:  # nearly all O in H2O, CO2 and SO2: the O budget sets the offset loosely
+        assert 1e-5 < out['dlnO_dlog10fO2'] < 2e-4
 
 
 ROUND = list(

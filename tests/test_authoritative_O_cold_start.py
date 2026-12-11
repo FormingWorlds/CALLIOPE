@@ -361,3 +361,26 @@ def test_zero_O_budget_raises_without_warnings():
             )
     assert [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)] == []
     assert target['O'] == 0.0
+
+
+@pytest.mark.physics_invariant
+def test_other_budgets_double_the_offset_bound():
+    """At an O-bound root the H, C, S budgets move the offset as much as O does.
+
+    Low inventory, 2000 K, Phi 1. Each budget is raised by 1e-5 in turn at rtol 1e-10; the sum
+    of the offset shifts over the shift from O alone is 2 when nearly all O sits in H2O, CO2
+    and SO2. The O shift alone matches 1 / dlnO_dlog10fO2.
+    """
+    target = _targets(0.1)
+    d = _ddict(T=2000.0, Phi=1.0)
+    kw = {**SOLVE_KW, 'rtol': 1e-10, 'atol': 1.0}
+    base = equilibrium_atmosphere_authoritative_O(
+        dict(target), d, fO2_hint=2.0, random_seed=42, **kw
+    )
+    shift = {}
+    for el in 'HCNSO':
+        t = {**target, el: target[el] * (1.0 + 1e-5)}
+        out = equilibrium_atmosphere_authoritative_O(t, d, fO2_hint=2.0, random_seed=42, **kw)
+        shift[el] = (out['fO2_shift_derived'] - base['fO2_shift_derived']) / 1e-5
+    assert shift['O'] == pytest.approx(1.0 / base['dlnO_dlog10fO2'], rel=1e-2)
+    assert sum(abs(v) for v in shift.values()) / abs(shift['O']) == pytest.approx(2.0, abs=0.1)
