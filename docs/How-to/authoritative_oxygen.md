@@ -44,7 +44,7 @@ print(f"Surface pressure  : {result['P_surf']:.2f} bar")
 print(f"H2O bar           : {result['H2O_bar']:.2f}")
 ```
 
-The returned `result` dict carries every field `equilibrium_atmosphere` returns except `fallback` (per-species `_bar`, `_vmr`, `_kg_atm`, `_kg_liquid`, `_kg_solid`, `_kg_total`; per-element `_kg_atm`, `_res`; total `P_surf`, `M_atm`, `atm_kg_per_mol`; `fO2_model`, the name of the IW buffer of the solve, which the solve evaluates at 1 bar) plus two new keys: `fO2_shift_derived` for the converged $\Delta\mathrm{IW}$ and `O_res` for the fifth mass-balance residual.
+The returned `result` dict carries every field `equilibrium_atmosphere` returns except `fallback` (per-species `_bar`, `_vmr`, `_kg_atm`, `_kg_liquid`, `_kg_solid`, `_kg_total`; per-element `_kg_atm`, `_res`; total `P_surf`, `M_atm`, `atm_kg_per_mol`; `fO2_model`, the name of the IW buffer of the solve, which the solve evaluates at 1 bar) plus four new keys: `fO2_shift_derived` for the converged $\Delta\mathrm{IW}$, `O_res` for the fifth mass-balance residual, `dlnO_dlog10fO2` for the sensitivity of the O budget to $\Delta\mathrm{IW}$, and `fO2_shift_uncertainty` for the change of $\Delta\mathrm{IW}$ in dex that `rtol` allows ([How well the O budget sets $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#o-budget-conditioning)).
 
 ## Recipe 2 - round-trip from buffered mode
 
@@ -76,7 +76,7 @@ This pattern is the basis of the `test_authoritative_O_round_trip` regression te
 
 ## Recipe 3 - warm-start the solver via `p_guess`
 
-When you have a converged solution from a previous call (the typical pattern inside an iterative loop), pass it in via `p_guess` to skip the cold-start Monte-Carlo draw:
+When you have a converged solution from a previous call (the typical pattern inside an iterative loop), pass it in via `p_guess` to skip the cold-start search:
 
 ```python
 p_guess = {
@@ -96,7 +96,7 @@ If you omit the `'fO2_shift_IW'` key in `p_guess`, the solver falls back to `fO2
 
 ## Recipe 4 - reproducibility for regression tests
 
-The Monte-Carlo restart draws nondeterministic guesses by default. Pass `random_seed=<int>` to make the solver reproducible across runs to solver tolerance:
+The buffered solves of the cold start and the Monte-Carlo restarts draw nondeterministic guesses by default. Pass `random_seed=<int>` to make the solver reproducible across runs to solver tolerance:
 
 ```python
 import math

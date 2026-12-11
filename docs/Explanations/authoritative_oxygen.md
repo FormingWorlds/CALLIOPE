@@ -69,9 +69,13 @@ $$
 
 The $a_\mathrm{tol}$ budget is split evenly across the five elements so the per-element floor stays in the kilogram range, and the `TRUNC_MASS` constant ($10\,\mathrm{kg}$, from `solve.py`) handles benign sub-kilogram noise that should not block convergence.
 
-### The fO2 hint and the restart redraw
+### Cold start from the buffered solve
 
-The five-dimensional problem has a larger initial-guess space than the four-dimensional buffered problem, so the user supplies `fO2_hint` (default $+4.0$) as a starting value for $\Delta\mathrm{IW}$. On a cold start (`p_guess=None`), the four pressures are drawn log-uniformly over $[10^{-12}, 10^5]$ bar (same as the buffered mode) and the fifth unknown is initialised to `fO2_hint`. On every Monte-Carlo restart after the initial attempt, the four pressures are redrawn and $\Delta\mathrm{IW}$ is redrawn from $\mathrm{Uniform}(-6, +8)$. This window covers the physically relevant mantle redox states (reducing through Mercury-like at $-5$ to highly oxidised at $+5$) so a restart can pick a fundamentally different basin from the initial hint.
+The five unknowns span many orders of magnitude at an oxidised root: at 1500 K, with H, C and S budgets of one tenth of an Earth ocean of hydrogen each and the O to turn them into H$_2$O, CO$_2$ and SO$_2$, the root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar, because nearly all S sits in SO$_2$. From a random draw of the four pressures and $\Delta\mathrm{IW}$, `fsolve` reaches such a root in only a few percent of attempts, so a solve that depends on the draws succeeds or fails on one lucky draw, and a change of an input in its last bit can flip the outcome.
+
+On a cold start (`p_guess=None`, no active noble gases) the solver therefore first finds a consistent state. It solves the buffered problem for the H, C, N and S budgets at a fixed $\Delta\mathrm{IW}$ and compares the O it holds with the O budget, $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. Starting at `fO2_hint`, it steps by 2 dex inside $[-12, +12]$ until $g$ changes sign, then narrows the bracket with the Illinois method until $|g| < 10^{-6}$. The pressures of that buffered solve and its $\Delta\mathrm{IW}$ are the first attempt of the five-unknown solve. Those pressures and that offset belong to one equilibrium, which random draws rarely provide. If `fsolve` stops without convergence from this start, but the start itself passes the per-element test, the start is the root.
+
+If the search fails (a buffered solve does not converge, or no sign change lies in $[-12, +12]$), the solver falls back to random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. A call with `p_guess` (PROTEUS passes the state of the previous step) starts from it and does not search.
 
 ### Bounds
 
@@ -79,7 +83,19 @@ The trust-region solver uses bounds $[0, 10^7]$ bar on each pressure (same as th
 
 ### Reproducibility
 
-A `random_seed` argument (default `None`) seeds a `np.random.default_rng` for the restart draws. Passing an integer makes the solver deterministic across calls at fixed inputs, which is required for regression tests and for diffing two runs. The default `None` preserves the non-deterministic global-state behaviour shared with the buffered mode.
+A `random_seed` argument (default `None`) seeds a `np.random.default_rng` for the restart draws and for the draws of the buffered solves of the cold start. Passing an integer makes the solver deterministic across calls at fixed inputs, which is required for regression tests and for diffing two runs. The default `None` preserves the non-deterministic global-state behaviour shared with the buffered mode.
+
+## How well the O budget sets $\Delta\mathrm{IW}$ { #o-budget-conditioning }
+
+The derived offset is only as well determined as the O budget depends on it. The result reports the sensitivity
+
+$$
+S = \frac{\mathrm{d} \ln M_\mathrm{O}}{\mathrm{d} \log_{10} f_{\mathrm{O}_2}}
+$$
+
+at fixed H, C, N and S budgets as `dlnO_dlog10fO2`, and the offset change that the relative O tolerance allows, `rtol` $/ |S|$, in dex as `fO2_shift_uncertainty`. CALLIOPE computes $S$ from the derivatives of the five residuals at the root by the implicit-function theorem; it agrees with a central difference of two buffered solves at $\pm 0.05$ dex to 0.3 % in the 24 gas-only test cases.
+
+When nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, extra O only adds trace O$_2$, so $S$ is small and the offset is loose. For the gas-only test inventories (O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$, so $\Delta\mathrm{IW} \approx +9$ to $+10$ at 1500 K), $S$ falls to about $10^{-5}$, and `rtol` $= 10^{-4}$ allows several dex. For budgets set by a buffered solve at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.026 and 1.15 and the offset is set to better than 0.004 dex at `rtol` $= 10^{-4}$. Check `fO2_shift_uncertainty` before reading meaning into a derived offset, and lower `rtol` where it is large.
 
 ## Buffer convention
 
@@ -96,13 +112,13 @@ The authoritative-O mode is the right tool when atmospheric + dissolved O is a b
 2. **Inferring $\Delta\mathrm{IW}$ from observed composition.** Given a measured or assumed elemental inventory including O, the authoritative-O mode returns the $\Delta\mathrm{IW}$ consistent with that inventory at the chosen $T_\mathrm{magma}$ and $\Phi_\mathrm{global}$. This complements the buffered-mode forward calculation when the modelling question is "what redox state does this composition imply?".
 3. **Sensitivity studies that vary the O reservoir.** When sweeping over a mantle FeO inventory grid, the authoritative-O mode lets you specify the O budget directly rather than having to translate each grid point through a buffer offset first.
 
-For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; convergence is empirically a few Monte-Carlo restarts with a good `fO2_hint` and PROTEUS warm-starting, compared to typically a single attempt for the buffered mode under the same conditions.
+For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; its cold start runs 6 to 11 buffered solves before the first attempt in the gas-only test cases, and a call with `p_guess` (as PROTEUS makes after its first step) starts from the previous state.
 
 ## Limitations
 
 - **Solubility-law calibration.** The Dasgupta N$_2$ and Gaillard S$_2$ solubility laws have explicit $\ln f_{\mathrm{O}_2}$ terms. Outside their calibration footprints the solver still produces a solution, but the implied O partitioning between dissolved S/N and atmospheric SO$_2$/N$_2$ extrapolates the underlying experimental data. The [solubility-laws validity envelope](solubility.md#validity-envelope) gives the temperature, pressure, and fO$_2$ ranges over which each law was fit. The authoritative-O entry point itself does not flag extrapolation; the caller is expected to consult the envelope.
 - **Solid-FeO buffering not modelled.** The chemistry assumes a single surface $\Delta\mathrm{IW}$ controls O speciation everywhere in the atmosphere. As $\Phi_\mathrm{global} \to 0$ the melt cannot buffer O against the gas-phase composition, but the entry point still produces a solution: at zero melt fraction the dissolved-mass channel is identically zero and the O constraint reduces to a pure atmospheric balance.
-- **Monotonicity not guaranteed pathologically.** For target O budgets so small that O is dominated by dissolved species at strongly reducing $\Delta\mathrm{IW}$, the residual surface can develop a second root in the $\Delta\mathrm{IW}$ direction. The Monte-Carlo restart with fO2 redraw is designed to escape such basins, but for adversarial inputs (sub-trace O at very low $T_\mathrm{magma}$) it may need many restarts or fail. Failure raises `RuntimeError` with the final attempt's pressures and $\Delta\mathrm{IW}$ for diagnosis; the right response is usually to inspect whether the upstream O budget is physical, not to bump `nguess`.
+- **Monotonicity not guaranteed pathologically.** For target O budgets so small that O is dominated by dissolved species at strongly reducing $\Delta\mathrm{IW}$, the residual surface can develop a second root in the $\Delta\mathrm{IW}$ direction. The cold-start search needs only a sign change of $g$, so it finds one of the roots; the Monte-Carlo restart with fO2 redraw is the fallback, but for adversarial inputs (sub-trace O at very low $T_\mathrm{magma}$) it may need many restarts or fail. Failure raises `RuntimeError` with the final attempt's pressures and $\Delta\mathrm{IW}$ for diagnosis; the right response is usually to inspect whether the upstream O budget is physical, not to bump `nguess`.
 - **No O kinetics.** Like the buffered mode, the authoritative-O mode is a snapshot equilibrium computation. Time-resolved O evolution is the responsibility of the calling code (escape, ingassing, diffusion).
 
 ## See also

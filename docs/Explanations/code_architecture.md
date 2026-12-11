@@ -76,6 +76,7 @@ Plus seven shared helpers:
 - `get_target_from_pressures(ddict)`: back-computes kg-per-element targets from prescribed initial atmospheric pressures.
 - `get_initial_pressures(target_d)`: cold-start guess generator for the four primary pressures.
 - `get_initial_pressures_with_fO2(target_d, fO2_hint, ...)`: cold-start guess generator for the five-unknown authoritative-O solver, with a separate restart redraw for $\Delta\mathrm{IW}$.
+- `_warm_start_authoritative_O(...)`: cold start of the authoritative-O solver from a 1-D search on $\Delta\mathrm{IW}$ with the buffered solve; `_o_budget_conditioning(...)`: the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$ at the root.
 
 Plus the inner-loop residual functions `func` (four-vector for buffered) and `func_authoritative_O` (five-vector), the L2-norm objectives `obj` and `obj_authoritative_O`, and three private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) that take `fO2_shift` as a positional argument so both solver modes can share the physics path.
 
