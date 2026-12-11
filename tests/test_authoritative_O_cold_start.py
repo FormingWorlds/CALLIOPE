@@ -494,6 +494,21 @@ def test_search_uses_fsolve_only_with_opt_solver(monkeypatch):
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
+def test_overflow_in_the_conditioning_gives_an_infinite_bound(monkeypatch):
+    """An OverflowError of the conditioning, like the other numerical errors, leaves the root
+    and reports the bound as infinite."""
+
+    def overflow(*args):
+        raise OverflowError('slope overflows')
+
+    monkeypatch.setattr(calsolve, '_o_budget_conditioning', overflow)
+    target = _targets(0.1)
+    out = _solve_or_fail(dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **SOLVE_KW)
+    assert np.all(_tol_ratio(out, target) <= 1.0)
+    assert np.isnan(out['dlnO_dlog10fO2'])
+    assert out['fO2_shift_uncertainty'] == np.inf
+
+
 def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):
     """With nguess 1 a guess that fails raises at once; the search is not run for an attempt that never comes."""
     target = _targets(0.1)

@@ -364,8 +364,60 @@ def test_noise_above_the_stop_ends_on_the_bracket_width(monkeypatch):
 
     calls = _mock_buffered(monkeypatch, g)
     x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {'rtol': 1e-8}, None)
-    assert abs(g(x[4])) <= 2e-9
+    assert x[4] == min(calls, key=lambda f: abs(g(f)))
     assert len(calls) < calsolve.WARM_START_MAX_SOLVES
+
+
+def _search_or_fail(*args):
+    """The fO2 search that must return a start: a RuntimeError fails the test by assertion."""
+    try:
+        return calsolve._warm_start_authoritative_O(*args)
+    except RuntimeError as exc:
+        pytest.fail(f'the search raised: {exc}')
+
+
+def _step_within_rtol(f):
+    """g that never meets the stop 1e-3 rtol (rtol 1e-5) but holds O to rtol near f = 8.97."""
+    return 5e-7 * np.sign(f - 8.97) + 1e-6 * (f - 8.97)
+
+
+@pytest.mark.parametrize('above,below', [(1e-4, -1e-4), (5e-6, -1e-4)])
+def test_jump_takes_the_side_within_rtol(monkeypatch, above, below):
+    """A jump of g at f = 5 with rtol 1e-5 (the default): the bracket stop returns the side
+    with |g| <= rtol, or raises when |g| > rtol on both sides."""
+    _mock_buffered(monkeypatch, lambda f: above if f > 5.0 else below)
+    if above > 1e-5:
+        with pytest.raises(RuntimeError, match='the bracket is 1e-08 dex wide'):
+            calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    else:
+        x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+        assert x[4] > 5.0 and x[4] == pytest.approx(5.0, abs=1e-7)
+
+
+def test_solve_cap_in_the_illinois_step_returns_a_start_within_rtol(monkeypatch):
+    """The cap stops the Illinois step before the bracket stop; the best solve holds O to rtol,
+    so the search returns it instead of raising."""
+    calls = _mock_buffered(monkeypatch, _step_within_rtol)
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 12)
+    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    assert len(calls) == 12
+    assert x[4] == min(calls, key=lambda f: abs(_step_within_rtol(f)))
+    assert abs(_step_within_rtol(x[4])) <= 1e-5
+
+
+def test_failed_illinois_point_returns_a_start_within_rtol(monkeypatch):
+    """Every solve after the step walk fails, at the secant point and at its midpoint: the
+    bracket end with |g| <= rtol is returned instead of the failure."""
+    held = {}
+    calls = held['calls'] = _mock_buffered(
+        monkeypatch,
+        _step_within_rtol,
+        bad=lambda f: 'raise' if len(held['calls']) > 5 else False,
+    )
+    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    assert calls[:5] == [2.0, 4.0, 6.0, 8.0, 10.0]
+    assert len(calls) == 7
+    assert x[4] == 8.0
 
 
 def test_failed_offset_is_not_solved_again_after_round_off(monkeypatch):
