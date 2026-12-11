@@ -4,7 +4,7 @@ The mocked buffered solve returns pressures [bar] and an O mass [kg] that depend
 fixed offset only. Contract clauses: the search returns the offset at which the O mass
 equals the budget, with the pressures of that solve; it raises RuntimeError when no offset
 in [FO2_HARD_MIN, FO2_HARD_MAX] holds the budget, when a solve holds no O, and when the
-search does not reach its stop. Commands: docs/How-to/build_tests.md.
+search reaches WARM_START_MAX_SOLVES buffered solves. Commands: docs/How-to/build_tests.md.
 """
 
 from __future__ import annotations
@@ -24,7 +24,8 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
     """Replace the fixed-fO2 solve: O = O_TARGET exp(ln_ratio_of_f(f)); pressures follow f.
 
     At an offset where bad(f) is 'raise' the solve raises; where it is 'fallback' it returns a
-    state that does not close every element; where it is an exception class, it raises that.
+    state that does not close every element; where it is 'nan', a NaN pressure; where it is an
+    exception class, it raises that.
     """
     calls = []
 
@@ -39,7 +40,7 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
         return {
             'fallback': bad(f) == 'fallback',
             'O_kg_total': O_TARGET * np.exp(ln_ratio_of_f(f)),
-            'H2O_bar': 36.0 + f,
+            'H2O_bar': np.nan if bad(f) == 'nan' else 36.0 + f,
             'CO2_bar': 6.0,
             'N2_bar': 1.3,
             'S2_bar': 10.0 ** (-f),
@@ -123,7 +124,7 @@ def test_jump_without_root_stops_at_40_solves(monkeypatch):
 
 def test_solve_cap_ends_the_step_walk(monkeypatch):
     """With the cap at 5, a walk that would reach the box edge after 6 solves stops at the cap."""
-    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 5, raising=False)
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 5)
     calls = _mock_buffered(monkeypatch, lambda f: -5.0)
     with pytest.raises(RuntimeError, match='^fO2_shift search stopped at 5 buffered solves$'):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
@@ -141,6 +142,7 @@ def test_solve_cap_ends_the_step_walk(monkeypatch):
             OverflowError,
             ValueError,
             np.linalg.LinAlgError,
+            'nan',
         )
     ]
     + [('fallback', 3.0, [2.0, 4.0, 3.0])],
@@ -158,6 +160,23 @@ def test_bracket_steps_past_a_bad_solve(monkeypatch, kind, root, first):
         pytest.fail(f'the search raised {type(exc).__name__}: {exc}')
     assert x[4] == pytest.approx(root, abs=1e-6 / 0.3)
     assert calls[: len(first)] == pytest.approx(first, abs=1e-12)
+
+
+def test_solve_cap_counts_failed_solves_and_ends_the_start_walk(monkeypatch):
+    """Every start fails: with the cap at 2, the start walk stops at the cap, not at the window edge."""
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 2)
+    calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f, bad=lambda f: 'raise')
+    with pytest.raises(RuntimeError, match='^fO2_shift search stopped at 2 buffered solves$'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert calls == pytest.approx([2.0, 0.0], abs=1e-12)
+
+
+def test_step_onto_the_root_returns_without_a_second_solve(monkeypatch):
+    """A 2 dex step that lands on the root returns its solve; Illinois does not solve there again."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f - 4.0))
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(4.0, abs=1e-12)
+    assert calls == pytest.approx([2.0, 4.0], abs=1e-12)
 
 
 def test_second_failed_region_halves_from_the_new_good_offset(monkeypatch):
@@ -204,9 +223,12 @@ def test_no_offset_is_solved_twice(monkeypatch):
     calls = _mock_buffered(
         monkeypatch, lambda f: f - 9.0, bad=lambda f: 'raise' if abs(f - 8.0) < 1e-12 else False
     )
+    monkeypatch.setattr(
+        calsolve, 'WARM_START_MAX_SOLVES', 7
+    )  # the 7 solves; a stored one is free
     x = calsolve._warm_start_authoritative_O(TARGET, {}, 8.0, {}, None)
     assert x[4] == pytest.approx(9.0, abs=1e-6)
-    assert len(calls) == len(set(calls))
+    assert len(calls) == len(set(calls)) == 7
     assert calls[:6] == pytest.approx([8.0, 6.0, 7.0, 7.5, 7.75, 10.0], abs=1e-12)
 
 

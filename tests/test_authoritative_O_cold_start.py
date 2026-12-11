@@ -205,10 +205,13 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
 
     def buffered_spy(hcns, ddict, **kwargs):
         try:
-            return buffered(hcns, ddict, **kwargs)
-        except RuntimeError:
+            out = buffered(hcns, ddict, **kwargs)
+        except (RuntimeError, ArithmeticError, ValueError):
             failed.append(ddict['fO2_shift_IW'])
             raise
+        if out.get('fallback'):
+            failed.append(ddict['fO2_shift_IW'])
+        return out
 
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', spy)
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', buffered_spy)
@@ -220,10 +223,26 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
         **{**SOLVE_KW, 'nguess': 1},
     )
     assert len(found) == 1
-    assert 8.0 < found[0][4] < 8.25
+    assert found[0][4] == pytest.approx(8.0016, abs=1e-3)
     assert failed and min(failed) > 8.25  # the search met failed solves above the root
-    assert 8.0 < out['fO2_shift_derived'] < 8.25
+    assert out['fO2_shift_derived'] == pytest.approx(8.0016, abs=1e-3)
     assert np.all(_tol_ratio(out, target) <= 1.0)
+
+
+def test_bad_guess_ceiling_raises_before_the_search(monkeypatch):
+    """A p_guess_max below the guess floor is an input error: ValueError before any buffered solve."""
+    calls = []
+
+    def fake(*args, **kwargs):
+        calls.append(args)
+        raise RuntimeError('the buffered solve must not run')
+
+    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
+    with pytest.raises(ValueError, match='p_guess_max'):
+        equilibrium_atmosphere_authoritative_O(
+            _targets(1.0), _ddict(), fO2_hint=2.0, p_guess_max=1e-30, **SOLVE_KW
+        )
+    assert calls == []
 
 
 def test_given_p_guess_skips_the_search(monkeypatch):
