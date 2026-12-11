@@ -1972,12 +1972,8 @@ def equilibrium_atmosphere_authoritative_O(
 
         solver: int = 0
         for count in range(nguess):
-            # Wrap each solver call: fsolve and trust-constr can both
-            # raise ZeroDivisionError or FloatingPointError if the
-            # residual blows up in a numerically unrecoverable way at a
-            # trial point. Catch and treat as a failed attempt so the
-            # restart loop continues instead of propagating a crash to
-            # the caller.
+            # An arithmetic error of the residual at a trial point (overflow, division by
+            # zero) is a failed attempt, so the restart loop goes on.
             try:
                 if solver == 0:
                     sol, _, ier, _ = opt.fsolve(
@@ -2000,7 +1996,7 @@ def equilibrium_atmosphere_authoritative_O(
                     )
                     success = result.success
                     sol = result.x
-            except (ZeroDivisionError, FloatingPointError, ValueError) as exc:
+            except (ArithmeticError, ValueError) as exc:
                 log.debug(
                     'Solver attempt %d (method=%s) raised %s: %s; restarting',
                     count,
@@ -2026,7 +2022,7 @@ def equilibrium_atmosphere_authoritative_O(
                             elem_tolerance[worst],
                         )
                         success = False
-                except (ZeroDivisionError, FloatingPointError, ValueError) as exc:
+                except (ArithmeticError, ValueError) as exc:
                     log.debug(
                         'Post-solver residual evaluation raised %s: %s; rejecting attempt %d',
                         type(exc).__name__,
@@ -2075,7 +2071,7 @@ def equilibrium_atmosphere_authoritative_O(
                     try:
                         resid = np.abs(func_authoritative_O(clipped, ddict, target_d))
                         success = bool(np.all(resid <= elem_tolerance))
-                    except (ZeroDivisionError, FloatingPointError, ValueError):
+                    except (ArithmeticError, ValueError):
                         success = False
                     if success:
                         sol = clipped
