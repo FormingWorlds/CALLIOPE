@@ -228,3 +228,25 @@ def test_seeded_cold_start_is_reproducible():
     )
     assert a['fO2_shift_derived'] == b['fO2_shift_derived']
     assert all(a[s + '_bar'] == b[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2', 'SO2'))
+
+
+def test_buffered_solve_without_generator_calls_the_draw_as_before(monkeypatch):
+    """A buffered cold start without rng calls get_initial_pressures with its 3 old arguments only.
+
+    Code outside this package replaces the draw with a function of that signature to seed it.
+    """
+    seen = []
+
+    def old_signature(target_d, p_guess_max=calsolve.P_GUESS_MAX_BAR, n_extra=0):
+        seen.append((p_guess_max, n_extra))
+        return (40.0, 6.0, 1.3, 1e-3)  # bar: near the low-inventory root at 3000 K
+
+    monkeypatch.setattr(calsolve, 'get_initial_pressures', old_signature)
+    target = _targets(0.1)
+    out = equilibrium_atmosphere(
+        {el: target[el] for el in 'HCNS'},
+        _ddict(T=3000.0, Phi=1.0),
+        **{**SOLVE_KW, 'nguess': 3},
+    )
+    assert seen and seen[0] == (calsolve.P_GUESS_MAX_BAR, 0)
+    assert out['P_surf'] > 0.0
