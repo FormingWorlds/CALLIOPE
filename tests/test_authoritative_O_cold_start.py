@@ -75,6 +75,20 @@ def _ddict(gravity: float = G_GRID, T: float = 1500.0, Phi: float = 0.0) -> dict
     return d
 
 
+def _fixed_fO2_slope(target: dict, d: dict, f: float) -> float:
+    """d ln O / d log10 fO2 from 2 fixed-fO2 solves of the H, C, N, S budgets at f +- 0.05 dex."""
+    lnO = []
+    for x in (f - 0.05, f + 0.05):
+        np.random.seed(0)
+        fixed = equilibrium_atmosphere(
+            {el: target[el] for el in 'HCNS'},
+            {**d, 'fO2_shift_IW': x},
+            **{**SOLVE_KW, 'nguess': 7500},
+        )
+        lnO.append(np.log(fixed['O_kg_total']))
+    return (lnO[1] - lnO[0]) / 0.1
+
+
 def _gate_ratio(out: dict, target: dict, rtol: float = 1e-5) -> np.ndarray:
     """|residual| over the per-element tolerance max(target rtol, 10 kg) for H, C, N, S, O."""
     res = np.array([out[el + '_res'] for el in 'HCNSO'])
@@ -142,17 +156,7 @@ def test_conditioning_matches_fixed_fO2_finite_difference(scale, T, Phi):
     out = equilibrium_atmosphere_authoritative_O(
         dict(target), d, fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
-    f = out['fO2_shift_derived']
-    lnO = []
-    for x in (f - 0.05, f + 0.05):
-        np.random.seed(0)
-        fixed = equilibrium_atmosphere(
-            {el: target[el] for el in 'HCNS'},
-            {**d, 'fO2_shift_IW': x},
-            **{**SOLVE_KW, 'nguess': 7500},
-        )
-        lnO.append(np.log(fixed['O_kg_total']))
-    slope = (lnO[1] - lnO[0]) / 0.1
+    slope = _fixed_fO2_slope(target, d, out['fO2_shift_derived'])
     assert out['dlnO_dlog10fO2'] == pytest.approx(slope, rel=2e-2)
     assert out['dlnO_dlog10fO2'] > 0.0  # more oxidised melt and gas hold more O
     assert out['fO2_shift_uncertainty'] == pytest.approx(
