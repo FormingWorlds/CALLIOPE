@@ -677,9 +677,15 @@ def test_guess_with_noble_gases_never_runs_the_fO2_search(monkeypatch):
         dict(_CHNOS, **_NOBLE), ddict, print_result=False, nguess=1000
     )
     target = dict(_CHNOS, **_NOBLE, O=legacy['O_kg_total'])
-    searches = []
+    searches, draws = [], []
     monkeypatch.setattr(
         calsolve, '_warm_start_authoritative_O', lambda *a: searches.append(a) or None
+    )
+    real_draw = calsolve.get_initial_pressures_with_fO2
+    monkeypatch.setattr(
+        calsolve,
+        'get_initial_pressures_with_fO2',
+        lambda *a, **k: draws.append(k) or real_draw(*a, **k),
     )
     p_guess = {k: 1e3 for k in ('H2O', 'CO2', 'N2', 'S2', *noble_gases)}
     try:
@@ -696,3 +702,4 @@ def test_guess_with_noble_gases_never_runs_the_fO2_search(monkeypatch):
     except RuntimeError:
         pass  # random draws may not converge in 3 attempts
     assert searches == []
+    assert [k.get('restart') for k in draws][:1] == [True]  # the first attempt failed
