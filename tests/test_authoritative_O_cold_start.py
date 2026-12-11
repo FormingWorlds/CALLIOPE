@@ -12,6 +12,7 @@ five-unknown solve from that consistent state. Contract clauses checked here:
 - the result carries the conditioning ``dlnO_dlog10fO2`` and the implied fO2
   uncertainty ``fO2_shift_uncertainty`` [dex], and the conditioning matches a
   finite difference of the fixed-fO2 solve;
+- a root just below offsets where the fixed-fO2 solve fails is found;
 - a failed search falls back to the random restarts; a given ``p_guess``
   skips the search; a seed makes the result reproducible.
 
@@ -196,12 +197,21 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
     target = _targets(1.0)
     target['O'] *= 1e3
     real, found = calsolve._warm_start_authoritative_O, []
+    buffered, failed = calsolve.equilibrium_atmosphere, []
 
     def spy(*args, **kwargs):
         found.append(real(*args, **kwargs))
         return found[-1]
 
+    def buffered_spy(hcns, ddict, **kwargs):
+        try:
+            return buffered(hcns, ddict, **kwargs)
+        except RuntimeError:
+            failed.append(ddict['fO2_shift_IW'])
+            raise
+
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', spy)
+    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', buffered_spy)
     out = _solve_or_fail(
         dict(target),
         _ddict(T=3000.0, Phi=1.0),
@@ -211,6 +221,7 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
     )
     assert len(found) == 1
     assert 8.0 < found[0][4] < 8.25
+    assert failed and min(failed) > 8.25  # the search met failed solves above the root
     assert 8.0 < out['fO2_shift_derived'] < 8.25
     assert np.all(_tol_ratio(out, target) <= 1.0)
 

@@ -123,18 +123,46 @@ def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
 
 @pytest.mark.parametrize(
     'kind,root,first',
-    [('raise', 5.1, [2.0, 4.0, 3.0, 3.5, 3.75, 6.0]), ('fallback', 3.0, [2.0, 4.0, 3.0])],
+    [
+        (kind, 5.1, [2.0, 4.0, 3.0, 3.5, 3.75, 6.0])
+        for kind in (
+            'raise',
+            ZeroDivisionError,
+            FloatingPointError,
+            OverflowError,
+            ValueError,
+            np.linalg.LinAlgError,
+        )
+    ]
+    + [('fallback', 3.0, [2.0, 4.0, 3.0])],
 )
 def test_bracket_steps_past_a_bad_solve(monkeypatch, kind, root, first):
-    """A failed solve at f = 4 is no bracket point: the search halves toward 2 to a 0.25 dex gap, then steps on."""
+    """A failed solve at f = 4 (any error, or no closure) is no bracket point: halve toward 2, then step on."""
     calls = _mock_buffered(
         monkeypatch,
         lambda f: 0.3 * (f - root),
         bad=lambda f: kind if abs(f - 4.0) < 1e-9 else False,
     )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    try:
+        x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    except Exception as exc:
+        pytest.fail(f'the search raised {type(exc).__name__}: {exc}')
     assert x[4] == pytest.approx(root, abs=1e-6 / 0.3)
     assert calls[: len(first)] == pytest.approx(first, abs=1e-12)
+
+
+def test_second_failed_region_halves_from_the_new_good_offset(monkeypatch):
+    """Failed solves on (3.5, 4.5) and (7.5, 8.5): each region is halved from the good offset below it."""
+    calls = _mock_buffered(
+        monkeypatch,
+        lambda f: f - 11.5,
+        bad=lambda f: 'raise' if 3.5 < f < 4.5 or 7.5 < f < 8.5 else False,
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(11.5, abs=1e-6)
+    assert calls == pytest.approx(
+        [2.0, 4.0, 3.0, 3.5, 3.75, 6.0, 8.0, 7.0, 7.5, 7.75, 10.0, 12.0, 11.5], abs=1e-12
+    )
 
 
 def test_root_between_the_last_good_offset_and_a_failed_step_is_found(monkeypatch):
@@ -171,24 +199,6 @@ def test_no_offset_is_solved_twice(monkeypatch):
     assert x[4] == pytest.approx(9.0, abs=1e-6)
     assert len(calls) == len(set(calls))
     assert calls[:6] == pytest.approx([8.0, 6.0, 7.0, 7.5, 7.75, 10.0], abs=1e-12)
-
-
-@pytest.mark.parametrize(
-    'error', [ZeroDivisionError, FloatingPointError, np.linalg.LinAlgError]
-)
-def test_arithmetic_error_of_a_buffered_solve_is_a_failed_step(monkeypatch, error):
-    """A solve at f = 4 that raises an arithmetic or linear-algebra error is a failed step, not the end of the search."""
-    calls = _mock_buffered(
-        monkeypatch,
-        lambda f: 0.3 * (f - 5.1),
-        bad=lambda f: error if abs(f - 4.0) < 1e-12 else False,
-    )
-    try:
-        x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    except Exception as exc:
-        pytest.fail(f'the search raised {type(exc).__name__}: {exc}')
-    assert x[4] == pytest.approx(5.1, abs=1e-6 / 0.3)
-    assert calls[:6] == pytest.approx([2.0, 4.0, 3.0, 3.5, 3.75, 6.0], abs=1e-12)
 
 
 def test_hint_outside_the_draw_window_starts_at_its_edge(monkeypatch):
@@ -252,9 +262,13 @@ def test_failed_secant_point_is_replaced_by_the_midpoint(monkeypatch):
 
 def test_box_edge_message_names_the_last_failed_solve(monkeypatch):
     """O short everywhere and every step above the start failing: the message names the solve failure."""
-    _mock_buffered(monkeypatch, lambda f: -5.0, bad=lambda f: 'raise' if f > 3.0 else False)
+    calls = _mock_buffered(
+        monkeypatch, lambda f: -5.0, bad=lambda f: 'raise' if f > 3.0 else False
+    )
     with pytest.raises(RuntimeError, match='holds the O budget.*fixed-fO2 solve failed'):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    # Halving stops 0.25 dex above 3; the failed steps after it are not halved again.
+    assert calls == pytest.approx([2.0, 4.0, 3.0, 3.5, 3.25, 6.0, 8.0, 10.0, 12.0], abs=1e-12)
 
 
 @pytest.mark.physics_invariant
