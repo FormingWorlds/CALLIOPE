@@ -1388,11 +1388,12 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
 
 
 def _o_budget_conditioning(sol, ddict, target_d):
-    """Sensitivity of the O budget to the IW offset at fixed H, C, N, S budgets.
+    """Sensitivity of the O budget to the IW offset, and to the other budgets, at the root.
 
-    With ``G(p, f) = 0`` the H, C, N, S (and noble gas) balances and ``O(p, f)`` the O
-    mass, the implicit function theorem gives
-    ``dO/df = dO/df|_p - dO/dp (dG/dp)^-1 dG/df``. The partial derivatives are central
+    With ``G(p, f) = M(p, f) - M_target = 0`` the H, C, N, S (and noble gas) balances and
+    ``O(p, f)`` the O mass, the implicit function theorem gives
+    ``dO/df = dO/df|_p - dO/dp (dG/dp)^-1 dG/df`` at fixed budgets, and
+    ``dO/dM_e = (dO/dp (dG/dp)^-1)_e`` at fixed ``f``. The partial derivatives are central
     differences of ``func_authoritative_O`` at the root: a relative step of 1e-6 in each
     pressure and 1e-5 in ``f``. A pressure that is zero (a species left out) is held at 0
     together with its balance.
@@ -1408,8 +1409,9 @@ def _o_budget_conditioning(sol, ddict, target_d):
 
     Returns
     -------
-    float
-        ``d ln O / d log10 fO2`` [dimensionless]; NaN if ``dG/dp`` is singular.
+    tuple of float
+        ``d ln O / d log10 fO2`` and ``sum_e |d ln O / d ln M_e|`` over the other budgets
+        [dimensionless]; NaN if ``dG/dp`` is singular.
     """
     x = np.asarray(sol, dtype=float)
     n = len(x)
@@ -1423,12 +1425,16 @@ def _o_budget_conditioning(sol, ddict, target_d):
         fp = np.asarray(func_authoritative_O(xp, ddict, target_d))
         fm = np.asarray(func_authoritative_O(xm, ddict, target_d))
         jac[:, j] = (fp - fm) / (2.0 * h)
+    a = jac[np.ix_(keep, keep)]
     try:
-        dp_df = np.linalg.solve(jac[np.ix_(keep, keep)], jac[keep, 4])
+        dp_df = np.linalg.solve(a, jac[keep, 4])
+        dO_dm = np.linalg.solve(a.T, jac[4, keep])
     except np.linalg.LinAlgError:
-        return float('nan')
+        return float('nan'), float('nan')
     dO_df = jac[4, 4] - jac[4, keep] @ dp_df
-    return float(dO_df / target_d['O'])
+    elems = ['H', 'C', 'N', 'S', 'O'] + list(_active_noble(ddict))
+    m = np.array([target_d[elems[i]] for i in keep])
+    return float(dO_df / target_d['O']), float(np.sum(np.abs(dO_dm * m)) / target_d['O'])
 
 
 def equilibrium_atmosphere_authoritative_O(
@@ -1555,11 +1561,11 @@ def equilibrium_atmosphere_authoritative_O(
             cool, oxidised states, where nearly all O sits in H2O, CO2 and SO2.
             NaN if it cannot be computed.
         - ``fO2_shift_uncertainty`` : float
-            ``rtol / |dlnO_dlog10fO2|`` [dex]: the change of the derived offset
-            that the relative O tolerance of the solve allows. The H, C and S
-            tolerances allow a further change of about the same size where nearly
-            all O sits in H2O, CO2 and SO2. Infinite if the sensitivity is 0, NaN
-            if it is NaN.
+            ``rtol (1 + sum_e |d ln O / d ln M_e|) / |dlnO_dlog10fO2|`` [dex], the
+            sum over the other budgets at fixed offset: the change of the derived
+            offset that the relative tolerance ``rtol`` of all budgets allows. Where
+            nearly all O sits in H2O, CO2 and SO2 the sum is close to 1. Infinite if
+            the sensitivity is 0, NaN if it is NaN.
 
         As in ``equilibrium_atmosphere``, ``fO2_model`` names the IW buffer
         that ``fO2_shift_derived`` is referenced to, at 1 bar.
@@ -2124,12 +2130,14 @@ def equilibrium_atmosphere_authoritative_O(
         if hide_warnings:
             warnings.filterwarnings('ignore', category=RuntimeWarning)
         try:
-            slope = _o_budget_conditioning(sol, ddict, target_d)
+            slope, coupling = _o_budget_conditioning(sol, ddict, target_d)
         except (ZeroDivisionError, FloatingPointError, ValueError) as exc:
             log.debug('O budget conditioning failed (%s)', exc)
-            slope = float('nan')
+            slope = coupling = float('nan')
     outdict['dlnO_dlog10fO2'] = slope
-    outdict['fO2_shift_uncertainty'] = rtol / abs(slope) if slope else float('inf')
+    outdict['fO2_shift_uncertainty'] = (
+        rtol * (1.0 + coupling) / abs(slope) if slope else float('inf')
+    )
     outdict['fO2_model'] = ddict['fO2_model']
     if 'metal_mass' in ddict:
         mass_core_d = _core_masses(mass_int_d, ddict)

@@ -7,7 +7,7 @@ clauses: the start from the fixed-fO2 search converges every case inside the
 per-element test, and the conditioning matches a central difference of 2 fixed-fO2
 solves to 1 %. For O budgets that a fixed-fO2 solve sets at IW+2 and IW-4 on a 5
 Earth-mass planet, the solve returns the start offset within its reported
-uncertainty, with the conditioning between 0.02 and 1.2. Commands:
+uncertainty (at most 0.01 dex at rtol 1e-4), with the conditioning between 0.02 and 1.2. Commands:
 docs/How-to/build_tests.md.
 """
 
@@ -89,4 +89,4 @@ def test_budget_set_at_a_moderate_offset_returns_it(oceans, f0, T, Phi):
     )
     assert abs(out['fO2_shift_derived'] - f0) <= out['fO2_shift_uncertainty']
     assert 0.02 <= out['dlnO_dlog10fO2'] <= 1.2
-    assert out['fO2_shift_uncertainty'] <= 0.004
+    assert out['fO2_shift_uncertainty'] <= 0.01

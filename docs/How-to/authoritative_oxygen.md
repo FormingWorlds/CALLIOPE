@@ -58,7 +58,7 @@ It adds 4 keys:
 - `fO2_shift_derived`: the converged $\Delta\mathrm{IW}$ [dex];
 - `O_res`: the residual of the fifth mass balance, for O [kg];
 - `dlnO_dlog10fO2`: the sensitivity of the O budget to $\Delta\mathrm{IW}$ [dimensionless];
-- `fO2_shift_uncertainty`: the change of $\Delta\mathrm{IW}$ that `rtol` allows [dex] ([How well the O budget sets $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#o-budget-conditioning)).
+- `fO2_shift_uncertainty`: the change of $\Delta\mathrm{IW}$ that `rtol` allows on all five budgets [dex] ([How well the O budget sets $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#o-budget-conditioning)).
 
 ## Recipe 2 - round-trip from buffered mode
 
