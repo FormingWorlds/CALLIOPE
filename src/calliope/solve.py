@@ -1292,11 +1292,12 @@ def equilibrium_atmosphere(
 
 
 # Cold start of the authoritative-O solve: step of the fO2 bracket search and smallest gap to a
-# failed offset when halving [dex], stop on |ln(O / O_target)|, buffered solves per search,
-# restarts per buffered solve.
+# failed offset when halving [dex], stop on |ln(O / O_target)| as a fraction of rtol, stop on
+# the bracket width [dex], buffered solves per search, restarts per buffered solve.
 WARM_START_STEP_DEX = 2.0
 WARM_START_MIN_GAP_DEX = 0.25
-WARM_START_LN_O_TOL = 1.0e-6
+WARM_START_LN_O_RTOL = 1.0e-3
+WARM_START_BRACKET_DEX = 1.0e-8
 WARM_START_MAX_SOLVES = 40
 WARM_START_NGUESS = 200
 
@@ -1308,23 +1309,19 @@ class _FailedBufferedSolve(RuntimeError):
 def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     """Consistent cold start for the authoritative-O solve from a 1-D search in fO2.
 
-    Finds the IW offset ``f`` at which the fixed-fO2 solve ``equilibrium_atmosphere``
-    of the H, C, N and S budgets holds the O budget, ``ln(O_kg_total(f) / O_target) = 0``.
-    It starts at ``fO2_hint`` clipped to ``[FO2_GUESS_MIN, FO2_GUESS_MAX]``; while the
-    solve there fails, the start moves by ``WARM_START_STEP_DEX`` toward the window centre
-    and on to the far edge.
-    It then steps by ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until
-    the sign changes. A step whose solve fails (an error, an element not closed, no O, or a
-    non-finite result) is no bracket point: the search solves at the midpoint of the last
-    good offset and the nearest failed one until a midpoint brackets the root or the gap is
-    ``WARM_START_MIN_GAP_DEX``, and then steps on. An offset that failed once is not solved
-    again in this search, and a root between 2 failed steps is not tried. The buffered solve
-    starts from random draws and can fail by chance near a root; a root next to such an
-    offset can then be missed. The Illinois (safeguarded
-    secant) method narrows the bracket to ``WARM_START_LN_O_TOL``; a secant point whose solve
-    fails is replaced by the midpoint. The pressures of that solve and ``f`` agree with each
-    other, which random draws of all five unknowns rarely do. The search stops after
-    ``WARM_START_MAX_SOLVES`` buffered solves.
+    Finds the IW offset ``f`` at which the fixed-fO2 solve ``equilibrium_atmosphere`` of the
+    H, C, N and S budgets holds the O budget, ``g(f) = ln(O_kg_total(f) / O_target) = 0``, and
+    returns the pressures of that solve with ``f``: one consistent state.
+
+    The search starts at ``fO2_hint`` clipped to ``[FO2_GUESS_MIN, FO2_GUESS_MAX]``, moving by
+    ``WARM_START_STEP_DEX`` toward the window centre while the solve fails. It steps by
+    ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until ``g`` changes sign.
+    At a failed step it halves toward the last good offset, down to ``WARM_START_MIN_GAP_DEX``;
+    a root between 2 failed steps is not tried. The Illinois method then narrows the bracket
+    until ``|g| < WARM_START_LN_O_RTOL * rtol`` or the bracket is ``WARM_START_BRACKET_DEX``
+    wide, and returns the solve with the smallest ``|g|`` if that is at most ``rtol``. An
+    offset that failed once is not
+    solved again. The search stops after ``WARM_START_MAX_SOLVES`` solves.
 
     Parameters
     ----------
@@ -1335,7 +1332,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     fO2_hint : float
         First offset of the search [log10 units relative to IW].
     solve_kw : dict
-        Tolerances and limits passed to ``equilibrium_atmosphere``.
+        Tolerances and limits passed to ``equilibrium_atmosphere``; its ``rtol`` (default
+        1e-5, as there) sets the stop on ``g``.
     rng : np.random.Generator or None
         Generator of the draws of the fixed-fO2 solve; None draws from the global state.
 
@@ -1348,26 +1346,30 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ------
     RuntimeError
         If the O budget is not positive, no start in the window gives a solve, no sign change
-        lies in the box, the solves at a secant point and at the midpoint both fail, or the
-        search reaches ``WARM_START_MAX_SOLVES`` buffered solves.
+        lies in the box, the solves at a secant point and at the midpoint both fail, the
+        bracket narrows to ``WARM_START_BRACKET_DEX`` with ``|g| > rtol`` (a jump of ``g``), or
+        the search reaches ``WARM_START_MAX_SOLVES`` buffered solves.
     """
     if not target_d['O'] > 0.0:
         raise RuntimeError('the O budget %r kg is not positive' % target_d['O'])
     hcns = {el: target_d[el] for el in ('H', 'C', 'N', 'S')}
+    rtol = solve_kw.get('rtol', 1.0e-5)
+    ln_tol = WARM_START_LN_O_RTOL * rtol
     failed, solves = {}, [0]
 
     def ln_ratio(f):
-        if f not in failed:
+        key = round(f, 9)  # a walk back to an offset can differ from it in the last bits
+        if key not in failed:
             if solves[0] >= WARM_START_MAX_SOLVES:
                 raise RuntimeError('fO2_shift search stopped at %d buffered solves' % solves[0])
             solves[0] += 1
             try:
                 return buffered(f)
             except (RuntimeError, ArithmeticError, ValueError) as exc:
-                failed[f] = exc
+                failed[key] = exc
         raise _FailedBufferedSolve(
-            'fixed-fO2 solve failed at %.3f: %s' % (f, failed[f])
-        ) from failed[f]
+            'fixed-fO2 solve failed at %.3f: %s' % (f, failed[key])
+        ) from failed[key]
 
     def buffered(f):
         out = equilibrium_atmosphere(hcns, {**ddict, 'fO2_shift_IW': f}, rng=rng, **solve_kw)
@@ -1400,7 +1402,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             a = na
     step = WARM_START_STEP_DEX if va < 0.0 else -WARM_START_STEP_DEX
     b, near, last = a, None, 'none failed'
-    while abs(va) >= WARM_START_LN_O_TOL:
+    while abs(va) >= ln_tol:
         nb = float(np.clip(b + step, FO2_HARD_MIN, FO2_HARD_MAX))
         if nb == b:
             raise RuntimeError(
@@ -1420,7 +1422,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 except _FailedBufferedSolve as exc:
                     last, near = exc, c
                     continue
-                if abs(vc) < WARM_START_LN_O_TOL:
+                if abs(vc) < ln_tol:
                     return xc
                 if va * vc < 0.0:
                     break
@@ -1429,23 +1431,24 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 continue
             b, vb, xb = c, vc, xc
             break
-        if abs(vb) < WARM_START_LN_O_TOL:
+        if abs(vb) < ln_tol:
             return xb
         if va * vb <= 0.0:
             break
         a, va, xa, near = b, vb, xb, None
     else:
         return xa
-    side = 0
-    while True:
+    side, best = 0, min((abs(va), xa), (abs(vb), xb), key=lambda t: t[0])
+    while abs(b - a) > WARM_START_BRACKET_DEX:
         c = (a * vb - b * va) / (vb - va)
         try:
             vc, xc = ln_ratio(c)
         except _FailedBufferedSolve:
             c = 0.5 * (a + b)
             vc, xc = ln_ratio(c)
-        if abs(vc) < WARM_START_LN_O_TOL:
+        if abs(vc) < ln_tol:
             return xc
+        best = min(best, (abs(vc), xc), key=lambda t: t[0])
         if vc * va > 0.0:
             a, va = c, vc
             vb = 0.5 * vb if side == -1 else vb
@@ -1454,6 +1457,12 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             b, vb = c, vc
             va = 0.5 * va if side == 1 else va
             side = 1
+    if best[0] > rtol:
+        raise RuntimeError(
+            'fO2_shift search: the bracket is %.0e dex wide and |ln(O / O_target)| is %.1e'
+            % (WARM_START_BRACKET_DEX, best[0])
+        )
+    return best[1]
 
 
 def _o_budget_conditioning(sol, ddict, target_d):
@@ -1876,7 +1885,7 @@ def equilibrium_atmosphere_authoritative_O(
                 warnings.filterwarnings('ignore', category=UserWarning)
             try:
                 return _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng)
-            except (RuntimeError, ZeroDivisionError, FloatingPointError, ValueError) as exc:
+            except (RuntimeError, ArithmeticError, ValueError) as exc:
                 log.warning('fO2 search for a consistent start failed (%s); random draws', exc)
                 return None
 
@@ -2021,7 +2030,10 @@ def equilibrium_atmosphere_authoritative_O(
             # A failed attempt from the search start is replaced by that start itself if it
             # passes the same per-element test and the checks below.
             if not success and x_warm is not None:
-                warm_res = np.abs(np.asarray(func_authoritative_O(x_warm, ddict, target_d)))
+                try:
+                    warm_res = np.abs(func_authoritative_O(x_warm, ddict, target_d))
+                except (ArithmeticError, ValueError):
+                    warm_res = np.inf
                 if np.all(warm_res <= elem_tolerance):
                     sol, success = np.array(x_warm, dtype=float), True
 
@@ -2068,14 +2080,14 @@ def equilibrium_atmosphere_authoritative_O(
             if success or count == nguess - 1:
                 break
 
-            # Restart: from the search start if it has not run yet, else from a random draw
-            # (log-uniform pressures, fO2 from Uniform(-6, +8)).
+            # Restart: from the search start with fsolve if it has not run yet, else from a
+            # random draw (log-uniform pressures, fO2 from Uniform(-6, +8)), alternating solvers.
             x_warm = None if searched else search()
             searched = True
-            x0 = (
-                x_warm
-                if x_warm is not None
-                else get_initial_pressures_with_fO2(
+            if x_warm is not None:
+                x0, solver = x_warm, 0
+            else:
+                x0 = get_initial_pressures_with_fO2(
                     target_d,
                     fO2_hint,
                     restart=True,
@@ -2083,10 +2095,7 @@ def equilibrium_atmosphere_authoritative_O(
                     p_guess_max=p_guess_max,
                     n_extra=len(active),
                 )
-            )
-
-            if opt_solver:
-                solver = 1 - solver
+                solver = 1 - solver if opt_solver else solver
 
     if not success:
         raise RuntimeError(
