@@ -376,9 +376,10 @@ def _search_or_fail(*args):
         pytest.fail(f'the search raised: {exc}')
 
 
-def _step_within_rtol(f):
-    """g that never meets the stop 1e-3 rtol (rtol 1e-5) but holds O to rtol near f = 8.97."""
-    return 5e-7 * np.sign(f - 8.97) + 1e-6 * (f - 8.97)
+def _step_within_rtol(f, root=8.97, scale=1.0):
+    """g that never meets the stop 1e-3 rtol (rtol 1e-5); with scale 1 it holds O to rtol near
+    the root, with scale 100 nowhere."""
+    return scale * (5e-7 * np.sign(f - root) + 1e-6 * (f - root))
 
 
 @pytest.mark.parametrize('above,below', [(1e-4, -1e-4), (5e-6, -1e-4)])
@@ -405,19 +406,65 @@ def test_solve_cap_in_the_illinois_step_returns_a_start_within_rtol(monkeypatch)
     assert abs(_step_within_rtol(x[4])) <= 1e-5
 
 
-def test_failed_illinois_point_returns_a_start_within_rtol(monkeypatch):
+@pytest.mark.parametrize('root', [8.97, 9.03])
+def test_failed_illinois_point_returns_a_start_within_rtol(monkeypatch, root):
     """Every solve after the step walk fails, at the secant point and at its midpoint: the
-    bracket end with |g| <= rtol is returned instead of the failure."""
-    held = {}
-    calls = held['calls'] = _mock_buffered(
+    bracket end with the smaller |g| (8 for root 8.97, 10 for root 9.03) is returned."""
+    calls = _mock_buffered(
         monkeypatch,
-        _step_within_rtol,
-        bad=lambda f: 'raise' if len(held['calls']) > 5 else False,
+        lambda f: _step_within_rtol(f, root),
+        bad=lambda f: 'raise' if len(calls) > 5 else False,
     )
     x = _search_or_fail(TARGET, {}, 2.0, {}, None)
     assert calls[:5] == [2.0, 4.0, 6.0, 8.0, 10.0]
     assert len(calls) == 7
-    assert x[4] == 8.0
+    assert x[4] == (8.0 if root < 9.0 else 10.0)
+
+
+def test_stops_without_a_start_within_rtol_raise(monkeypatch):
+    """With |g| > rtol at every solve, the solve cap in the Illinois step and a failed secant
+    point with its midpoint raise instead of returning a start."""
+    calls = _mock_buffered(monkeypatch, lambda f: _step_within_rtol(f, scale=100.0))
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 12)
+    with pytest.raises(RuntimeError, match='^fO2_shift search stopped at 12 buffered solves$'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert len(calls) == 12
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 40)
+    calls = _mock_buffered(
+        monkeypatch,
+        lambda f: _step_within_rtol(f, scale=100.0),
+        bad=lambda f: 'raise' if len(calls) > 5 else False,
+    )
+    with pytest.raises(calsolve._FailedBufferedSolve):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert len(calls) == 7
+
+
+def test_step_walk_returns_a_start_within_rtol_at_the_box_edge(monkeypatch):
+    """A flat g (1.35e-5 per dex, root 10.16) and failed solves above 10.1: no sign change lies
+    in the box, but the solve at 10 holds O to rtol (|g| 2.2e-6), so it is the start."""
+    calls = _mock_buffered(
+        monkeypatch,
+        lambda f: 1.35e-5 * (f - 10.16),
+        bad=lambda f: 'raise' if f > 10.1 else False,
+    )
+    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    assert calls[:6] == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
+    assert x[4] == 10.0
+
+
+def test_solve_cap_in_the_step_walk_returns_a_start_within_rtol(monkeypatch):
+    """The cap stops the step walk (failed solves from 9 up, cap 7); the solve with the smallest
+    |g| holds O to rtol, so the search returns it."""
+    calls = _mock_buffered(
+        monkeypatch, _step_within_rtol, bad=lambda f: 'raise' if f >= 9.0 else False
+    )
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 7)
+    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    assert len(calls) == 7
+    good = [f for f in calls if f < 9.0]
+    assert x[4] == min(good, key=lambda f: abs(_step_within_rtol(f)))
+    assert abs(_step_within_rtol(x[4])) <= 1e-5
 
 
 def test_failed_offset_is_not_solved_again_after_round_off(monkeypatch):

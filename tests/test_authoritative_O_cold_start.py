@@ -494,19 +494,28 @@ def test_search_uses_fsolve_only_with_opt_solver(monkeypatch):
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
-def test_overflow_in_the_conditioning_gives_an_infinite_bound(monkeypatch):
-    """An OverflowError of the conditioning, like the other numerical errors, leaves the root
-    and reports the bound as infinite."""
-
-    def overflow(*args):
-        raise OverflowError('slope overflows')
-
-    monkeypatch.setattr(calsolve, '_o_budget_conditioning', overflow)
-    target = _targets(0.1)
-    out = _solve_or_fail(dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **SOLVE_KW)
-    assert np.all(_tol_ratio(out, target) <= 1.0)
-    assert np.isnan(out['dlnO_dlog10fO2'])
-    assert out['fO2_shift_uncertainty'] == np.inf
+@pytest.mark.physics_invariant
+def test_search_start_within_rtol_lies_within_its_bound(monkeypatch):
+    """High inventory, 1500 K, Phi 1, where O changes by 1.35e-5 per dex: a search start at
+    10.0915 holds O to 1e-6, inside rtol but 0.07 dex from the root 10.1617. When fsolve
+    fails from it, the start is the result, and its bound covers the offset to the root."""
+    target, d = _targets(10.0), _ddict(Phi=1.0)
+    kw = {k: v for k, v in SOLVE_KW.items() if k != 'nguess'}
+    hcns = {el: target[el] for el in 'HCNS'}
+    fixed = equilibrium_atmosphere(
+        hcns, {**d, 'fO2_shift_IW': 10.0915}, rng=np.random.default_rng(42), **kw
+    )
+    assert 1e-8 < abs(np.log(fixed['O_kg_total'] / target['O'])) < 1e-5
+    loose = tuple(fixed[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')) + (10.0915,)
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', lambda *a: loose)
+    monkeypatch.setattr(
+        calsolve.opt, 'fsolve', lambda func, x0, **k: (np.asarray(x0, float), {}, 5, 'mock')
+    )
+    out = _solve_or_fail(
+        dict(target), d, fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'nguess': 1}
+    )
+    assert out['fO2_shift_derived'] == 10.0915
+    assert abs(out['fO2_shift_derived'] - 10.1617) <= out['fO2_shift_uncertainty']
 
 
 def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):
@@ -532,14 +541,16 @@ def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    'result', [None, (0.0, 1.0), (1e-3, float('nan'))], ids=['error', 'zero-S', 'nan-sum']
+    'result',
+    [FloatingPointError, OverflowError, (0.0, 1.0), (1e-3, float('nan'))],
+    ids=['error', 'overflow', 'zero-S', 'nan-sum'],
 )
 def test_failed_conditioning_keeps_the_root(monkeypatch, result):
     """A numerical error, S = 0 or a NaN sum keeps the converged root and gives an infinite bound."""
 
     def broken(*args, **kwargs):
-        if result is None:
-            raise FloatingPointError('overflow in a perturbed residual')
+        if isinstance(result, type):
+            raise result('numerical failure in a perturbed residual')
         return result
 
     monkeypatch.setattr(calsolve, '_o_budget_conditioning', broken)
@@ -548,7 +559,7 @@ def test_failed_conditioning_keeps_the_root(monkeypatch, result):
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)
-    assert np.isnan(out['dlnO_dlog10fO2']) == (result is None)
+    assert np.isnan(out['dlnO_dlog10fO2']) == isinstance(result, type)
     assert out['fO2_shift_uncertainty'] == float('inf')
 
 
