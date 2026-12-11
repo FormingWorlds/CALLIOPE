@@ -59,6 +59,14 @@ def test_search_returns_the_offset_that_holds_the_budget(monkeypatch):
     assert len(calls) < 20  # 4 bracket steps, then a few Illinois steps
 
 
+def test_search_passes_only_HCNS_budgets_to_the_buffered_solve(monkeypatch):
+    """An element outside H, C, N, S, O in the budgets (Cl) is not passed on; the root is found."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.3 * (f - 3.1))
+    x = calsolve._warm_start_authoritative_O({**TARGET, 'Cl': 1e18}, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(3.1, abs=1e-6 / 0.3)
+    assert len(calls) > 2  # the mock checks the budget keys of every call
+
+
 def test_search_steps_down_when_the_hint_holds_too_much_O(monkeypatch):
     """A root below the hint is bracketed by steps of -2 dex and found."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f + 4.2))
