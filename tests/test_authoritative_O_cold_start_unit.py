@@ -112,13 +112,22 @@ def test_solve_without_O_raises(monkeypatch):
     assert calls == pytest.approx([2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)  # start moves to -6
 
 
-def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
-    """ln ratio jumping from -1 to +1 at f = 5 has no root; the search stops after its limit."""
+def test_jump_without_root_stops_at_40_solves(monkeypatch):
+    """ln ratio jumping from -1 to +1 at f = 5 has no root; the search stops at 40 buffered solves."""
     calls = _mock_buffered(monkeypatch, lambda f: 1.0 if f > 5.0 else -1.0)
-    with pytest.raises(RuntimeError, match='did not reach'):
+    with pytest.raises(RuntimeError, match='40 buffered solves'):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    assert len(calls) == 3 + calsolve.WARM_START_MAX_ITER
+    assert len(calls) == 40
     assert 4.0 <= calls[-1] <= 6.0
+
+
+def test_solve_cap_ends_the_step_walk(monkeypatch):
+    """With the cap at 5, a walk that would reach the box edge after 6 solves stops at the cap."""
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 5, raising=False)
+    calls = _mock_buffered(monkeypatch, lambda f: -5.0)
+    with pytest.raises(RuntimeError, match='5 buffered solves'):
+        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert calls == pytest.approx([2.0, 4.0, 6.0, 8.0, 10.0], abs=1e-12)
 
 
 @pytest.mark.parametrize(
