@@ -75,7 +75,7 @@ Plus seven shared helpers:
 - `get_target_from_params(ddict)`: translates `hydrogen_earth_oceans`, `CH_ratio`, `nitrogen_ppmw`, `sulfur_ppmw` into kg-per-element targets (four-key, for the buffered mode).
 - `get_target_from_pressures(ddict)`: back-computes kg-per-element targets from prescribed initial atmospheric pressures.
 - `get_initial_pressures(target_d)`: cold-start guess generator for the four primary pressures.
-- `get_initial_pressures_with_fO2(target_d, fO2_hint, ...)`: cold-start guess generator for the five-unknown authoritative-O solver, with a separate restart redraw for $\Delta\mathrm{IW}$.
+- `get_initial_pressures_with_fO2(target_d, fO2_hint, ...)`: random guess generator for the authoritative-O solver. It gives the start when the $\Delta\mathrm{IW}$ search fails, and every restart, with its own $\Delta\mathrm{IW}$ redraw.
 
 Plus the inner-loop residual functions `func` (four-vector for buffered) and `func_authoritative_O` (five-vector), the L2-norm objectives `obj` and `obj_authoritative_O`, and three private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) that take `fO2_shift` as a positional argument so both solver modes can share the physics path.
 
@@ -148,7 +148,7 @@ A single `equilibrium_atmosphere()` call takes:
 - ~100 ms-1 s with a cold start (Monte-Carlo guess phase);
 - the residual evaluation (`func`) is $\le$1 ms; the bulk of the time is in `fsolve` step iteration.
 
-A cold start of `equilibrium_atmosphere_authoritative_O` runs several of these buffered solves for its fO2 search before its own first attempt.
+A cold start of `equilibrium_atmosphere_authoritative_O` runs at most 40 of these buffered solves for its fO2 search before its own first attempt.
 
 For batch use cases (sensitivity sweeps, parameter studies), wrap a Python loop around `equilibrium_atmosphere()`; the cost of the function call is small enough that running thousands of cases serially is straightforward. For Monte-Carlo studies with $10^5$+ cases, parallelise at the outer Python level (e.g. `multiprocessing.Pool.map`); CALLIOPE itself is not threaded but is process-safe.
 
