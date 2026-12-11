@@ -1318,10 +1318,10 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN, FO2_HARD_MAX]`` until ``g`` changes sign.
     At a failed step it halves toward the last good offset, down to ``WARM_START_MIN_GAP_DEX``;
     a root between 2 failed steps is not tried. The Illinois method then narrows the bracket
-    until ``|g| < WARM_START_LN_O_RTOL * rtol``. If the bracket is ``WARM_START_BRACKET_DEX``
-    wide, a solve fails at a secant point and at its midpoint, or the search reaches
-    ``WARM_START_MAX_SOLVES`` solves, it returns the solve with the smallest ``|g|`` if that
-    is at most ``rtol``. An offset that failed once is not solved again.
+    until ``|g| < WARM_START_LN_O_RTOL * rtol``. At every other stop (no sign change in the
+    box, ``WARM_START_MAX_SOLVES`` solves, a bracket ``WARM_START_BRACKET_DEX`` wide, a failed
+    secant point and midpoint) it returns the solve with the smallest ``|g|`` if that is at
+    most ``rtol``. An offset that failed once is not solved again.
 
     Parameters
     ----------
@@ -1345,17 +1345,15 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     Raises
     ------
     RuntimeError
-        If the O budget is not positive, no start in the window gives a solve, no sign change
-        lies in the box, or the Illinois step ends (bracket width, failed secant point and
-        midpoint, solve cap) with ``|g| > rtol`` at every solve; the step walk also stops at
-        ``WARM_START_MAX_SOLVES`` buffered solves.
+        If the O budget is not positive, no start in the window gives a solve, or the search
+        stops (see above) with ``|g| > rtol`` at every solve.
     """
     if not target_d['O'] > 0.0:
         raise RuntimeError('the O budget %r kg is not positive' % target_d['O'])
     hcns = {el: target_d[el] for el in ('H', 'C', 'N', 'S')}
     rtol = solve_kw.get('rtol', 1.0e-5)
     ln_tol = WARM_START_LN_O_RTOL * rtol
-    failed, solves = {}, [0]
+    failed, solves, best = {}, [0], [np.inf, None]
 
     def ln_ratio(f):
         key = round(f, 9)  # a walk back to an offset can differ from it in the last bits
@@ -1364,9 +1362,13 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 raise RuntimeError('fO2_shift search stopped at %d buffered solves' % solves[0])
             solves[0] += 1
             try:
-                return buffered(f)
+                v, x = buffered(f)
             except (RuntimeError, ArithmeticError, ValueError) as exc:
                 failed[key] = exc
+            else:
+                if abs(v) < best[0]:
+                    best[:] = abs(v), x
+                return v, x
         raise _FailedBufferedSolve(
             'fixed-fO2 solve failed at %.3f: %s' % (f, failed[key])
         ) from failed[key]
@@ -1382,92 +1384,92 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             raise RuntimeError('fixed-fO2 solve gives a non-finite result at %.3f' % f)
         return float(np.log(out['O_kg_total'] / target_d['O'])), x
 
-    a = a0 = float(np.clip(fO2_hint, FO2_GUESS_MIN, FO2_GUESS_MAX))
-    inward = (
-        WARM_START_STEP_DEX
-        if a < 0.5 * (FO2_GUESS_MIN + FO2_GUESS_MAX)
-        else -WARM_START_STEP_DEX
-    )
-    while True:
-        try:
-            va, xa = ln_ratio(a)
-            break
-        except _FailedBufferedSolve as exc:
-            na = float(np.clip(a + inward, FO2_GUESS_MIN, FO2_GUESS_MAX))
-            if na == a:
+    def search():
+        a = a0 = float(np.clip(fO2_hint, FO2_GUESS_MIN, FO2_GUESS_MAX))
+        inward = (
+            WARM_START_STEP_DEX
+            if a < 0.5 * (FO2_GUESS_MIN + FO2_GUESS_MAX)
+            else -WARM_START_STEP_DEX
+        )
+        while True:
+            try:
+                va, xa = ln_ratio(a)
+                break
+            except _FailedBufferedSolve as exc:
+                na = float(np.clip(a + inward, FO2_GUESS_MIN, FO2_GUESS_MAX))
+                if na == a:
+                    raise RuntimeError(
+                        'no fixed-fO2 solve at the start offsets %.0f to %.0f (last: %s)'
+                        % (a0, a, exc)
+                    ) from exc
+                a = na
+        step = WARM_START_STEP_DEX if va < 0.0 else -WARM_START_STEP_DEX
+        b, near, last = a, None, 'none failed'
+        while abs(va) >= ln_tol:
+            nb = float(np.clip(b + step, FO2_HARD_MIN, FO2_HARD_MAX))
+            if nb == b:
                 raise RuntimeError(
-                    'no fixed-fO2 solve at the start offsets %.0f to %.0f (last: %s)'
-                    % (a0, a, exc)
-                ) from exc
-            a = na
-    step = WARM_START_STEP_DEX if va < 0.0 else -WARM_START_STEP_DEX
-    b, near, last = a, None, 'none failed'
-    while abs(va) >= ln_tol:
-        nb = float(np.clip(b + step, FO2_HARD_MIN, FO2_HARD_MAX))
-        if nb == b:
-            raise RuntimeError(
-                'no fO2_shift in [%.0f, %.0f] holds the O budget (last failed solve: %s)'
-                % (FO2_HARD_MIN, FO2_HARD_MAX, last)
-            )
-        b = nb
-        try:
-            vb, xb = ln_ratio(b)
-        except _FailedBufferedSolve as exc:
-            last, near = exc, b if near is None else near
-            # Halve between the last good offset a and the nearest failed one.
-            while abs(near - a) > WARM_START_MIN_GAP_DEX:
-                c = 0.5 * (a + near)
-                try:
-                    vc, xc = ln_ratio(c)
-                except _FailedBufferedSolve as exc:
-                    last, near = exc, c
+                    'no fO2_shift in [%.0f, %.0f] holds the O budget (last failed solve: %s)'
+                    % (FO2_HARD_MIN, FO2_HARD_MAX, last)
+                )
+            b = nb
+            try:
+                vb, xb = ln_ratio(b)
+            except _FailedBufferedSolve as exc:
+                last, near = exc, b if near is None else near
+                # Halve between the last good offset a and the nearest failed one.
+                while abs(near - a) > WARM_START_MIN_GAP_DEX:
+                    c = 0.5 * (a + near)
+                    try:
+                        vc, xc = ln_ratio(c)
+                    except _FailedBufferedSolve as exc:
+                        last, near = exc, c
+                        continue
+                    if abs(vc) < ln_tol:
+                        return xc
+                    if va * vc < 0.0:
+                        break
+                    a, va, xa = c, vc, xc
+                else:
                     continue
-                if abs(vc) < ln_tol:
-                    return xc
-                if va * vc < 0.0:
-                    break
-                a, va, xa = c, vc, xc
-            else:
-                continue
-            b, vb, xb = c, vc, xc
-            break
-        if abs(vb) < ln_tol:
-            return xb
-        if va * vb <= 0.0:
-            break
-        a, va, xa, near = b, vb, xb, None
-    else:
-        return xa
-    side, best = 0, min((abs(va), xa), (abs(vb), xb), key=lambda t: t[0])
-    while abs(b - a) > WARM_START_BRACKET_DEX:
-        c = (a * vb - b * va) / (vb - va)
-        try:
+                b, vb, xb = c, vc, xc
+                break
+            if abs(vb) < ln_tol:
+                return xb
+            if va * vb <= 0.0:
+                break
+            a, va, xa, near = b, vb, xb, None
+        else:
+            return xa
+        side = 0
+        while abs(b - a) > WARM_START_BRACKET_DEX:
+            c = (a * vb - b * va) / (vb - va)
             try:
                 vc, xc = ln_ratio(c)
             except _FailedBufferedSolve:
                 c = 0.5 * (a + b)
                 vc, xc = ln_ratio(c)
-        except RuntimeError:  # the solve cap, or a failed midpoint
-            if best[0] <= rtol:
-                return best[1]
-            raise
-        if abs(vc) < ln_tol:
-            return xc
-        best = min(best, (abs(vc), xc), key=lambda t: t[0])
-        if vc * va > 0.0:
-            a, va = c, vc
-            vb = 0.5 * vb if side == -1 else vb
-            side = -1
-        else:
-            b, vb = c, vc
-            va = 0.5 * va if side == 1 else va
-            side = 1
-    if best[0] > rtol:
+            if abs(vc) < ln_tol:
+                return xc
+            if vc * va > 0.0:
+                a, va = c, vc
+                vb = 0.5 * vb if side == -1 else vb
+                side = -1
+            else:
+                b, vb = c, vc
+                va = 0.5 * va if side == 1 else va
+                side = 1
         raise RuntimeError(
             'fO2_shift search: the bracket is %.0e dex wide and |ln(O / O_target)| is %.1e'
             % (WARM_START_BRACKET_DEX, best[0])
         )
-    return best[1]
+
+    try:
+        return search()
+    except RuntimeError:  # every stop before |g| < ln_tol
+        if best[0] <= rtol:
+            return best[1]
+        raise
 
 
 def _o_budget_conditioning(sol, ddict, target_d):
