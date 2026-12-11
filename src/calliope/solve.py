@@ -1313,8 +1313,10 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     no bracket point: the search solves at the midpoint of the last good offset and the
     nearest failed one until a midpoint brackets the root or the gap is
     ``WARM_START_MIN_GAP_DEX``, and then steps on. An offset that failed once is not solved
-    again. The Illinois (safeguarded secant) method narrows the bracket to
-    ``WARM_START_LN_O_TOL``; a secant point whose solve fails is replaced by the midpoint.
+    again in this search. The buffered solve starts from random draws and can fail by chance
+    near a root; a root next to such an offset can then be missed. The Illinois (safeguarded
+    secant) method narrows the bracket to ``WARM_START_LN_O_TOL``; a secant point whose solve
+    fails is replaced by the midpoint.
     The pressures of that solve and ``f`` agree with each other, which random draws of all
     five unknowns rarely do.
 
