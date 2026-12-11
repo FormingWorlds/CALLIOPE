@@ -20,15 +20,22 @@ O_TARGET = 1.8e20  # kg, the O of the low gas-only inventory
 TARGET = {'H': 1.55e19, 'C': 1.55e19, 'N': 7.75e18, 'S': 1.55e19, 'O': O_TARGET}
 
 
-def _mock_buffered(monkeypatch, ln_ratio_of_f):
-    """Replace the fixed-fO2 solve: O = O_TARGET exp(ln_ratio_of_f(f)); pressures follow f."""
+def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
+    """Replace the fixed-fO2 solve: O = O_TARGET exp(ln_ratio_of_f(f)); pressures follow f.
+
+    At an offset where bad(f) is 'raise' the solve raises; where it is 'fallback' it returns a
+    state that does not close every element.
+    """
     calls = []
 
     def fake(hcns, ddict, **kwargs):
         f = ddict['fO2_shift_IW']
         calls.append(f)
         assert set(hcns) == {'H', 'C', 'N', 'S'}
+        if bad(f) == 'raise':
+            raise RuntimeError('fixed-fO2 solve failed')
         return {
+            'fallback': bad(f) == 'fallback',
             'O_kg_total': O_TARGET * np.exp(ln_ratio_of_f(f)),
             'H2O_bar': 36.0 + f,
             'CO2_bar': 6.0,
@@ -80,13 +87,16 @@ def test_no_sign_change_in_the_box_raises(monkeypatch):
 def test_solve_without_O_raises(monkeypatch):
     """A fixed-fO2 solve that holds no O raises instead of taking the log of 0."""
 
+    calls = []
+
     def fake(hcns, ddict, **kwargs):
+        calls.append(ddict['fO2_shift_IW'])
         return {'O_kg_total': 0.0, 'H2O_bar': 0.0, 'CO2_bar': 0.0, 'N2_bar': 0.0, 'S2_bar': 0.0}
 
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
     with pytest.raises(RuntimeError, match='holds no O'):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    assert TARGET['O'] == pytest.approx(1.8e20, rel=1e-12)
+    assert calls == [2.0]  # the start point fails, so the search stops there
 
 
 def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
@@ -96,3 +106,47 @@ def test_jump_without_root_stops_at_the_iteration_limit(monkeypatch):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
     assert len(calls) == 3 + calsolve.WARM_START_MAX_ITER
     assert 4.0 <= calls[-1] <= 6.0
+
+
+def test_bracket_steps_past_a_failed_solve(monkeypatch):
+    """A fixed-fO2 solve that fails at f = 4 is skipped; the bracket [2, 6] holds the root 5.1."""
+    calls = _mock_buffered(
+        monkeypatch, lambda f: 0.3 * (f - 5.1), bad=lambda f: 'raise' if f == 4.0 else False
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(5.1, abs=1e-6 / 0.3)
+    assert calls[:3] == [2.0, 4.0, 6.0]
+
+
+def test_bracket_skips_a_fallback_state(monkeypatch):
+    """A fixed-fO2 result that does not close every element is not used as a bracket point."""
+    calls = _mock_buffered(
+        monkeypatch, lambda f: 0.3 * (f - 3.0), bad=lambda f: 'fallback' if f == 4.0 else False
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(3.0, abs=1e-6 / 0.3)
+    assert calls[:3] == [2.0, 4.0, 6.0]
+
+
+def test_hint_outside_the_draw_window_starts_at_its_edge(monkeypatch):
+    """A hint of -12 starts the search at FO2_GUESS_MIN, where the fixed-fO2 solve is reliable."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f + 4.2))
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, -12.0, {}, None)
+    assert calls[0] == calsolve.FO2_GUESS_MIN
+    assert x[4] == pytest.approx(-4.2, abs=1e-6 / 0.5)
+
+
+def test_zero_O_budget_raises_before_any_solve(monkeypatch):
+    """A zero O budget has no finite ln ratio; the search raises before it calls a solve."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f)
+    with pytest.raises(RuntimeError, match='O budget'):
+        calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, {}, 2.0, {}, None)
+    assert calls == []
+
+
+def test_curved_ln_ratio_converges_in_few_solves(monkeypatch):
+    """g = exp(3 (f - 9.3)) - 1 is strongly curved, as the real g at oxidised roots; Illinois needs < 20 solves."""
+    calls = _mock_buffered(monkeypatch, lambda f: np.expm1(3.0 * (f - 9.3)))
+    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    assert x[4] == pytest.approx(9.3, abs=1e-6)
+    assert len(calls) < 20

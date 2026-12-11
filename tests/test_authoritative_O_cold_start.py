@@ -21,9 +21,11 @@ Commands: docs/How-to/build_tests.md.
 from __future__ import annotations
 
 import logging
+import warnings
 
 import numpy as np
 import pytest
+from test_metal_solve import _metal
 
 from calliope import solve as calsolve
 from calliope.constants import molar_mass, noble_gases, ocean_moles, volatile_species
@@ -108,7 +110,7 @@ def test_derived_offset_independent_of_last_bit_of_gravity():
         )
         dIW.append(out['fO2_shift_derived'])
     assert np.ptp(dIW) < 1e-6
-    assert len(dIW) == 11
+    assert 8.0 < dIW[0] < 10.0
 
 
 @pytest.mark.physics_invariant
@@ -175,10 +177,20 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     assert np.all(_gate_ratio(out, target) <= 1.0)
 
 
-def test_no_bracket_inside_hard_box_falls_back():
-    """An O budget above the O at the top of the fO2 box gives no bracket; the restarts then raise as before."""
+def test_no_bracket_inside_hard_box_falls_back(monkeypatch):
+    """An O budget above the O at the top of the fO2 box: the search finds no bracket, the restarts raise."""
     target = _targets(1.0)
     target['O'] *= 1e3  # far above any O the gas and melt hold at dIW +12
+    real, raised = calsolve._warm_start_authoritative_O, []
+
+    def spy(*args, **kwargs):
+        try:
+            return real(*args, **kwargs)
+        except RuntimeError as exc:
+            raised.append(str(exc))
+            raise
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', spy)
     with pytest.raises(RuntimeError, match='authoritative-O'):
         equilibrium_atmosphere_authoritative_O(
             dict(target),
@@ -187,7 +199,8 @@ def test_no_bracket_inside_hard_box_falls_back():
             random_seed=42,
             **{**SOLVE_KW, 'nguess': 5},
         )
-    assert target['O'] > 1e20
+    assert len(raised) == 1
+    assert 'holds the O budget' in raised[0]
 
 
 def test_given_p_guess_skips_the_search(monkeypatch):
@@ -230,11 +243,11 @@ def test_seeded_cold_start_is_reproducible():
     assert all(a[s + '_bar'] == b[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2', 'SO2'))
 
 
-def test_buffered_solve_without_generator_calls_the_draw_as_before(monkeypatch):
-    """A buffered cold start without rng calls get_initial_pressures with its 3 old arguments only.
+def test_solves_without_generator_call_the_draw_as_before(monkeypatch):
+    """Without a seed, the buffered and the authoritative-O cold start call get_initial_pressures with 3 arguments.
 
     Code outside this package replaces the draw with a function of that signature to seed it.
-    The replacement stops the solve after the first call, so a TypeError would surface instead.
+    The replacement stops the solve at its first call, so a TypeError would surface instead.
     """
 
     class _Drawn(Exception):
@@ -253,4 +266,94 @@ def test_buffered_solve_without_generator_calls_the_draw_as_before(monkeypatch):
             {el: target[el] for el in 'HCNS'}, _ddict(T=3000.0, Phi=1.0), **SOLVE_KW
         )
     assert seen == [(calsolve.P_GUESS_MAX_BAR, 0)]
-    assert len(target) == 5
+    with pytest.raises(_Drawn):
+        equilibrium_atmosphere_authoritative_O(
+            dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, **SOLVE_KW
+        )
+    assert seen == [(calsolve.P_GUESS_MAX_BAR, 0)] * 2
+
+
+def test_metal_solve_passes_the_generator_to_the_draw(monkeypatch):
+    """A buffered solve with a metal reservoir hands the caller's generator to its first draw."""
+
+    class _Drawn(Exception):
+        pass
+
+    seen = []
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get('rng'))
+        raise _Drawn
+
+    monkeypatch.setattr(calsolve, 'get_initial_pressures', spy)
+    target = _targets(1.0)
+    rng = np.random.default_rng(3)
+    with pytest.raises(_Drawn):
+        equilibrium_atmosphere(
+            {el: target[el] for el in 'HCNS'},
+            {**_ddict(T=2500.0, Phi=1.0), **_metal(30.0, 1.9e24)},
+            rng=rng,
+            **SOLVE_KW,
+        )
+    assert len(seen) == 1
+    assert seen[0] is rng
+
+
+@pytest.mark.physics_invariant
+def test_guess_without_offset_at_oxidised_root_converges():
+    """A guess with the 4 root pressures and no offset (as PROTEUS passes after its first step) converges.
+
+    The hint (+2) is 7 dex below the root, so the first attempt fails; the search then gives the
+    second attempt, which converges to the same root.
+    """
+    target = _targets(0.1)
+    seed = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    p_guess = {s: seed[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
+    out = equilibrium_atmosphere_authoritative_O(
+        dict(target),
+        _ddict(),
+        fO2_hint=2.0,
+        p_guess=p_guess,
+        random_seed=42,
+        **{**SOLVE_KW, 'nguess': 2},
+    )
+    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert out['fO2_shift_derived'] == pytest.approx(
+        seed['fO2_shift_derived'], abs=seed['fO2_shift_uncertainty']
+    )
+
+
+def test_failed_conditioning_keeps_the_root(monkeypatch):
+    """A numerical error in the conditioning gives NaN keys and keeps the converged root."""
+
+    def broken(*args, **kwargs):
+        raise FloatingPointError('overflow in a perturbed residual')
+
+    monkeypatch.setattr(calsolve, '_o_budget_conditioning', broken)
+    target = _targets(1.0)
+    out = equilibrium_atmosphere_authoritative_O(
+        dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
+    )
+    assert np.all(_gate_ratio(out, target) <= 1.0)
+    assert np.isnan(out['dlnO_dlog10fO2'])
+    assert np.isnan(out['fO2_shift_uncertainty'])
+
+
+def test_zero_O_budget_raises_without_warnings():
+    """A zero O budget raises RuntimeError; with hide_warnings (default) no RuntimeWarning reaches the caller."""
+    target = _targets(1.0)
+    target['O'] = 0.0
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        with pytest.raises(RuntimeError, match='authoritative-O'):
+            equilibrium_atmosphere_authoritative_O(
+                target,
+                _ddict(T=3000.0, Phi=1.0),
+                fO2_hint=2.0,
+                random_seed=42,
+                **{**SOLVE_KW, 'nguess': 2},
+            )
+    assert [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)] == []
+    assert target['O'] == 0.0
