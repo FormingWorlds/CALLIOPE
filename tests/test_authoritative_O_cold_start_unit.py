@@ -100,26 +100,20 @@ def test_no_sign_change_in_the_box_raises(monkeypatch):
 
 def test_solve_without_O_raises(monkeypatch):
     """A fixed-fO2 solve that holds no O raises instead of taking the log of 0."""
-
-    calls = []
-
-    def fake(hcns, ddict, **kwargs):
-        calls.append(ddict['fO2_shift_IW'])
-        return {'O_kg_total': 0.0, 'H2O_bar': 0.0, 'CO2_bar': 0.0, 'N2_bar': 0.0, 'S2_bar': 0.0}
-
-    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
+    calls = _mock_buffered(monkeypatch, lambda f: -np.inf)
     with pytest.raises(RuntimeError, match='holds no O'):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
     assert calls == pytest.approx([2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)  # start moves to -6
 
 
-def test_jump_without_root_stops_at_40_solves(monkeypatch):
-    """ln ratio jumping from -1 to +1 at f = 5 has no root; the search stops at 40 buffered solves."""
+def test_jump_without_root_ends_on_the_bracket_width(monkeypatch):
+    """ln ratio jumping from -1 to +1 at f = 5 has no root; the bracket narrows to
+    WARM_START_BRACKET_DEX around the jump and the search raises, before the solve cap."""
     calls = _mock_buffered(monkeypatch, lambda f: 1.0 if f > 5.0 else -1.0)
-    with pytest.raises(RuntimeError, match='^fO2_shift search stopped at 40 buffered solves$'):
+    with pytest.raises(RuntimeError, match=r'^fO2_shift search: the bracket is 1e-08 dex wide'):
         calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
-    assert len(calls) == 40
-    assert 4.0 <= calls[-1] <= 6.0
+    assert len(calls) < calsolve.WARM_START_MAX_SOLVES
+    assert calls[-1] == pytest.approx(5.0, abs=1e-7)
 
 
 def test_solve_cap_ends_the_step_walk(monkeypatch):
