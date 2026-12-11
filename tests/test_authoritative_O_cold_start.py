@@ -494,6 +494,34 @@ def test_search_uses_fsolve_only_with_opt_solver(monkeypatch):
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
+@pytest.mark.parametrize('opt_solver', [True, False])
+def test_restarts_from_draws_alternate_solvers_with_opt_solver(monkeypatch, opt_solver):
+    """With no search start, restarts from random draws alternate fsolve and trust-constr
+    under opt_solver=True and keep fsolve otherwise."""
+    used = []
+
+    def no_start(*args):
+        raise RuntimeError('no start')
+
+    def fsolve(func, x0, **kwargs):
+        used.append('fsolve')
+        return np.asarray(x0, float), {}, 5, 'mock'
+
+    def minimize(fun, x0, **kwargs):
+        used.append(kwargs['method'])
+        return type('R', (), {'success': False, 'x': np.asarray(x0, float)})()
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', no_start)
+    monkeypatch.setattr(calsolve.opt, 'fsolve', fsolve)
+    monkeypatch.setattr(calsolve.opt, 'minimize', minimize)
+    kw = {**SOLVE_KW, 'nguess': 4, 'opt_solver': opt_solver}
+    with pytest.raises(RuntimeError, match='Could not find solution'):
+        equilibrium_atmosphere_authoritative_O(
+            dict(_targets(0.1)), _ddict(), fO2_hint=2.0, random_seed=42, **kw
+        )
+    assert used == (['fsolve', 'trust-constr'] * 2 if opt_solver else ['fsolve'] * 4)
+
+
 @pytest.mark.physics_invariant
 def test_search_start_within_rtol_lies_within_its_bound(monkeypatch):
     """High inventory, 1500 K, Phi 1, where O changes by 1.35e-5 per dex: a search start at
