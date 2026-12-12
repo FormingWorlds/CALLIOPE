@@ -437,6 +437,43 @@ def test_raising_residual_at_the_search_start_is_a_failed_attempt(monkeypatch):
     assert 'authoritative-O mode' in str(err)
 
 
+@pytest.mark.parametrize('site', ['solver', 'residual-gate', 'clipped-root'])
+def test_overflow_in_an_attempt_is_a_failed_attempt(monkeypatch, site):
+    """An OverflowError of the residual inside the solver, at the residual gate or at the
+    clipped root rejects that attempt: the solve ends with its own RuntimeError."""
+    monkeypatch.setattr(
+        calsolve, '_warm_start_authoritative_O', lambda *a: (1.0, 1.0, 1.0, 1.0, 2.0)
+    )
+    root = np.array([-1.0, 1.0, 1.0, 1.0, 2.0] if site == 'clipped-root' else [1.0] * 5)
+
+    def residual(x, *args, **kwargs):
+        if site == 'clipped-root' and np.any(np.asarray(x)[:4] < 0.0):
+            return np.zeros(len(x))
+        raise OverflowError('residual overflows')
+
+    monkeypatch.setattr(calsolve, 'func_authoritative_O', residual)
+    solve, attempts = calsolve.opt.fsolve, []
+    if site != 'solver':
+        solve = lambda *a, **k: (root.copy(), {}, 1, '')  # noqa: E731
+    monkeypatch.setattr(
+        calsolve.opt, 'fsolve', lambda *a, **k: attempts.append(1) or solve(*a, **k)
+    )
+    try:
+        equilibrium_atmosphere_authoritative_O(
+            dict(_targets(0.1)),
+            _ddict(),
+            fO2_hint=2.0,
+            random_seed=42,
+            **{**SOLVE_KW, 'nguess': 2},
+        )
+        err = None
+    except Exception as exc:
+        err = exc
+    assert type(err) is RuntimeError, repr(err)
+    assert 'authoritative-O mode' in str(err)
+    assert len(attempts) == 2
+
+
 def test_overflow_in_the_search_falls_back_to_random_draws(monkeypatch, caplog):
     """An OverflowError of the search is logged like the other numerical errors, and the
     random draws converge."""
