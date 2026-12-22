@@ -221,8 +221,7 @@ def test_good_guess_needs_no_search_of_the_offset(monkeypatch):
     """With the O budget, a guess at the root solves in one attempt without the offset search."""
     state = next(iter(STATES['o_budget'].values()))
     solver, d = equilibrium_atmosphere_authoritative_O, _options(**state['opts'])
-    guess = {s: state['p'].get(s, 0.0) for s in (*PRIMARIES, *noble_gases)}
-    guess['fO2_shift_IW'] = state['fO2_shift']
+    guess = {**state['p'], 'fO2_shift_IW': state['fO2_shift']}
     monkeypatch.setattr(
         calsolve, '_warm_start_authoritative_O', lambda *a, **k: pytest.fail('search')
     )

@@ -116,7 +116,7 @@ def test_dasgupta_finite_nonnegative(p_N2, p_tot, T, dIW):
 
 
 @given(
-    p_S2=st.floats(min_value=1e-19, max_value=P_RANGE[1]),
+    p_S2=st.floats(min_value=1e-40, max_value=P_RANGE[1]),
     T=st.floats(min_value=T_RANGE[0], max_value=T_RANGE[1]),
     dIW_low=st.floats(min_value=DIW_RANGE[0], max_value=-0.1),
     dIW_high=st.floats(min_value=0.1, max_value=DIW_RANGE[1]),
@@ -133,18 +133,15 @@ def test_gaillard_monotonic_with_oxidation(p_S2, T, dIW_low, dIW_high):
         f'(p_S2={p_S2:.4e}, T={T:.1f})'
     )
 
-    # Discrimination guard: when both endpoints are above the p_S2 < 1e-20
-    # floor and the dIW separation is >= 4 dex, the +0.5 ln(p_S2/fO2) term
-    # gives a strict inequality, not just >=.
+    # From a separation of 4 dex the +0.5 ln(p_S2/fO2) term gives a strict inequality.
     if val_low > 0.0 and (dIW_high - dIW_low) >= 4.0:
         assert val_low > val_high, (
-            f'Gaillard at dIW_low={dIW_low}, dIW_high={dIW_high} should '
-            f'differ strictly when both endpoints are above the floor'
+            f'Gaillard at dIW_low={dIW_low}, dIW_high={dIW_high} should differ strictly'
         )
 
 
 @given(
-    p_S2=st.floats(min_value=1e-19, max_value=P_RANGE[1]),
+    p_S2=st.floats(min_value=1e-40, max_value=P_RANGE[1]),
     T=st.floats(min_value=T_RANGE[0], max_value=T_RANGE[1]),
     dIW=st.floats(min_value=DIW_RANGE[0], max_value=DIW_RANGE[1]),
 )

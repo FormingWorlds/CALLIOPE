@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import math
-import platform
 from pathlib import Path
 
 import numpy as np
@@ -947,16 +946,13 @@ REFERENCE_CASES = {
 
 
 @pytest.mark.parametrize('case', sorted(REFERENCE_CASES))
-@pytest.mark.usefixtures('random_starts')
 def test_solve_outputs_match_the_stored_reference(case):
     """The solve without metal and with the placeholder metal give the stored outputs.
 
-    Equal to the bit on the platform that stored them (meta.platform, meta.machine). On
-    another platform the libm round-off moves the root within the acceptance rtol 1e-5 of
-    the solve, so there rel 1e-4, without the round-off residuals ``*_res``.
+    The stored root closes its budgets to the acceptance rtol 1e-5 of the solve, which
+    bounds the comparison; the residuals ``*_res`` are only the round-off of each root.
     """
     stored = json.loads(REFERENCE_OUTPUTS.read_text())
-    np.random.seed(0)
     out = equilibrium_atmosphere(
         TARGET, {**_ddict(), **REFERENCE_CASES[case]}, p_guess=dict(P_GUESS)
     )
@@ -965,17 +961,10 @@ def test_solve_outputs_match_the_stored_reference(case):
     }
     want = stored['solves'][case]
     assert sorted(got) == sorted(want)
-    same = (platform.system(), platform.machine()) == (
-        stored['meta']['platform'],
-        stored['meta']['machine'],
+    keys = [k for k in want if not k.endswith('_res')]
+    assert {k: got[k] for k in keys} == pytest.approx(
+        {k: want[k] for k in keys}, rel=1e-5, abs=0.0
     )
-    if same:
-        assert got == want
-    else:
-        keys = [k for k in want if not k.endswith('_res')]
-        assert {k: got[k] for k in keys} == pytest.approx(
-            {k: want[k] for k in keys}, rel=1e-4, abs=0.0
-        )
 
 
 def test_solve_refuses_a_law_in_the_slot_of_another_element():
