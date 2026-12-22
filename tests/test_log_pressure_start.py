@@ -164,8 +164,9 @@ def test_unusable_budget_is_refused(solver, budget):
     """A negative, non-finite or complex budget raises ValueError and names the element."""
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=0.5, fO2_shift_IW=1.0)
     target = {'H': 1e20, 'C': budget, 'N': 1e19, 'S': 1e18, 'O': 1e21}
-    with pytest.raises(ValueError, match=r"target_d\['C'\]"):
+    with pytest.raises(Exception) as caught:
         solver(target, d, **KW)
+    assert caught.type is ValueError and "target_d['C']" in str(caught.value)
 
 
 @pytest.mark.parametrize('nguess', [1, 1000])
@@ -353,14 +354,14 @@ def test_gas_at_the_pressure_limit_of_o2_is_found(excess):
 
 @pytest.mark.physics_invariant
 def test_gas_above_the_pressure_limit_is_refused():
-    """2e7 bar of N2, and an offset whose O2 is 2.7e9 bar, raise in the fixed-fO2 solve."""
+    """1.001e7 bar of N2, and an offset whose O2 is 2.7e9 bar, raise in the fixed-fO2 solve."""
     cold = _options((), **EARTH, T_magma=2000.0, Phi_global=0.0, fO2_shift_IW=0.0)
     column = 1e5 * 4.0 * np.pi * EARTH['radius'] ** 2 / EARTH['gravity']  # kg per bar
     none = dict.fromkeys('HCS', 0.0)
-    held = _solve(equilibrium_atmosphere, {**none, 'N': 0.99e7 * column}, cold, **KW)
-    assert held['N2_bar'] == pytest.approx(0.99e7, rel=1e-3)
+    held = _solve(equilibrium_atmosphere, {**none, 'N': 0.999e7 * column}, cold, **KW)
+    assert held['N2_bar'] == pytest.approx(0.999e7, rel=1e-4)
     with pytest.raises(RuntimeError, match='Could not find solution'):
-        equilibrium_atmosphere({**none, 'N': 2e7 * column}, cold, **KW)
+        equilibrium_atmosphere({**none, 'N': 1.001e7 * column}, cold, **KW)
     hot = _options((), **EARTH, T_magma=3000.0, Phi_global=0.5, fO2_shift_IW=12.0)
     with pytest.raises(RuntimeError, match=r'IW\+12.0 at 3000 K is an O2 pressure above'):
         equilibrium_atmosphere({'H': 1e20, 'C': 1e20, 'N': 0.0, 'S': 1e18}, hot, **KW)
