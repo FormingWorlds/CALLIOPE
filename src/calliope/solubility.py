@@ -128,6 +128,14 @@ class SolubilityCO2(Solubility):
         ppmw = 1.0e4 * (4400 * ppmw) / (36.6 - 44 * ppmw)
         return ppmw
 
+    def pressure_of_maximum(self, temp):
+        """CO2 pressure [bar] above which ``basalt_dixon`` falls, at ``temp`` [K].
+
+        The law is ``p exp(-dV (p - 1) / (R T))`` with dV = 23 cm3/mol, so its maximum lies
+        at ``R T / dV``, the pressure at which 1 mol of ideal gas fills dV.
+        """
+        return 83.15 * temp / 23
+
 
 class SolubilityN2(Solubility):
     """N2 solubility models.
