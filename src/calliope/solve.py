@@ -893,8 +893,8 @@ def _log_pressure_start(target_d, ddict, p_guess_max=P_GUESS_MAX_BAR):
 
     The draws are log-uniform and come from a generator of their own, so the start depends on
     the inputs alone. They span ``P_GUESS_MIN_BAR`` to ``p_guess_max``, and for S2 the same
-    width below the pressure whose SO2 is ``p_guess_max``: SO2 exceeds S2 by 20 decades at
-    IW+18.
+    width below the pressure whose SO2 is ``p_guess_max`` (5e-21 bar for 1e5 bar of SO2 at
+    IW+18 and 1500 K).
 
     Parameters
     ----------

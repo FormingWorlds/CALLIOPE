@@ -16,7 +16,7 @@ The [mass-balance page](../../Explanations/mass_balance.md) and the [authoritati
 | The search ends at a draw with every $\lvert\ln(M_e / m_e^\mathrm{target})\rvert$ below | $10^{-8}$ | `LOG_START_TOL` |
 | Without such a draw, the best one is the start if it is below | $10^{-2}$ | `LOG_START_MAX` |
 
-The top of the S$_2$ draw matters for an oxygen-rich gas, where nearly all S sits in SO$_2$: at IW+18 the pressure of SO$_2$ exceeds that of S$_2$ by 20 powers of 10.
+The top of the S$_2$ draw matters for an oxygen-rich gas, where nearly all S sits in SO$_2$: at IW+18 and 1500 K, $10^5$ bar of SO$_2$ is in equilibrium with $5 \times 10^{-21}$ bar of S$_2$.
 
 ## Search of the buffer offset { #search-of-the-buffer-offset }
 

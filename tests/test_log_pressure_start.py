@@ -203,19 +203,29 @@ def test_failed_guess_is_followed_by_the_start(monkeypatch):
     _assert_root(out, STATES['buffered']['c04'])
 
 
-def test_start_is_searched_once_and_draws_follow(monkeypatch):
-    """Without a start, every further attempt after a poor p_guess is a random draw."""
-    target, d = _low_offset_state()
-    starts, draws, poor = [], [], [1e3] * (4 + len(noble_gases))
-    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *a: starts.append(a))
-    monkeypatch.setattr(
-        calsolve, 'get_initial_pressures', lambda *a, **k: draws.append(a) or list(poor)
-    )
-    guess = dict(zip((*PRIMARIES, *noble_gases), poor))
-    with pytest.raises(RuntimeError, match='max attempts, 4'):
-        equilibrium_atmosphere(target, d, p_guess=guess, **{**KW, 'nguess': 4})
-    assert len(starts) == 1
-    assert len(draws) >= 3
+@pytest.mark.parametrize('nguess', [1, 4])
+@pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
+def test_start_is_searched_once_and_draws_follow(monkeypatch, mode, nguess):
+    """After a poor p_guess: 1 search if an attempt is left, then a random draw per attempt."""
+    state = STATES[mode][{'buffered': 'c04', 'o_budget': 'c01_free_O2_1000K'}[mode]]
+    poor = dict.fromkeys((*PRIMARIES, *noble_gases), 1e3) | {'fO2_shift_IW': 0.0}
+    names = {
+        'buffered': ('_log_pressure_start', 'get_initial_pressures'),
+        'o_budget': ('_warm_start_authoritative_O', 'get_initial_pressures_with_fO2'),
+    }[mode]
+    solver = equilibrium_atmosphere
+    x0 = [1e3] * (4 + len(noble_gases))
+    if mode == 'o_budget':
+        solver, x0 = equilibrium_atmosphere_authoritative_O, [1e3] * 4 + [0.0] + x0[4:]
+    starts, draws = [], []
+    monkeypatch.setattr(calsolve, names[0], lambda *a, **k: starts.append(a))
+    monkeypatch.setattr(calsolve, names[1], lambda *a, **k: draws.append(a) or list(x0))
+    with pytest.raises(RuntimeError, match=f'max attempts.*{nguess}'):
+        solver(
+            state['target'], _options(**state['opts']), p_guess=poor, **{**KW, 'nguess': nguess}
+        )
+    assert len(starts) == (nguess > 1)
+    assert len(draws) == nguess - 1
 
 
 def test_good_guess_needs_no_search_of_the_offset(monkeypatch):
@@ -560,3 +570,33 @@ def test_cold_start_returns_the_chosen_states(validation_plot):
         return fig
 
     validation_plot(figure, 'solve_chosen_states')
+
+
+def test_start_that_misses_a_balance_by_more_than_1_percent_is_dropped(monkeypatch):
+    """20 draws stopped after 3 residual calls are far from the root: there is no start."""
+    target, d = _low_offset_state()
+    monkeypatch.setattr(calsolve, 'LOG_START_MAXFEV', 3)
+    assert calsolve._log_pressure_start(target, d) is None
+    monkeypatch.setattr(calsolve, 'LOG_START_MAX', np.inf)
+    best = calsolve._log_pressure_start(target, d)
+    miss = [abs(r) / b for r, b in zip(calsolve.func(list(best), d, target), target.values())]
+    assert max(miss) > 0.01
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('dIW', [0.0, 18.0])
+def test_so2_of_every_draw_stays_below_the_guess_ceiling(monkeypatch, dIW):
+    """1e5 bar of SO2 at IW+18 and 1500 K hold 5e-21 bar of S2: the draws of S2 end there."""
+    d = _options((), **EARTH, T_magma=1500.0, Phi_global=1.0, fO2_shift_IW=dIW)
+    draws = []
+
+    def record(residual, ln_p, **kwargs):
+        draws.append(np.exp(ln_p[3]))
+        raise ZeroDivisionError('stub')
+
+    monkeypatch.setattr(calsolve.opt, 'root', record)
+    calsolve._log_pressure_start(dict.fromkeys('HCNS', 1e20), d)
+    none = dict.fromkeys(PRIMARIES, 0.0)
+    so2 = [calsolve.get_partial_pressures({**none, 'S2': p}, d)['SO2'] for p in draws]
+    assert len(so2) == 20 and max(so2 + draws) <= 1e5
+    assert max(so2 + draws) > 1e4, 'the draws reach up to the ceiling'
