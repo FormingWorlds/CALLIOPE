@@ -173,6 +173,7 @@ def test_get_initial_pressures_with_fO2_respects_custom_p_guess_max():
     assert max(deflt) <= P_GUESS_MAX_BAR * (1 + 1e-9), 'default draw exceeded P_GUESS_MAX_BAR'
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_equilibrium_atmosphere_forwards_p_guess_max_to_cold_start(monkeypatch):
     """The forward (fixed-fO2) public entry forwards its ``p_guess_max`` to the
     Monte-Carlo cold-start draw, so a caller-supplied widened range (e.g. from
@@ -265,6 +266,7 @@ def test_get_initial_pressures_rejects_invalid_ceiling(bad):
         get_initial_pressures(_target(), p_guess_max=bad)
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_equilibrium_atmosphere_forwards_p_guess_max_on_restart(monkeypatch):
     """The restart redraw, not only the initial cold start, forwards
     p_guess_max. fsolve is stubbed to never converge so the loop reaches the

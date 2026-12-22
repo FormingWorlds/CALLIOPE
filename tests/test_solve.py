@@ -560,6 +560,7 @@ def test_low_h_cold_start_rejects_the_negative_water_root(monkeypatch, caplog):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.usefixtures('random_starts')
 def test_absent_element_root_is_accepted_and_reported_clipped(monkeypatch):
     """With no N, fsolve leaves pN2 negative along a flat residual direction.
 
@@ -685,6 +686,7 @@ def test_clipped_root_must_close_each_noble_gas(monkeypatch, caplog):
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('seed', [0, 1, 2])
+@pytest.mark.usefixtures('random_starts')
 def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, seed):
     """An S budget below the scalar mass gate with no N. A root that keeps S
     exists (pS2 2.507e-17 bar), but the restarts do not reach it: every root
@@ -712,6 +714,7 @@ def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, 
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.usefixtures('random_starts')
 def test_polished_fallback_that_closes_every_element_is_a_success(monkeypatch, caplog):
     """No H and no N: the 3 attempts end on a refused root, and the polish of
     its positive primaries closes every element (C 8.2e3 kg, S 7.7e5 kg against
@@ -1126,6 +1129,7 @@ def test_sub_gate_budget_worsened_by_the_clip_is_rejected(monkeypatch, caplog):
     assert 1.0e15 < max(target.values()) * _COLD['rtol'] + _COLD['atol']
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_trace_hydrogen_without_opt_solver_returns_through_the_fallback(caplog):
     """With the library tolerances and fsolve only, no attempt keeps a trace H
     budget (1e12 kg): every root the restarts find that passes the mass gate
@@ -1155,6 +1159,31 @@ def test_trace_hydrogen_without_opt_solver_returns_through_the_fallback(caplog):
     assert _fallback_elements(caplog) == _over_tolerance(r, target, 1e-5) == {'H'}
     assert abs(r['S_res']) <= 1.0e18 * 1e-5
     assert r['H_kg_total'] == pytest.approx(0.0, abs=1.0e12 * 1e-5)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('target', 'primary', 'pressure'),
+    [
+        ({'H': 1.0e12, 'C': 5.0e19, 'N': 0.0, 'S': 1.0e18}, 'H2O', 1.79e-17),
+        ({'H': 1.0e20, 'C': 5.0e19, 'N': 0.0, 'S': 1.0e14}, 'S2', 2.507e-17),
+    ],
+    ids=['trace_H', 'trace_S'],
+)
+def test_cold_start_keeps_a_trace_budget(target, primary, pressure):
+    """A trace budget 7 decades below the largest one closes in the first attempt of a cold start.
+
+    The pressure of its primary lies below the 1e-12 bar floor of the random draws, whose
+    roots empty that budget.
+    """
+    r = equilibrium_atmosphere(
+        dict(target), _earth_ddict(T=1500.0, dIW=2.0), **{**_COLD, 'nguess': 1}
+    )
+    assert r['fallback'] is False
+    assert r[primary + '_bar'] == pytest.approx(pressure, rel=2e-3)
+    assert r['N2_bar'] == pytest.approx(0.0, abs=1e-30)
+    for e in 'HCNS':
+        assert abs(r[e + '_res']) <= max(target[e] * _COLD['rtol'], solve_mod.TRUNC_MASS), e
 
 
 _SUB_GATE_N = dict(_LOW_H, N=1.0e15)
@@ -1277,6 +1306,7 @@ _LIBRARY = dict(xtol=1e-8, rtol=1e-5, atol=1e10, nguess=50, nsolve=3000, print_r
     ],
     ids=['H1e12_N0', 'H1e12_N1e14'],
 )
+@pytest.mark.usefixtures('random_starts')
 def test_trace_hydrogen_falls_back_to_the_clipped_root(caplog, target, seed):
     """At library tolerances the restarts close a 1e12 kg H budget only with roots
     whose negative pH2O carries the H in CH4 and H2S; the root with pH2O 1.79e-17
@@ -1308,6 +1338,7 @@ def test_trace_hydrogen_falls_back_to_the_clipped_root(caplog, target, seed):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.usefixtures('random_starts')
 def test_library_defaults_warn_for_every_element_a_trace_state_misses(caplog):
     """With the library defaults (opt_solver on) and a 1e12 kg H budget at
     1500 K and IW+2, no root the restarts reach keeps H, and a returned state can miss a trace

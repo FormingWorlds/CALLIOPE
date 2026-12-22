@@ -547,6 +547,7 @@ def test_noble_residual_gate_rejects_mass_unbalanced_solution(monkeypatch, caplo
     assert any('noble gas residual' in r.message for r in caplog.records)
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_two_stage_cold_start_falls_back_when_core_presolve_fails(monkeypatch, caplog):
     """When the CHNOS core pre-solve of the two-stage cold start does not
     converge, the solver logs a warning and falls back to the random draw,
@@ -617,89 +618,31 @@ def test_abundant_noble_residual_within_budget_is_accepted(monkeypatch):
     assert 'He_res' in out
 
 
-def test_authoritative_o_two_stage_fallback_warns(monkeypatch, caplog):
-    """When the CHNOS core pre-solve of the authoritative-O two-stage cold
-    start fails, the solver logs a warning and falls back to the random draw,
-    the same contract the fixed-fO2 path has. Exercises the fallback branch of
-    the authoritative-O entry point.
-    """
-    real = calsolve.equilibrium_atmosphere_authoritative_O
-    calls = {'n': 0}
+def test_failed_guess_with_noble_gases_runs_the_fO2_search(monkeypatch):
+    """With noble gases and an O budget, the attempt after a poor p_guess starts from the fO2 search.
 
-    def wrapper(*args, **kwargs):
-        calls['n'] += 1
-        # First call is the outer solve; second is the recursive CHNOS + O
-        # core pre-solve, which we force to fail.
-        if calls['n'] == 2:
-            raise RuntimeError('forced core pre-solve failure')
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere_authoritative_O', wrapper)
-
-    dIW = 4.0
-    ddict = _ddict(dIW=dIW)
-    target_chnos = dict(_CHNOS, **_NOBLE)
-    np.random.seed(2)
-    legacy = equilibrium_atmosphere(target_chnos, ddict, print_result=False, nguess=1000)
-    target = dict(target_chnos, O=legacy['O_kg_total'])
-
-    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
-        try:
-            out = wrapper(
-                target,
-                ddict,
-                fO2_hint=dIW,
-                random_seed=0,
-                nguess=2000,
-                nsolve=1000,
-                print_result=False,
-                opt_solver=False,
-            )
-        except RuntimeError:
-            out = None
-
-    # The fallback warning fired, so the branch is exercised regardless of
-    # whether the high-dimensional random draw then reconverged.
-    assert any('random high-dimensional draw' in r.message for r in caplog.records)
-    # If the random draw did recover, noble mass still closes.
-    if out is not None:
-        assert out['He_kg_atm'] + out['He_kg_liquid'] == pytest.approx(target['He'], rel=1e-5)
-
-
-def test_guess_with_noble_gases_never_runs_the_fO2_search(monkeypatch):
-    """With noble gases, a failed attempt from p_guess is followed by random draws, not the fO2 search.
-
-    The search solves only the H, C, N and S budgets, so it cannot carry noble-gas targets.
+    The search solves the noble gases together with H, C, N and S, so its start holds every
+    noble pressure and no random draw is needed.
     """
     ddict = _ddict(dIW=4.0)
-    np.random.seed(2)
-    legacy = equilibrium_atmosphere(
-        dict(_CHNOS, **_NOBLE), ddict, print_result=False, nguess=1000
-    )
-    target = dict(_CHNOS, **_NOBLE, O=legacy['O_kg_total'])
-    searches, draws = [], []
-    monkeypatch.setattr(
-        calsolve, '_warm_start_authoritative_O', lambda *a: searches.append(a) or None
-    )
-    real_draw = calsolve.get_initial_pressures_with_fO2
+    budgets = dict(_CHNOS, **_NOBLE)
+    legacy = equilibrium_atmosphere(budgets, ddict, print_result=False, nguess=1)
+    target = dict(budgets, O=legacy['O_kg_total'])
+    real, starts = calsolve._warm_start_authoritative_O, []
     monkeypatch.setattr(
         calsolve,
-        'get_initial_pressures_with_fO2',
-        lambda *a, **k: draws.append(k) or real_draw(*a, **k),
+        '_warm_start_authoritative_O',
+        lambda *a: starts.append(real(*a)) or starts[-1],
+    )
+    monkeypatch.setattr(
+        calsolve, 'get_initial_pressures_with_fO2', lambda *a, **k: pytest.fail('random draw')
     )
     p_guess = {k: 1e3 for k in ('H2O', 'CO2', 'N2', 'S2', *noble_gases)}
-    try:
-        equilibrium_atmosphere_authoritative_O(
-            target,
-            ddict,
-            fO2_hint=-6.0,
-            p_guess=p_guess,
-            random_seed=0,
-            nguess=3,
-            print_result=False,
-            opt_solver=False,
-        )
-    except RuntimeError:
-        pass  # random draws may not converge in 3 attempts
-    assert searches == []
-    assert [k.get('restart') for k in draws][:1] == [True]  # the first attempt failed
+    out = equilibrium_atmosphere_authoritative_O(
+        target, ddict, fO2_hint=-6.0, p_guess=p_guess, nguess=2, print_result=False
+    )
+    assert len(starts) == 1 and len(starts[0]) == 5 + len(noble_gases)
+    assert out['fO2_shift_derived'] == pytest.approx(4.0, abs=1e-3)
+    for gas in noble_gases:
+        assert out[gas + '_bar'] == pytest.approx(legacy[gas + '_bar'], rel=1e-4), gas
+        assert abs(out[gas + '_res']) <= 1e-5 * target[gas], gas

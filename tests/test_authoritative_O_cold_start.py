@@ -189,6 +189,7 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
     """O budget 1e3 times the base at 3000 K: buffered solves fail from +9 up, the root lies near +8.0.
 
@@ -285,6 +286,7 @@ def test_seeded_cold_start_is_reproducible():
     assert all(a[s + '_bar'] == b[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2', 'SO2'))
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_solves_without_generator_call_the_draw_as_before(monkeypatch):
     """Without a seed, the buffered and the authoritative-O cold start call get_initial_pressures with 3 arguments.
 
@@ -317,6 +319,7 @@ def test_solves_without_generator_call_the_draw_as_before(monkeypatch):
     assert seen == [(calsolve.P_GUESS_MAX_BAR, 0)] * 2
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_metal_solve_passes_the_generator_to_the_draw(monkeypatch):
     """A buffered solve with a metal reservoir hands the caller's generator to its first draw."""
 

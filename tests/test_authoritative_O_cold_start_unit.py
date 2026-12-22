@@ -18,6 +18,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 O_TARGET = 1.8e20  # kg, the O of the low gas-only inventory
 TARGET = {'H': 1.55e19, 'C': 1.55e19, 'N': 7.75e18, 'S': 1.55e19, 'O': O_TARGET}
+HOT = {'T_magma': 3000.0}  # IW+12 is above the offset of 1e7 bar of O2 here [K]
 
 
 def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
@@ -65,7 +66,7 @@ def test_search_returns_the_offset_that_holds_the_budget(monkeypatch):
 def test_search_passes_only_HCNS_budgets_to_the_buffered_solve(monkeypatch):
     """An element outside H, C, N, S, O in the budgets (Cl) is not passed on; the root is found."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * (f - 3.1))
-    x = calsolve._warm_start_authoritative_O({**TARGET, 'Cl': 1e18}, {}, 2.0, {}, None)
+    x = calsolve._warm_start_authoritative_O({**TARGET, 'Cl': 1e18}, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(3.1, abs=1e-6 / 0.3)
     assert len(calls) > 2  # the mock checks the budget keys of every call
 
@@ -74,7 +75,7 @@ def test_search_steps_down_when_the_hint_holds_too_much_O(monkeypatch):
     """A root below the hint is bracketed by steps of -2 dex and found."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f + 4.2))
     try:
-        x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     except RuntimeError as exc:
         pytest.fail(f'the search raised: {exc}')
     assert x[4] == pytest.approx(-4.2, abs=1e-6 / 0.5)
@@ -84,7 +85,7 @@ def test_search_steps_down_when_the_hint_holds_too_much_O(monkeypatch):
 def test_search_at_the_root_returns_the_hint(monkeypatch):
     """A hint at which the O mass already equals the budget is returned after one solve."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.4 * (f - 2.0))
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls == [2.0]
     assert x[4] == pytest.approx(2.0, abs=1e-12)
 
@@ -93,7 +94,7 @@ def test_no_sign_change_in_the_box_raises(monkeypatch):
     """An O budget above the O at FO2_HARD_MAX raises after the search reaches the box edge."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)  # ln ratio < 0 for f < 50
     with pytest.raises(RuntimeError, match='holds the O budget'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls[-1] == calsolve.FO2_HARD_MAX
     assert calls == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
 
@@ -102,7 +103,7 @@ def test_solve_without_O_raises(monkeypatch):
     """A fixed-fO2 solve that holds no O raises instead of taking the log of 0."""
     calls = _mock_buffered(monkeypatch, lambda f: -np.inf)
     with pytest.raises(RuntimeError, match='holds no O'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls == pytest.approx([2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)  # start moves to -6
 
 
@@ -111,7 +112,7 @@ def test_jump_without_root_ends_on_the_bracket_width(monkeypatch):
     WARM_START_BRACKET_DEX around the jump and the search raises, before the solve cap."""
     calls = _mock_buffered(monkeypatch, lambda f: 1.0 if f > 5.0 else -1.0)
     with pytest.raises(RuntimeError, match=r'^fO2_shift search: the bracket is 1e-08 dex wide'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert len(calls) < calsolve.WARM_START_MAX_SOLVES
     assert calls[-1] == pytest.approx(5.0, abs=1e-7)
 
@@ -121,7 +122,7 @@ def test_solve_cap_ends_the_step_walk(monkeypatch):
     monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 5)
     calls = _mock_buffered(monkeypatch, lambda f: -5.0)
     with pytest.raises(RuntimeError, match='^fO2_shift search stopped at 5 buffered solves$'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls == pytest.approx([2.0, 4.0, 6.0, 8.0, 10.0], abs=1e-12)
 
 
@@ -150,7 +151,7 @@ def test_bracket_steps_past_a_bad_solve(monkeypatch, kind, root, first):
         bad=lambda f: kind if abs(f - 4.0) < 1e-9 else False,
     )
     try:
-        x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     except Exception as exc:
         pytest.fail(f'the search raised {type(exc).__name__}: {exc}')
     assert x[4] == pytest.approx(root, abs=1e-6 / 0.3)
@@ -162,14 +163,14 @@ def test_solve_cap_counts_failed_solves_and_ends_the_start_walk(monkeypatch):
     monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 2)
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f, bad=lambda f: 'raise')
     with pytest.raises(RuntimeError, match='^fO2_shift search stopped at 2 buffered solves$'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls == pytest.approx([2.0, 0.0], abs=1e-12)
 
 
 def test_step_onto_the_root_returns_without_a_second_solve(monkeypatch):
     """A 2 dex step that lands on the root returns its solve; Illinois does not solve there again."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f - 4.0))
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(4.0, abs=1e-12)
     assert calls == pytest.approx([2.0, 4.0], abs=1e-12)
 
@@ -181,7 +182,7 @@ def test_second_failed_region_halves_from_the_new_good_offset(monkeypatch):
         lambda f: f - 11.5,
         bad=lambda f: 'raise' if 3.5 < f < 4.5 or 7.5 < f < 8.5 else False,
     )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(11.5, abs=1e-6)
     assert calls == pytest.approx(
         [2.0, 4.0, 3.0, 3.5, 3.75, 6.0, 8.0, 7.0, 7.5, 7.75, 10.0, 12.0, 11.5], abs=1e-12
@@ -194,7 +195,7 @@ def test_root_between_the_last_good_offset_and_a_failed_step_is_found(monkeypatc
         monkeypatch, lambda f: f - 8.25, bad=lambda f: 'raise' if f >= 9.0 else False
     )
     try:
-        x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     except RuntimeError as exc:
         pytest.fail(f'the search raised: {exc}')
     assert x[4] == pytest.approx(8.25, abs=1e-6)
@@ -206,7 +207,7 @@ def test_halving_stops_at_a_quarter_dex_then_steps_on(monkeypatch):
     calls = _mock_buffered(
         monkeypatch, lambda f: f - 10.5, bad=lambda f: 'raise' if 8.1 < f < 10.1 else False
     )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(10.5, abs=1e-6)
     assert calls == pytest.approx(
         [2.0, 4.0, 6.0, 8.0, 10.0, 9.0, 8.5, 8.25, 12.0, 10.5], abs=1e-12
@@ -222,7 +223,7 @@ def test_no_offset_is_solved_twice(monkeypatch):
         calsolve, 'WARM_START_MAX_SOLVES', 7
     )  # the 7 solves; a stored one is free
     try:
-        x = calsolve._warm_start_authoritative_O(TARGET, {}, 8.0, {}, None)
+        x = calsolve._warm_start_authoritative_O(TARGET, HOT, 8.0, {}, None)
     except Exception as exc:
         pytest.fail(f'the search raised {type(exc).__name__}: {exc}')
     assert x[4] == pytest.approx(9.0, abs=1e-6)
@@ -233,7 +234,7 @@ def test_no_offset_is_solved_twice(monkeypatch):
 def test_hint_outside_the_draw_window_starts_at_its_edge(monkeypatch):
     """A hint of -12 starts the search at FO2_GUESS_MIN, where the fixed-fO2 solve is reliable."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.5 * (f + 4.2))
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, -12.0, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, -12.0, {}, None)
     assert calls[0] == calsolve.FO2_GUESS_MIN
     assert x[4] == pytest.approx(-4.2, abs=1e-6 / 0.5)
 
@@ -242,14 +243,14 @@ def test_zero_O_budget_raises_before_any_solve(monkeypatch):
     """A zero O budget has no finite ln ratio; the search raises before it calls a solve."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f)
     with pytest.raises(RuntimeError, match='O budget'):
-        calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
     assert calls == []
 
 
 def test_curved_ln_ratio_converges_in_few_solves(monkeypatch):
     """g = exp(3 (f - 9.3)) - 1 is strongly curved, as the real g at oxidised roots; Illinois needs < 20 solves."""
     calls = _mock_buffered(monkeypatch, lambda f: np.expm1(3.0 * (f - 9.3)))
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(9.3, abs=1e-6)
     assert len(calls) < 20
 
@@ -263,7 +264,7 @@ def test_failed_start_moves_toward_the_window_centre(monkeypatch, hint, first):
         lambda f: 0.3 * (f - 3.0),
         bad=lambda f: 'raise' if abs(f - edge) < 1e-9 else False,
     )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, hint, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, hint, {}, None)
     assert x[4] == pytest.approx(3.0, abs=1e-6 / 0.3)
     assert calls[:3] == pytest.approx(first, abs=1e-12)
 
@@ -272,7 +273,7 @@ def test_start_failing_across_the_window_raises(monkeypatch):
     """From the upper window edge every start down to the lower edge is tried; all failing raises."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f, bad=lambda f: 'raise')
     with pytest.raises(RuntimeError, match='start offsets 8 to -6'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 8.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 8.0, {}, None)
     assert calls == pytest.approx([8.0, 6.0, 4.0, 2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)
 
 
@@ -283,7 +284,7 @@ def test_failed_secant_point_is_replaced_by_the_midpoint(monkeypatch):
         lambda f: np.expm1(f - 5.5),
         bad=lambda f: 'raise' if 5.02 < f < 5.2 else False,
     )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(5.5, abs=1e-5)
     assert any(5.02 < f < 5.2 for f in calls)
     assert calls[4] == pytest.approx(5.0, abs=1e-12)
@@ -295,7 +296,7 @@ def test_box_edge_message_names_the_last_failed_solve(monkeypatch):
         monkeypatch, lambda f: -5.0, bad=lambda f: 'raise' if f > 3.0 else False
     )
     with pytest.raises(RuntimeError, match='holds the O budget.*fixed-fO2 solve failed'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     # Halving stops 0.25 dex above 3; the failed steps after it are not halved again.
     assert calls == pytest.approx([2.0, 4.0, 3.0, 3.5, 3.25, 6.0, 8.0, 10.0, 12.0], abs=1e-12)
 
@@ -350,7 +351,7 @@ def test_search_stop_follows_the_solver_tolerance(monkeypatch, rtol):
     calls = _mock_buffered(
         monkeypatch, lambda f: slope * (f - root) * (1.0 + 0.5 * np.tanh(f - root))
     )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {'rtol': rtol}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {'rtol': rtol}, None)
     assert abs(x[4] - root) <= 1e-3 * rtol / slope
     assert len(calls) < calsolve.WARM_START_MAX_SOLVES
 
@@ -363,7 +364,7 @@ def test_noise_above_the_stop_ends_on_the_bracket_width(monkeypatch):
         return 0.3 * (f - 8.97) + 1e-9 * np.sin(1e9 * f)
 
     calls = _mock_buffered(monkeypatch, g)
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {'rtol': 1e-8}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {'rtol': 1e-8}, None)
     assert x[4] == min(calls, key=lambda f: abs(g(f)))
     assert len(calls) < calsolve.WARM_START_MAX_SOLVES
 
@@ -389,9 +390,9 @@ def test_jump_takes_the_side_within_rtol(monkeypatch, above, below):
     _mock_buffered(monkeypatch, lambda f: above if f > 5.0 else below)
     if above > 1e-5:
         with pytest.raises(RuntimeError, match='the bracket is 1e-08 dex wide'):
-            calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+            calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     else:
-        x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+        x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
         assert x[4] > 5.0
 
 
@@ -400,7 +401,7 @@ def test_solve_cap_in_the_illinois_step_returns_a_start_within_rtol(monkeypatch)
     so the search returns it instead of raising."""
     calls = _mock_buffered(monkeypatch, _step_within_rtol)
     monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 12)
-    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
     assert len(calls) == 12
     assert x[4] == min(calls, key=lambda f: abs(_step_within_rtol(f)))
     assert abs(_step_within_rtol(x[4])) <= 1e-5
@@ -415,7 +416,7 @@ def test_failed_illinois_point_returns_a_start_within_rtol(monkeypatch, root):
         lambda f: _step_within_rtol(f, root),
         bad=lambda f: 'raise' if len(calls) > 5 else False,
     )
-    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
     assert calls[:5] == [2.0, 4.0, 6.0, 8.0, 10.0]
     assert len(calls) == 7
     assert x[4] == (8.0 if root < 9.0 else 10.0)
@@ -427,7 +428,7 @@ def test_stops_without_a_start_within_rtol_raise(monkeypatch):
     calls = _mock_buffered(monkeypatch, lambda f: _step_within_rtol(f, scale=100.0))
     monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 12)
     with pytest.raises(RuntimeError, match='^fO2_shift search stopped at 12 buffered solves$'):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert len(calls) == 12
     monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 40)
     calls = _mock_buffered(
@@ -436,7 +437,7 @@ def test_stops_without_a_start_within_rtol_raise(monkeypatch):
         bad=lambda f: 'raise' if len(calls) > 5 else False,
     )
     with pytest.raises(calsolve._FailedBufferedSolve):
-        calsolve._warm_start_authoritative_O(TARGET, {}, 2.0, {}, None)
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert len(calls) == 7
 
 
@@ -448,7 +449,7 @@ def test_step_walk_returns_a_start_within_rtol_at_the_box_edge(monkeypatch):
         lambda f: 1.35e-5 * (f - 10.16),
         bad=lambda f: 'raise' if f > 10.1 else False,
     )
-    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
     assert calls[:6] == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
     assert x[4] == pytest.approx(10.0, rel=0, abs=0)  # the solve at 10 itself
 
@@ -460,7 +461,7 @@ def test_solve_cap_in_the_step_walk_returns_a_start_within_rtol(monkeypatch):
         monkeypatch, _step_within_rtol, bad=lambda f: 'raise' if f >= 9.0 else False
     )
     monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', 7)
-    x = _search_or_fail(TARGET, {}, 2.0, {}, None)
+    x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
     assert len(calls) == 7
     good = [f for f in calls if f < 9.0]
     assert x[4] == min(good, key=lambda f: abs(_step_within_rtol(f)))
@@ -475,6 +476,6 @@ def test_failed_offset_is_not_solved_again_after_round_off(monkeypatch):
         lambda f: 0.3 * (f + 3.0),
         bad=lambda f: 'raise' if abs(f - 0.1) < 1e-9 else False,
     )
-    x = calsolve._warm_start_authoritative_O(TARGET, {}, 0.1, {}, None)
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, 0.1, {}, None)
     assert x[4] == pytest.approx(-3.0, abs=1e-6)
     assert sum(abs(f - 0.1) < 1e-9 for f in calls) == 1

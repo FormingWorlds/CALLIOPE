@@ -947,6 +947,7 @@ REFERENCE_CASES = {
 
 
 @pytest.mark.parametrize('case', sorted(REFERENCE_CASES))
+@pytest.mark.usefixtures('random_starts')
 def test_solve_outputs_match_the_stored_reference(case):
     """The solve without metal and with the placeholder metal give the stored outputs.
 
