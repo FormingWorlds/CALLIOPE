@@ -16,6 +16,7 @@ import logging
 import numpy as np
 import pytest
 
+from calliope import solve as solve_mod
 from calliope.constants import volatile_species
 from calliope.solve import (
     equilibrium_atmosphere,
@@ -445,35 +446,43 @@ class TestConvergenceFailure:
     ZeroDivisionError, never silent success.
     """
 
-    def test_impossible_O_target_raises_runtime_error(self):
-        """An O budget far outside the achievable range (e.g. 1e30 kg)
-        cannot satisfy the closure system; the solver exhausts its
-        restart budget and the entry point raises RuntimeError rather
-        than returning garbage."""
-        ddict = _ddict()
-        target = dict(_earth_target_HCNS(), O=1e30)
+    @pytest.mark.parametrize(
+        ('o_kg', 'message'),
+        [(1e30, 'above the O .* highest offset'), (1e12, 'below the O .* lowest offset')],
+    )
+    def test_impossible_O_target_stops_at_the_end_of_the_range(
+        self, monkeypatch, o_kg, message
+    ):
+        """An O budget outside the O masses of the whole offset range raises after the walk to
+        that end, about 10 fixed-fO2 solves, and draws no random start."""
+        solves, real = [], solve_mod.equilibrium_atmosphere
 
-        with pytest.raises(RuntimeError, match='Could not find solution'):
+        def spy(*args, **kwargs):
+            solves.append(args)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(solve_mod, 'equilibrium_atmosphere', spy)
+        monkeypatch.setattr(
+            solve_mod, 'get_initial_pressures', lambda *a, **k: pytest.fail('draw')
+        )
+        with pytest.raises(RuntimeError, match=message):
             equilibrium_atmosphere_authoritative_O(
-                target,
-                ddict,
-                fO2_hint=4.0,
-                random_seed=0,
-                nguess=50,
-                nsolve=200,
-                print_result=False,
+                dict(_earth_target_HCNS(), O=o_kg), _ddict(), fO2_hint=4.0, print_result=False
             )
+        assert 1 < len(solves) <= 10
 
-    def test_runtime_error_message_includes_final_attempt(self):
-        """The RuntimeError message must include the final pH2O / pCO2
-        / fO2_shift attempt for debugging."""
-        ddict = _ddict()
-        target = dict(_earth_target_HCNS(), O=1e30)
+    def test_runtime_error_message_includes_final_attempt(self, monkeypatch):
+        """Without a start from the search, the error after the last random attempt gives
+        its pressures and offset for debugging."""
 
+        def no_start(*args, **kwargs):
+            raise RuntimeError('stub: no start')
+
+        monkeypatch.setattr(solve_mod, '_warm_start_authoritative_O', no_start)
         try:
             equilibrium_atmosphere_authoritative_O(
-                target,
-                ddict,
+                dict(_earth_target_HCNS(), O=1e30),
+                _ddict(),
                 fO2_hint=4.0,
                 random_seed=0,
                 nguess=20,
@@ -483,5 +492,5 @@ class TestConvergenceFailure:
             pytest.fail('expected RuntimeError for impossible target')
         except RuntimeError as exc:
             msg = str(exc)
-            for hint in ('pH2O', 'pCO2', 'pN2', 'pS2', 'fO2_shift'):
+            for hint in ('max attempts: 20', 'pH2O', 'pCO2', 'pN2', 'pS2', 'fO2_shift'):
                 assert hint in msg, f'RuntimeError message missing {hint!r}: {msg}'

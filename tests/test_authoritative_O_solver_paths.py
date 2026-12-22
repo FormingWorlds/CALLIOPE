@@ -74,6 +74,15 @@ def _target() -> dict:
     return {'H': 1.5e20, 'C': 1.5e19, 'N': 8.0e18, 'S': 8.0e20, 'O': 2.0e21}
 
 
+def _without_search(monkeypatch):
+    """Let the fO2 search find no start, so the root of the stubbed solver is the only candidate."""
+
+    def no_start(*args, **kwargs):
+        raise RuntimeError('stub: no start')
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', no_start)
+
+
 def _stub_solver(monkeypatch, sol, residual):
     """Force the iterative solver to return ``sol`` with ``residual``.
 
@@ -100,6 +109,7 @@ def _stub_solver(monkeypatch, sol, residual):
     monkeypatch.setattr(
         calsolve, 'func_authoritative_O', lambda *a, **k: np.asarray(residual, dtype=float)
     )
+    _without_search(monkeypatch)
 
 
 # ---------------------------------------------------------------------------
@@ -422,16 +432,18 @@ def test_p_guess_tiny_pressure_collapses_upper_bound(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_root_with_out_of_box_fo2_is_rejected(monkeypatch, caplog):
-    """A converged root whose derived fO2 lies outside [-12, +12] is
-    rejected, not returned, because unbounded fsolve does not enforce
-    the physical box.
+@pytest.mark.parametrize(
+    ('offset', 'reason'),
+    [(-12.01, 'fO2_shift -12.010 is below the range'), (20.0, 'a gas above')],
+)
+def test_root_with_out_of_box_fo2_is_rejected(monkeypatch, caplog, offset, reason):
+    """A converged root whose offset lies below IW-12, or whose O2 lies above
+    1e7 bar, is refused: unbounded fsolve does not enforce the range.
 
-    The single restart is consumed by the rejection, so the loop raises
-    RuntimeError. The debug log names the out-of-box value so an operator
-    can see why an apparently-converged solve was discarded.
+    The refusal uses the single attempt, so the loop raises RuntimeError. The
+    debug log says why an apparently converged solve was discarded.
     """
-    sol = [10.0, 5.0, 1.0, 0.5, 20.0]  # fO2_shift = 20 > +12 bound
+    sol = [1e-3, 1e-9, 1e-3, 1e-12, offset]
     _stub_solver(monkeypatch, sol, residual=np.zeros(5))
 
     caplog.set_level(logging.DEBUG, logger=_SOLVE_LOGGER)
@@ -440,10 +452,7 @@ def test_root_with_out_of_box_fo2_is_rejected(monkeypatch, caplog):
             _target(), _ddict(), fO2_hint=4.0, opt_solver=False, nguess=1, print_result=False
         )
 
-    assert 'outside' in caplog.text, 'out-of-box rejection must be logged'
-    # Discrimination guard: confirm the root really was out of the box, so
-    # the rejection path (not some other failure) fired.
-    assert not (-12.0 <= sol[4] <= 12.0)
+    assert reason in caplog.text
 
 
 def test_root_with_a_mass_carrying_negative_pressure_is_rejected(monkeypatch, caplog):
@@ -467,7 +476,7 @@ def test_root_with_a_mass_carrying_negative_pressure_is_rejected(monkeypatch, ca
             _target(), _ddict(), fO2_hint=2.0, opt_solver=False, nguess=1, print_result=False
         )
 
-    assert 'negative pressure carries mass' in caplog.text
+    assert 'refused: |residual|' in caplog.text
     # Discrimination guard: the fO2 is in-box, so ONLY the negative-pressure
     # branch (not the out-of-box branch) can have rejected this root.
     assert -12.0 <= sol[4] <= 12.0 and min(sol[:4]) < 0.0
@@ -616,7 +625,7 @@ def test_root_above_pressure_ceiling_is_rejected(monkeypatch, caplog):
             _target(), _ddict(), fO2_hint=2.0, opt_solver=False, nguess=1, print_result=False
         )
 
-    assert 'ceiling' in caplog.text, 'above-ceiling rejection must be logged'
+    assert 'refused: a gas above 1e+07 bar' in caplog.text
     # Discrimination guard: fO2 is in-box and every pressure is non-negative,
     # so ONLY the upper-ceiling branch (not the out-of-box or negative-pressure
     # branches) can have rejected this root.
@@ -666,6 +675,7 @@ def test_residual_evaluation_exception_is_caught(monkeypatch, caplog):
 
     monkeypatch.setattr(calsolve.opt, 'fsolve', _fake_fsolve)
     monkeypatch.setattr(calsolve, 'func_authoritative_O', _raising_residual)
+    _without_search(monkeypatch)
 
     caplog.set_level(logging.DEBUG, logger=_SOLVE_LOGGER)
     with pytest.raises(RuntimeError, match='Could not find solution'):
@@ -675,7 +685,7 @@ def test_residual_evaluation_exception_is_caught(monkeypatch, caplog):
 
     # The firewall logged the caught exception; the bare ValueError did
     # not escape (pytest.raises above already enforces RuntimeError).
-    assert 'residual evaluation raised' in caplog.text
+    assert 'refused: ValueError: residual blew up at trial point' in caplog.text
 
 
 def test_solver_call_exception_is_caught(monkeypatch, caplog):

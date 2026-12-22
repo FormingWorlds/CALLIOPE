@@ -3,8 +3,8 @@
 The mocked buffered solve returns pressures [bar] and an O mass [kg] that depend on the
 fixed offset only. Contract clauses: the search returns the offset at which the O mass
 equals the budget, with the pressures of that solve; it raises RuntimeError when no offset
-in [FO2_HARD_MIN, FO2_HARD_MAX] holds the budget, when a solve holds no O, and when the
-search reaches WARM_START_MAX_SOLVES buffered solves. Commands: docs/How-to/build_tests.md.
+in the range holds the budget, when a solve holds no O, and when the search reaches
+WARM_START_MAX_SOLVES buffered solves. The mock sets the upper end of the range to IW+12. Commands: docs/How-to/build_tests.md.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 O_TARGET = 1.8e20  # kg, the O of the low gas-only inventory
 TARGET = {'H': 1.55e19, 'C': 1.55e19, 'N': 7.75e18, 'S': 1.55e19, 'O': O_TARGET}
-HOT = {'T_magma': 3000.0}  # IW+12 is above the offset of 1e7 bar of O2 here [K]
+HOT = {'T_magma': 3000.0}  # [K]
 
 
 def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
@@ -48,6 +48,7 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
         }
 
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
+    monkeypatch.setattr(calsolve, '_fO2_shift_ceiling', lambda d: calsolve.FO2_HARD_MAX)
     return calls
 
 
@@ -93,7 +94,9 @@ def test_search_at_the_root_returns_the_hint(monkeypatch):
 def test_no_sign_change_in_the_box_raises(monkeypatch):
     """An O budget above the O at FO2_HARD_MAX raises after the search reaches the box edge."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)  # ln ratio < 0 for f < 50
-    with pytest.raises(RuntimeError, match='holds the O budget'):
+    with pytest.raises(
+        calsolve._NoOffsetHoldsO, match='above the O .* highest offset .* IW.12'
+    ):
         calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls[-1] == calsolve.FO2_HARD_MAX
     assert calls == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
@@ -104,7 +107,8 @@ def test_solve_without_O_raises(monkeypatch):
     calls = _mock_buffered(monkeypatch, lambda f: -np.inf)
     with pytest.raises(RuntimeError, match='holds no O'):
         calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
-    assert calls == pytest.approx([2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)  # start moves to -6
+    starts = [2.0, 0.0, 4.0, -2.0, 6.0, -4.0, 8.0, -6.0]  # the nearest start on both sides
+    assert calls == pytest.approx(starts, abs=1e-12)
 
 
 def test_jump_without_root_ends_on_the_bracket_width(monkeypatch):
@@ -239,12 +243,16 @@ def test_hint_outside_the_draw_window_starts_at_its_edge(monkeypatch):
     assert x[4] == pytest.approx(-4.2, abs=1e-6 / 0.5)
 
 
-def test_zero_O_budget_raises_before_any_solve(monkeypatch):
-    """A zero O budget has no finite ln ratio; the search raises before it calls a solve."""
+def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
+    """Without O the search walks down to IW-12: it raises there if the gas and melt hold O,
+    and returns that solve if they hold less than TRUNC_MASS (10 kg) of it."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f)
-    with pytest.raises(RuntimeError, match='O budget'):
+    with pytest.raises(calsolve._NoOffsetHoldsO, match='of 0 kg is below the O .* IW-12'):
         calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
-    assert calls == []
+    assert calls == [2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
+    _mock_buffered(monkeypatch, lambda f: np.log(9.0 / O_TARGET) + f + 12.0)  # 9 kg at IW-12
+    x = calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
+    assert x[4] == -12.0
 
 
 def test_curved_ln_ratio_converges_in_few_solves(monkeypatch):
@@ -269,10 +277,23 @@ def test_failed_start_moves_toward_the_window_centre(monkeypatch, hint, first):
     assert calls[:3] == pytest.approx(first, abs=1e-12)
 
 
+@pytest.mark.parametrize(('hint', 'good'), [(4.0, 8.0), (0.0, -6.0), (4.0, -6.0)])
+def test_failed_start_tries_both_sides_of_the_hint(monkeypatch, hint, good):
+    """One start alone solves, at an edge of the window: the search finds it on either side."""
+    calls = _mock_buffered(
+        monkeypatch,
+        lambda f: 0.0 if f == good else np.nan,
+        bad=lambda f: False if f == good else 'raise',
+    )
+    x = calsolve._warm_start_authoritative_O(TARGET, HOT, hint, {}, None)
+    assert x[4] == good
+    assert calls[0] == hint and calls[-1] == good
+
+
 def test_start_failing_across_the_window_raises(monkeypatch):
     """From the upper window edge every start down to the lower edge is tried; all failing raises."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f, bad=lambda f: 'raise')
-    with pytest.raises(RuntimeError, match='start offsets 8 to -6'):
+    with pytest.raises(RuntimeError, match='start offsets -6 to 8'):
         calsolve._warm_start_authoritative_O(TARGET, HOT, 8.0, {}, None)
     assert calls == pytest.approx([8.0, 6.0, 4.0, 2.0, 0.0, -2.0, -4.0, -6.0], abs=1e-12)
 

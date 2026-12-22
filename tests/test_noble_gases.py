@@ -543,8 +543,9 @@ def test_noble_residual_gate_rejects_mass_unbalanced_solution(monkeypatch, caplo
             equilibrium_atmosphere(
                 target, ddict, p_guess=p_guess, nguess=1, print_result=False, opt_solver=False
             )
-    # The rejection reason is the noble gate, not the scalar CHNOS gate.
-    assert any('noble gas residual' in r.message for r in caplog.records)
+    # The CHNOS residuals of the refused root are 0, so the He gate refused it.
+    refused = [r.args for r in caplog.records if 'refused: |residual|' in r.message]
+    assert any(np.array_equal(args[1], [0.0, 0.0, 0.0, 0.0, 3.0e13]) for args in refused)
 
 
 @pytest.mark.usefixtures('random_starts')

@@ -185,7 +185,7 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     out = equilibrium_atmosphere_authoritative_O(
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
-    assert calls['n'] == 5  # the start moves from the hint 2 down to the window edge -6
+    assert calls['n'] == 8  # every start of the window, on both sides of the hint 2
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
@@ -640,12 +640,12 @@ def test_failed_conditioning_keeps_the_root(monkeypatch, result):
 
 
 def test_zero_O_budget_raises_without_warnings():
-    """A zero O budget raises RuntimeError; with hide_warnings (default) no RuntimeWarning reaches the caller."""
+    """No O next to H and C raises at the lowest offset; no RuntimeWarning reaches the caller (default)."""
     target = _targets(1.0)
     target['O'] = 0.0
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        with pytest.raises(RuntimeError, match='authoritative-O'):
+        with pytest.raises(RuntimeError, match='^the O budget of 0 kg is below the O that'):
             equilibrium_atmosphere_authoritative_O(
                 target,
                 _ddict(T=3000.0, Phi=1.0),

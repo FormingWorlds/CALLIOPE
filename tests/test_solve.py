@@ -649,6 +649,7 @@ def test_root_that_empties_hydrogen_is_refused_and_h_is_kept(
         assert abs(r[e + '_res']) <= max(target[e] * _COLD['rtol'], solve_mod.TRUNC_MASS), e
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_unjudgeable_clipped_root_is_rejected(monkeypatch):
     """A root with a negative primary whose clipped residual is NaN is a
     failed attempt: with one attempt the solver raises."""
@@ -858,6 +859,7 @@ _TOL_N, _TOL_S = _LOW_H['N'] * _COLD['rtol'], _LOW_H['S'] * _COLD['rtol']
 _N_TWICE = [0.0, 0.0, 2.0 * _TOL_N, 0.0]
 
 
+@pytest.mark.usefixtures('random_starts')
 @pytest.mark.parametrize(
     ('first', 'second', 'co2'),
     [
