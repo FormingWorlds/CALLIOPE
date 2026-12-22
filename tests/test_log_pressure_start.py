@@ -180,6 +180,21 @@ def test_failed_guess_is_followed_by_the_start(monkeypatch):
     _assert_root(out, STATES['buffered']['c04'])
 
 
+def test_start_is_searched_once_and_draws_follow(monkeypatch):
+    """Without a start, every further attempt after a poor p_guess is a random draw."""
+    target, d = _low_offset_state()
+    starts, draws, poor = [], [], [1e3] * (4 + len(noble_gases))
+    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *a: starts.append(a))
+    monkeypatch.setattr(
+        calsolve, 'get_initial_pressures', lambda *a, **k: draws.append(a) or list(poor)
+    )
+    guess = dict(zip((*PRIMARIES, *noble_gases), poor))
+    with pytest.raises(RuntimeError, match='max attempts, 4'):
+        equilibrium_atmosphere(target, d, p_guess=guess, **{**KW, 'nguess': 4})
+    assert len(starts) == 1
+    assert len(draws) >= 3
+
+
 def test_start_is_the_root_when_fsolve_stops_early(monkeypatch):
     """fsolve reports no convergence and returns a poor point: the start itself closes and is returned."""
     target, d = _low_offset_state()
