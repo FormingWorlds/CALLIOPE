@@ -204,7 +204,9 @@ def test_good_guess_needs_no_search_of_the_offset(monkeypatch):
     monkeypatch.setattr(
         calsolve, '_warm_start_authoritative_O', lambda *a, **k: pytest.fail('search')
     )
-    _assert_root(_solve(solver, state['target'], d, p_guess=guess, **KW), state)
+    out = _solve(solver, state['target'], d, p_guess=guess, **KW)
+    _assert_root(out, state)
+    assert out['fO2_shift_derived'] == pytest.approx(state['fO2_shift'], abs=2e-3)
 
 
 def test_start_is_the_root_when_fsolve_stops_early(monkeypatch):
