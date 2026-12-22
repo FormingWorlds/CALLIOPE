@@ -1916,14 +1916,8 @@ def equilibrium_atmosphere_authoritative_O(
         )
     log.debug('    target masses: %s', target_d)
 
-    # Bounds. Pressures: [0, P_CEILING_BAR] bar (same as equilibrium_atmosphere).
-    # fO2_shift: [FO2_HARD_MIN, _fO2_shift_ceiling] log10 units. The physically
-    # meaningful range is roughly [FO2_GUESS_MIN, FO2_GUESS_MAX] (mantle
-    # reducing to highly oxidized); the wider hard box gives trust-constr room
-    # to explore on poor cold starts without escaping to non-physical territory.
-    # Unknown vector: [pH2O, pCO2, pN2, pS2, fO2_shift, p_noble...]. Pressures
-    # live at indices 0-3 and 5..5+len(active); fO2_shift sits at index 4 with
-    # its own wider log10 bounds.
+    # Bounds of [pH2O, pCO2, pN2, pS2, fO2_shift, p_noble...]: pressures in bar as in
+    # equilibrium_atmosphere, fO2_shift (index 4) in log10 units and wider than its draws.
     noble_pressure_idx = list(range(5, 5 + len(active)))
     lb = [0.0, 0.0, 0.0, 0.0, FO2_HARD_MIN] + [0.0] * len(active)
     ub = [P_CEILING_BAR] * 4 + [_fO2_shift_ceiling(ddict)] + [P_CEILING_BAR] * len(active)

@@ -25,11 +25,13 @@ import pytest
 # hypothesis`` at module top.
 pytest.importorskip('hypothesis')
 
-from hypothesis import example, given, settings  # noqa: E402
+from hypothesis import assume, example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 from calliope import chemistry  # noqa: E402
+from calliope import solve as calsolve  # noqa: E402
 from calliope.chemistry import ModifiedKeq  # noqa: E402
+from calliope.constants import volatile_species  # noqa: E402
 from calliope.oxygen_fugacity import OxygenFugacity  # noqa: E402
 from calliope.solubility import SolubilityN2, SolubilityS2  # noqa: E402
 
@@ -253,3 +255,65 @@ def test_janaf_fit_range_warning_only_below_700K(T):
             getattr(ModifiedKeq(name), name)(T)
         assert warn.call_count == (1 if T < 700.0 else 0), f'{name} at T={T}'
         assert (name in warned) == (T < 700.0)
+
+
+# ===========================================================================
+# Cold start: chosen pressures come back from their budgets
+# ===========================================================================
+
+
+_PRIMARIES = ('H2O', 'CO2', 'N2', 'S2', 'He', 'Ar')
+_CHOSEN_STATE = dict(
+    log10_p=st.lists(st.floats(-14.0, 4.5), min_size=6, max_size=6),
+    dIW=st.floats(-6.0, 8.0),
+    T=st.floats(1200.0, 4000.0),
+    phi=st.sampled_from([0.0, 1e-3, 0.3, 1.0]),
+)
+
+
+def _chosen_state(log10_p, dIW, T, phi):
+    """Pressures [bar], coupler options and the element budgets [kg] that belong to them.
+
+    Budgets below 1e6 kg, which the 10 kg floor of the acceptance test does not resolve, and
+    above 1e25 kg, more than the planet, are left out.
+    """
+    pin = dict(zip(_PRIMARIES, (10.0**v for v in log10_p)))
+    d = {s + '_included': 1 for s in (*volatile_species, 'He', 'Ar')}
+    d.update(M_mantle=4e24, gravity=9.8, radius=6.4e6, T_magma=T, Phi_global=phi)
+    d.update(fO2_shift_IW=dIW)
+    gas, melt = calsolve.atmosphere_mass(pin, d), calsolve.dissolved_mass(pin, d)
+    target = {e: gas[e] + melt[e] for e in ('H', 'C', 'N', 'S', 'O', 'He', 'Ar')}
+    assume(min(target.values()) > 1e6 and max(target.values()) < 1e25)
+    return pin, d, target
+
+
+@pytest.mark.physics_invariant
+@given(**_CHOSEN_STATE)
+@settings(deadline=None, max_examples=300)
+def test_buffered_cold_start_returns_the_chosen_pressures(log10_p, dIW, T, phi):
+    """Pressures over 18 decades come back in 1 attempt from the budgets they give."""
+    pin, d, target = _chosen_state(log10_p, dIW, T, phi)
+    kw = dict(rtol=1e-7, atol=0.0, xtol=1e-10, nguess=1, print_result=False, opt_solver=False)
+    out = calsolve.equilibrium_atmosphere(target, d, **kw)
+    assert out['fallback'] is False
+    for s, p in pin.items():
+        assert out[s + '_bar'] == pytest.approx(p, rel=1e-3), s
+
+
+@pytest.mark.physics_invariant
+@given(**_CHOSEN_STATE, hint=st.floats(-12.0, 12.0))
+@settings(deadline=None, max_examples=100)
+def test_o_budget_cold_start_returns_the_chosen_offset(log10_p, dIW, T, phi, hint):
+    """The O budget of a chosen state gives its offset back, to what the budgets determine.
+
+    The search starts at any hint. ``fO2_shift_uncertainty`` is the offset range that the
+    acceptance tolerance leaves open; it is large where nearly all O sits in H2O and CO2.
+    """
+    pin, d, target = _chosen_state(log10_p, dIW, T, phi)
+    kw = dict(rtol=1e-6, atol=0.0, xtol=1e-10, nguess=1, print_result=False, opt_solver=False)
+    out = calsolve.equilibrium_atmosphere_authoritative_O(
+        target, d, fO2_hint=hint, random_seed=0, **kw
+    )
+    for e, budget in target.items():
+        assert abs(out[e + '_res']) <= max(1e-6 * budget, calsolve.TRUNC_MASS), e
+    assert abs(out['fO2_shift_derived'] - dIW) <= 2.0 * out['fO2_shift_uncertainty'] + 1e-6

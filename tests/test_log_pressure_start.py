@@ -6,7 +6,8 @@ and starts ``fsolve`` from that root. Contract clauses checked here:
 - one attempt is enough where the primaries span up to 52 decades: reduced planets at IW-6,
   planets with 40,000 ppmw H, hot planets that lost N and most C, and gas of free O2 whose
   offset lies above IW+12;
-- pressures chosen first and turned into budgets come back from the budgets alone;
+- pressures chosen first and turned into budgets come back from the budgets alone (over the
+  whole input space in test_invariants_hypothesis.py);
 - an absent element keeps its primary at zero; the caller's random draws stay untouched;
 - a start that fsolve cannot improve is judged as a root; a state without a root gives None.
 
@@ -21,8 +22,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from hypothesis import HealthCheck, assume, given, settings
-from hypothesis import strategies as st
 
 from calliope import solve as calsolve
 from calliope.constants import noble_gases, volatile_species
@@ -63,6 +62,7 @@ def test_buffered_cold_start_needs_one_attempt(name):
     state = STATES['buffered'][name]
     out = equilibrium_atmosphere(state['target'], _options(**state['opts']), **KW)
     assert out['fallback'] is False
+    assert max(abs(out[e + '_res']) / m for e, m in state['target'].items()) <= 1e-4
     _assert_root(out, state)
 
 
@@ -80,38 +80,8 @@ def test_o_budget_cold_start_needs_one_attempt(name, hint):
         state['target'], _options(**state['opts']), fO2_hint=hint, random_seed=0, **KW
     )
     _assert_root(out, state)
+    assert abs(out['O_res']) <= 1e-4 * state['target']['O']
     assert out['fO2_shift_derived'] == pytest.approx(state['fO2_shift'], abs=2e-3)
-
-
-@pytest.mark.physics_invariant
-@settings(
-    max_examples=60,
-    deadline=None,
-    suppress_health_check=[HealthCheck.too_slow],
-    derandomize=True,
-)
-@given(
-    log10_p=st.lists(st.floats(-14.0, 4.5), min_size=6, max_size=6),
-    dIW=st.floats(-6.0, 8.0),
-    T=st.floats(1200.0, 4000.0),
-    phi=st.sampled_from([0.0, 1e-3, 0.3, 1.0]),
-)
-def test_budgets_of_chosen_pressures_give_the_pressures_back(log10_p, dIW, T, phi):
-    """Pressures over 18 decades, turned into budgets, come back from a cold start.
-
-    The answer is known by construction and the start does not see it. Budgets below 1e6 kg
-    are left out: the 10 kg floor of the acceptance test does not resolve them.
-    """
-    noble = ('He', 'Ar')
-    pin = dict(zip(PRIMARIES + noble, 10.0 ** np.array(log10_p)))
-    d = _options(noble, M_mantle=4e24, gravity=9.8, radius=6.4e6, T_magma=T, Phi_global=phi)
-    d.update(fO2_shift_IW=dIW, fO2_model='sastre27')
-    gas, melt = calsolve.atmosphere_mass(pin, d), calsolve.dissolved_mass(pin, d)
-    target = {e: gas[e] + melt[e] for e in ('H', 'C', 'N', 'S', *noble)}
-    assume(min(target.values()) > 1e6 and max(gas.values()) < 1e25)
-    out = equilibrium_atmosphere(target, d, **{**KW, 'rtol': 1e-7, 'atol': 0.0, 'xtol': 1e-10})
-    for s, p in pin.items():
-        assert out[s + '_bar'] == pytest.approx(p, rel=1e-3), s
 
 
 @pytest.mark.physics_invariant
@@ -190,6 +160,7 @@ def test_start_is_the_root_when_fsolve_stops_early(monkeypatch):
     monkeypatch.setattr(calsolve.opt, 'fsolve', stopped)
     out = equilibrium_atmosphere(target, d, **KW)
     assert len(calls) == 1
+    np.testing.assert_allclose(calls[0][:4], [out[s + '_bar'] for s in PRIMARIES])
     _assert_root(out, STATES['buffered']['c04'], rel=1e-6)
 
 
