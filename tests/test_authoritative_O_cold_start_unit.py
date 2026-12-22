@@ -251,7 +251,7 @@ def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
         calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
     assert calls == [2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
     _mock_buffered(monkeypatch, lambda f: np.log(9.0 / O_TARGET) + f + 12.0)  # 9 kg at IW-12
-    x = calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
+    x = _search_or_fail({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(-12.0, abs=1e-12)
 
 
