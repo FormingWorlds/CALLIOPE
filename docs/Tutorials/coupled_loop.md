@@ -14,7 +14,7 @@ You should already have completed the [First run](firstrun.md) tutorial. Familia
 
 ## What "warm start" means in CALLIOPE
 
-CALLIOPE's `equilibrium_atmosphere` solves a 4-by-4 nonlinear mass-balance system in the partial pressures $(p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2})$. Without an initial guess, it draws Monte-Carlo log-uniform restarts (up to `nguess`, default 7500) until fsolve converges to a basin that satisfies mass balance. With a `p_guess` dictionary close to the solution, fsolve typically converges on the first attempt and the call completes in a few milliseconds rather than tens to hundreds.
+CALLIOPE's `equilibrium_atmosphere` solves a 4-by-4 nonlinear mass-balance system in the partial pressures $(p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2})$. Without an initial guess, it first solves the balances for the [logarithm of the pressures](../Explanations/mass_balance.md#start-in-ln-p) and starts `fsolve` from that result. With a `p_guess` dictionary close to the solution, that stage is not needed, and `fsolve` typically converges on the first attempt.
 
 In a time-stepping loop where the chemistry changes slowly (i.e. each step is a small perturbation of the previous), the previous step's converged partial pressures are an excellent guess for the next. This is the warm-start pattern.
 
@@ -73,13 +73,13 @@ print(f'cold-start step: {wall[0]*1e3:6.1f} ms')
 print(f'warm-step median: {np.median(wall[1:])*1e3:6.1f} ms')
 ```
 
-You should see the warm steps run several times faster than the cold start. The exact ratio depends on how lucky the cold-start Monte-Carlo draw is on the first call: when the draw is lucky the cold call already converges quickly and the warm steps are only a few-fold faster (~3x in the cached run on this page); when the cold draw needs many restarts the warm-step speed-up can be an order of magnitude or more.
+You should see the warm steps run about twice as fast as the cold start: about 1.3 ms against 2.5 ms on an Apple M-series core. With an O budget the difference is larger, because the cold start of that solve [searches for $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve) with several buffered solves.
 
 !!! note "Which keys to thread forward"
     The four primary partial pressures are `H2O`, `CO2`, `N2`, `S2`. CALLIOPE's solver uses these four as its unknowns; the other six species (`H2`, `CO`, `CH4`, `NH3`, `SO2`, `H2S`) are derived from the primaries via the equilibrium reactions, so they should *not* appear in `p_guess`. Passing them anyway is harmless (they will be ignored), but missing one of the four primaries raises `ValueError`.
 
 !!! warning "When to invalidate the warm start"
-    If a step changes the chemistry by a large factor (e.g. an instantaneous escape event that removes 90% of the H budget), the previous-step guess is no longer close to the new basin. In that case the warm start can actually hurt: fsolve dives into a poor local minimum instead of restarting cleanly. Set `p_guess = None` whenever the inventory or boundary conditions change discontinuously, then let the next call cold-start.
+    If a step changes the chemistry by a large factor (e.g. an instantaneous escape event that removes 90% of the H budget), the previous-step guess is no longer close to the new basin. The first attempt can then fail, and CALLIOPE does a cold start in the second one. To save the failed attempt, set `p_guess = None` whenever the inventory or boundary conditions change discontinuously, then let the next call cold-start.
 
 ## Step 3: crystallisation at fixed temperature
 

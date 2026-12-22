@@ -45,7 +45,7 @@ Four axes contribute to cross-backend $\Delta\mathrm{IW}$ disagreement. Two can 
 | H$_2$, CO, CH$_4$ solubility | identically zero (Bower et al. (2022)[^cite-bower2022] §2.2.3) | Hirschmann et al. (2012)[^cite-hirschmann2012], Yoshioka et al. (2019)[^cite-yoshioka2019], Ardia et al. (2013)[^cite-ardia2013] | Optionally (set keys to `none`) |
 | Gas-phase EOS | ideal | ideal by default; real-gas selectable | Yes (with EOS off) |
 | Equilibrium constants | JANAF + Schaefer-Fegley fits | atmodeller thermodata | No |
-| Solver | scipy `fsolve` + `trust-constr` with Monte-Carlo restart | JAX gradient-based with multistart | Different by construction; affects convergence behaviour, not converged answer |
+| Solver | scipy `fsolve` + `trust-constr` from a start in $\ln p$ | JAX gradient-based with multistart | Different by construction; affects convergence behaviour, not converged answer |
 
 ## Buffer convention as a cross-backend systematic
 

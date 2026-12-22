@@ -64,34 +64,60 @@ where $M_\mathrm{mantle}$ is the (molten + solid) silicate mantle mass and $\Phi
 
 Like for atmospheric mass, the per-species dissolved masses are aggregated into per-element atomic masses. Note the asymmetry with the atmospheric path: CALLIOPE only includes a subset of species in the dissolved-mass tally (H$_2$O, CO$_2$, CO, CH$_4$, N$_2$, S$_2$); the remaining species (H$_2$, NH$_3$, SO$_2$, H$_2$S, O$_2$) are assumed to have negligible solubility, consistent with Bower et al. (2022)[^cite-bower2022] §2.2.3.
 
-## Solver: hybrid Powell + trust-region with Monte-Carlo restart
+## Solver { #solver }
 
-`equilibrium_atmosphere()` wraps the residual evaluation in a robust outer loop:
+**How does CALLIOPE find the pressures that hold the budgets?** It first solves the balances for the logarithm of the pressures. That gives a start very close to the root. A second solve in bar and kg then confirms the root, and CALLIOPE checks every element before it returns the result.
 
-1. **Initial guess**: either the user-supplied `p_guess` (if non-`None`), or a Monte-Carlo draw via `get_initial_pressures()` that samples each primary partial pressure log-uniformly in $[10^{-12}, 10^5]$ bar.
-2. **Inner solve**: alternates between
-    - `scipy.optimize.fsolve` (default), which uses the MINPACK Powell hybrid algorithm and is the fastest path when the initial guess is in the right basin;
-    - `scipy.optimize.minimize` with `method='trust-constr'` and bounds $[0, 10^7]$ bar, which is more robust to bad guesses but slower;
-    - the alternation runs only with `opt_solver=True`. PROTEUS sets `opt_solver=False` and stays on `fsolve`.
-3. **Acceptance test**: even if the solver flags `success`, CALLIOPE re-evaluates the residual. A state is accepted only if every element closes to its own tolerance, $|r_e| \le \max(r_\text{tol} \cdot m_e^\mathrm{target}, 10\,\mathrm{kg})$, as in the authoritative-O path. This catches the "false convergence" failure mode where `fsolve` lands on a stationary point of the residual norm rather than a true zero. A looser scalar mass test, $\max_e |r_e| \le r_\text{tol} \cdot \max_e m_e^\mathrm{target} + a_\text{tol} + 10$ kg over the CHNOS elements (with each noble gas held to its own tolerance), decides which refused states may still return through the fallback of step 6. The scalar test alone does not bound a budget far below the largest one: for H $10^{12}$ kg, C $5 \times 10^{19}$ kg, no N and S $10^{18}$ kg it allows an H residual up to $5 \times 10^{14}$ kg, 500 times the H budget.
-4. **Sign check**: `fsolve` has no bounds, so a root can carry a negative primary partial pressure. The species are derived from the primaries before any of them is clipped, so a negative $p_\mathrm{H_2O}$ gives a negative $p_\mathrm{H_2}$ that still forms CH$_4$ and H$_2$S (both use $p_\mathrm{H_2}^2$), and NH$_3$ when $p_\mathrm{N_2}$ is negative too. A negative $p_\mathrm{CO_2}$, $p_\mathrm{N_2}$ or $p_\mathrm{S_2}$ alone forms nothing; this is the usual case for an element with no inventory. CALLIOPE clips the primaries of such a root at zero, re-evaluates the residual and judges the clipped state by the rules of step 3: it is accepted if every element closes, refused if not, and dropped (not even a fallback) if it fails the scalar mass test. It then reports the clipped state. An inert negative primary moves no mass and changes nothing; dropping the CH$_4$ and H$_2$S of a negative $p_\mathrm{H_2O}$ removes their H, C and S, which the per-element test sees even when the scalar test would not. For H $10^{15}$ kg, C $5 \times 10^{19}$ kg, N $10^{17}$ kg and S $10^{18}$ kg at IW+2 and 1500 K, cold starts reach roots that lose the H, either once clipped or already before, and the solve goes on to a root that keeps it. For a budget far below the others the restarts may not reach the root that keeps it, for example H $10^{12}$ kg with C $5 \times 10^{19}$ kg, no N and S $10^{18}$ kg at the library tolerances (that root has $p_\mathrm{H_2O} = 1.79 \times 10^{-17}$ bar), or S $10^{14}$ kg with H $10^{20}$ kg, C $5 \times 10^{19}$ kg and no N at $r_\text{tol} = 10^{-4}$ ($p_\mathrm{S_2} = 2.507 \times 10^{-17}$ bar); both return through the fallback of step 6 and report the budget as lost.
-5. **Restart on rejection**: if the inner solver, the acceptance test or a check of step 4 fails, draw a new Monte-Carlo guess and try again, up to `nguess` times.
-6. **Hard failure**: if `nguess` restarts all fail, raise `RuntimeError`. The PROTEUS wrapper catches this and writes a status code 27 ("outgassing failure") into the run's status file. When an attempt was refused only because an element misses its own tolerance, and its state (clipped, for the sign check) still passes the scalar mass test of step 3, CALLIOPE keeps it as a fallback. Of several such states it keeps the best: the one with fewer elements over tolerance, then the one with the smaller largest ratio of residual to tolerance. Once a fallback exists, the solve makes at most `FALLBACK_ATTEMPTS` (100) more attempts. It then re-solves the fallback for its positive primaries with the zero ones held at zero, and keeps the result if it stays non-negative, passes the scalar mass test and misses fewer elements (or the same ones by less). A clipped negative-pH2O root misses the S of the H2S it no longer forms; for H $10^{12}$ kg as in step 4 the re-solve brings S from $1.59 \times 10^{13}$ kg, above its $10^{13}$ kg tolerance, to about $10^3$ kg, and leaves H as the only element lost. If that state closes every element, the solve returns it as an accepted root, with `fallback` False and no warning. Otherwise it returns the state, sets `fallback` to `True` in the returned dictionary and logs a warning that lists each element whose residual is above its tolerance, with that residual, the tolerance and the budget. The warning is given on every such call, so each step of a coupled run that falls back is visible. A fallback can also return a trace budget that is not emptied: for S $10^{15}$ kg with H $10^{20}$ kg and C and N $10^{17}$ kg in a fully molten mantle at 2500 K, IW+0 and the library tolerances, the restarts reach no root that closes S; the returned state misses the S tolerance by an amount that depends on the restart sequence, and the warning names S alone. The limit keeps an unreachable budget from costing every restart: for S $10^{14}$ kg as in step 4 with `nguess = 1000` and `opt_solver=False`, a solve returns after about 100 attempts rather than 1000. It can also return a fallback for a budget that a later attempt would have closed: for H $10^{15}$ kg as in step 4 at the same settings ($a_\text{tol} = 10^{16}$ kg), most seeds meet a fallback before the root, and of seeds 0 to 29 the root came more than 100 attempts after the first fallback for 3 of 26 on the Hirschmann buffer and 4 of 22 on O'Neill. Those solves return the fallback with its warning: all their primaries are positive, so the polish leaves them as they are.
+### The start in ln(p) { #start-in-ln-p }
 
-## Why the Monte-Carlo restart is necessary
+A **cold start** is a call without `p_guess`. The unknowns of its first stage are $y_i = \ln p_i$ [$p_i$ in bar], and the equations are
 
-The residual function $\mathbf{r}(\mathbf{p})$ has multiple physically valid roots when the elemental inventory is small enough that some species can be driven to numerical zero, and multiple physically *invalid* roots that come from the implicit positivity constraints not being explicitly enforced inside `fsolve`. The Powell hybrid algorithm has no notion of physical bounds and can happily walk off into negative-pressure territory if the initial guess is too far from the basin.
+$$
+\ln \frac{M_e(\mathbf{p})}{m_e^\mathrm{target}} = 0,
+$$
 
-The Monte-Carlo restart and the sign check handle both pathologies. Sweeping log-uniformly over 17 orders of magnitude, the solver lands in the basin of the *physically* correct root from a starting point close enough that `fsolve` converges before any negative excursion occurs. Some invalid roots still close the mass balance through CH$_4$ and H$_2$S, and the sign check rejects them: for a low-H, C-rich inventory (H $10^{19}$ kg, C $5 \times 10^{19}$ kg, N $10^{17}$ kg, S $10^{18}$ kg) at IW+2 and 1500 K, 20 of 100 cold starts (seeds 0 to 99, $x_\text{tol} = 10^{-6}$, $r_\text{tol} = 10^{-4}$, $a_\text{tol} = 10^{16}$ kg) land on a root with a negative $p_\mathrm{H_2O}$ and a surface pressure of 18.58 bar instead of 24.82 bar with these settings. With a good warm start (PROTEUS pattern), the first attempt succeeds in 99%+ of cases; without one, $\sim 10$-50 restarts are typical.
+one for each element $e$ with a budget, with $M_e$ [kg] the mass of the element in gas, melt and metal. These equations have the same root as the balances in kg, because the logarithm is zero only where the 2 masses are equal.
+
+The logarithm is needed because the pressures of one root can differ by many powers of 10. A planet with a molten mantle of 9 Earth masses at 2173 K and IW-6, for example, can hold $2.8 \times 10^{-14}$ bar of N$_2$ in a gas of $2.3 \times 10^5$ bar. In bar and kg, the largest budget hides the error of the others, and a step that suits one pressure is far too large for another. In $\ln p$ a step is a factor, and each element has the same weight.
+
+`_log_pressure_start` does this stage:
+
+- It draws each pressure log-uniformly between $10^{-12}$ and $10^5$ bar and solves with the MINPACK routine `hybr`.
+- If a draw does not close every element to a relative $10^{-8}$, it takes the next draw, up to 20 draws.
+- The draws come from a generator of their own with a fixed seed. The start therefore depends only on the inputs.
+- The pressure of an element without a budget stays at zero.
+
+**Where this is checked.** [Chosen pressures from their budgets](../Validation/solve.md#chosen-pressures-from-their-budgets).
+
+### The solve and its checks
+
+`equilibrium_atmosphere()` then runs this loop:
+
+1. **Start**: the `p_guess` of the caller, or else the start in $\ln p$.
+2. **Inner solve**: `scipy.optimize.fsolve`, the MINPACK Powell hybrid method in bar and kg. With `opt_solver=True` the attempts alternate with `scipy.optimize.minimize` (`method='trust-constr'`, bounds $[0, 10^7]$ bar), which is slower. PROTEUS sets `opt_solver=False`. If the inner solve does not improve the start in $\ln p$, the start itself goes to the checks.
+3. **Acceptance test**: even if the solver flags `success`, CALLIOPE re-evaluates the residual. A state is accepted only if every element closes to its own tolerance, $|r_e| \le \max(r_\text{tol} \cdot m_e^\mathrm{target}, 10\,\mathrm{kg})$, as in the authoritative-O path. This catches the "false convergence" failure mode where `fsolve` lands on a stationary point of the residual norm rather than a true zero. A looser scalar mass test, $\max_e |r_e| \le r_\text{tol} \cdot \max_e m_e^\mathrm{target} + a_\text{tol} + 10$ kg over the CHNOS elements (with each noble gas held to its own tolerance), decides which refused states may still return [as a fallback](#no-root-and-fallback). The scalar test alone does not bound a budget far below the largest one: for H $10^{12}$ kg, C $5 \times 10^{19}$ kg, no N and S $10^{18}$ kg it allows an H residual up to $5 \times 10^{14}$ kg, 500 times the H budget.
+4. **Sign check**: `fsolve` has no bounds, so a root can carry a negative pressure. A negative $p_\mathrm{H_2O}$ gives a negative $p_\mathrm{H_2}$ that still forms CH$_4$ and H$_2$S (both use $p_\mathrm{H_2}^2$). CALLIOPE sets the negative pressures to zero, computes the residual again and judges that state by step 3. A negative pressure that holds no mass changes nothing; one that carries mass makes the state fail.
+5. **Next attempt**: after a failed `p_guess`, the second attempt uses the start in $\ln p$. Every later attempt starts from random pressures, log-uniform over $[10^{-12}, 10^5]$ bar, up to `nguess` attempts.
+
+### No root, and the fallback { #no-root-and-fallback }
+
+If all attempts fail, the solve raises `RuntimeError`, or it returns a **fallback**: a state that passes the scalar test of step 3 but misses the tolerance of an element.
+
+- CALLIOPE keeps the best such state: the one with fewer elements over tolerance, then the one with the smaller largest ratio of residual to tolerance.
+- After the first fallback the solve makes at most `FALLBACK_ATTEMPTS` (100) more attempts.
+- It then solves the fallback once more for its positive pressures, with the zero ones held at zero. If every element now closes, the result is an accepted root with `fallback` False.
+- Otherwise `fallback` is True in the returned dictionary. A warning names each element over its tolerance, with the residual, the tolerance and the budget. The warning comes on every such call.
+
+A fallback is normal where no root exists. The S$_2$ solubility law gives no dissolved S below $10^{-20}$ bar of S$_2$, so a reduced melt cannot hold a very small S budget. Example: $10^{15}$ kg of S with $10^{20}$ kg of H, $5 \times 10^{19}$ kg of C and $10^{17}$ kg of N in an Earth-mass planet with a molten mantle at 1500 K and IW-4. The solve returns the other elements closed, no S, and a warning that names S.
 
 !!! note "On the iteration caps"
-    The 1500-iteration `nsolve` cap and the 7500-restart `nguess` cap in the library defaults are both deliberately loose: they bound the wall-time at $\sim$10 seconds per call for most inventories (a conservative ceiling; a trace H budget far below the mass bound can take minutes, see step 4) without cutting off pathological cases that genuinely need more attempts. The PROTEUS wrapper tightens both ($n_\text{solve} = 3000$, $n_\text{guess} = 1000$) because the warm-start strategy makes the long tails irrelevant in normal operation. If you see the wrapper hit `nguess = 1000`, the upstream physics is broken, not the solver.
+    `nsolve` (1500) limits the calls of one inner solve and `nguess` (7500) the attempts. PROTEUS passes 3000 and 1000. A state with a root needs 1 attempt from the start in $\ln p$ in all states of the tests. If a call reaches `nguess`, check first whether the budgets can be held at all.
 
 ## Convergence diagnostics
 
 The `result` dictionary returned by `equilibrium_atmosphere()` includes `H_res`, `C_res`, `N_res`, `S_res` (residuals in kg). Their absolute values bound how well the elemental conservation was satisfied; their relative values $|r_e| / m_e^\mathrm{target}$ should be $\lesssim 10^{-5}$ for an `rtol = 1e-5` solve.
 
-`solve.equilibrium_atmosphere` also logs the chosen restart count `count` at DEBUG level. If `count > 100` consistently across iterations, the warm-start is failing or the basin is genuinely degenerate; switch on `print_result=True` and re-run the failing case in isolation to inspect the convergence trajectory.
+`solve.equilibrium_atmosphere` also logs the chosen restart count `count` at DEBUG level. If `count` is above 2, neither the guess nor the start in $\ln p$ gave a root; switch on `print_result=True` and re-run the failing case in isolation to inspect the convergence trajectory.
 
 ## See also
 

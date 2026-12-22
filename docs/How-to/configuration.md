@@ -118,7 +118,7 @@ Optional keyword arguments to `equilibrium_atmosphere()`:
 | `atol` | `1e10` | Absolute mass-balance tolerance, kg. The default is loose; PROTEUS uses `mass_thresh` ($10^{16}$ kg) instead. |
 | `xtol` | `1e-8` | Relative tolerance on partial-pressure updates passed to `fsolve`. |
 | `nsolve` | `1500` | Maximum iterations per `fsolve` / `trust-constr` invocation. |
-| `nguess` | `7500` | Maximum number of Monte-Carlo restarts before giving up. |
+| `nguess` | `7500` | Maximum number of attempts: the start in $\ln p$, then random restarts. |
 | `p_guess` | `None` | Optional dict `{'H2O': p, 'CO2': p, 'N2': p, 'S2': p}` used as the first initial guess. PROTEUS warm-starts from the previous-iteration partial pressures via this argument. |
 | `opt_solver` | `True` | If `True`, alternate between `fsolve` and `trust-constr` on failure. If `False` (PROTEUS default), use `fsolve` only. |
 | `hide_warnings` | `True` | Suppress the `RuntimeWarning`/`UserWarning` floods from `scipy` when the solver evaluates physically nonsensical guesses. |

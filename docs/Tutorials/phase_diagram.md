@@ -48,7 +48,7 @@ In the loop below we keep the full partial-pressure vector at each grid point, n
 
 ## Step 2: warm-start along $\Delta\mathrm{IW}$ at each $T$
 
-Each call from cold takes about a second because the Monte-Carlo restart has to find a basin; with a `p_guess` from the previous call, subsequent solves complete in milliseconds. The cleanest schedule is a serpentine sweep: walk $\Delta\mathrm{IW}$ at fixed $T$, reset between rows.
+A cold call takes about 3 ms, and a call with a `p_guess` from the previous one about half of that. The cleanest schedule is a serpentine sweep: walk $\Delta\mathrm{IW}$ at fixed $T$, reset between rows.
 
 ```python
 for iT, T in enumerate(T_grid):
@@ -73,10 +73,10 @@ for iT, T in enumerate(T_grid):
         p_guess = {s: float(res[f'{s}_bar']) for s in ('H2O', 'CO2', 'N2', 'S2')}
 ```
 
-A 15 × 12 grid runs in about 30 to 60 seconds on a modern laptop. The grid resolution is a tradeoff: fewer points runs faster but smears the redox boundary; more points sharpens the boundary but adds linearly to the wall time.
+A 15 × 12 grid runs in about a second on a modern laptop. The grid resolution is a tradeoff: fewer points runs faster but smears the redox boundary; more points sharpens the boundary but adds linearly to the wall time.
 
 !!! tip "If a cell fails to converge"
-    The solver can land in a secondary basin at extreme conditions. The `except` clause above invalidates the warm start so the next call cold-starts from a fresh Monte-Carlo draw. Failed cells show up as masked (white) in the figure rather than corrupting the colour map.
+    At extreme conditions no state may hold the budgets. The `except` clause above drops the guess, so the next call does a cold start. Failed cells show up as masked (white) in the figure rather than corrupting the colour map.
 
 ## Step 3: subdivide each cell into a top-4 quartet
 

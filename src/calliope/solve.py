@@ -321,7 +321,7 @@ def _get_partial_pressures(pin, fO2_shift, ddict):
         if is_included(gas, ddict):
             p_d[gas] = pin.get(gas, 0.0)
 
-    # Silent clip: solver Monte-Carlo restarts can produce negative or
+    # Silent clip: random restarts can produce negative or
     # non-finite `pin`, which then propagates through the sqrt expressions;
     # the downstream mass tallies require non-negative, finite, real
     # pressures.
@@ -976,19 +976,19 @@ def equilibrium_atmosphere(
     p_guess : dict or None, default None
         Dictionary of initial guess for primary-species partial pressures [bar].
         Must contain the keys 'H2O', 'CO2', 'N2', 'S2', each mapping to a
-        finite real number. If None, an internal Monte-Carlo log-uniform
-        draw is used. A non-dict value raises TypeError; missing keys or
+        finite real number. If None, the solve starts in ln(p)
+        (``_log_pressure_start``). A non-dict value raises TypeError; missing keys or
         non-finite values raise ValueError.
     nsolve : int, default 1500
         Maximum number of inner-solver iterations per attempt.
     nguess : int, default 7500
-        Maximum number of Monte-Carlo restarts before giving up.
+        Maximum number of attempts: the first start, then random restarts.
     print_result : bool, default True
         If True, log final outgassed partial pressures at INFO level.
     opt_solver : bool, default True
         If True, alternate between fsolve and trust-constr on each restart.
     p_guess_max : float, default ``P_GUESS_MAX_BAR``
-        Upper bound [bar] of the Monte-Carlo cold-start pressure draw. Sets
+        Upper bound [bar] of the random pressure draws. Sets
         where the cold start samples within the fixed ``P_CEILING_BAR`` solver
         box; it does not raise the maximum pressure the solver can accept, so a
         surface pressure above the box stays out of reach. Must be finite and
@@ -1148,7 +1148,7 @@ def equilibrium_atmosphere(
     log.debug('Required tolerance: %g' % tolerance)
 
     with warnings.catch_warnings():
-        # Solver Monte-Carlo restarts produce poor guesses that trip
+        # Random restarts produce poor guesses that trip
         # RuntimeWarning / UserWarning; the bad attempts are discarded
         # so the warnings should not reach the caller.
         if hide_warnings:
@@ -1674,7 +1674,7 @@ def equilibrium_atmosphere_authoritative_O(
     fO2_hint : float, default 4.0
         Initial guess for the IW-buffer offset (log10 units). The fO2 search of a
         cold start begins at the hint clipped to [-6, +8]; a random first attempt
-        starts at the hint; the Monte-Carlo restarts redraw from Uniform(-6, +8).
+        starts at the hint; the random restarts redraw from Uniform(-6, +8).
         Typical PROTEUS values lie in [-4, +6].
     hide_warnings : bool, default True
         Hide floating point runtime warnings raised by `scipy` for poor guesses.
@@ -1706,13 +1706,13 @@ def equilibrium_atmosphere_authoritative_O(
         gets a chance from the other. The fO2 search and the attempt from
         its start use fsolve only.
     random_seed : int or None, default None
-        Seed for the Monte-Carlo restart RNG and for the draws of the fixed-fO2
-        solves of the fO2 search. ``None`` uses the global
-        ``np.random`` state (non-deterministic). An integer seed makes
+        Seed for the random restarts, those of the fixed-fO2 solves of the
+        fO2 search included; the start in ln(p) does not use it. ``None`` uses the
+        global ``np.random`` state (non-deterministic). An integer seed makes
         solver outcomes reproducible across calls, which is required
         for regression testing and for diffing two runs.
     p_guess_max : float, default ``P_GUESS_MAX_BAR``
-        Upper bound [bar] of the Monte-Carlo cold-start pressure draw. Sets
+        Upper bound [bar] of the random pressure draws. Sets
         where the cold start samples within the fixed ``P_CEILING_BAR`` solver
         box; it does not raise the maximum pressure the solver can accept, so a
         surface pressure above the box stays out of reach. Must be finite and
@@ -1772,8 +1772,8 @@ def equilibrium_atmosphere_authoritative_O(
         If ``p_guess`` fails validation (same contract as
         ``equilibrium_atmosphere``).
     RuntimeError
-        If the solver fails to converge after ``nguess`` Monte-Carlo
-        restarts. The error message includes the final pressures and
+        If the solver fails to converge in ``nguess``
+        attempts. The error message includes the final pressures and
         fO2_shift attempt for diagnosis.
 
     Notes
@@ -1902,7 +1902,7 @@ def equilibrium_atmosphere_authoritative_O(
         raise ValueError('nsolve must be >= 1, got %d.' % nsolve)
     _check_guess_ceiling(p_guess_max)
 
-    # Seeded RNG for the Monte-Carlo restart draws. random_seed=None
+    # Seeded RNG for the random restarts. random_seed=None
     # falls back to the global np.random state to preserve historical
     # non-deterministic behaviour for callers that do not opt in to
     # reproducibility.
