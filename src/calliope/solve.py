@@ -321,16 +321,8 @@ def _get_partial_pressures(pin, fO2_shift, ddict):
         if is_included(gas, ddict):
             p_d[gas] = pin.get(gas, 0.0)
 
-    # Silent clip: random restarts can produce negative or
-    # non-finite `pin`, which then propagates through the sqrt expressions;
-    # the downstream mass tallies require non-negative, finite, real
-    # pressures.
-    # `max(0.0, p_d[k])` alone is insufficient: builtin max preserves NaN
-    # whenever NaN is the second argument (NaN < 0 is False, so max
-    # returns the second arg unchanged), and Python complex numbers do
-    # not define `<` at all. The explicit checks below pin every output
-    # to a non-negative real (clipping NaN, +/-inf, and any complex
-    # intermediate produced by sqrt-of-negative paths down to 0).
+    # Clip each pressure of a poor guess to a finite, real value >= 0 for the mass tallies.
+    # max(0.0, v) alone keeps NaN and raises on a complex value (sqrt of a negative guess).
     for k in p_d.keys():
         v = p_d[k]
         if isinstance(v, complex) or not np.isfinite(v):
@@ -1902,10 +1894,7 @@ def equilibrium_atmosphere_authoritative_O(
         raise ValueError('nsolve must be >= 1, got %d.' % nsolve)
     _check_guess_ceiling(p_guess_max)
 
-    # Seeded RNG for the random restarts. random_seed=None
-    # falls back to the global np.random state to preserve historical
-    # non-deterministic behaviour for callers that do not opt in to
-    # reproducibility.
+    # Random restarts: a generator of their own with a seed, else the global np.random state.
     rng = np.random.default_rng(random_seed) if random_seed is not None else None
 
     if print_result:
