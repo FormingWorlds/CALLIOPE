@@ -100,7 +100,7 @@ class SolubilityS2(Solubility):
         # https://doi.org/10.1016/j.epsl.2021.117255
         # https://ars.els-cdn.com/content/image/1-s2.0-S0012821X21005112-mmc1.pdf
 
-        if p < 1.0e-20:
+        if p <= 0.0:
             return 0.0
 
         # calculate fO2 [bar]
