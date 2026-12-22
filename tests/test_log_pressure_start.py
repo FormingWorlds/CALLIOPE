@@ -263,8 +263,9 @@ def test_start_is_the_root_when_fsolve_claims_a_worse_point(monkeypatch, mode):
         return x, {}, 1, 'stub: converged'
 
     monkeypatch.setattr(calsolve.opt, 'fsolve', worse)
-    _assert_root(_solve(solver, state['target'], _options(**state['opts']), **KW), state)
-    assert claimed
+    out = _solve(solver, state['target'], _options(**state['opts']), **KW)
+    _assert_root(out, state)
+    assert claimed[-1][3] > 1.05 * out['S2_bar']
 
 
 def test_best_draw_above_the_stop_is_still_a_start(monkeypatch):
