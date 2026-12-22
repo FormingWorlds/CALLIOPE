@@ -108,7 +108,7 @@ If all attempts fail, the solve raises `RuntimeError`, or it returns a **fallbac
 - It then solves the fallback once more for its positive pressures, with the zero ones held at zero. If every element now closes, the result is an accepted root with `fallback` False.
 - Otherwise `fallback` is True in the returned dictionary. A warning names each element over its tolerance, with the residual, the tolerance and the budget. The warning comes on every such call.
 
-A fallback is normal where no root exists. The S$_2$ solubility law gives no dissolved S below $10^{-20}$ bar of S$_2$, so a reduced melt cannot hold a very small S budget. Example: $10^{15}$ kg of S with $10^{20}$ kg of H, $5 \times 10^{19}$ kg of C and $10^{17}$ kg of N in an Earth-mass planet with a molten mantle at 1500 K and IW-4. The solve returns the other elements closed, no S, and a warning that names S.
+A fallback is normal where no root exists. The S$_2$ solubility law gives no dissolved S below $10^{-20}$ bar of S$_2$, so a reduced melt cannot hold a very small S budget. Example: $10^{14}$ kg of S with $10^{20}$ kg of H, $5 \times 10^{19}$ kg of C and $10^{17}$ kg of N in an Earth-mass planet with a molten mantle at 1500 K and IW-4. The solve returns the other elements closed, no S, and a warning that names S.
 
 !!! note "On the iteration caps"
     `nsolve` (1500) limits the calls of one inner solve and `nguess` (7500) the attempts. PROTEUS passes 3000 and 1000. A state with a root needs 1 attempt from the start in $\ln p$ in all states of the tests. If a call reaches `nguess`, check first whether the budgets can be held at all.

@@ -292,8 +292,12 @@ def _construct_zero_target_p_guess(
     }
 
 
-def test_element_balance_across_75_case_grid():
-    """Verify species-reconstructed elemental mass conservation across all 75 grid cases."""
+def test_element_balance_across_75_case_grid(monkeypatch):
+    """Verify species-reconstructed elemental mass conservation across all 75 grid cases.
+
+    Three cases are solved again from 5 random starts each, without the start in ln(p); they
+    must give the state of the first solve.
+    """
     cases = _build_grid_cases()
     assert len(cases) == 75
     orig_fsolve = solve_mod.opt.fsolve
@@ -403,6 +407,7 @@ def test_element_balance_across_75_case_grid():
             'budget_cmb_singleimpact_T2000_IW+1',
             'authO_default_T2000',
         ):
+            monkeypatch.setattr(solve_mod, '_log_pressure_start', lambda *a, **k: None)
             fsolve_first_x0s: list[tuple[float, ...]] = []
             for seed in (0, 1, 2, 3, 4):
                 first_x0 = [None]
@@ -590,6 +595,7 @@ def test_element_balance_across_75_case_grid():
             assert len(set(fsolve_none_x0s)) == 5, (
                 f'{case_id}: duplicate initial fsolve x0 across seeds {fsolve_none_x0s}'
             )
+        monkeypatch.undo()
 
 
 def test_species_to_element_summation_and_residual_vectors():
