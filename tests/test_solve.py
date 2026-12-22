@@ -1180,7 +1180,7 @@ def test_cold_start_keeps_a_trace_budget(target, primary, pressure):
         dict(target), _earth_ddict(T=1500.0, dIW=2.0), **{**_COLD, 'nguess': 1}
     )
     assert r['fallback'] is False
-    assert r[primary + '_bar'] == pytest.approx(pressure, rel=2e-3)
+    assert r[primary + '_bar'] == pytest.approx(pressure, rel=2e-3, abs=0)
     assert r['N2_bar'] == pytest.approx(0.0, abs=1e-30)
     for e in 'HCNS':
         assert abs(r[e + '_res']) <= max(target[e] * _COLD['rtol'], solve_mod.TRUNC_MASS), e

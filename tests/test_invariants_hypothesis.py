@@ -297,7 +297,7 @@ def test_buffered_cold_start_returns_the_chosen_pressures(log10_p, dIW, T, phi):
     out = calsolve.equilibrium_atmosphere(target, d, **kw)
     assert out['fallback'] is False
     for s, p in pin.items():
-        assert out[s + '_bar'] == pytest.approx(p, rel=1e-3), s
+        assert out[s + '_bar'] == pytest.approx(p, rel=1e-3, abs=0), s
 
 
 @pytest.mark.physics_invariant

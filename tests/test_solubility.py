@@ -195,9 +195,9 @@ class TestSolubilityS2_buffer:
         """At T = 2500 K, p_S2 = 1 bar and fO2_shift = 0, O'Neill & Eggins
         (2002) sits 0.713 dex below Hirschmann (2021), so the O'Neill
         solubility is 10**(0.5 * 0.713) ~ 2.27 times the default one, and
-        equals the default evaluated at a shift lower by that offset. Below
-        the 1e-20 bar threshold the law returns zero on any buffer, and an
-        unknown buffer name is refused at construction.
+        equals the default evaluated at a shift lower by that offset. Without
+        S2 the law returns zero on any buffer, and an unknown buffer name is
+        refused at construction.
         """
         from calliope.oxygen_fugacity import OxygenFugacity
 
@@ -214,7 +214,7 @@ class TestSolubilityS2_buffer:
         assert SolubilityS2(fO2_model='hirschmann')(1.0, T, 0.0) == pytest.approx(
             default, rel=1e-14
         )
-        assert SolubilityS2(fO2_model='oneill')(1.0e-21, T, 0.0) == pytest.approx(0, abs=1e-300)
+        assert SolubilityS2(fO2_model='oneill')(0.0, T, 0.0) == 0.0
         with pytest.raises(ValueError, match='Unknown IW buffer'):
             SolubilityS2(fO2_model='typo')
 
@@ -329,21 +329,20 @@ class TestSolubilityS2_xFeO:
             wrong_ratio_multiplicative = x_FeO / 10.0
             assert abs(ratio - wrong_ratio_multiplicative) > 0.03
 
-    def test_xFeO_does_not_affect_zero_pressure_short_circuit(self):
-        """Edge case: at p_S2 < 1e-20 bar the law returns 0.0
-        identically; the x_FeO kwarg must not bypass that guard. Keeps
-        the divergence-in-log handling intact."""
-        for x_FeO in (0.0, 10.0, 50.0):
-            s = SolubilityS2(x_FeO=x_FeO)
-            assert s(1.0e-25, 2500.0, 0.0) == pytest.approx(0.0, abs=1e-30)
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('x_FeO', [0.0, 10.0, 50.0])
+    def test_dissolved_sulfur_follows_the_root_of_any_trace_pressure(self, x_FeO):
+        """The melt holds S proportional to p_S2^0.5 down to no S2 at all, with no cut-off.
 
-        # Discrimination guard: the floor branch at low p_S2 must be distinct
-        # from the main path. At p_S2 = 1.0 bar each of the three x_FeO values
-        # gives a different, nonzero result; a stub that hard-coded 0.0 would
-        # fail here.
-        for x_FeO in (0.0, 10.0, 50.0):
-            s = SolubilityS2(x_FeO=x_FeO)
-            assert s(1.0, 2500.0, 0.0) > 0.0
+        A cut-off leaves a gap of S masses that no pressure gives: a melt of 4e24 kg would
+        jump from 0 to about 2e15 kg of S at 1e-20 bar, 1500 K and IW-4.
+        """
+        law = SolubilityS2(x_FeO=x_FeO)
+        at_1_bar = law(1.0, 1500.0, -4.0)
+        for p in (1.0e-10, 1.0e-19, 1.0e-21, 1.0e-32, 1.0e-60):
+            assert law(p, 1500.0, -4.0) == pytest.approx(at_1_bar * p**0.5, rel=1e-10, abs=0)
+        assert law(0.0, 1500.0, -4.0) == 0.0
+        assert law(-1.0, 1500.0, -4.0) == 0.0  # trial point of a solver
 
     def test_xFeO_extreme_negative_evaluates_finitely(self):
         """Edge case: a physically nonsensical negative x_FeO value

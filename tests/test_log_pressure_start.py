@@ -51,11 +51,11 @@ def _solve(solver, *args, **kwargs):
 
 
 def _assert_root(out, state, rel=3e-4):
-    """Every balance closes to rtol, and each pressure above 1e-20 bar equals the stored root."""
+    """Every balance closes to rtol, and each pressure, a trace one included, equals the stored root."""
     for e, budget in state['target'].items():
         assert abs(out[e + '_res']) <= max(1e-4 * budget, 10.0), e
     for s, p in state['p'].items():
-        assert out[s + '_bar'] == pytest.approx(p, rel=rel, abs=1e-20), s
+        assert out[s + '_bar'] == pytest.approx(p, rel=rel, abs=0), s
     assert out['P_surf'] == pytest.approx(state['P_surf'], rel=rel)
 
 
@@ -149,15 +149,6 @@ def test_no_start_without_a_finite_budget(target):
     d.update(Phi_global=0.5, fO2_shift_IW=1.0)
     assert calsolve._log_pressure_start(target, d) is None
     assert calsolve._log_pressure_start({**target, 'H': 1e20}, d) is not None
-
-
-def test_no_start_for_a_state_without_a_root():
-    """S 1e14 kg in a reduced melt has no root (the S2 law gives no S below 1e-20 bar): None."""
-    target = {'H': 1e20, 'C': 5e19, 'N': 5e19, 'S': 1e14}
-    d = _options((), M_mantle=4e24, gravity=9.8, radius=6.4e6, T_magma=1500.0)
-    d.update(Phi_global=1.0, fO2_shift_IW=-4.0)
-    assert calsolve._log_pressure_start(target, d) is None
-    assert calsolve._log_pressure_start({**target, 'S': 1e18}, d) is not None
 
 
 @pytest.mark.parametrize('bad', [0.0, -1.0, np.nan, np.inf])
