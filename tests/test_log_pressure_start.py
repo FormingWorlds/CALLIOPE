@@ -265,6 +265,7 @@ def test_start_is_the_root_when_fsolve_claims_a_worse_point(monkeypatch, mode):
     monkeypatch.setattr(calsolve.opt, 'fsolve', worse)
     out = _solve(solver, state['target'], _options(**state['opts']), **KW)
     _assert_root(out, state)
+    assert claimed
     assert claimed[-1][3] > 1.05 * out['S2_bar']
 
 
