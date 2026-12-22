@@ -1,3 +1,45 @@
+# `calliope.solve`
+
+The [mass-balance page](../../Explanations/mass_balance.md) and the [authoritative-oxygen page](../../Explanations/authoritative_oxygen.md) explain what these functions compute. This page lists the steps and limits of the 2 searches that give a cold start, then the functions.
+
+## Start in ln(p) { #start-in-ln-p }
+
+`_log_pressure_start` solves $\ln(M_e(\mathbf{p}) / m_e^\mathrm{target}) = 0$ for $\ln p_i$ with the MINPACK routine `hybr`.
+
+| Item | Value | Constant |
+|---|---|---|
+| Draw of H$_2$O, CO$_2$, N$_2$ and the noble gases | log-uniform, $10^{-12}$ bar to `p_guess_max` ($10^5$ bar) | `P_GUESS_MIN_BAR`, `P_GUESS_MAX_BAR` |
+| Draw of S$_2$ | the same width in $\ln p$; its top is the pressure of S$_2$ in equilibrium with `p_guess_max` of SO$_2$ where that is lower | |
+| Generator of the draws | its own, seed 0 | `LOG_START_SEED` |
+| Largest number of draws | 20 | `LOG_START_DRAWS` |
+| Largest number of residual calls per solve | 600 | `LOG_START_MAXFEV` |
+| The search ends at a draw with every $\lvert\ln(M_e / m_e^\mathrm{target})\rvert$ below | $10^{-8}$ | `LOG_START_TOL` |
+| Without such a draw, the best one is the start if it is below | $10^{-2}$ | `LOG_START_MAX` |
+
+The top of the S$_2$ draw matters for an oxygen-rich gas, where nearly all S sits in SO$_2$: at IW+18 the pressure of SO$_2$ exceeds that of S$_2$ by 20 powers of 10.
+
+## Search of the buffer offset { #search-of-the-buffer-offset }
+
+`_warm_start_authoritative_O` finds the $\Delta\mathrm{IW}$ at which the buffered solve holds the O budget, $g = \ln(M_\mathrm{O} / M_\mathrm{O}^\mathrm{target}) = 0$. The buffered solves use `fsolve` only and at most 200 attempts each (`WARM_START_NGUESS`).
+
+A buffered solve counts as failed if it stops with a runtime, arithmetic or value error, does not close every element, holds no O, or gives a value that is not finite. A $\Delta\mathrm{IW}$ that failed once is not solved again in that search.
+
+1. **Start.** `fO2_hint`, clipped to $[-6, +8]$. While the buffered solve fails, the search takes the next nearest value of this window, 2 dex apart (`WARM_START_STEP_DEX`), on both sides of the hint.
+2. **Walk.** Steps of 2 dex inside the [range of $\Delta\mathrm{IW}$](../../Explanations/authoritative_oxygen.md#range-of-iw) until $g$ changes sign. If the buffered solve at a new point fails, the search solves at the midpoint between the last good value and the nearest failed one, and repeats this until a midpoint gives a sign change or the gap is 0.25 dex (`WARM_START_MIN_GAP_DEX`). In the second case the walk goes on 2 dex past the failed point. A root between 2 failed points is not tried.
+3. **Narrow.** The Illinois method, a secant method that keeps the root between 2 values of opposite sign. If the buffered solve at a secant point fails, the midpoint takes its place.
+
+The search ends at the first of these stops:
+
+- $|g| < 10^{-3}$ `rtol` (`WARM_START_LN_O_RTOL`): this buffered solve is the start.
+- The walk reaches an end of the range without a sign change and without a failed solve: `RuntimeError`, which names the O budget and the end of the range. The solve stops there too.
+- The walk reaches an end after a failed solve, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
+
+At each stop after the first one, a buffered solve whose O mass meets the tolerance $\max(r_\mathrm{tol}\, m_\mathrm{O}^\mathrm{target}, 10\ \mathrm{kg})$ is the start instead.
+
+Random draws take the 4 pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart.
+
+## Functions
+
 ::: calliope.solve
     options:
       inherited_members: false

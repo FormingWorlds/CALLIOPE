@@ -72,7 +72,7 @@ The [metal reservoir page](metal.md) uses the same 2 names, and the [authoritati
 
 **Why this check exists.** A solve that starts badly can fail, or return a state that has lost one element. It can also return pressures that are wrong by more than the tolerance where one pressure is far smaller than the others.
 
-**What it tests.** The test chooses 25 states at random: 4 pressures between $10^{-14}$ and $3 \times 10^4$ bar for H$_2$O, CO$_2$, N$_2$ and S$_2$, a temperature from 1200 to 4000 K, a melt fraction from 0 to 1 and $\Delta\mathrm{IW}$ from -6 to +8.
+**What it tests.** The test chooses 25 states at random: 4 pressures, log-uniform between $10^{-14}$ and $3 \times 10^4$ bar, for H$_2$O, CO$_2$, N$_2$ and S$_2$, a temperature from 1200 to 4000 K, a melt fraction from 0 to 1 and $\Delta\mathrm{IW}$ from -6 to +8.
 It computes the budgets of H, C, N and S that belong to these pressures.
 The buffered solve gets the budgets alone, with no `p_guess` and 1 attempt.
 It must return the chosen pressures.
@@ -87,7 +87,7 @@ It must return the chosen pressures.
 **How to read the plot.** Both axes are logarithmic and in bar. Each mark is one pressure of one state: the chosen value on the x-axis and the value from the solve on the y-axis. The test asserts all marks. A pass means that every mark lies on the dotted 1:1 line. The tolerance of 0.1 % is too small to see.
 
 ??? info "Test details"
-    - Reference: manufactured solution, the pressures chosen before the budgets.
+    - Reference: manufactured solution, the pressures chosen before the budgets. States with a budget below $10^6$ kg or above $10^{25}$ kg are left out and drawn again.
     - Tolerance: relative 1e-3 on each of the 100 pressures; `rtol = 1e-7`, `nguess = 1`.
     - Test id: `tests/test_log_pressure_start.py::test_cold_start_returns_the_chosen_states`
     - Command: `pytest tests/test_log_pressure_start.py -k chosen_states`
@@ -100,20 +100,34 @@ It must return the chosen pressures.
 The gas is then almost pure O$_2$.
 Its pressure must equal that of the gas column, and $\Delta\mathrm{IW}$ must equal $\log_{10}$ of this pressure over the $f_{\mathrm{O}_2}$ of the buffer.
 
-**How we know the right answer.** The pressure at the base of a thin gas column is its weight per area: $p = M g / (4 \pi R^2)$, with the gas mass $M$ [kg], the gravity $g$ [m s$^{-2}$] and the radius $R$ [m]. This gives 19 bar here.
+**How we know the right answer.** The pressure at the base of a thin gas column is its weight per area: $p = M g / (4 \pi R^2)$, with the gas mass $M$ \[kg\], the gravity $g$ \[m s$^{-2}$\] and the radius $R$ \[m\]. With $M = 10^{20}$ kg, $g = 9.8$ m s$^{-2}$ and $R = 6400$ km this is $1.9 \times 10^6$ Pa, or 19 bar.
 
 **Why it matters.** A planet that loses its H to space and keeps its O ends in this state. PROTEUS then needs its O$_2$ pressure and its $\Delta\mathrm{IW}$ at each step.
 
 ![Delta IW of an O2 atmosphere from the solve and from the weight of the gas column, for 700 to 1400 K](../assets/validation/solve_free_oxygen.svg#only-light){ width="80%" }
 ![Delta IW of an O2 atmosphere from the solve and from the weight of the gas column, for 700 to 1400 K](../assets/validation/solve_free_oxygen_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the temperature, the y-axis is $\Delta\mathrm{IW}$. The line is the $\Delta\mathrm{IW}$ of the gas column. The marks are the 5 solves, and the test asserts them. A pass means that the marks lie on the line. The line falls because the buffer rises with temperature while the pressure stays the same.
+**How to read the plot.** The x-axis is the temperature in K, the y-axis is $\Delta\mathrm{IW}$ in dex. The line is the $\Delta\mathrm{IW}$ of the gas column. The marks are the 5 solves, and the test asserts them. A pass means that the marks lie on the line. The line falls because the buffer rises with temperature while the pressure stays the same.
 
 ??? info "Test details"
     - Reference: analytical limit, the weight of a pure O$_2$ column.
     - Tolerance: relative 1e-4 on the pressure (the molar mass of O$_2$ in `constants.py` is 3e-5 larger than that of 2 O); 1e-4 dex on $\Delta\mathrm{IW}$, which must exceed 12.
     - Test id: `tests/test_log_pressure_start.py::test_free_oxygen_gas_has_the_pressure_of_its_column`
     - Command: `pytest tests/test_log_pressure_start.py -k free_oxygen`
+
+### Free oxygen in 2 codes
+
+Do CALLIOPE and atmodeller agree on such a gas, and is its O$_2$ pressure realistic? The table compares 3 states of planets that lose H, C and N to space. CALLIOPE and atmodeller 26.12.9 get the same budgets of H, C, N, S and O, the same species and no melt.
+
+| State | $T$ \[K\] | O budget \[kg\] | $\Delta\mathrm{IW}$, both codes | $p_{\mathrm{O}_2}$ CALLIOPE \[bar\] | $p_{\mathrm{O}_2}$ atmodeller \[bar\] | O that 8 wt% FeO of the mantle can bind \[kg\] |
+|---|---|---|---|---|---|---|
+| 0.7 Earth masses, some H left | 1400 | $1.41 \times 10^{20}$ | +13.84 | 8.0900 | 8.0895 | $3.4 \times 10^{22}$ |
+| the same planet, H nearly gone | 1000 | $6.92 \times 10^{19}$ | +21.65 | 6.8461 | 6.8459 | $3.4 \times 10^{22}$ |
+| 1.26 Earth masses, H nearly gone | 700 | $1.53 \times 10^{22}$ | +35.93 | 1804.8 | 1804.8 | $4.3 \times 10^{22}$ |
+
+The 2 codes give the same gas. The last column shows what both leave out. FeO of the mantle turns into Fe$_2$O$_3$ and binds 1 O$_2$ for each 4 FeO; with 8 wt% FeO it could take up more O than the whole budget of each state. The O$_2$ pressure is therefore an upper limit for a planet whose mantle still reacts with its gas.
+
+The CI does not run this comparison. The budgets are the states `c01_free_O2_1400K`, `c01_free_O2_1000K` and `g1_a_free_O2_700K` of `tests/data/cold_start_states.json`, whose CALLIOPE results `tests/test_log_pressure_start.py` checks.
 
 ## Gas-only grid against atmodeller
 
@@ -151,7 +165,7 @@ The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Eart
 `solve.py` is a large file, so its tests are split by topic:
 
 - `tests/test_authoritative_O.py` and the files `test_authoritative_O_*.py`: the contract of the authoritative-O solve, its monotonicity and its input checks.
-- `tests/test_log_pressure_start.py`: the cold start in $\ln p$ on 8 planets with noble gases, on states of escape runs and on atmospheres of free O$_2$.
+- `tests/test_log_pressure_start.py`: the cold start in $\ln p$ on 8 planets with noble gases, on states of escape runs, on atmospheres of free O$_2$, at the pressure limit of $10^7$ bar, on budgets that cannot be solved, and on planets with more than 1 root.
 - `tests/test_equilibrium_paths.py`: the buffered solve on compositions with many species.
 - `tests/test_partial_species.py`: solves with some elements left out.
 - `tests/test_stoichiometry.py`: the stoichiometric ratios of the reactions.

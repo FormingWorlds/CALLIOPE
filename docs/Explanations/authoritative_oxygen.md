@@ -49,25 +49,17 @@ The closure mechanism is intuitive: increasing $\Delta\mathrm{IW}$ (more oxidisi
 
 ## How the solver finds the root
 
-`equilibrium_atmosphere_authoritative_O` uses the same hybrid `fsolve` + `trust-constr` outer loop as the buffered mode (see [Mass balance & solver](mass_balance.md#solver)). It differs in the acceptance test and in the first attempt of a solve.
+`equilibrium_atmosphere_authoritative_O` uses the same hybrid `fsolve` + `trust-constr` outer loop as the buffered mode (see [Mass balance & solver](mass_balance.md#solver)). It differs in the first attempt of a solve, and it has no fallback: a state that misses the tolerance of any element is refused.
 
 ### Per-element tolerance
 
-The buffered mode accepts a solution if the scalar bound
-
-$$
-\max_e |r_e| < r_\mathrm{tol} \cdot \max_e m_e^\mathrm{target} + a_\mathrm{tol} + 10\,\mathrm{kg}
-$$
-
-is satisfied. Here $r_\mathrm{tol}$ is the relative tolerance `rtol` and $a_\mathrm{tol}$ is the absolute tolerance `atol` [kg]; PROTEUS passes `outgas.solver_rtol` and `outgas.mass_thresh`. The buffered mode never sees O in its residual vector, so the four H/C/N/S targets dominate $\max_e m_e^\mathrm{target}$. In the authoritative-O mode O is now in the residual vector, and at planet scale $m_\mathrm{O}^\mathrm{target} \sim 10^{22}\,\mathrm{kg}$ can be five orders of magnitude larger than $m_\mathrm{N}^\mathrm{target} \sim 10^{17}\,\mathrm{kg}$. A tolerance scaled to the largest target would silently admit N residuals of order $10^{17}\,\mathrm{kg}$, which is the whole N budget.
-
-The authoritative-O mode replaces the scalar bound with a per-element test:
+At planet scale $m_\mathrm{O}^\mathrm{target} \sim 10^{22}\,\mathrm{kg}$ can be 5 orders of magnitude larger than $m_\mathrm{N}^\mathrm{target} \sim 10^{17}\,\mathrm{kg}$. A tolerance scaled to the largest budget would then accept N residuals of order $10^{17}\,\mathrm{kg}$, which is the whole N budget. Both modes therefore test each element against its own budget:
 
 $$
 |r_e| \le \max\left(r_\mathrm{tol} \cdot m_e^\mathrm{target}, \mathrm{TRUNC\_MASS}\right) \quad \forall e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}, \mathrm{O}\}.
 $$
 
-The floor `TRUNC_MASS` ($10\,\mathrm{kg}$, from `solve.py`) stops a target near zero from asking for a residual of exactly zero. The test does not use $a_\mathrm{tol}$, which at planet scale ($\sim 10^{16}$ kg in PROTEUS) would let a small budget such as N close only to several percent.
+Here $r_\mathrm{tol}$ is the relative tolerance `rtol`; PROTEUS passes `outgas.solver_rtol`. The floor `TRUNC_MASS` ($10\,\mathrm{kg}$, from `solve.py`) stops a target near zero from asking for a residual of exactly zero. The test does not use the absolute tolerance `atol`, which at planet scale ($\sim 10^{16}$ kg in PROTEUS) would let a small budget such as N close only to several percent.
 
 ### Why a cold start needs care
 
@@ -83,58 +75,37 @@ Its root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx
 
 ### Cold start from the buffered solve
 
-On a cold start the solver first finds a consistent state by a search on $\Delta\mathrm{IW}$ alone. Noble gases with a budget take part in the search like the other elements.
+**How does CALLIOPE find $\Delta\mathrm{IW}$ without a previous solution?** It tries values of $\Delta\mathrm{IW}$ one after the other. At each value the buffered solver finds the pressures that hold the H, C, N, S and noble-gas budgets. CALLIOPE then compares the O mass $M_\mathrm{O}(\Delta\mathrm{IW})$ of this gas and melt with the O budget, both in kg:
 
-The search uses a buffered solve: `equilibrium_atmosphere` solves the H, C, N, S and noble-gas budgets at a fixed $\Delta\mathrm{IW}$, with `fsolve` only (no `trust-constr`). The O that this solution holds in gas and melt, $M_\mathrm{O}(\Delta\mathrm{IW})$ [kg], is compared with the O budget through $g(\Delta\mathrm{IW}) = \ln(M_\mathrm{O}(\Delta\mathrm{IW}) / M_\mathrm{O}^\mathrm{target})$. A buffered solve fails when it:
+$$
+g(\Delta\mathrm{IW}) = \ln\frac{M_\mathrm{O}(\Delta\mathrm{IW})}{M_\mathrm{O}^\mathrm{target}}.
+$$
 
-- stops with a runtime, arithmetic or value error (linear algebra included);
-- does not close every element;
-- holds no O;
-- gives a non-finite value.
+A negative $g$ means that gas and melt hold too little O, a positive $g$ too much. The search has 3 parts:
 
-A $\Delta\mathrm{IW}$ that failed once is not solved again in that search.
+1. **Start** at `fO2_hint` (default $+4.0$). If the buffered solve fails there, the search tries other values on both sides of the hint, the nearest first.
+2. **Walk** in steps of 2 dex, up while $g < 0$ and down while $g > 0$, until $g$ changes sign.
+3. **Narrow** the interval between the last 2 values until $g$ is zero to a small part of `rtol`.
 
-### Parts of the search
+The pressures and $\Delta\mathrm{IW}$ of the result form one equilibrium, which random draws rarely give. They are the start of the first attempt of the solve with 5 unknowns.
 
-The search has 3 parts:
+If the walk reaches an end of the [range of $\Delta\mathrm{IW}$](#range-of-iw) without a sign change, no $\Delta\mathrm{IW}$ of the range holds the O budget. CALLIOPE then raises `RuntimeError` at once and names the end of the range and the O budget. If a buffered solve failed on the way, the search logs a warning instead, and the attempts start from random draws.
 
-1. Start at `fO2_hint` (default $+4.0$), clipped to $[-6, +8]$, the window of the random draws. While the buffered solve there fails, move the start 2 dex toward the centre, on to the far edge.
-2. Walk in moves of 2 dex inside the [range of $\Delta\mathrm{IW}$](#range-of-iw) until $g$ changes sign: up while $g < 0$, down while $g > 0$. If the buffered solve at a new point fails, solve at the midpoint between the last good $\Delta\mathrm{IW}$ and the nearest failed one. Repeat until a midpoint gives a sign change or the gap is 0.25 dex; in the second case the walk goes on 2 dex past the failed point. A root between 2 failed points is not tried.
-3. Narrow the bracket with the Illinois method. The bracket is the 2 values of $\Delta\mathrm{IW}$ where $g$ has opposite signs. Illinois is a secant method that keeps the root inside the bracket. The secant point is where the straight line through $g$ at the 2 ends crosses zero. If the buffered solve at a secant point fails, the bracket midpoint takes its place.
+With a `p_guess` the first attempt starts from the guess, and the search gives the second one if the first fails; [the how-to page](../How-to/authoritative_oxygen.md) gives the details. The [solver reference](../Reference/api/calliope.solve.md#search-of-the-buffer-offset) lists the step sizes, the stops and what counts as a failed buffered solve.
 
-The search ends at the first of these stops:
-
-- $|g| < 10^{-3}$ `rtol`: that buffered solve is the result;
-- no sign change of $g$ in the range of $\Delta\mathrm{IW}$, 40 buffered solves, a bracket $10^{-8}$ dex wide (noise in $g$ prevents the first stop), or failed solves at a secant point and its midpoint: the buffered solve of the search with the smallest $|g|$ is the result, if that $|g|$ is at most `rtol`.
-
-### From the search to the first attempt
-
-An attempt is one run of `fsolve` or `trust-constr` from one start; `nguess` is the largest number of attempts. The pressures and $\Delta\mathrm{IW}$ of the result of the search form one equilibrium, which random draws rarely give, and are the start of the first attempt. If `fsolve` does not converge from this start but the start passes the per-element test, the start is the root; to first order it lies within `fO2_shift_uncertainty` of the $\Delta\mathrm{IW}$ where $g = 0$.
-
-A call with `p_guess` skips the search on its first attempt; [the how-to page](../How-to/authoritative_oxygen.md) gives the later attempts.
-
-### Fallback to random draws
-
-The search stops, logs a warning and gives no start in these cases:
-
-- the O budget is not positive;
-- the buffered solve fails at every start of part 1;
-- the search ends at one of the other stops with $|g|$ above `rtol` at every buffered solve (for example where $g$ jumps or keeps its sign in the whole range);
-- a numerical error occurs outside a buffered solve.
-
-The attempts then start from random draws: the four pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart. After a failed attempt from the search start, every later attempt starts from such a draw.
-
-The buffered solve starts [in $\ln p$](mass_balance.md#start-in-ln-p), so the search gives the same result in each call with the same inputs.
-
-**Where this is checked.** `tests/test_authoritative_O_cold_start_unit.py` (search steps and halving) and `tests/test_authoritative_O_cold_start.py` (real solves).
+**Where this is checked.** `tests/test_authoritative_O_cold_start_unit.py` (steps of the search) and `tests/test_authoritative_O_cold_start.py` (real solves).
 
 ### Range of $\Delta\mathrm{IW}$ { #range-of-iw }
 
-The solver accepts $\Delta\mathrm{IW}$ from $-12$ to an upper limit that depends on the temperature. The upper limit is the $\Delta\mathrm{IW}$ of $10^7$ bar of O$_2$, or $+12$ where that is larger. $10^7$ bar is also the largest pressure that the solver accepts for the 4 unknown pressures.
+The solver accepts $\Delta\mathrm{IW}$ from $-12$ to the $\Delta\mathrm{IW}$ of $10^7$ bar of O$_2$. $10^7$ bar is the largest pressure that the solver accepts for any gas. The upper limit depends on the temperature: IW+9.6 at 3000 K, IW+14 at 2000 K and IW+40 at 700 K.
 
-The limit must rise as the planet cools. The $f_{\mathrm{O}_2}$ of the IW buffer falls from $10^{-7}$ bar at 2000 K to about $10^{-33}$ bar at 700 K, while the pressure of free O$_2$ follows from its mass alone. An atmosphere of 100 bar of O$_2$ therefore lies at IW+9 at 2000 K, IW+15 at 1400 K and IW+35 at 700 K. Such an atmosphere forms when a planet loses its H to space and keeps the O.
+The limit rises as the planet cools, because the $f_{\mathrm{O}_2}$ of the IW buffer falls from $10^{-7}$ bar at 2000 K to about $10^{-33}$ bar at 700 K, while the pressure of free O$_2$ follows from its mass alone. An atmosphere of 100 bar of O$_2$ therefore lies at IW+9 at 2000 K, IW+15 at 1400 K and IW+35 at 700 K.
 
-- `fsolve` ignores the limits, so CALLIOPE rejects a root outside them after the solve. It also rejects a root with a pressure above $10^7$ bar, or one whose negative pressures, set to zero, no longer pass the per-element test ([Mass balance & solver](mass_balance.md#solver), step 4).
+**What is a state at IW+15 or IW+35?** It is an atmosphere of free O$_2$, not a statement about the mantle. It forms in the model when a planet loses its H to space and keeps the O. The iron of the mantle would take up much of this O: turning FeO of the melt into Fe$_2$O$_3$ binds 1 O$_2$ for each 4 FeO. CALLIOPE has no FeO or Fe$_2$O$_3$ reservoir for the O budget, so all O that H, C and S do not bind stays in the gas as O$_2$. The pressure of O$_2$ is therefore an upper limit. [atmodeller finds the same gas](../Validation/solve.md#free-oxygen-in-2-codes) for 3 such states.
+
+What the limits do in the solve:
+
+- `fsolve` ignores the limits, so CALLIOPE refuses a root outside them after the solve ([Mass balance & solver](mass_balance.md#solver), steps 3 and 4).
 - `trust-constr` uses the limits as bounds.
 - `fO2_hint` must lie in $[-12, +12]$; another value raises `ValueError`. The search goes on from there to the upper limit.
 - The random draws of the restarts stay in $[-6, +8]$.
@@ -143,7 +114,7 @@ The limit must rise as the planet cools. The $f_{\mathrm{O}_2}$ of the IW buffer
 
 ### Reproducibility
 
-A `random_seed` argument (default `None`) seeds a `np.random.default_rng` for the random draws of the restarts. The start in $\ln p$ does not use it: it has a generator of its own. Passing an integer makes the solver deterministic across calls at fixed inputs, which is required for regression tests and for diffing two runs. The default `None` preserves the non-deterministic global-state behaviour shared with the buffered mode.
+A `random_seed` argument (default `None`) seeds a `np.random.default_rng` for the random draws of the restarts, both of the solve and of the buffered solves inside the search. The start in $\ln p$ does not use it: it has a generator with a fixed seed of its own. A solve that needs no restart therefore gives the same result in each call. With the default `None`, restarts draw from the global `np.random` state, so a solve that needs one can differ between calls within the tolerance. Pass an integer to reproduce the draws, for a regression test or to compare 2 runs.
 
 ## How well the O budget sets $\Delta\mathrm{IW}$ { #o-budget-conditioning }
 
@@ -151,7 +122,7 @@ How precisely does the O budget fix the derived $\Delta\mathrm{IW}$? As precisel
 
 ### The sensitivity of the O mass
 
-`dlnO_dlog10fO2` is the sensitivity $S$: the relative change of the O mass $M_\mathrm{O}$ [kg] per dex of $f_{\mathrm{O}_2}$, at fixed H, C, N and S budgets:
+`dlnO_dlog10fO2` is the sensitivity $S$: the relative change of the O mass $M_\mathrm{O}$ \[kg\] per dex of $f_{\mathrm{O}_2}$, at fixed H, C, N and S budgets:
 
 $$
 S = \frac{\mathrm{d} \ln M_\mathrm{O}}{\mathrm{d} \log_{10} f_{\mathrm{O}_2}}
@@ -161,7 +132,7 @@ CALLIOPE computes $S$ at the root from the derivatives of the residuals by the i
 
 ### The bound on the derived $\Delta\mathrm{IW}$
 
-Each budget $M_e$, the mass of element $e$ [kg], closes only to the relative tolerance `rtol` (default $10^{-5}$; PROTEUS passes `solver_rtol`, default $10^{-4}$), so each can move $\Delta\mathrm{IW}$:
+Each budget $M_e$, the mass of element $e$ \[kg\], closes only to the relative tolerance `rtol` (default $10^{-5}$; PROTEUS passes `solver_rtol`, default $10^{-4}$), so each can move $\Delta\mathrm{IW}$:
 
 - The O budget moves it by `rtol` $/|S|$.
 - Another budget changes the O that gas and melt hold at fixed $\Delta\mathrm{IW}$ by $\partial \ln M_\mathrm{O} / \partial \ln M_e$ per unit relative change of $M_e$, and $\Delta\mathrm{IW}$ moves to compensate.

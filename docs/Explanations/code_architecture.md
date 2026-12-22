@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 8 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 9 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 
@@ -15,6 +15,7 @@ src/calliope/
 ├── solve.py                 # speciation, mass balance, outer solver
 ├── metal.py                 # partition file reader, partition laws, named laws, metal reservoir masses
 ├── core_split.py            # core and mantle split of a bulk inventory
+├── iw_pressure.py           # pressure dependence of the IW buffer up to core pressures
 ├── structure.py             # simple core/mantle mass split
 └── data/                    # partition_coefficients_placeholder.toml, partition_laws_core.toml
 ```
@@ -79,7 +80,7 @@ Plus seven shared helpers:
 
 Plus the inner-loop residual functions `func` (four-vector for buffered) and `func_authoritative_O` (five-vector), the L2-norm objectives `obj` and `obj_authoritative_O`, and three private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) that take `fO2_shift` as a positional argument so both solver modes can share the physics path.
 
-`_log_pressure_start(...)` gives the cold start of the buffered mode: the root of the balances in $\ln p$, with a small generator of its own. Three private helpers serve only the authoritative-O mode. `_fO2_shift_ceiling(...)` gives the largest accepted $\Delta\mathrm{IW}$ at a temperature. `_warm_start_authoritative_O(...)` builds the start of a cold start from a 1-D search on $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`. `_o_budget_conditioning(...)` gives, at the root, the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$, returned as `dlnO_dlog10fO2`, and the sum over the other budgets of $|\partial \ln M_\mathrm{O} / \partial \ln M_e|$; together with `rtol`, these 2 values give `fO2_shift_uncertainty` ([How well the O budget sets $\Delta\mathrm{IW}$](authoritative_oxygen.md#o-budget-conditioning)).
+`_log_pressure_start(...)` gives the cold start of the buffered mode: the root of the balances in $\ln p$, with a small generator of its own. `_checked_state(...)` holds the rules that a root must pass in both modes: closed balances, no negative pressure and no gas above $10^7$ bar. Three private helpers serve only the authoritative-O mode. `_fO2_shift_ceiling(...)` gives the largest accepted $\Delta\mathrm{IW}$ at a temperature. `_warm_start_authoritative_O(...)` builds the start of a cold start from a 1-D search on $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`. `_o_budget_conditioning(...)` gives, at the root, the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$, returned as `dlnO_dlog10fO2`, and the sum over the other budgets of $|\partial \ln M_\mathrm{O} / \partial \ln M_e|$; together with `rtol`, these 2 values give `fO2_shift_uncertainty` ([How well the O budget sets $\Delta\mathrm{IW}$](authoritative_oxygen.md#o-budget-conditioning)).
 
 `get_partial_pressures` is *the* call that defines what species CALLIOPE knows about. To add a new species, you add an entry in `volatile_species` (constants.py), an entry in `molar_mass` (constants.py), a `ModifiedKeq` model method (chemistry.py) if it is a derived species, a `Solubility` subclass (solubility.py) if it has dissolved-melt physics, and the speciation step in `get_partial_pressures` plus the atomic-mass tally in `atmosphere_mass`. Tests need the analytical-vs-code consistency check in `tests/test_stoichiometry.py`.
 

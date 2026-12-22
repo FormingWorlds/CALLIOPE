@@ -122,7 +122,7 @@ p_guess = {
 result_new = equilibrium_atmosphere(target_new, ddict_new, p_guess=p_guess, print_result=False)
 ```
 
-This is exactly what the PROTEUS wrapper does. With a good warm start, convergence typically takes 1 to 3 `fsolve` iterations; without one, CALLIOPE first solves the balances [in $\ln p$](../Explanations/mass_balance.md#start-in-ln-p), which takes a few milliseconds.
+Add the pressure of each included noble gas; a missing key raises `ValueError`. The PROTEUS wrapper starts most calls this way ([warm-start behaviour](proteus_coupling.md#warm-start-behaviour)). With a good warm start, convergence typically takes 1 to 3 `fsolve` iterations; without one, CALLIOPE first solves the balances [in $\ln p$](../Explanations/mass_balance.md#start-in-ln-p), which takes a few milliseconds.
 
 ## Choosing solubility laws
 

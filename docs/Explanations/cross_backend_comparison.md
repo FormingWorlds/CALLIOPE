@@ -42,10 +42,10 @@ Four axes contribute to cross-backend $\Delta\mathrm{IW}$ disagreement. Two can 
 | CO$_2$ solubility | Dixon et al. (1995)[^cite-dixon1995] basalt | `CO2_basalt_dixon95` | Yes |
 | N$_2$ solubility | Dasgupta et al. (2022)[^cite-dasgupta2022] | `N2_basalt_dasgupta22` | Yes |
 | S$_2$ solubility | Gaillard et al. (2022)[^cite-gaillard2022] sulfide-only | `S2_sulfide_basalt_boulliung23` (Boulliung & Wood (2023)[^cite-boulliungwood2023], CoMP) | No |
-| H$_2$, CO, CH$_4$ solubility | identically zero (Bower et al. (2022)[^cite-bower2022] §2.2.3) | Hirschmann et al. (2012)[^cite-hirschmann2012], Yoshioka et al. (2019)[^cite-yoshioka2019], Ardia et al. (2013)[^cite-ardia2013] | Optionally (set keys to `none`) |
+| H$_2$, CO, CH$_4$ solubility | H$_2$: none (Bower et al. (2022)[^cite-bower2022] §2.2.3); [CO and CH$_4$](solubility.md): Armstrong et al. (2015)[^cite-armstrong2015], Ardia et al. (2013)[^cite-ardia2013] | Hirschmann et al. (2012)[^cite-hirschmann2012], Yoshioka et al. (2019)[^cite-yoshioka2019], Ardia et al. (2013)[^cite-ardia2013] | H$_2$: set its key to `none`; CO: no; CH$_4$: same source |
 | Gas-phase EOS | ideal | ideal by default; real-gas selectable | Yes (with EOS off) |
 | Equilibrium constants | JANAF + Schaefer-Fegley fits | atmodeller thermodata | No |
-| Solver | scipy `fsolve` + `trust-constr` from a start in $\ln p$ | JAX gradient-based with multistart | Different by construction; affects convergence behaviour, not converged answer |
+| Solver | scipy `fsolve` + `trust-constr` from a start in $\ln p$ | JAX gradient-based with multistart | Different by construction; the start decides which root is found where [more than one exists](mass_balance.md#more-than-one-root) |
 
 ## Buffer convention as a cross-backend systematic
 
@@ -132,6 +132,7 @@ The scripts are reusable for different fiducials, different inventories, or diff
 - [Coupling to PROTEUS](proteus_coupling.md): how the PROTEUS wrapper selects between backends at runtime.
 - [atmodeller documentation](https://atmodeller.readthedocs.io/): the canonical upstream reference for the second backend.
 
+[^cite-armstrong2015]: L. S. Armstrong, M. M. Hirschmann, B. D. Stanley, E. G. Falksen, S. D. Jacobsen, *[Speciation and solubility of reduced C-O-H-N volatiles in mafic melt: implications for volcanism, atmospheric evolution, and deep volatile cycles in the terrestrial planets](https://doi.org/10.1016/j.gca.2015.07.007)*, Geochimica et Cosmochimica Acta, 171, 283-302, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.171..283A/abstract).
 [^cite-boulliungwood2023]: J. Boulliung, B. J. Wood, *[Sulfur oxidation state and solubility in silicate melts](https://doi.org/10.1007/s00410-023-02033-9)*, Contributions to Mineralogy and Petrology, 178, 56, 2023. [SciX](https://scixplorer.org/abs/2023CoMP..178...56B/abstract).
 [^cite-bower2022]: D. J. Bower, K. Hakim, P. A. Sossi, P. Sanan, *[Retention of water in terrestrial magma oceans and carbon-rich early atmospheres](https://doi.org/10.3847/PSJ/ac5fb1)*, The Planetary Science Journal, 3, 93, 2022. [SciX](https://scixplorer.org/abs/2022PSJ.....3...93B/abstract).
 [^cite-dasgupta2022]: R. Dasgupta, E. Falksen, A. Pal, C. Sun, *[The fate of nitrogen during parent body partial melting and accretion of the inner Solar System bodies at reducing conditions](https://doi.org/10.1016/j.gca.2022.09.012)*, Geochimica et Cosmochimica Acta, 336, 291-307, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.336..291D/abstract).

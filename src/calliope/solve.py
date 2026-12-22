@@ -278,8 +278,9 @@ FO2_HARD_MAX = 12.0
 def _fO2_shift_ceiling(ddict):
     """Largest accepted IW offset [log10 units] at the temperature of the solve.
 
-    The offset at which the O2 pressure is ``P_CEILING_BAR``. The IW buffer falls by 25 dex from 2000 to 700 K, so an atmosphere of free O2 lies far
-    above IW+12 once it cools: 100 bar of O2 is IW+15 at 1400 K and IW+35 at 700 K.
+    The offset at which the O2 pressure is ``P_CEILING_BAR``. The IW buffer falls by 25 dex
+    from 2000 to 700 K, so an atmosphere of free O2 lies far above IW+12 once it cools:
+    100 bar of O2 is IW+15 at 1400 K and IW+35 at 700 K.
     """
     log10_iw = OxygenFugacity(_fO2_model(ddict))(ddict['T_magma'], 0.0)
     return float(np.log10(P_CEILING_BAR) - log10_iw)
@@ -998,11 +999,7 @@ def get_target_from_pressures(ddict):
     if p_tot < 1.0e-3:
         raise Exception('Initial surface pressure too low! (%.2e bar)' % p_tot)
 
-    # Per-element short-circuits: when no S-, C-, or N-bearing primary
-    # is initially present, pin the corresponding target to zero
-    # rather than dragging the dissolved-mass solubility laws through
-    # divide-by-near-zero paths (1e-20 bar threshold is well below any
-    # solver-relevant pressure).
+    # An element whose initial gases sum to less than 1e-20 bar gets no budget.
     ptot_S = pin_dict['S2']
     if is_included('SO2', ddict):
         ptot_S += pin_dict['SO2']
@@ -1118,6 +1115,14 @@ def equilibrium_atmosphere(
         returned with ``fallback`` False. ``fO2_model`` names the IW buffer of the
         solve; 'sastre27' records the name of a solve with the 1 bar buffer of
         'hirschmann'.
+
+    Raises
+    ------
+    ValueError
+        If a budget is negative, complex or not finite, or ``p_guess`` is incomplete.
+    RuntimeError
+        If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, or no attempt gives a root or a
+        fallback.
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
@@ -1768,9 +1773,9 @@ def equilibrium_atmosphere_authoritative_O(
         Initial guess for primary-species partial pressures [bar]. Keys
         must include ``'H2O'``, ``'CO2'``, ``'N2'``, ``'S2'``; the
         optional key ``'fO2_shift_IW'`` overrides ``fO2_hint`` for the
-        starting guess. Without active noble gases, if the first attempt from it
-        fails and ``nguess`` allows a second, that one starts from the fO2 search
-        (see Notes). Non-dict raises TypeError; missing
+        starting guess. The fO2 search (see Notes) gives the second attempt if the
+        first fails, and the first one if the CO2 of the guess lies above the maximum
+        of the CO2 law. Non-dict raises TypeError; missing
         required keys or non-finite values raise ValueError.
     nsolve : int, default 1500
         Maximum number of inner-solver iterations per attempt.
@@ -1852,16 +1857,15 @@ def equilibrium_atmosphere_authoritative_O(
         If ``p_guess`` fails validation (same contract as
         ``equilibrium_atmosphere``).
     RuntimeError
-        If the solver fails to converge in ``nguess``
-        attempts. The error message includes the final pressures and
-        fO2_shift attempt for diagnosis.
+        If no offset from ``FO2_HARD_MIN`` to the one of ``P_CEILING_BAR`` of O2 holds the
+        O budget, or if the solver fails to converge in ``nguess`` attempts; the message then
+        includes the final pressures and fO2_shift attempt for diagnosis.
 
     Notes
     -----
     Cold start. Without ``p_guess`` the first attempt starts from the offset at
     which the fixed-fO2 solve of the H, C, N, S and active noble-gas budgets holds
-    the O budget (``_warm_start_authoritative_O``). With ``p_guess`` the search
-    gives the second attempt if the first fails. If
+    the O budget (``_warm_start_authoritative_O``). If
     fsolve does not converge from the search start but the start itself passes
     the per-element test, the start is the root. If the search fails, the
     attempts start from random draws.

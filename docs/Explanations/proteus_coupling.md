@@ -87,7 +87,7 @@ The result is stored in `hf_row['<element>_kg_total']` for downstream code to re
 
 ```
 if hf_row['Time'] < 1 yr:
-    return None                # cold start in ln(p)
+    return None                # cold start
 else:
     p_guess = {
         'H2O': hf_row['H2O_bar'],   # previous-iteration partial pressures

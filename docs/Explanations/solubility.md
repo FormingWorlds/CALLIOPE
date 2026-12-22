@@ -27,7 +27,7 @@ This page lists the implemented laws, the experimental sources behind each, and 
 
 The choice between peridotite (default) and basalt is one of the larger uncertainties in early magma-ocean modelling. Bower et al. (2022)[^cite-bower2022] Table 1 compares all five compositions across the relevant pressure range; Nicholls et al. (2024)[^cite-nicholls2024] uses peridotite as the fiducial, consistent with CALLIOPE's default.
 
-### CO$_2$ - `SolubilityCO2(composition='basalt_dixon')`
+### CO$_2$ - `SolubilityCO2(composition='basalt_dixon')` { #co2-law }
 
 Dixon et al. (1995)[^cite-dixon1995] MORB fit, with an explicit Poynting-like temperature/pressure correction:
 
@@ -41,7 +41,9 @@ $$
 X_{\mathrm{CO_2}}^\mathrm{melt}\,[\text{ppmw}] = 10^4 \cdot \frac{4400 X_{\mathrm{CO_2}}^\mathrm{melt}}{36.6 - 44 X_{\mathrm{CO_2}}^\mathrm{melt}}.
 $$
 
-This is the only solubility law in CALLIOPE that depends on $T_\mathrm{magma}$; the others ignore the temperature term that experimental data only weakly constrains (Bower et al. (2022)[^cite-bower2022] §2.2.1 discussion).
+The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of an ideal gas in both places. The solve [warns above the maximum and can have more than 1 root there](mass_balance.md#more-than-one-root).
+
+The H$_2$O, CO and CH$_4$ laws have no temperature dependence: they ignore the temperature term that experimental data only weakly constrains (Bower et al. (2022)[^cite-bower2022] §2.2.1 discussion).
 
 ### CO - `SolubilityCO(composition='mafic_armstrong')`
 
@@ -90,7 +92,7 @@ $$
 
 where $x_\mathrm{FeO}$ is the melt FeO content in wt%, exposed as the constructor kwarg `SolubilityS2(x_FeO=...)` and defaulting to $10$ wt% (Earth-mantle reference). The $0.5\,\ln(p_\mathrm{S_2}/f_{\mathrm{O}_2})$ term ties the solubility to redox state: at fixed $p_\mathrm{S_2}$, more reducing conditions ($f_{\mathrm{O}_2}$ smaller) increase the dissolved sulfur (sulfide regime); more oxidising conditions decrease it.
 
-The implementation refuses to evaluate at $p_\mathrm{S_2} < 10^{-20}$ bar (returns 0.0) to avoid `log(0)` in the rare case where the solver bottoms out at exactly zero S inventory.
+The law holds at any pressure above zero, so the melt takes up S from the smallest trace on: a reduced melt at IW-4 and 1500 K holds $10^{14}$ kg of S under about $2 \times 10^{-23}$ bar of S$_2$. At $p_\mathrm{S_2} \le 0$ the function returns 0.
 
 ## What about the missing laws?
 
