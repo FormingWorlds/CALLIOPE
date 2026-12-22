@@ -42,6 +42,14 @@ def _options(noble=noble_gases, **opts):
     return {**{s + '_included': 1 for s in (*volatile_species, *noble)}, **opts}
 
 
+def _solve(solver, *args, **kwargs):
+    """Result of a solver call that must find a state; an exception is a test failure."""
+    try:
+        return solver(*args, **kwargs)
+    except (RuntimeError, ArithmeticError) as err:
+        pytest.fail(f'DID NOT solve: {err!r}')
+
+
 def _assert_root(out, state, rel=3e-4):
     """Every balance closes to rtol, and each pressure above 1e-20 bar equals the stored root."""
     for e, budget in state['target'].items():
@@ -60,7 +68,7 @@ def test_buffered_cold_start_needs_one_attempt(name):
     wrong state that misses S by 29 % has 1.9e4 bar for c04 (root 2.5e4 bar).
     """
     state = STATES['buffered'][name]
-    out = equilibrium_atmosphere(state['target'], _options(**state['opts']), **KW)
+    out = _solve(equilibrium_atmosphere, state['target'], _options(**state['opts']), **KW)
     assert out['fallback'] is False
     assert max(abs(out[e + '_res']) / m for e, m in state['target'].items()) <= 1e-4
     _assert_root(out, state)
@@ -76,9 +84,8 @@ def test_o_budget_cold_start_needs_one_attempt(name, hint):
     or less of its start) and 4 states of free O2 at IW+14 to IW+36.
     """
     state = STATES['o_budget'][name]
-    out = equilibrium_atmosphere_authoritative_O(
-        state['target'], _options(**state['opts']), fO2_hint=hint, random_seed=0, **KW
-    )
+    solver, target = equilibrium_atmosphere_authoritative_O, state['target']
+    out = _solve(solver, target, _options(**state['opts']), fO2_hint=hint, random_seed=0, **KW)
     _assert_root(out, state)
     assert abs(out['O_res']) <= 1e-4 * state['target']['O']
     assert out['fO2_shift_derived'] == pytest.approx(state['fO2_shift'], abs=2e-3)
@@ -98,6 +105,21 @@ def test_absent_element_keeps_its_primary_at_zero(absent):
     res = calsolve.func(list(p.values()), d, target)
     for r, (e, budget) in zip(res, target.items()):
         assert abs(r) <= 1e-7 * budget, e
+
+
+@pytest.mark.physics_invariant
+def test_start_counts_the_metal_mass():
+    """With one mass-basis D, metal acts as extra melt of mass D M_metal in every balance."""
+    target = {'H': 1e20, 'C': 5e19, 'N': 1e19, 'S': 1e18}
+    d = _options((), gravity=9.8, radius=6.4e6, T_magma=2000.0, Phi_global=1.0)
+    d.update(M_mantle=2e24, fO2_shift_IW=1.0, fO2_model='sastre27')
+    metal = {**d, 'metal_mass': 1e23, '_metal_D': dict.fromkeys(target, 30.0)}
+    p = calsolve._log_pressure_start(target, metal)
+    assert p == pytest.approx(
+        calsolve._log_pressure_start(target, {**d, 'M_mantle': 5e24}), rel=1e-6
+    )
+    bare = calsolve._log_pressure_start(target, d)
+    assert np.all(np.abs(p / bare - 1.0) > 1e-3), 'the metal moves every pressure'
 
 
 def _low_offset_state():
@@ -129,12 +151,22 @@ def test_no_start_without_a_finite_budget(target):
     assert calsolve._log_pressure_start({**target, 'H': 1e20}, d) is not None
 
 
+def test_no_start_for_a_state_without_a_root():
+    """S 1e14 kg in a reduced melt has no root (the S2 law gives no S below 1e-20 bar): None."""
+    target = {'H': 1e20, 'C': 5e19, 'N': 5e19, 'S': 1e14}
+    d = _options((), M_mantle=4e24, gravity=9.8, radius=6.4e6, T_magma=1500.0)
+    d.update(Phi_global=1.0, fO2_shift_IW=-4.0)
+    assert calsolve._log_pressure_start(target, d) is None
+    assert calsolve._log_pressure_start({**target, 'S': 1e18}, d) is not None
+
+
 @pytest.mark.parametrize('bad', [0.0, -1.0, np.nan, np.inf])
 def test_bad_guess_ceiling_is_refused(bad):
     """The bound of the draws is checked before the first draw."""
     target, d = _low_offset_state()
-    with pytest.raises(ValueError, match='p_guess_max'):
+    with pytest.raises(Exception) as caught:
         equilibrium_atmosphere(target, d, p_guess_max=bad, **KW)
+    assert caught.type is ValueError and 'p_guess_max' in str(caught.value)
 
 
 def test_failed_guess_is_followed_by_the_start(monkeypatch):
@@ -158,7 +190,7 @@ def test_start_is_the_root_when_fsolve_stops_early(monkeypatch):
         return np.full(len(x0), 1.0), {}, 5, 'stub: slow progress'
 
     monkeypatch.setattr(calsolve.opt, 'fsolve', stopped)
-    out = equilibrium_atmosphere(target, d, **KW)
+    out = _solve(equilibrium_atmosphere, target, d, **KW)
     assert len(calls) == 1
     np.testing.assert_allclose(calls[0][:4], [out[s + '_bar'] for s in PRIMARIES])
     _assert_root(out, STATES['buffered']['c04'], rel=1e-6)
@@ -176,7 +208,7 @@ def test_arithmetic_error_of_a_draw_goes_to_the_next_draw(monkeypatch):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(calsolve.opt, 'root', flaky)
-    assert calsolve._log_pressure_start(target, d) is not None
+    assert _solve(calsolve._log_pressure_start, target, d) is not None
     assert len(calls) >= 2
 
     def broken(*args, **kwargs):
