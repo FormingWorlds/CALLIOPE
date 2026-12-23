@@ -521,8 +521,7 @@ def test_noble_residual_gate_rejects_mass_unbalanced_solution(monkeypatch, caplo
     """
     ddict = _ddict(active=('He',))
     target = dict(_CHNOS, He=3.0e16)
-    # Supply a warm guess so the two-stage cold start is skipped and the
-    # single stubbed attempt is the whole solve.
+    # With a guess the single stubbed attempt is the whole solve.
     p_guess = {'H2O': 1.0, 'CO2': 1.0, 'N2': 1.0, 'S2': 1.0, 'He': 1.0}
 
     # Root fsolve reports as converged (ier == 1).
@@ -549,34 +548,16 @@ def test_noble_residual_gate_rejects_mass_unbalanced_solution(monkeypatch, caplo
 
 
 @pytest.mark.usefixtures('random_starts')
-def test_two_stage_cold_start_falls_back_when_core_presolve_fails(monkeypatch, caplog):
-    """When the CHNOS core pre-solve of the two-stage cold start does not
-    converge, the solver logs a warning and falls back to the random draw,
-    which still recovers a valid solution. Force the recursive core call to
-    raise and confirm both the warning and the recovery.
-    """
-    real = calsolve.equilibrium_atmosphere
-    calls = {'n': 0}
-
-    def wrapper(*args, **kwargs):
-        calls['n'] += 1
-        # The first call is the outer solve; the second is the recursive
-        # CHNOS core pre-solve, which we force to fail.
-        if calls['n'] == 2:
-            raise RuntimeError('forced core pre-solve failure')
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', wrapper)
-
-    ddict = _ddict(active=('He',))
+def test_random_draws_find_the_state_with_a_noble_gas():
+    """Without the start in ln(p) the random draws of all 5 pressures still close each budget."""
     target = dict(_CHNOS, He=3.0e16)
     np.random.seed(0)
-    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
-        out = wrapper(target, ddict, print_result=False, opt_solver=False, nguess=4000)
-
-    # The fallback warning fired, and the random draw still closed He mass.
-    assert any('random high-dimensional draw' in r.message for r in caplog.records)
-    assert out['He_kg_atm'] + out['He_kg_liquid'] == pytest.approx(3.0e16, rel=1e-5)
+    out = equilibrium_atmosphere(
+        target, _ddict(active=('He',)), print_result=False, opt_solver=False, nguess=4000
+    )
+    assert out['fallback'] is False
+    for e, budget in target.items():
+        assert out[e + '_kg_atm'] + out[e + '_kg_liquid'] == pytest.approx(budget, rel=1e-5), e
 
 
 def test_abundant_noble_residual_within_budget_is_accepted(monkeypatch):

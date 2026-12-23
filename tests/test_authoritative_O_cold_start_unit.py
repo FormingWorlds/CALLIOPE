@@ -281,8 +281,7 @@ def test_root_on_the_other_side_of_the_start_is_found(monkeypatch):
     calls = _mock_buffered(monkeypatch, lambda f: 0.02 * ((f - 6.0) ** 2 - 1.3**2))
     x = _search_or_fail(TARGET, HOT, 4.0, {}, None)
     assert x[4] == pytest.approx(4.7, abs=1e-5)
-    assert calls[:9] == [4.0, 2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
-    assert calls[9] == 6.0
+    assert calls[:10] == [4.0, 2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0, 6.0]
 
 
 @pytest.mark.parametrize('hint,first', [(-12.0, [-6.0, -4.0, -2.0]), (12.0, [8.0, 6.0, 4.0])])

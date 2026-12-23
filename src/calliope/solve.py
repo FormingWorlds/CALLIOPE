@@ -64,57 +64,6 @@ def _active_noble(ddict):
     return tuple(gas for gas in noble_gases if is_included(gas, ddict))
 
 
-def _noble_henry_seed(core_out, active, target_d, ddict):
-    """Analytic starting guess for each active noble gas partial pressure [bar].
-
-    Given a converged CHNOS-only solution `core_out`, estimate the partial
-    pressure of each noble gas that reproduces its target mass, holding the
-    mean molar mass fixed at the CHNOS value. Because a noble gas is
-    partitioned by a single linear Henry's law, its target mass is
-
-        target = p * (k_atm + k_diss)
-
-    with `k_atm = 1e5 * 4 pi R^2 / g * M / mu` the atmospheric column
-    coefficient and `k_diss = prefactor * const` the dissolved coefficient,
-    so `p = target / (k_atm + k_diss)` inverts directly. This is exact in the
-    trace limit and a good warm start when the noble gas is abundant enough to
-    shift `mu`; the joint solve relaxes the residual mean-molar-mass coupling.
-
-    Parameters
-    ----------
-    core_out : dict
-        Output of the CHNOS-only solve; supplies `atm_kg_per_mol` (the mean
-        molar mass in kg/mol).
-    active : tuple of str
-        Ordered active noble gases.
-    target_d : dict
-        Target elemental masses [kg]; must contain each active noble gas.
-    ddict : dict
-        Coupler options; supplies `radius`, `gravity`, `M_mantle`,
-        `Phi_global`.
-
-    Returns
-    -------
-    dict
-        Mapping of each active noble gas to its seed partial pressure [bar].
-    """
-    mu = core_out.get('atm_kg_per_mol', 0.0)
-    # A negligible CHNOS atmosphere leaves mu near zero, which would blow up
-    # the atmospheric coefficient. Fall back to a nominal 20 g/mol so the
-    # seed stays finite; the joint solve corrects it.
-    if not (mu > 1.0e-3):
-        mu = 0.02
-    area = 4.0 * np.pi * ddict['radius'] ** 2.0
-    prefactor = 1.0e-6 * ddict['M_mantle'] * ddict.get('Phi_global', 0.0)
-    seeds = {}
-    for gas in active:
-        k_atm = 1.0e5 * area / ddict['gravity'] * molar_mass[gas] / mu
-        k_diss = prefactor * _NOBLE_SOLUBILITY[gas].const
-        denom = k_atm + k_diss
-        seeds[gas] = (target_d[gas] / denom) if denom > 0 else 0.0
-    return seeds
-
-
 # Equilibrium-chemistry mass-balance solver. Original formulation by
 # Bower et al. (2022): https://doi.org/10.3847/PSJ/ac5fb1
 
@@ -180,8 +129,9 @@ def _checked_state(x, idx, absent, residual, closes, gases):
     """Judge a candidate root: its state with every pressure >= 0, or None if it is refused.
 
     The primary of an element without a budget is set to 0, its exact value. The residual must
-    then close for the candidate and again once its negative pressures are set to 0, because the secondary gases form from a negative pH2O as well (docs/Explanations/
-    mass_balance.md, sign check). No gas may lie above ``P_CEILING_BAR``.
+    then close for the candidate and again once its negative pressures are set to 0, because
+    the secondary gases form from a negative pH2O as well (docs/Explanations/mass_balance.md,
+    sign check). No gas may lie above ``P_CEILING_BAR``.
 
     Parameters
     ----------
@@ -1283,38 +1233,6 @@ def equilibrium_atmosphere(
     searched = guess is None
     x_log = _log_pressure_start(target_d, ddict, p_guess_max) if searched else None
 
-    # Without that start, a solve with noble gases runs in 2 stages: the CHNOS core alone, then
-    # the joint solve from it plus analytic Henry seeds, because a random draw across the full
-    # box rarely lands in the basin. A failed core solve falls back to the random draw.
-    if x_log is None and guess is None and active:
-        try:
-            ddict_core = {**ddict, **{gas + '_included': 0 for gas in active}}
-            target_core = {k: v for k, v in target_d.items() if k not in active}
-            core = equilibrium_atmosphere(
-                target_core,
-                ddict_core,
-                hide_warnings=hide_warnings,
-                rtol=rtol,
-                atol=atol,
-                xtol=xtol,
-                p_guess=None,
-                nsolve=nsolve,
-                nguess=nguess,
-                print_result=False,
-                opt_solver=opt_solver,
-                p_guess_max=p_guess_max,
-                rng=rng,
-            )
-            henry = _noble_henry_seed(core, active, target_d, ddict)
-            guess = tuple(core[s + '_bar'] for s in primaries[:4])
-            guess += tuple(henry[gas] for gas in active)
-        except RuntimeError:
-            log.warning(
-                'Noble gas cold start: the CHNOS core pre-solve did not '
-                'converge; falling back to a random high-dimensional draw, '
-                'which is less likely to converge.'
-            )
-
     if x_log is not None:
         x0 = x_log
     elif guess is None:
@@ -1559,17 +1477,14 @@ def equilibrium_atmosphere(
     return outdict
 
 
-# Cold start of the authoritative-O solve: step of the fO2 bracket search and smallest gap to a
-# failed offset when halving [dex], stop on |ln(O / O_target)| as a fraction of rtol, stop on
-# the bracket width [dex], position of an extremum of the O mass [dex], buffered solves per
-# search, restarts per buffered solve.
-WARM_START_STEP_DEX = 2.0
-WARM_START_MIN_GAP_DEX = 0.25
-WARM_START_LN_O_RTOL = 1.0e-3
-WARM_START_BRACKET_DEX = 1.0e-8
-WARM_START_EXTREMUM_DEX = 1.0e-2
-WARM_START_MAX_SOLVES = 40
-WARM_START_NGUESS = 200
+# Cold start of the authoritative-O solve: a 1-D search on the offset fO2_shift_IW.
+WARM_START_STEP_DEX = 2.0  # step of the walk
+WARM_START_MIN_GAP_DEX = 0.25  # smallest gap to a failed offset when halving
+WARM_START_LN_O_RTOL = 1.0e-3  # stop on |ln(O / O_target)|, as a fraction of rtol
+WARM_START_BRACKET_DEX = 1.0e-8  # stop on the width of the bracket
+WARM_START_EXTREMUM_DEX = 1.0e-2  # position of an extremum of the O mass
+WARM_START_MAX_SOLVES = 40  # buffered solves per search
+WARM_START_NGUESS = 200  # attempts per buffered solve
 
 
 class _FailedBufferedSolve(RuntimeError):
@@ -2209,6 +2124,9 @@ def equilibrium_atmosphere_authoritative_O(
     elements = ('H', 'C', 'N', 'S') + active
     absent = [i for i, e in zip(p_idx, elements) if target_d[e] == 0.0]
 
+    def gases(x):
+        return _get_partial_pressures(dict(zip(primaries, x[p_idx])), x[4], ddict)
+
     def checked(x):
         """State and |residual| [kg] of a candidate that closes every element, or None."""
         if not FO2_HARD_MIN <= x[4] <= ceiling + 1.0e-6:  # fsolve ignores `bounds`
@@ -2220,7 +2138,7 @@ def equilibrium_atmosphere_authoritative_O(
             absent,
             lambda x: func_authoritative_O(x, ddict, target_d),
             lambda r: np.all(r <= elem_tolerance),
-            lambda x: _get_partial_pressures(dict(zip(primaries, x[p_idx])), x[4], ddict),
+            gases,
         )
 
     # `sol` initialised to a sentinel so the post-loop RuntimeError path
@@ -2300,14 +2218,16 @@ def equilibrium_atmosphere_authoritative_O(
                 )
                 solver = 1 - solver if opt_solver else solver
 
-        # A guess can lead to the higher of 2 roots: the search then gives the lower one.
+        # A guess can lead to the higher of 2 roots: the state of the search replaces it if its
+        # pressure is lower, since the search can end at another offset of the same O mass.
         pin = dict(zip(primaries, np.asarray(sol)[p_idx]))
         if success and not searched and _above_carbon_maximum(pin, sol[4], ddict):
             try:
                 low = _best_candidate(checked, elem_tolerance, search())
             except _NoOffsetHoldsO:
                 low = None
-            sol = low[0] if low else sol
+            if low and sum(gases(low[0]).values()) < sum(gases(sol).values()):
+                sol = low[0]
 
     if not success:
         raise RuntimeError(

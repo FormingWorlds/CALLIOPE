@@ -41,9 +41,9 @@ $$
 X_{\mathrm{CO_2}}^\mathrm{melt}\,[\text{ppmw}] = 10^4 \cdot \frac{4400 X_{\mathrm{CO_2}}^\mathrm{melt}}{36.6 - 44 X_{\mathrm{CO_2}}^\mathrm{melt}}.
 $$
 
-The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of an ideal gas in both places. The solve [warns above the maximum and can have more than 1 root there](mass_balance.md#more-than-one-root).
+The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of an ideal gas in both places. The CO and CH$_4$ laws below fall in the same way, with the total pressure. The budgets of a planet can then have [more than 1 root](mass_balance.md#more-than-one-root); above the CO$_2$ maximum the solve logs a warning.
 
-The H$_2$O, CO and CH$_4$ laws have no temperature dependence: they ignore the temperature term that experimental data only weakly constrains (Bower et al. (2022)[^cite-bower2022] §2.2.1 discussion).
+The H$_2$O, CO and CH$_4$ laws have no temperature term. For H$_2$O, Bower et al. (2022)[^cite-bower2022] §2.2.1 discuss how weakly the experiments constrain it.
 
 ### CO - `SolubilityCO(composition='mafic_armstrong')`
 
@@ -92,7 +92,7 @@ $$
 
 where $x_\mathrm{FeO}$ is the melt FeO content in wt%, exposed as the constructor kwarg `SolubilityS2(x_FeO=...)` and defaulting to $10$ wt% (Earth-mantle reference). The $0.5\,\ln(p_\mathrm{S_2}/f_{\mathrm{O}_2})$ term ties the solubility to redox state: at fixed $p_\mathrm{S_2}$, more reducing conditions ($f_{\mathrm{O}_2}$ smaller) increase the dissolved sulfur (sulfide regime); more oxidising conditions decrease it.
 
-The law holds at any pressure above zero, so the melt takes up S from the smallest trace on: a reduced melt at IW-4 and 1500 K holds $10^{14}$ kg of S under about $2 \times 10^{-23}$ bar of S$_2$. At $p_\mathrm{S_2} \le 0$ the function returns 0.
+The law holds at any pressure above zero, so the melt takes up S from the smallest trace on: $4 \times 10^{24}$ kg of melt at IW-4 and 1500 K hold $10^{14}$ kg of S under $2.5 \times 10^{-23}$ bar of S$_2$. `get_target_from_pressures` counts this S in the budget. At $p_\mathrm{S_2} \le 0$ the function returns 0.
 
 ### H$_2$ - `SolubilityH2(composition='none')` { #h2-law }
 
