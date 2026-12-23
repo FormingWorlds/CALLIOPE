@@ -62,57 +62,6 @@ def _active_noble(ddict):
     return tuple(gas for gas in noble_gases if is_included(gas, ddict))
 
 
-def _noble_henry_seed(core_out, active, target_d, ddict):
-    """Analytic starting guess for each active noble gas partial pressure [bar].
-
-    Given a converged CHNOS-only solution `core_out`, estimate the partial
-    pressure of each noble gas that reproduces its target mass, holding the
-    mean molar mass fixed at the CHNOS value. Because a noble gas is
-    partitioned by a single linear Henry's law, its target mass is
-
-        target = p * (k_atm + k_diss)
-
-    with `k_atm = 1e5 * 4 pi R^2 / g * M / mu` the atmospheric column
-    coefficient and `k_diss = prefactor * const` the dissolved coefficient,
-    so `p = target / (k_atm + k_diss)` inverts directly. This is exact in the
-    trace limit and a good warm start when the noble gas is abundant enough to
-    shift `mu`; the joint solve relaxes the residual mean-molar-mass coupling.
-
-    Parameters
-    ----------
-    core_out : dict
-        Output of the CHNOS-only solve; supplies `atm_kg_per_mol` (the mean
-        molar mass in kg/mol).
-    active : tuple of str
-        Ordered active noble gases.
-    target_d : dict
-        Target elemental masses [kg]; must contain each active noble gas.
-    ddict : dict
-        Coupler options; supplies `radius`, `gravity`, `M_mantle`,
-        `Phi_global`.
-
-    Returns
-    -------
-    dict
-        Mapping of each active noble gas to its seed partial pressure [bar].
-    """
-    mu = core_out.get('atm_kg_per_mol', 0.0)
-    # A negligible CHNOS atmosphere leaves mu near zero, which would blow up
-    # the atmospheric coefficient. Fall back to a nominal 20 g/mol so the
-    # seed stays finite; the joint solve corrects it.
-    if not (mu > 1.0e-3):
-        mu = 0.02
-    area = 4.0 * np.pi * ddict['radius'] ** 2.0
-    prefactor = 1.0e-6 * ddict['M_mantle'] * ddict.get('Phi_global', 0.0)
-    seeds = {}
-    for gas in active:
-        k_atm = 1.0e5 * area / ddict['gravity'] * molar_mass[gas] / mu
-        k_diss = prefactor * _NOBLE_SOLUBILITY[gas].const
-        denom = k_atm + k_diss
-        seeds[gas] = (target_d[gas] / denom) if denom > 0 else 0.0
-    return seeds
-
-
 # Equilibrium-chemistry mass-balance solver. Original formulation by
 # Bower et al. (2022): https://doi.org/10.3847/PSJ/ac5fb1
 
@@ -1202,38 +1151,6 @@ def equilibrium_atmosphere(
     # A cold start searches in ln(p) first; a given guess does so once its first attempt fails.
     searched = guess is None
     x_log = _log_pressure_start(target_d, ddict, p_guess_max) if searched else None
-
-    # Without that start, a solve with noble gases runs in 2 stages: the CHNOS core alone, then
-    # the joint solve from it plus analytic Henry seeds, because a random draw across the full
-    # box rarely lands in the basin. A failed core solve falls back to the random draw.
-    if x_log is None and guess is None and active:
-        try:
-            ddict_core = {**ddict, **{gas + '_included': 0 for gas in active}}
-            target_core = {k: v for k, v in target_d.items() if k not in active}
-            core = equilibrium_atmosphere(
-                target_core,
-                ddict_core,
-                hide_warnings=hide_warnings,
-                rtol=rtol,
-                atol=atol,
-                xtol=xtol,
-                p_guess=None,
-                nsolve=nsolve,
-                nguess=nguess,
-                print_result=False,
-                opt_solver=opt_solver,
-                p_guess_max=p_guess_max,
-                rng=rng,
-            )
-            henry = _noble_henry_seed(core, active, target_d, ddict)
-            guess = tuple(core[s + '_bar'] for s in primaries[:4])
-            guess += tuple(henry[gas] for gas in active)
-        except RuntimeError:
-            log.warning(
-                'Noble gas cold start: the CHNOS core pre-solve did not '
-                'converge; falling back to a random high-dimensional draw, '
-                'which is less likely to converge.'
-            )
 
     if x_log is not None:
         x0 = x_log
