@@ -276,23 +276,27 @@ def test_widest_range_of_the_draws_does_not_overflow():
 
 
 @pytest.mark.physics_invariant
-def test_no_trial_pressure_that_is_not_finite_reaches_the_masses(monkeypatch):
-    """A small, cold planet with 6e21 kg of N: a step of the search passes a finite pressure whose
-    dissolved N2 is infinite, and the next trial is NaN. The start is still the root."""
-    d = _options((), M_mantle=2.4e22, gravity=8.0, radius=3e6, T_magma=1100.0, Phi_global=0.5)
+def test_infinite_dissolved_mass_at_a_trial_does_not_end_the_search(monkeypatch):
+    """A cold, reduced planet with 2.5 percent of its mantle mass in N: steps of the search pass
+    finite pressures whose dissolved N2 is infinite. No NaN trial follows and the root is found."""
+    d = _options(M_mantle=4e24, gravity=9.8, radius=6.4e6, T_magma=1150.0, Phi_global=0.1)
     d['fO2_shift_IW'] = -5.0
-    target = {'H': 9e12, 'C': 9e16, 'N': 6e21, 'S': 4e10}
-    real, trials = calsolve.atmosphere_mass, []
-    monkeypatch.setattr(
-        calsolve,
-        'atmosphere_mass',
-        lambda pin, d: trials.append([*pin.values()]) or real(pin, d),
-    )
+    target = {'H': 5e19, 'C': 2.5e20, 'N': 1e23, 'S': 7e12, **dict.fromkeys(noble_gases, 1e15)}
+    real, trials, melt_n = calsolve._dissolved_mass, [], []
+
+    def dissolved(pin, *args, **kwargs):
+        melt = real(pin, *args, **kwargs)
+        trials.append([*pin.values()])
+        melt_n.append(melt['N'])
+        return melt
+
+    monkeypatch.setattr(calsolve, '_dissolved_mass', dissolved)
     start = _solve(calsolve._log_pressure_start, target, d)
-    assert len(trials) > 20 and np.all(np.isfinite(trials))
-    held = _budgets(start, d)
-    for e, budget in target.items():
-        assert held[e] == pytest.approx(budget, rel=1e-7), e
+    assert np.isposinf(melt_n).any() and np.all(np.isfinite(trials))
+    assert start is not None
+    pin = dict(zip((*PRIMARIES, *noble_gases), start))
+    gas, melt = calsolve.atmosphere_mass(pin, d), real(pin, d['fO2_shift_IW'], d)
+    assert {e: gas[e] + melt[e] for e in target} == pytest.approx(target, rel=1e-7)
 
 
 @pytest.mark.parametrize('bad', [0.0, -1.0, np.nan, np.inf])
