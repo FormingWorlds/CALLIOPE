@@ -41,7 +41,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** A trace of gas must follow Henry's law: the dissolved content over the pressure is the same from $10^{-6}$ to 10 bar. This ratio must be 0.0533 ppmw/bar at 1673 K, 0.841 at 3000 K and 2.019 at 4000 K.
 
-**How we know the right answer.** Henry's law is the limit of every solubility law for a dilute gas. The value at 1673 K follows from the basalt runs. A second derivation of the same equations, made without this code and with the contents per mass of wet melt, gave 0.0523, 0.822 and 2.03 ppmw/bar.
+**How we know the right answer.** A dilute gas that dissolves as whole molecules follows Henry's law, and the law here treats dissolved H$_2$ as molecular. The value at 1673 K follows from the basalt runs. A second derivation of the same equations, made without this code and with the contents per mass of wet melt, gave 0.0523, 0.822 and 2.03 ppmw/bar.
 
 **Why it matters.** Most hot planets have less than 2 GPa of gas, so this part of the law acts on them.
 
@@ -125,7 +125,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** CALLIOPE adds the dissolved H$_2$ to its own mass balance. A slip there, for example H$_2$ counted per mole in place of per mass, can still give a closed balance with wrong pressures.
 
-**What it tests.** 240 planets that hold only H and O are solved by CALLIOPE and by atmodeller, with the same H$_2$ and H$_2$O laws. They cover 0.7 to 10 Earth masses, 10 to 40 000 ppmw of H, IW-6 to IW+6 and 1673 to 4000 K. In both codes the contents count per mass of dry melt, and gas and melt together hold the given H and O. No planet is left out, and dissolved H$_2$ and the IW offset must agree on each.
+**What it tests.** 240 planets of H and O are solved by CALLIOPE and by atmodeller, with the same H$_2$ and H$_2$O laws. CALLIOPE also gets a trace of C, N and S, 10$^9$ kg of each. They cover 0.7 to 10 Earth masses, 10 to 40 000 ppmw of H, IW-6 to IW+6 and 1673 to 4000 K. In both codes the contents count per mass of dry melt, and gas and melt together hold the given H and O. No planet is left out, and dissolved H$_2$ and the IW offset must agree on each.
 
 **How we know the right answer.** atmodeller has its own thermodynamic data, mass balance and solver. The test gives it the H$_2$ law in a second form that finds the root and its slope in another way.
 

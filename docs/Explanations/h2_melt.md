@@ -26,7 +26,7 @@ Neither experiments nor simulations cover a magma ocean, so `'basalt_gilmore26'`
 
 ## The law { #the-law }
 
-The melt is a mixture of H$_2$ and silicate. Let $x$ be the mole fraction of H$_2$, moles of H$_2$ over moles of H$_2$, MgO and SiO$_2$ together. H$_2$ and silicate repel each other, so H$_2$ in the melt acts as if there were more of it. This effective amount is the **activity** $a$. The mixing energy of Gilmore & Stixrude (2026) (Eq. 8) gives
+The melt is a mixture of H$_2$ and silicate. Let $x$ be the mole fraction of H$_2$, moles of H$_2$ over moles of H$_2$, MgO and SiO$_2$ together. H$_2$ and silicate repel each other, so a little H$_2$ in the melt acts as if there were more of it. This effective amount is the **activity** $a$. It is 1 for pure H$_2$. The mixing energy of Gilmore & Stixrude (2026) (Eq. 8) gives
 
 $$
 \ln a = \ln x + \Lambda\,(1-x)^2\,\left[A + 2(B-A)\,x\right], \qquad
@@ -35,7 +35,7 @@ $$
 
 with $T$ the temperature \[K\] and $R$ the gas constant. $P_\mathrm{int}$ \[Pa\] is the total pressure $P$, held between 2 and 10 GPa, the range of the simulations. $B$ = 424 kJ/mol, $\tau$ = 4400 K and $\pi$ = -35 GPa are the values of the paper. $A$ is the repulsion of the first H$_2$ in the melt. The paper has 75 kJ/mol for MgSiO$_3$; CALLIOPE uses 86.42 kJ/mol. With this value the geometric mean of measured over computed content is 1 for the 15 basalt runs. $\Lambda$ \[mol/J\] is the strength of the repulsion. It falls as $T$ rises, so hot melt takes up more H$_2$, and it falls as $P$ rises from 2 to 10 GPa.
 
-Gas and melt are in equilibrium when H$_2$ has the same activity in both. CALLIOPE computes the activity of the gas (next section) and then finds the smallest $x$ that has it. The content in ppmw of the dry melt is $10^6 \times 0.0402\,x/(1-x)$, where 0.0402 is the mass of 1 mol of H$_2$ over the mean mass of 1 mol of MgO and SiO$_2$.
+Gas and melt are in equilibrium when H$_2$ has the same activity in both. CALLIOPE computes the activity of the gas (next section) and then finds the smallest $x$ that has it. The content in ppmw of the dry melt is $10^6 \times 0.0402\,x/(1-x)$, where 0.0402 is the mass of 1 mol of H$_2$ over the mean mass of 1 mol of MgO and SiO$_2$. Hot melt under pure H$_2$ can reach $x = 1$, and this content has no upper limit there. CALLIOPE therefore holds $x$ at $1 - 10^{-12}$ or below. Such a melt is H$_2$ and no longer silicate, so its content is only a number that keeps the solve finite. Gas and melt are [1 fluid](#critical-temperature) at these states.
 
 ## The activity of the gas { #gas-activity }
 
@@ -90,7 +90,7 @@ The pressure effect fades as the planet cools: the median change is -20 % at 280
 
 ## Limits { #limits }
 
-- **Outside the ranges.** A law is evaluated at every state, and its first state outside its data logs 1 warning. The data are 0.5 to 2 GPa at 1673 K for `'basalt_chaudhari25'`, and for `'basalt_gilmore26'` 0.5 to 3 GPa at 1673 to 1723 K and 2 to 10 GPa at 2500 to 3500 K.
+- **Outside the ranges.** A law is evaluated at every state, and the first solve that ends outside its data logs 1 warning. A direct call of `h2_ppmw` or `SolubilityH2` logs none. The data are 0.5 to 2 GPa at 1673 K for `'basalt_chaudhari25'`, and for `'basalt_gilmore26'` 0.5 to 3 GPa at 1673 to 1723 K and 2 to 10 GPa at 2500 to 3500 K. The warning compares pressure and temperature with these rectangles. They are the bounding boxes of the data, so a state inside can still be far from a run: the 2 runs at 1723 K are both at 1.5 GPa.
 - **H counted as H$_2$.** In the simulations some of the H$_2$ reacts with the melt to OH, H$_2$O and SiH$_n$. The fit counts all H as H$_2$, so the law gives the hydrogen component of the melt and not the share of intact molecules.
 - **Above 10 GPa.** $\Lambda$ uses 10 GPa, the end of the simulations.
 - **Composition.** The runs are basalt and the simulations MgSiO$_3$. No term corrects for other melts or for water in the melt. The papers give the H$_2$ contents per mass of melt with its 0.5 to 3.2 % of water, and the fit converts them to dry melt.

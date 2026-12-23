@@ -27,7 +27,7 @@ for temp in (1673.0, 2500.0, 3500.0):
  3500 K       13.86        1319   1.257e+04  ppmw
 ```
 
-At 1673 K the melt holds about 0.05 ppmw per bar, as measured in basalt. At 3500 K and 10 000 bar it holds more than 1 % of its mass.
+At 1673 K the melt holds about 0.05 ppmw per bar, as measured in basalt. At 3500 K and 10 000 bar it holds more than 1 % of its mass. Only the last number of the first row lies in the range of the data; the others are extrapolated. A direct call like this logs no warning, while a solve does (step 2).
 
 ## Step 2: 1 planet, 3 settings
 
@@ -64,8 +64,8 @@ for law in ('none', 'basalt_chaudhari25', 'basalt_gilmore26'):
 ```
 
 ```text
-solubility_H2 'basalt_chaudhari25' is extrapolated at 2173 K and 4.89e+03 bar; it rests on 0.5-2 GPa at 1673 K
-solubility_H2 'basalt_gilmore26' is extrapolated at 2173 K and 4.32e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
+solubility_H2 'basalt_chaudhari25' is extrapolated at 2173.0 K and 4.89e+03 bar; it rests on 0.5-2 GPa at 1673 K
+solubility_H2 'basalt_gilmore26' is extrapolated at 2173.0 K and 4.32e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
 none                 P    5155 bar  H2 gas 1.33e+22 kg  H2 melt 0.00e+00 kg
 basalt_chaudhari25   P    4893 bar  H2 gas 1.26e+22 kg  H2 melt 9.13e+20 kg
 basalt_gilmore26     P    4315 bar  H2 gas 1.11e+22 kg  H2 melt 2.94e+21 kg
