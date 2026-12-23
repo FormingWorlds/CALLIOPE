@@ -895,7 +895,9 @@ def test_start_closes_every_balance_to_1_percent(monkeypatch, miss, found):
     monkeypatch.setattr(
         calsolve.opt, 'root', lambda f, x, **k: SimpleNamespace(x=x, fun=np.array([0.0, miss]))
     )
-    assert (calsolve._log_pressure_start(target, d) is not None) == found
+    start = calsolve._log_pressure_start(target, d)
+    assert (start is not None) == found
+    assert start is None or np.all(start > 0.0)
 
 
 @pytest.mark.physics_invariant
