@@ -173,8 +173,9 @@ def _checked_state(x, idx, absent, residual, closes, gases):
     """Judge a candidate root: its state with every pressure >= 0, or None if it is refused.
 
     The primary of an element without a budget is set to 0, its exact value. The residual must
-    then close for the candidate and again once its negative pressures are set to 0, because the secondary gases form from a negative pH2O as well (docs/Explanations/
-    mass_balance.md, sign check). No gas may lie above ``P_CEILING_BAR``.
+    then close for the candidate and again once its negative pressures are set to 0, because
+    the secondary gases form from a negative pH2O as well (docs/Explanations/mass_balance.md,
+    sign check). No gas may lie above ``P_CEILING_BAR``.
 
     Parameters
     ----------
