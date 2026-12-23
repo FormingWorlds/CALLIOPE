@@ -343,6 +343,29 @@ def test_basalt_measurements_scatter_around_the_law(validation_plot):
     validation_plot(figure, 'h2_melt_basalt')
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'p_h2, p_total, temp, ppmw',
+    [
+        (1.0, 1.0, 1673.15, 0.05328975793),
+        (1.0e4, 1.0e4, 1900.0, 883.6303308),
+        (5.0e3, 1.5e4, 2400.0, 1378.348892),
+        (2.0e4, 5.0e4, 2300.0, 2438.717632),
+        (3.0e4, 1.5e5, 1800.0, 1098.012603),
+    ],
+)
+def test_content_equals_a_40_digit_solution_of_the_equations(p_h2, p_total, temp, ppmw):
+    """The content is that of the equations of the docs page with the constants of the papers.
+
+    The values come from an mpmath solution that shares no code or constant with CALLIOPE. A
+    change of 2 % in any constant moves a value by far more than the tolerance; the last state
+    lies above 10 GPa, where the interaction keeps its value at 10 GPa.
+    """
+    content = h2.h2_ppmw(p_h2, p_total, temp)
+    assert content == pytest.approx(ppmw, rel=1e-6)
+    assert h2.h2_ppmw(0.98 * p_h2, p_total, temp) < content
+
+
 # H2 content over its pressure [ppmw/bar] below 10 bar, T [K]: constant
 LOW_PRESSURE = {1673.15: 0.0533, 3000.0: 0.841, 4000.0: 2.019}
 
