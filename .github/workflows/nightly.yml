@@ -81,7 +81,7 @@ jobs:
           CHEM_CROSS_CODE_REQUIRED: '1'
           CHEM_SULFUR_REPORT_PATH: sulfur_72_case_report.tsv
         run: |
-          pytest tests/test_cross_code_consistency.py
+          pytest tests/test_cross_code_consistency.py tests/test_cross_code_h2_melt.py
 
       - name: Upload 72-case sulfur report
         if: ${{ !cancelled() }}

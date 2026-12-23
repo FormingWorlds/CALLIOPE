@@ -75,6 +75,7 @@ OPTIONAL_DEPS = {
 PHYSICS_SOURCES = {
     'chemistry.py',
     'core_split.py',
+    'h2_melt.py',
     'iw_pressure.py',
     'metal.py',
     'oxygen_fugacity.py',

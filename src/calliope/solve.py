@@ -17,6 +17,7 @@ from .constants import (
     ocean_moles,
     volatile_species,
 )
+from .h2_melt import h2_ppmw, is_miscible
 from .metal import (
     _OXIDES,
     KLB1,
@@ -35,6 +36,7 @@ from .solubility import (
     SolubilityCH4,
     SolubilityCO,
     SolubilityCO2,
+    SolubilityH2,
     SolubilityH2O,
     SolubilityN2,
     SolubilityNobleGas,
@@ -122,6 +124,11 @@ TRUNC_MASS = 1e1
 
 # (element, kind) of the metal-reservoir warnings given in this process
 _METAL_WARNED = set()
+
+# Pressures [bar] and temperatures [K] behind the H2 laws: basalt data, simulations
+H2_RANGES = ((5.0e3, 3.0e4, 1673.0, 1723.15), (2.0e4, 1.0e5, 2500.0, 3500.0))
+# kinds of the H2 solubility warnings given in this process
+_H2_WARNED = set()
 
 # Attempts allowed after the first fallback is stored, before the best one is returned. A
 # solvable trace budget (H 1e15 kg) reaches its root within 100 of them for ~85% of seeds.
@@ -627,10 +634,14 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
     for gas in _active_noble(ddict):
         mass_int_d[gas] = prefactor * _NOBLE_SOLUBILITY[gas](p_d[gas])
 
-    # No SolubilityH2S / NH3 / SO2 / O2 / H2 in CALLIOPE; these
-    # species do not partition into the melt phase and contribute
-    # zero to the dissolved-element tallies below.
+    sol_H2 = SolubilityH2(ddict.get('solubility_H2', 'none'))
+    mass_int_d['H2'] = prefactor * sol_H2(p_d['H2'], ptot, ddict['T_magma'])
+
+    # No SolubilityH2S / NH3 / SO2 / O2 in CALLIOPE; these species do not
+    # partition into the melt phase and contribute zero to the dissolved-element
+    # tallies below. H2 dissolves as a molecule, so it brings H and no O.
     mass_int_d['H'] = mass_int_d['H2O'] * 2 / molar_mass['H2O']
+    mass_int_d['H'] += mass_int_d['H2'] * 2 / molar_mass['H2']
     if is_included('CH4', ddict):
         mass_int_d['H'] += mass_int_d['CH4'] * 4 / molar_mass['CH4']
     mass_int_d['H'] *= molar_mass['H']
@@ -656,6 +667,70 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
         mass_int_d[e] = max(0.0, mass_int_d[e])
 
     return mass_int_d
+
+
+def _add_h2_in_melt(outdict, ddict):
+    """Check the dissolved H2 of an accepted state and add its flag ``H2_miscible``.
+
+    The H of the melt must be that of its H2O, CH4 and H2, its O that of H2O, CO2 and CO, and
+    the H2 of 'basalt_gilmore26' at most what the melt holds under pure H2. ``H2_miscible``
+    is 1 where H2 and melt are 1 fluid. Without an H2 law ``outdict`` stays as it is.
+
+    Raises
+    ------
+    RuntimeError
+        One of the 3 checks fails.
+    """
+    law = ddict.get('solubility_H2', 'none')
+    if law == 'none':
+        return
+    moles = {s: outdict[s + '_kg_liquid'] / molar_mass[s] for s in volatile_species}
+    held = {
+        'H': 2 * moles['H2O'] + 4 * moles['CH4'] + 2 * moles['H2'],
+        'O': moles['H2O'] + 2 * moles['CO2'] + moles['CO'],
+    }
+    for e, n in held.items():
+        tally = outdict[e + '_kg_liquid']
+        if not math.isclose(tally, n * molar_mass[e], rel_tol=1e-9):
+            raise RuntimeError(
+                f'{e} in the melt is {tally!r} kg, its species hold {n * molar_mass[e]!r} kg'
+            )
+    if law == 'basalt_gilmore26':
+        pressure, temp = outdict['P_surf'], ddict['T_magma']
+        outdict['H2_miscible'] = int(is_miscible(pressure, temp))
+        most = (
+            1e-6 * ddict['M_mantle'] * ddict['Phi_global'] * h2_ppmw(pressure, pressure, temp)
+        )
+        if not outdict['H2_kg_liquid'] <= most * (1.0 + 1e-9):
+            raise RuntimeError(
+                f'the melt holds {outdict["H2_kg_liquid"]!r} kg of H2, under pure H2 {most!r} kg'
+            )
+
+
+def _warn_h2_law(outdict, ddict):
+    """Log once per process that the H2 law is extrapolated or that H2 and melt are 1 fluid."""
+    law = ddict.get('solubility_H2', 'none')
+    if law == 'none' or outdict['H2_kg_liquid'] == 0.0:
+        return
+    p, t = outdict['P_surf'], ddict['T_magma']
+    state = f'at {t:.0f} K and {p:.3g} bar'
+    found = {}
+    if outdict.get('H2_miscible'):
+        found['miscible'] = (
+            f'H2 and melt mix in any proportion {state}; the split into gas and melt is a '
+            'convention there'
+        )
+    ranges = H2_RANGES if law == 'basalt_gilmore26' else H2_RANGES[:1]
+    if not any(p0 <= p <= p1 and t0 <= t <= t1 for p0, p1, t0, t1 in ranges):
+        found['range'] = (
+            f'solubility_H2 {law!r} is extrapolated {state}; it rests on '
+            + ', '.join(
+                '%.0f-%.0f K at %.0e-%.0e bar' % (t0, t1, p0, p1) for p0, p1, t0, t1 in ranges
+            )
+        )
+    for kind in found.keys() - _H2_WARNED:
+        _H2_WARNED.add(kind)
+        log.warning(found[kind])
 
 
 def dissolved_mass(pin, ddict):
@@ -1136,6 +1211,7 @@ def equilibrium_atmosphere(
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
+    SolubilityH2(ddict.get('solubility_H2', 'none'))  # refuse an unknown law before the search
     # a call without a generator draws exactly as before: rng is passed only when given
     draw_kw = {} if rng is None else {'rng': rng}
 
@@ -1157,6 +1233,7 @@ def equilibrium_atmosphere(
         )
         out = _with_metal(equilibrium_atmosphere, target_d, ddict, kwargs)
         _warn_above_co2_maximum(out['CO2_bar'], ddict)
+        _warn_h2_law(out, ddict)
         return out
 
     if print_result:
@@ -1466,12 +1543,14 @@ def equilibrium_atmosphere(
     for i, gas in enumerate(active):
         outdict[gas + '_res'] = res_l[4 + i]
     outdict['fallback'] = fell_back
+    _add_h2_in_melt(outdict, ddict)
     outdict['fO2_model'] = ddict['fO2_model']
     if 'metal_mass' in ddict:
         for el in ('H', 'C', 'N', 'S'):
             outdict[el + '_kg_core'] = mass_core_d.get(el, 0.0)
     if not ddict.keys() & {'_metal_D', '_fO2_search'}:  # else the outer solve warns once
         _warn_above_co2_maximum(outdict['CO2_bar'], ddict)
+        _warn_h2_law(outdict, ddict)
 
     return outdict
 
@@ -1946,6 +2025,7 @@ def equilibrium_atmosphere_authoritative_O(
     True
     """
     ddict = _with_fO2_model(ddict, fO2_model)
+    SolubilityH2(ddict.get('solubility_H2', 'none'))  # refuse an unknown law before the search
 
     if 'metal_mass' in ddict and '_metal_D' not in ddict:
         check_metal_fields(ddict)
@@ -1968,6 +2048,7 @@ def equilibrium_atmosphere_authoritative_O(
             equilibrium_atmosphere_authoritative_O, target_d, ddict, kwargs, o_budget=True
         )
         _warn_above_co2_maximum(out['CO2_bar'], ddict)
+        _warn_h2_law(out, ddict)
         return out
 
     # Active noble gases are appended after the O residual, so the residual
@@ -2328,6 +2409,7 @@ def equilibrium_atmosphere_authoritative_O(
     for i, gas in enumerate(active):
         outdict[gas + '_res'] = res_l[5 + i]
     outdict['fO2_shift_derived'] = fO2_derived
+    _add_h2_in_melt(outdict, ddict)
     with warnings.catch_warnings():
         if hide_warnings:
             warnings.filterwarnings('ignore', category=RuntimeWarning)
@@ -2350,6 +2432,7 @@ def equilibrium_atmosphere_authoritative_O(
 
     if '_metal_D' not in ddict:  # else the outer solve warns once
         _warn_above_co2_maximum(outdict['CO2_bar'], ddict)
+        _warn_h2_law(outdict, ddict)
 
     return outdict
 
