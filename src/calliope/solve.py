@@ -116,9 +116,9 @@ def _checked_inputs(target_d, elements, p_guess, names, **defaults):
         If a budget or a start value breaks its rule, or a name is missing without a default.
     """
     budgets = {e: _as_float(target_d[e], f'target_d[{e!r}]') for e in elements}
-    for e, v in budgets.items():
-        if v < 0.0:
-            raise ValueError(f'target_d[{e!r}] must be non-negative [kg], got {v!r}.')
+    for e in elements:
+        if target_d[e] < 0:
+            raise ValueError(f'target_d[{e!r}] must be non-negative [kg], got {target_d[e]!r}.')
     guess = None
     if p_guess is not None:
         if not isinstance(p_guess, dict):
@@ -197,7 +197,10 @@ def _of_lower_pressure(found, sol, gases):
 
 
 def _above_carbon_maximum(pin, fO2_shift, ddict):
-    """Whether a carbon law is above its maximum at ``pin`` [bar], so a lower root can exist."""
+    """Whether a carbon law is above its maximum at ``pin`` [bar], so a lower root can exist.
+
+    A law that changes the C of the melt by less than 1e-9 there does not count.
+    """
     held = _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=True)
     return held['C'] > _dissolved_mass(pin, fO2_shift, ddict)['C'] * (1.0 + 1.0e-9)
 
@@ -1151,7 +1154,7 @@ def equilibrium_atmosphere(
     if ddict['fO2_shift_IW'] > ceiling + 1.0e-6:
         raise RuntimeError(
             'IW%+.1f at %.0f K is an O2 pressure above the limit of %.0e bar; the largest '
-            'offset is IW%+.1f'
+            'offset is IW%+.6f'
             % (ddict['fO2_shift_IW'], ddict['T_magma'], P_CEILING_BAR, ceiling)
         )
 
@@ -1507,7 +1510,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     failed, solved, best = {}, {}, [np.inf, None]
 
     def ln_ratio(f):
-        key = round(f, 9)  # a walk back to an offset can differ from it in the last bits
+        key = round(f, 12)  # a walk back to an offset can differ from it in the last bits
         if key in solved:
             return solved[key]
         if key not in failed:
@@ -1583,7 +1586,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         """
         f = sorted(solved)
         g = [abs(solved[k][0]) for k in f]
-        turns = [i for i in range(1, len(f) - 1) if g[i] < min(g[i - 1], g[i + 1])]
+        turns = [i for i in range(1, len(f) - 1) if g[i - 1] > g[i] <= g[i + 1]]
         if not turns:
             return None
         i = min(turns, key=g.__getitem__)
@@ -1603,20 +1606,15 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
 
     def no_offset():
         """The error of a range without a sign change of ``g``."""
-        span = 'IW%+.0f to IW%+.1f' % (FO2_HARD_MIN, ceiling)
-        if failed:
-            last = list(failed.values())[-1]
-            return RuntimeError(
-                'no fO2_shift from %s holds the O budget (last failed solve: %s)' % (span, last)
-            )
         f = best[1][4]
-        held = 'more' if solved[round(f, 9)][0] > 0.0 else 'less'
+        held = 'more' if solved[round(f, 12)][0] > 0.0 else 'less'
+        last = '; last failed solve: %s' % list(failed.values())[-1] if failed else ''
         # the C share of a metal changes with the offset, so O(f) can turn between 2 samples
-        error = RuntimeError if '_metal_D' in ddict else _NoOffsetHoldsO
+        error = RuntimeError if failed or '_metal_D' in ddict else _NoOffsetHoldsO
         return error(
-            'no state found that holds the O budget of %.3g kg between %s: gas and melt hold '
-            '%s O at each of the %d solved offsets, the nearest at IW%+.1f'
-            % (target_d['O'], span.replace(' to ', ' and '), held, len(solved), f)
+            'no state found that holds the O budget of %.3g kg between IW%+.0f and IW%+.1f: gas '
+            'and melt hold %s O at each of the %d solved offsets, the nearest at IW%+.6f%s'
+            % (target_d['O'], FO2_HARD_MIN, ceiling, held, len(solved), f, last)
         )
 
     def search():
@@ -1955,6 +1953,7 @@ def equilibrium_atmosphere_authoritative_O(
             'Authoritative-O mode requires all of %s. Got keys: %s'
             % (missing, list(required_elements), sorted(target_d.keys()))
         )
+    fO2_hint = _as_float(fO2_hint, 'fO2_hint')
     names = ('H2O', 'CO2', 'N2', 'S2', 'fO2_shift_IW') + active
     target_d, guess = _checked_inputs(
         target_d, required_elements, p_guess, names, fO2_shift_IW=fO2_hint
@@ -1965,7 +1964,6 @@ def equilibrium_atmosphere_authoritative_O(
     # arbitrarily wild trial points, so it cannot recover from a bad
     # entry value; failing fast here gives a useful error rather than
     # a ZeroDivisionError from deep inside the chemistry path.
-    fO2_hint = _as_float(fO2_hint, 'fO2_hint')
     if not (FO2_HARD_MIN <= fO2_hint <= FO2_HARD_MAX):
         raise ValueError(
             'fO2_hint=%.3f is outside the solver bounds [%+g, %+g]. '
@@ -2469,7 +2467,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         _warn_metal_once(
             'C',
             'states',
-            'the melt holds less C at a higher pressure here, and with C in the metal several '
+            'a solubility law of C is above its maximum here, and with C in the metal several '
             f'states can hold the same budgets; P_surf {out["P_surf"]:.0f} bar can be a higher one',
         )
     out.update(_feo_exchange(out['O_kg_core'], out['Si_kg_core'], m_melt, oxides))
