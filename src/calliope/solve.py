@@ -1577,7 +1577,10 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         return None
 
     def around_extremum():
-        """Bracket of a root beside the extremum of ``g`` nearest to 0 between 3 steps, or None."""
+        """Bracket of a root beside the extremum of ``g`` nearest to 0 between 3 steps, or None.
+
+        A root can lie on each side; the side with the solve closest to the budget is taken.
+        """
         f = sorted(solved)
         g = [abs(solved[k][0]) for k in f]
         turns = [i for i in range(1, len(f) - 1) if g[i] < min(g[i - 1], g[i + 1])]
@@ -1592,7 +1595,9 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             options={'xatol': WARM_START_EXTREMUM * rtol**0.5},
         ).x
         vb, xb = ln_ratio(b)
-        a = min((k for k in solved if solved[k][0] * sign > 0.0), key=lambda k: abs(k - b))
+        far = sorted(k for k in solved if solved[k][0] * sign > 0.0)
+        n = int(np.searchsorted(far, b))
+        a = min(far[max(n - 1, 0) : n + 1], key=lambda k: abs(solved[k][0]))
         va = solved[a][0]
         return (a, va, b, vb, xb) if closes(vb) or va * vb < 0.0 else None
 
