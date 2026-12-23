@@ -149,6 +149,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 These tests have no outside source and so no plot. They run in the unit and smoke tiers.
 
 - `tests/test_h2_melt.py::test_fraction_equals_a_separate_root_search`: the fast root and the coexistence line equal a slow search of the same equations to a relative 1e-6.
+- `tests/test_h2_melt.py::test_content_equals_a_40_digit_solution_of_the_equations`: the content at 5 states equals, to a relative 1e-6, a solution of the equations with 40 digits that shares no code with CALLIOPE.
 - `tests/test_h2_melt.py::test_mass_beside_the_critical_point_and_beside_the_end_of_the_continuation`: the dissolved mass, which reacts to the largest activity far more than the fraction does, equals the slow search too.
 - `tests/test_h2_melt.py::test_no_jump_at_the_critical_temperature_or_at_2_gpa`: the H$_2$ fraction has no jump where 2 parts of the law meet.
 - `tests/test_h2_solve.py::test_without_a_law_every_output_is_that_of_the_code_without_it`: with `'none'` every output equals the stored output of CALLIOPE 26.12.12, which has no H$_2$ law.
