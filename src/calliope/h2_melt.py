@@ -174,8 +174,8 @@ def h2_mole_fraction(p_h2, p_total, temp):
 
     Dilute H2 gets the activity r of the gas and pure H2 the largest activity a_max:
     a = r / (1 + r (1 / a_max - 1)). The fraction is the smallest root of the activity model,
-    so it lies on the H2-poor side of the miscibility gap. Pure H2 at the critical temperature
-    gives ``X_CRIT``.
+    so it lies on the H2-poor side of the miscibility gap. From 2 GPa up, pure H2 at the
+    critical temperature gives ``X_CRIT``.
 
     Parameters
     ----------

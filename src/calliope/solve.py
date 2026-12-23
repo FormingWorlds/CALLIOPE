@@ -65,12 +65,14 @@ def _h2_solubility(ddict):
 def _with_h2_law(ddict):
     """``ddict`` of one solve, after the check of ``solubility_H2``.
 
-    With a law the melt fraction and the mantle mass become float64, because a float32 breaks
-    the 1e-9 balance of ``_check_h2_in_melt``. Without a law ``ddict`` returns as it is.
+    With a law the planet properties must be finite real numbers and become float64, because a
+    float32 breaks the 1e-9 balance of ``_check_h2_in_melt``. Without a law ``ddict`` returns
+    as it is.
     """
     if _h2_solubility(ddict) is _H2_SOLUBILITY['none']:
         return ddict
-    return {**ddict, **{k: float(ddict[k]) for k in ('M_mantle', 'Phi_global')}}
+    keys = ('M_mantle', 'Phi_global', 'T_magma', 'gravity', 'radius')
+    return ddict | {k: _as_float(ddict[k], k) for k in keys}
 
 
 def _active_noble(ddict):
@@ -1064,7 +1066,8 @@ def _log_pressure_start(
     with np.errstate(**({'all': 'ignore'} if hide_warnings else {})):
         top = np.full(target.size, np.log(p_guess_max))
         so2 = get_partial_pressures({**dict.fromkeys(primaries, 0.0), 'S2': 1.0}, ddict)['SO2']
-        top[3] = min(top[3], 2.0 * (top[3] - np.log(so2)))  # p_SO2 = so2 * p_S2^0.5
+        if so2 > 0.0:  # p_SO2 = so2 * p_S2^0.5; 0 without SO2
+            top[3] = min(top[3], 2.0 * (top[3] - np.log(so2)))
         bottom = top - (np.log(p_guess_max) - np.log(P_GUESS_MIN_BAR))
         starts = ('held', 'none', None)
         for _ in range(LOG_START_DRAWS):
