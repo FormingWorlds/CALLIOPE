@@ -89,6 +89,7 @@ def test_without_a_law_every_output_is_that_of_the_code_without_it(law):
             assert list(out) == list(stored[key])
             # the residuals are rounding noise here; the next test covers them
             values = {k: v for k, v in stored[key].items() if not k.endswith('_res')}
+            assert out['fO2_model'] == values.pop('fO2_model')
             assert {k: out[k] for k in values} == pytest.approx(values, rel=1e-6)
 
 
