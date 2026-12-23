@@ -182,8 +182,10 @@ def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
         budget = {'H': hydrogen, 'C': 1e9, 'N': 1e9, 'S': 1e9}  # traces
         ours.append(equilibrium_atmosphere(budget, planet, print_result=False))
 
-    held = {e: np.array([out[e + '_kg_total'] for out in ours]) for e in 'HO'}
+    held = {e: np.array([o[e + '_kg_atm'] + o[e + '_kg_liquid'] for o in ours]) for e in 'HO'}
     assert held['H'] == pytest.approx([hydrogen for _, hydrogen, _ in cases], rel=1e-5)
+    for e, kg in held.items():  # gas and melt of CALLIOPE make its total
+        assert kg == pytest.approx([out[e + '_kg_total'] for out in ours], rel=1e-9)
     # equal moles: the molar masses of the codes differ in the 5th digit
     budgets = {e: kg * (Formula(e).mass / 1e3 / molar_mass[e]) for e, kg in held.items()}
 

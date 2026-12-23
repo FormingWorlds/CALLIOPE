@@ -87,12 +87,33 @@ def test_without_a_law_every_output_is_that_of_the_code_without_it(law):
         for out, key in ((fixed, name), (free, name + '_O_budget')):
             assert out['H2_kg_liquid'] == 0.0 < out['H2_bar']
             assert list(out) == list(stored[key])
+            # the residuals are rounding noise here; the next test covers them
             values = {k: v for k, v in stored[key].items() if not k.endswith('_res')}
             assert {k: out[k] for k in values} == pytest.approx(values, rel=1e-6)
-            # the residuals are rounding noise of the solve: held mass minus budget
-            for e, kg in (budget if out is fixed else target).items():
-                held = out[e + '_kg_atm'] + out[e + '_kg_liquid']
-                assert out[e + '_res'] == pytest.approx(held - kg, rel=0, abs=1e-12 * kg)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('law', H2_LAWS)
+def test_each_residual_is_the_held_mass_minus_the_budget(law, monkeypatch):
+    """Both solves return a state 1e-7 to 5e-7 beside the root, so no residual is 0."""
+    find = calsolve._best_candidate
+
+    def beside(*args):
+        x, residual = find(*args)
+        return x * (1.0 + 1e-7 * np.arange(1, x.size + 1)), residual
+
+    planet = _planet(law)
+    target = {**RICH, 'O': _solve(RICH, planet)['O_kg_total']}
+    monkeypatch.setattr(calsolve, '_best_candidate', beside)
+    fixed = _solve(RICH, planet)
+    free = equilibrium_atmosphere_authoritative_O(
+        target, planet, fO2_hint=0.0, print_result=False
+    )
+    for out, budget in ((fixed, RICH), (free, target)):
+        for e, kg in budget.items():
+            held = out[e + '_kg_atm'] + out[e + '_kg_liquid']
+            assert abs(out[e + '_res']) > 1e-8 * kg
+            assert out[e + '_res'] == pytest.approx(held - kg, rel=1e-6)
 
 
 @pytest.mark.physics_invariant
