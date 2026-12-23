@@ -34,11 +34,8 @@ V_H2_MELT = 1.06e-5  # m3/mol, H2 in basalt, Hirschmann et al. (2012)
 LN_PHI = ((1, 0, -0.14474), (1, 1, 1.66607), (1, 2, 0.14289), (2, 1, 0.01431), (2, 2, -0.1261))
 
 # kg of H2 per kg of dry melt at 1 mol H2 per mol of (MgO + SiO2)
-MASS_RATIO = (
-    2.0
-    * molar_mass['H2']
-    / (molar_mass_rock['Mg'] + molar_mass_rock['Si'] + 3.0 * molar_mass['O'])
-)
+_MGSIO3 = molar_mass_rock['Mg'] + molar_mass_rock['Si'] + 3.0 * molar_mass['O']  # kg/mol
+MASS_RATIO = 2.0 * molar_mass['H2'] / _MGSIO3
 
 # d ln(a)/dx = 1/x + 2 lam (1 - x) (SLOPE_0 - SLOPE_1 x)
 SLOPE_0 = B - 2.0 * A
@@ -177,7 +174,8 @@ def h2_mole_fraction(p_h2, p_total, temp):
 
     Dilute H2 gets the activity r of the gas and pure H2 the largest activity a_max:
     a = r / (1 + r (1 / a_max - 1)). The fraction is the smallest root of the activity model,
-    so it lies on the H2-poor side of the miscibility gap.
+    so it lies on the H2-poor side of the miscibility gap. Pure H2 at the critical temperature
+    gives ``X_CRIT``.
 
     Parameters
     ----------
@@ -205,6 +203,8 @@ def h2_mole_fraction(p_h2, p_total, temp):
         return 0.0
     lam = interaction(p_total, temp)
     ln_r = min(_ln_gas_activity(p_h2, p_total, temp), 0.0)
+    if ln_r == 0.0 and math.isclose(lam, LAM_CRIT, rel_tol=1e-14):
+        return X_CRIT  # ln(a) is flat there, so the bisection stops 1e-5 beside it
     ln_a = ln_r - math.log1p(math.exp(ln_r) * math.expm1(-ln_activity_max(lam)))
 
     # Bisection in ln x. With a miscibility gap X_CRIT lies where the activity falls with x,
