@@ -33,7 +33,7 @@ $$
 \Lambda = \frac{1 - T/\tau + P_\mathrm{int}/\pi}{R\,T},
 $$
 
-with $T$ the temperature \[K\] and $R$ the gas constant. $P_\mathrm{int}$ \[Pa\] is the total pressure $P$, held between 2 and 10 GPa, the range of the simulations. $B$ = 424 kJ/mol, $\tau$ = 4400 K and $\pi$ = -35 GPa are the values of the paper. $A$ is the repulsion of the first H$_2$ in the melt. The paper has 75 kJ/mol for MgSiO$_3$; CALLIOPE uses 86.89 kJ/mol, fitted to the 15 basalt runs. $\Lambda$ \[mol/J\] is the strength of the repulsion. It falls as $T$ rises, so hot melt takes up more H$_2$, and it falls as $P$ rises from 2 to 10 GPa.
+with $T$ the temperature \[K\] and $R$ the gas constant. $P_\mathrm{int}$ \[Pa\] is the total pressure $P$, held between 2 and 10 GPa, the range of the simulations. $B$ = 424 kJ/mol, $\tau$ = 4400 K and $\pi$ = -35 GPa are the values of the paper. $A$ is the repulsion of the first H$_2$ in the melt. The paper has 75 kJ/mol for MgSiO$_3$; CALLIOPE uses 86.42 kJ/mol, fitted to the 15 basalt runs. $\Lambda$ \[mol/J\] is the strength of the repulsion. It falls as $T$ rises, so hot melt takes up more H$_2$, and it falls as $P$ rises from 2 to 10 GPa.
 
 Gas and melt are in equilibrium when H$_2$ has the same activity in both. CALLIOPE computes the activity of the gas (next section) and then finds the smallest $x$ that has it. The content in ppmw of the dry melt is $10^6 \times 0.0402\,x/(1-x)$, where 0.0402 is the mass of 1 mol of H$_2$ over the mean mass of 1 mol of MgO and SiO$_2$.
 
@@ -64,13 +64,13 @@ $$
 T_C = \frac{1 + P_\mathrm{int}/\pi}{1/\tau + \Lambda_C R}, \qquad \Lambda_C = 5.19\times10^{-6}\ \mathrm{mol/J}.
 $$
 
-This is 3487 K at 2 GPa and 2641 K at 10 GPa. A solve still needs a gas and a melt, so CALLIOPE continues $a_\mathrm{max}$ with the activity at the $x$ where $\ln a$ rises most slowly. This line joins the coexistence curve at $T_C$ without a step. As the melt heats further, $a_\mathrm{max}$ rises to 1.
+This is 3487 K at 2 GPa and 2642 K at 10 GPa. A solve still needs a gas and a melt, so CALLIOPE continues $a_\mathrm{max}$ with the activity at the $x$ where $\ln a$ rises most slowly. This line joins the coexistence curve at $T_C$ without a step. As the melt heats further, $a_\mathrm{max}$ rises to 1.
 
 The split into gas and melt is a **convention** there, not a prediction. The output `H2_miscible` is 1 for such a state: at least 2 GPa, above $T_C$, and with molten mantle and H$_2$ present. CALLIOPE then logs 1 warning. The mass of H stays closed.
 
 ## Effect on a planet { #effect-on-a-planet }
 
-Take a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H. It starts at 2173 K and 2 log units below the iron-wüstite buffer (IW-2) and heats to 4000 K with a fixed total mass of oxygen. The surface pressure at 4000 K is then 5203 bar without H$_2$ in the melt and 1948 bar with `'basalt_gilmore26'`.
+Take a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H. It starts at 2173 K and 2 log units below the iron-wüstite buffer (IW-2) and heats to 4000 K with a fixed total mass of oxygen. The surface pressure at 4000 K is then 5203 bar without H$_2$ in the melt and 1947 bar with `'basalt_gilmore26'`.
 
 The gas also becomes more oxidised, from IW-2.1 to IW-1.0. H$_2$ leaves the gas, the water stays, and the ratio of water to H$_2$ sets the oxygen fugacity.
 
@@ -80,7 +80,7 @@ A set of [128 random planets](../Validation/h2_melt.md#cooling-of-128-planets) s
 |---|---:|---:|---:|
 | Surface pressure of hydrogen-rich planets, median change | -40 % | -39 % | -37 % |
 | Planets with a buffer offset changed by more than 0.5 | 73 | 72 | 70 |
-| Median offset change of planets below IW | +1.3 | +1.1 | +1.0 |
+| Median offset change of planets below IW | +1.3 | +1.1 | +0.9 |
 
 **The pressure does not fall on every planet.** At 4000 K it rises on 5 of the 44 hydrogen-rich planets, by at most 9 %, and on 76 of the 84 others, on 9 of them by more than 10 %. The loss of H$_2$ changes the oxygen fugacity, and with it the N and S that the melt holds and the O$_2$, CO and CO$_2$ of the gas. In the extreme case the melt releases so much S that the pressure nearly doubles.
 
@@ -91,7 +91,7 @@ The pressure effect fades as the planet cools: the median change is -20 % at 280
 - **Outside the ranges.** A law is evaluated at every state, and its first state outside its data logs 1 warning. The data are 0.5 to 2 GPa at 1673 K for `'basalt_chaudhari25'`, and for `'basalt_gilmore26'` 0.5 to 3 GPa at 1673 to 1723 K and 2 to 10 GPa at 2500 to 3500 K.
 - **H counted as H$_2$.** In the simulations some of the H$_2$ reacts with the melt to OH, H$_2$O and SiH$_n$. The fit counts all H as H$_2$, so the law gives the hydrogen component of the melt and not the share of intact molecules.
 - **Above 10 GPa.** $\Lambda$ uses 10 GPa, the end of the simulations.
-- **Composition.** The runs are basalt and the simulations MgSiO$_3$. No term corrects for other melts or for water in the melt. The H$_2$ contents of the runs count per mass of melt with its 0.5 to 3.2 % of water. CALLIOPE takes them as contents of dry melt, which makes the law about 1.7 % too low there. The runs scatter by 30 %.
+- **Composition.** The runs are basalt and the simulations MgSiO$_3$. No term corrects for other melts or for water in the melt. The papers give the H$_2$ contents per mass of melt with its 0.5 to 3.2 % of water, and the fit converts them to dry melt.
 - **Reaction with the silicate.** Hot H$_2$ can take oxygen from the melt, SiO$_2$ + H$_2$ = SiO + H$_2$O. CALLIOPE leaves this out, so the water of a hot, hydrogen-rich planet is a lower limit.
 - **Real gas.** Only this law uses the fugacity of H$_2$. The gas reactions of CALLIOPE treat every gas as ideal. At 10 kbar and 3000 K the fugacity of H$_2$ is 1.52 times its pressure, which alone would shift the oxygen fugacity from the ratio of water to H$_2$ by 0.36 log units.
 - **Metal.** With a [metal reservoir](metal.md), the H partition coefficient applies to all H of the melt, dissolved H$_2$ included.

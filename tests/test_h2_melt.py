@@ -128,7 +128,11 @@ def _reference_fraction(p_h2, p_total, temp):
 
 
 def _basalt_points():
-    """Paper, P [bar], T [K], p_H2 [bar] and H2 content [ppmw] of the 15 basalt runs."""
+    """Paper, P [bar], T [K], p_H2 [bar] and H2 content of the 15 basalt runs.
+
+    The papers give the content per mass of glass with its H2O and H2, the law per mass of dry
+    melt [ppmw]; the conversion raises it by 0.6 to 3.3 %.
+    """
     with BASALT.open() as f:
         rows = list(csv.DictReader(line for line in f if not line.startswith('#')))
     points = []
@@ -138,7 +142,9 @@ def _basalt_points():
             p_h2 = float(r['f_H2_bar']) / math.exp(h2._ln_phi(p, t))
         else:
             p_h2 = float(r['x_H2_fluid']) * p
-        points.append((r['source'], p, t, p_h2, float(r['H2_ppmw']) * EXTINCTION[r['source']]))
+        h2_wet = float(r['H2_ppmw']) * EXTINCTION[r['source']]
+        dry_share = 1.0 - float(r['H2O_wt']) / 100.0 - 1e-6 * h2_wet
+        points.append((r['source'], p, t, p_h2, h2_wet / dry_share))
     return points
 
 
@@ -290,7 +296,8 @@ def test_basalt_measurements_scatter_around_the_law(validation_plot):
     law = np.array([h2.h2_ppmw(p_h2, p, t) for _, p, t, p_h2, _ in points])
     ratio = np.array([c for *_, c in points]) / law
     assert len(points) == 15
-    assert np.exp(np.log(ratio).mean()) == pytest.approx(1.0, abs=0.02)
+    # contents left per mass of wet glass would give 0.983
+    assert np.exp(np.log(ratio).mean()) == pytest.approx(1.0, abs=0.005)
     assert np.log(ratio).std() == pytest.approx(0.294, abs=0.02)
     assert 1 / 1.7 < ratio.min() and ratio.max() < 1.7
     # contents as printed in 2012 are 8 times higher and leave the band
@@ -322,13 +329,13 @@ def test_basalt_measurements_scatter_around_the_law(validation_plot):
 
 
 # H2 content over its pressure [ppmw/bar] below 10 bar, T [K]: constant
-LOW_PRESSURE = {1673.15: 0.0523, 3000.0: 0.837, 4000.0: 2.018}
+LOW_PRESSURE = {1673.15: 0.0533, 3000.0: 0.841, 4000.0: 2.019}
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_low_pressure_is_henrys_law(validation_plot):
-    """Dilute H2 dissolves in proportion to its pressure, 0.0523 ppmw/bar at 1673 K.
+    """Dilute H2 dissolves in proportion to its pressure, 0.0533 ppmw/bar at 1673 K.
 
     The constant at 1673 K follows from the basalt runs. At 4000 K a fugacity that counts the
     dissociation of H2 in the reference gas gives 0.47 ppmw/bar.

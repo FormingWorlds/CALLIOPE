@@ -22,9 +22,9 @@ for temp in (1673.0, 2500.0, 3500.0):
 ```
 
 ```text
- 1673 K      0.5225       51.69       467.7  ppmw
- 2500 K       4.143       386.2        2769  ppmw
- 3500 K       13.83        1316   1.256e+04  ppmw
+ 1673 K      0.5325       52.65       474.7  ppmw
+ 2500 K       4.178       389.1        2782  ppmw
+ 3500 K       13.86        1319   1.257e+04  ppmw
 ```
 
 At 1673 K the melt holds about 0.05 ppmw per bar, as measured in basalt. At 3500 K and 10 000 bar it holds more than 1 % of its mass.
@@ -68,7 +68,7 @@ solubility_H2 'basalt_chaudhari25' is extrapolated at 2173 K and 4.89e+03 bar; i
 solubility_H2 'basalt_gilmore26' is extrapolated at 2173 K and 4.32e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
 none                 P    5155 bar  H2 gas 1.33e+22 kg  H2 melt 0.00e+00 kg
 basalt_chaudhari25   P    4893 bar  H2 gas 1.26e+22 kg  H2 melt 9.13e+20 kg
-basalt_gilmore26     P    4322 bar  H2 gas 1.11e+22 kg  H2 melt 2.91e+21 kg
+basalt_gilmore26     P    4315 bar  H2 gas 1.11e+22 kg  H2 melt 2.94e+21 kg
 ```
 
 The 2 warnings say that 2173 K lies outside the measured and the simulated range. Each comes once per Python process. No data test a law at this state, so the difference between the settings shows how uncertain the result is.
@@ -97,7 +97,7 @@ for law, out in start.items():
 ```text
 none                 P    5203 bar  H2   4691 bar  H2O   489 bar  IW-2.06
 basalt_chaudhari25   P    4938 bar  H2   4450 bar  H2O   464 bar  IW-2.06
-basalt_gilmore26     P    1948 bar  H2   1425 bar  H2O   480 bar  IW-1.04
+basalt_gilmore26     P    1947 bar  H2   1425 bar  H2O   479 bar  IW-1.04
 ```
 
 With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the total mass of oxygen did not change.
@@ -116,13 +116,13 @@ print('H2_miscible' in hot['basalt_chaudhari25'])
 ```
 
 ```text
-3487 K at 2 GPa, 2641 K at 10 GPa
+3487 K at 2 GPa, 2642 K at 10 GPa
 True
 0
 False
 ```
 
-At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1948 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
+At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1947 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
 
 ## Where next
 

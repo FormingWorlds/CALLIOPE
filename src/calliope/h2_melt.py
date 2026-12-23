@@ -20,7 +20,7 @@ from .constants import R_gas, molar_mass, molar_mass_rock
 
 # Excess Gibbs energy (A (1 - x) + B x) x (1 - x) (1 - T/TAU + P/PI): B, TAU and PI from
 # the paper, A fitted to 15 basalt points (the paper has 75 kJ/mol).
-A = 86.89e3  # J/mol
+A = 86.42e3  # J/mol
 B = 424.0e3  # J/mol
 TAU = 4400.0  # K
 PI = -3.5e5  # bar

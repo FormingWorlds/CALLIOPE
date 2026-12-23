@@ -20,7 +20,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** The code computes the H$_2$ content at the pressure, temperature and H$_2$ pressure of 15 runs with basalt melt at 0.5 to 3 GPa and 1673 to 1723 K. The geometric mean of the ratio of measured to computed content must be 1, and no run may be off by more than a factor of 1.7.
 
-**How we know the right answer.** Hirschmann et al. (2012)[^cite-hirschmann2012] measured 12 runs and Chaudhari et al. (2025)[^cite-chaudhari2025] 3. The older contents are corrected with the infrared calibration of Chaudhari et al. (2025). One constant of the law, $A$, is fitted to these runs, so the mean of 1 checks the fit and the code, not the law. The fit does not set the scatter.
+**How we know the right answer.** Hirschmann et al. (2012)[^cite-hirschmann2012] measured 12 runs and Chaudhari et al. (2025)[^cite-chaudhari2025] 3. The older contents are corrected with the infrared calibration of Chaudhari et al. (2025), and all contents are converted from melt with its water to dry melt. One constant of the law, $A$, is fitted to these runs, so the mean of 1 checks the fit and the code, not the law. The fit does not set the scatter.
 
 **Why it matters.** These runs fix the law for magma oceans that are about to freeze.
 
@@ -30,8 +30,8 @@ Each case says why the check exists, what it tests, how we know the right answer
 **How to read the plot.** Each mark is 1 run; its height is the measured content over that of the code. The solid line at 1 is perfect agreement. The dotted lines at 1.7 and 1/1.7 are the limits of the test. Every mark must lie between them; the test also checks the geometric mean and the scatter. They spread by about 30 %. This is the scatter of the experiments.
 
 ??? info "Test details"
-    - Reference: Hirschmann et al. (2012), Tables 1 and 2, times 0.26/2.12; Chaudhari et al. (2025), Table 2.
-    - Tolerance: geometric mean of the ratio 1.00 ± 0.02; standard deviation of ln(ratio) 0.294 ± 0.02; each run within a factor of 1.7.
+    - Reference: Hirschmann et al. (2012), Tables 1 and 2, times 0.26/2.12; Chaudhari et al. (2025), Table 2; both divided by the mass share of dry melt.
+    - Tolerance: geometric mean of the ratio 1.000 ± 0.005; standard deviation of ln(ratio) 0.294 ± 0.02; each run within a factor of 1.7.
     - Test id: `tests/test_h2_melt.py::test_basalt_measurements_scatter_around_the_law`
     - Command: `pytest tests/test_h2_melt.py -k basalt_measurements`
 
@@ -39,9 +39,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** Below 2 GPa the law is an extension of CALLIOPE. A fugacity table that counts split H$_2$ molecules would give 4 times too little H$_2$ at 4000 K, and nothing else would look wrong.
 
-**What it tests.** A trace of gas must follow Henry's law: the dissolved content over the pressure is the same from $10^{-6}$ to 10 bar. This ratio must be 0.0523 ppmw/bar at 1673 K, 0.837 at 3000 K and 2.018 at 4000 K.
+**What it tests.** A trace of gas must follow Henry's law: the dissolved content over the pressure is the same from $10^{-6}$ to 10 bar. This ratio must be 0.0533 ppmw/bar at 1673 K, 0.841 at 3000 K and 2.019 at 4000 K.
 
-**How we know the right answer.** Henry's law is the limit of every solubility law for a dilute gas. The value at 1673 K follows from the basalt runs. A second derivation of the same equations, made without this code, gave 0.0523, 0.822 and 2.03 ppmw/bar.
+**How we know the right answer.** Henry's law is the limit of every solubility law for a dilute gas. The value at 1673 K follows from the basalt runs. A second derivation of the same equations, made without this code and with the contents per mass of wet melt, gave 0.0523, 0.822 and 2.03 ppmw/bar.
 
 **Why it matters.** Most hot planets have less than 2 GPa of gas, so this part of the law acts on them.
 
@@ -51,7 +51,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 **How to read the plot.** The height is the dissolved content per bar of H$_2$, on a log axis. The lines are the code at 1 and 1000 bar. The squares are the values of the test, and a pass means that the solid line runs through them. The cross is the value with split molecules, which the test excludes. The 2 % tolerance is smaller than the squares.
 
 ??? info "Test details"
-    - Reference: Henry's law (analytical limit); 0.0523 ppmw/bar at 1673 K from the 15 basalt runs.
+    - Reference: Henry's law (analytical limit); 0.0533 ppmw/bar at 1673 K from the 15 basalt runs.
     - Tolerance: ratio constant to 1 % from 1e-6 to 10 bar at 1400 to 5000 K; the 3 values to 2 %.
     - Test id: `tests/test_h2_melt.py::test_low_pressure_is_henrys_law`
     - Command: `pytest tests/test_h2_melt.py -k low_pressure`
