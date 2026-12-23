@@ -127,7 +127,7 @@ _METAL_WARNED = set()
 
 # Pressures [bar] and temperatures [K] behind the H2 laws: basalt data, simulations
 H2_RANGES = ((5.0e3, 3.0e4, 1673.0, 1723.15), (2.0e4, 1.0e5, 2500.0, 3500.0))
-# kinds of the H2 solubility warnings given in this process
+# (law, kind) of the H2 solubility warnings given in this process
 _H2_WARNED = set()
 
 # Attempts allowed after the first fallback is stored, before the best one is returned. A
@@ -728,8 +728,8 @@ def _warn_h2_law(outdict, ddict):
                 '%.0f-%.0f K at %.0e-%.0e bar' % (t0, t1, p0, p1) for p0, p1, t0, t1 in ranges
             )
         )
-    for kind in found.keys() - _H2_WARNED:
-        _H2_WARNED.add(kind)
+    for kind in found.keys() - {k for name, k in _H2_WARNED if name == law}:
+        _H2_WARNED.add((law, kind))
         log.warning(found[kind])
 
 
@@ -1142,6 +1142,8 @@ def equilibrium_atmosphere(
         Dictionary of coupler options variables (planet, magma state, inclusion flags).
         With ``metal_mass`` > 0 [kg] the solve adds a metal reservoir in equilibrium with
         the melt; its keys are listed on the docs page 'Metal reservoir and partition file'.
+        ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
+        'none').
     hide_warnings : bool, default True
         Hide floating point runtime warnings raised by `scipy` for poor guesses.
     rtol : float, default 1e-5
@@ -1199,15 +1201,17 @@ def equilibrium_atmosphere(
         returned with a warning; a polished state that closes every element is
         returned with ``fallback`` False. ``fO2_model`` names the IW buffer of the
         solve; 'sastre27' records the name of a solve with the 1 bar buffer of
-        'hirschmann'.
+        'hirschmann'. With ``solubility_H2`` 'basalt_gilmore26', ``H2_miscible`` is 1
+        where gas and melt are 1 fluid, else 0.
 
     Raises
     ------
     ValueError
-        If a budget is negative, complex or not finite, or ``p_guess`` is incomplete.
+        If a budget is negative, complex or not finite, ``p_guess`` is incomplete, or
+        ``solubility_H2`` is not one of ``H2_LAWS``.
     RuntimeError
-        If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, or no attempt gives a root or a
-        fallback.
+        If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, no attempt gives a root or a
+        fallback, or the H2 of the melt fails a check of ``_add_h2_in_melt``.
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
@@ -1886,6 +1890,8 @@ def equilibrium_atmosphere_authoritative_O(
         ``fO2_hint`` instead. With ``metal_mass`` > 0 [kg] the solve adds a
         metal reservoir; its O comes from the silicate FeO and stays out of
         the O budget (docs page 'Metal reservoir and partition file').
+        ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
+        'none').
     fO2_hint : float, default 4.0
         Initial guess for the IW-buffer offset (log10 units). The fO2 search of a
         cold start begins at the hint clipped to [-6, +8]; a random first attempt
@@ -1984,12 +1990,13 @@ def equilibrium_atmosphere_authoritative_O(
     KeyError
         If ``target_d`` is missing the ``'O'`` key.
     TypeError, ValueError
-        If ``p_guess`` fails validation (same contract as
+        If ``p_guess`` or ``solubility_H2`` fails validation (same contract as
         ``equilibrium_atmosphere``).
     RuntimeError
         If no offset from ``FO2_HARD_MIN`` to the one of ``P_CEILING_BAR`` of O2 holds the
         O budget, or if the solver fails to converge in ``nguess`` attempts; the message then
-        includes the final pressures and fO2_shift attempt for diagnosis.
+        includes the final pressures and fO2_shift attempt for diagnosis. Also if the H2 of
+        the melt fails a check of ``_add_h2_in_melt``.
 
     Notes
     -----

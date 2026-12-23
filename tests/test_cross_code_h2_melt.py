@@ -49,21 +49,45 @@ def _molecular_share(p, temp):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_fugacity_fit_matches_the_equation_of_state_without_dissociation():
+def test_fugacity_fit_matches_the_equation_of_state_without_dissociation(validation_plot):
     """1400-5000 K, 50 bar to 3.2 GPa: the fit is within 5 % of the table of the paper.
 
     The table starts at 1 bar with f = P, where hot H2 is partly H. The fugacity of molecular
     H2 is f = P x (coefficient of the table) x (H2 share at 1 bar), per H2 pressure at P.
     """
     temps = np.array([1400.0, 1673.15, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0, 5000.0])
-    temps, pressures = (v.ravel() for v in np.meshgrid(temps, np.geomspace(50.0, 3.2e4, 9)))
-    ln_f = jax.vmap(get_eos_models()['H2_chabrier21'].log_fugacity)(temps, pressures)
-    for temp, p, ln_table in zip(temps, pressures, np.asarray(ln_f) - np.log(pressures)):
-        ln_phi = ln_table + math.log(_molecular_share(1.0, temp) / _molecular_share(p, temp))
-        assert h2._ln_phi(p, temp) == pytest.approx(ln_phi, abs=0.05), (temp, p)
+    pressures = np.geomspace(50.0, 3.2e4, 9)
+    grid_t, grid_p = (v.ravel() for v in np.meshgrid(temps, pressures, indexing='ij'))
+    ln_f = jax.vmap(get_eos_models()['H2_chabrier21'].log_fugacity)(grid_t, grid_p)
+    table = np.asarray(ln_f) - np.log(grid_p)
+    table += [
+        math.log(_molecular_share(1.0, t) / _molecular_share(p, t))
+        for t, p in zip(grid_t, grid_p)
+    ]
+    fit = [h2._ln_phi(p, t) for t, p in zip(grid_t, grid_p)]
+    assert np.abs(fit - table).max() < 0.05
     # the dissociation at 1 bar changes the fugacity 4 times at 4000 K
     assert 1.0 / _molecular_share(1.0, 4000.0) > 4.0
     assert 0.0 < 1.0 - _molecular_share(1.0, 1673.15) < 1e-3
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        fine = np.geomspace(50.0, 3.2e4, 60)
+        for k, row in enumerate((0, 2, 4, 7)):
+            t = temps[row]
+            ax.plot(fine, np.exp([h2._ln_phi(p, t) for p in fine]), label=f'code, {t:.0f} K')
+            points = np.exp(table.reshape(8, 9)[row])
+            ax.plot(pressures, points, 'o', color=f'C{k}', label=None if k else 'table')
+        ax.set(xscale='log', yscale='log', xlabel='pressure [bar]')
+        ax.set_ylabel('fugacity / pressure of H$_2$')
+        ax.set_yticks([1, 2, 5, 10], ['1', '2', '5', '10'])
+        ax.legend()
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'h2_melt_fugacity')
 
 
 class _H2Law(Solubility):

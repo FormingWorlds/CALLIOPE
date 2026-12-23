@@ -77,7 +77,7 @@ A unit test on any physics source must assert at least one of four invariant fam
 Tests that meet one or more of these are tagged `@pytest.mark.physics_invariant`.
 The marker is per-function, not module-level: structural tests in the same file (for example, an ordering or pass-through-assignment check) should not carry it.
 
-Physics sources in CALLIOPE are the seven files `chemistry.py`, `core_split.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`.
+Physics sources in CALLIOPE are the nine files `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`.
 Utility sources (`__init__.py`, `_version.py`, `constants.py`) are exempt from the invariant requirement but remain subject to the anti-happy-path rules below.
 
 ## Reference-pinned validation
@@ -96,6 +96,7 @@ The current anchors:
 |---|---|---|
 | `chemistry.py` | JANAF Thermochemical Tables[^cite-chase1998] (4th ed.), $K_{eq}$ for $\mathrm{H_2O} \to \mathrm{H_2} + 0.5\,\mathrm{O_2}$ at 2000 K with the O'Neill & Eggins (2002)[^cite-oneilleggins2002] buffer | `tests/test_chemistry.py::test_modified_keq_janaf_H2_matches_closed_form_at_2000K_with_oneill` |
 | `core_split.py` | Mass balance of metal and silicate: the core fraction $Dx/(1 + Dx)$ at constant $D$ | `tests/test_core_split.py::test_constant_d_gives_the_closed_form_core_fraction` |
+| `h2_melt.py` | 15 basalt runs of Hirschmann et al. (2012)[^cite-hirschmann2012] and Chaudhari et al. (2025)[^cite-chaudhari2025]; simulated phase pairs of Gilmore & Stixrude (2026)[^cite-gilmore2026] | `tests/test_h2_melt.py::test_basalt_measurements_scatter_around_the_law` and `::test_simulated_phases_lie_on_the_coexistence_curve` |
 | `metal.py` | Tagawa et al. (2021)[^cite-tagawa2021]: the H law of their Eq. 2 against the 6 runs of their SI Table 1 | `tests/test_metal.py::test_tagawa_runs_lie_within_one_sigma_of_eq2` |
 | `oxygen_fugacity.py` | Cross-implementation check of the coded Fischer et al. (2011)[^cite-fischer2011] (EPSL 304, 496) IW expression against the O'Neill & Eggins (2002)[^cite-oneilleggins2002] buffer at 2000 K; no independent pin of the Fischer 1-bar fit exists | `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_value_at_2000K_cross_check_and_regression` |
 | `solubility.py` | Sossi et al. (2023)[^cite-sossi2023] peridotite H$_2$O fit; Gaillard et al. (2022)[^cite-gaillard2022] (EPSL 117255) S$_2$ fit | `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_matches_sossi_2023_fit` and `TestSolubilityS2_xFeO::test_default_call_matches_gaillard_2022_earth_mantle_value` |
@@ -112,6 +113,7 @@ Each source file in `src/calliope/` has a same-named companion in `tests/`:
 |---|---|
 | `src/calliope/chemistry.py` | `tests/test_chemistry.py` |
 | `src/calliope/core_split.py` | `tests/test_core_split.py` |
+| `src/calliope/h2_melt.py` | `tests/test_h2_melt.py` |
 | `src/calliope/metal.py` | `tests/test_metal.py` |
 | `src/calliope/oxygen_fugacity.py` | `tests/test_oxygen_fugacity.py` |
 | `src/calliope/solubility.py` | `tests/test_solubility.py` |
@@ -234,10 +236,13 @@ The repository-wide rules that every PROTEUS-ecosystem submodule follows are at 
 ## References
 
 [^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov/)*, Journal of Physical and Chemical Reference Data Monograph 9, 1998.
+[^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
 
 [^cite-oneilleggins2002]: H. St. C. O'Neill, S. M. Eggins, *[The effect of melt composition on trace element partitioning: an experimental investigation of the activity coefficients of FeO, NiO, CoO, MoO$_2$ and MoO$_3$ in silicate melts](https://doi.org/10.1016/S0009-2541(01)00414-4)*, Chemical Geology, 186, 151-181, 2002. [SciX](https://scixplorer.org/abs/2002ChGeo.186..151O/abstract). The IW expression of the code uses the free energy of Fe + 0.5 O$_2$ = FeO(liquid) in their Table 6, p. 163.
 [^cite-tagawa2021]: S. Tagawa, N. Sakamoto, K. Hirose, S. Yokoo, J. Hernlund, Y. Ohishi, H. Yurimoto, *[Experimental evidence for hydrogen incorporation into Earth's core](https://doi.org/10.1038/s41467-021-22035-0)*, Nature Communications, 12, 2588, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12.2588T/abstract).
 [^cite-fischer2011]: R. A. Fischer, A. J. Campbell, G. A. Shofner, O. T. Lord, P. Dera, V. B. Prakapenka, *[Equation of state and phase diagram of FeO](https://doi.org/10.1016/j.epsl.2011.02.025)*, Earth and Planetary Science Letters, 304, 496-502, 2011. [SciX](https://scixplorer.org/abs/2011E%26PSL.304..496F/abstract).
 [^cite-sossi2023]: P. A. Sossi, P. M. E. Tollan, J. Badro, D. J. Bower, *[Solubility of water in peridotite liquids and the prevalence of steam atmospheres on rocky planets](https://doi.org/10.1016/j.epsl.2022.117894)*, Earth and Planetary Science Letters, 601, 117894, 2023. [SciX](https://scixplorer.org/abs/2023E%26PSL.60117894S/abstract).
 [^cite-gaillard2022]: F. Gaillard, F. Bernadou, M. Roskosz, M. A. Bouhifd, Y. Marrocchi, G. Iacono-Marziano, M. Moreira, B. Scaillet, G. Rogerie, *[Redox controls during magma ocean degassing](https://doi.org/10.1016/j.epsl.2021.117255)*, Earth and Planetary Science Letters, 577, 117255, 2022. [SciX](https://scixplorer.org/abs/2022E%26PSL.57717255G/abstract).
+[^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026.
+[^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).
 [^cite-wang2018]: H. S. Wang, C. H. Lineweaver, T. R. Ireland, *[The elemental abundances (with uncertainties) of the most Earth-like planet](https://doi.org/10.1016/j.icarus.2017.08.024)*, Icarus, 299, 460-474, 2018. [SciX](https://scixplorer.org/abs/2018Icar..299..460W/abstract).

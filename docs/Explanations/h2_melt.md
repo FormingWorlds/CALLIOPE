@@ -1,0 +1,103 @@
+# H$_2$ in the melt
+
+How much molecular hydrogen can a magma ocean hold, and what does that change in the atmosphere above it?
+
+Cool basalt melt holds little H$_2$, about 0.05 ppmw (parts per million by weight) per bar at 1673 K. Hot melt holds far more: the law on this page gives about 40 times as much at 4000 K. On a hydrogen-rich planet this lowers the surface pressure and leaves a more oxidised gas.
+
+CALLIOPE dissolves H$_2$ only when you ask for it. The key `solubility_H2` of `ddict` selects 1 of 3 settings:
+
+| Setting | Law | Rests on |
+|---|---|---|
+| `'none'` (default) | no H$_2$ in the melt | the assumption of Bower et al. (2022)[^cite-bower2022] |
+| `'basalt_chaudhari25'` | 0.0515 ppmw per bar of H$_2$ at every temperature | Chaudhari et al. (2025)[^cite-chaudhari2025], 515 ppmw per GPa in dry basalt |
+| `'basalt_gilmore26'` | the law of this page, which depends on temperature and total pressure | basalt runs, and the simulations of Gilmore & Stixrude (2026)[^cite-gilmore2026] |
+
+The [tutorial](../Tutorials/h2_melt.md) runs 1 planet with all 3.
+
+## What is measured, what is simulated, what is added { #measured-simulated-added }
+
+No single source covers a magma ocean, so `'basalt_gilmore26'` joins 2 of them.
+
+- **Measured.** 15 runs with basalt melt at 0.5 to 3 GPa and 1673 to 1723 K. Hirschmann et al. (2012)[^cite-hirschmann2012] made 12 and Chaudhari et al. (2025) made 3. Chaudhari et al. (2025) also measured how strongly dissolved H$_2$ absorbs infrared light, and found 2.12 in place of 0.26 L mol$^{-1}$ cm$^{-1}$. The contents printed in 2012 are therefore 8 times too high, and CALLIOPE uses them divided by 2.12/0.26.
+- **Simulated.** First-principles simulations of H$_2$ with MgSiO$_3$ melt at about 2 to 10 GPa and 2500 to 3500 K by Gilmore & Stixrude (2026). They show 2 fluids that mix fully above a critical temperature.
+- **Added here.** Below 2 GPa and above 1723 K there are no data and no simulations. There CALLIOPE carries the simulated law down in pressure with the fugacity of the gas and the volume of dissolved H$_2$. This matters: of 128 random planets at 4000 K, 107 have less than 2 GPa of gas.
+
+**How uncertain is the added part?** The start of the extension, 2 GPa, is a choice. With a start at 1.5 or 3 GPa, and the law fitted to the basalt runs again, the melt at 4000 K holds 2.5 or 1.5 ppmw per bar in place of 2.0. The pressure of hydrogen-rich planets hardly changes with this choice, see [below](#effect-on-a-planet).
+
+## The law { #the-law }
+
+The melt is a mixture of H$_2$ and silicate. Let $x$ be the mole fraction of H$_2$, moles of H$_2$ over moles of H$_2$, MgO and SiO$_2$ together. H$_2$ and silicate repel each other, so H$_2$ in the melt acts as if there were more of it. This effective amount is the **activity** $a$. The mixing energy of Gilmore & Stixrude (2026) (Eq. 8) gives
+
+$$
+\ln a = \ln x + \Lambda\,(1-x)^2\,\left[A + 2(B-A)\,x\right], \qquad
+\Lambda = \frac{1 - T/\tau + P/\pi}{R\,T},
+$$
+
+with $T$ the temperature \[K\], $P$ the total pressure \[Pa\] and $R$ the gas constant. $B$ = 424 kJ/mol, $\tau$ = 4400 K and $\pi$ = -35 GPa are the values of the paper. $A$ is the repulsion of the first H$_2$ in the melt. The paper has 75 kJ/mol for MgSiO$_3$; CALLIOPE uses 86.89 kJ/mol, fitted to the 15 basalt runs. $\Lambda$ \[mol/J\] is the strength of the repulsion: it falls as $T$ or $P$ rises, so hot melt takes up more H$_2$.
+
+Gas and melt are in equilibrium when H$_2$ has the same activity in both. CALLIOPE computes the activity of the gas (next section) and then finds the smallest $x$ that has it. The content in ppmw of the dry melt is $10^6 \times 0.0402\,x/(1-x)$, where 0.0402 is the mass of 1 mol of H$_2$ over the mean mass of 1 mol of MgO and SiO$_2$.
+
+## The activity of the gas { #gas-activity }
+
+Let $r$ be the activity of H$_2$ in the gas, measured against pure H$_2$ at the same pressure. From 2 GPa up, $r = p_\mathrm{H_2}/P$. Below $P_0$ = 2 GPa, pure H$_2$ at $P_0$ stays the reference and 2 terms carry the pressure:
+
+$$
+\ln r = \ln\frac{p_\mathrm{H_2}}{P_0} + \ln\frac{\varphi(P)}{\varphi(P_0)} + \frac{V\,(P_0 - P)}{R\,T}.
+$$
+
+- $\varphi$ is the fugacity coefficient of molecular H$_2$: how much more strongly the dense gas pushes into the melt than an ideal gas. It is a fit to the equation of state of Chabrier & Debras (2021)[^cite-chabrier2021]. Their table starts at 1 bar, where hot H$_2$ is partly split into atoms. The fit takes this share out, because $p_\mathrm{H_2}$ means the molecule only. If it stayed in, the melt at 4000 K and 1 bar would hold 4 times less.
+- $V$ = 10.6 cm$^3$/mol is the volume of H$_2$ in basalt melt (Hirschmann et al. 2012).
+
+Even under pure H$_2$ the activity is below 1, because some silicate evaporates into the gas. Let $a_\mathrm{max}$ be that largest activity, the one at which the 2 fluids coexist. CALLIOPE uses
+
+$$
+a = \frac{r}{1 + r\,(1/a_\mathrm{max} - 1)},
+$$
+
+which gives $a = r$ for a trace of H$_2$ and $a = a_\mathrm{max}$ for pure H$_2$.
+
+## Above the critical temperature { #critical-temperature }
+
+Above the critical temperature $T_C$, H$_2$ and silicate mix in any proportion and there is no surface between gas and melt:
+
+$$
+T_C = \frac{1 + P/\pi}{1/\tau + \Lambda_C R}, \qquad \Lambda_C = 5.19\times10^{-6}\ \mathrm{mol/J}.
+$$
+
+This is 3487 K at 2 GPa and 2641 K at 10 GPa. A solve still needs a gas and a melt, so CALLIOPE continues $a_\mathrm{max}$ with the activity at which $a$ rises most slowly with $x$. This line joins the coexistence curve at $T_C$ without a step, and $a_\mathrm{max}$ reaches 1 where the repulsion ends.
+
+The split into gas and melt is a **convention** there, not a prediction. The output `H2_miscible` is 1 for such a state (at least 2 GPa and above $T_C$), and CALLIOPE logs 1 warning. The mass of H stays closed.
+
+## Effect on a planet { #effect-on-a-planet }
+
+Take a molten mantle of Earth mass with 5000 ppmw of H. It starts at 2173 K and 2 log units below the iron-wüstite buffer (IW-2) and heats to 4000 K with a fixed amount of oxygen. Without H$_2$ in the melt the surface pressure at 4000 K is 5203 bar. With `'basalt_gilmore26'` it is 1948 bar.
+
+The gas also becomes more oxidised, from IW-2.1 to IW-1.0. H$_2$ leaves the gas, the water stays, and the ratio of water to H$_2$ sets the oxygen fugacity.
+
+A set of [128 random planets](../Validation/h2_melt.md#cooling-of-128-planets) shows the range. "Hydrogen-rich" means more than 1 kbar of H$_2$ without the law.
+
+| At 4000 K, extension from | 1.5 GPa | 2 GPa (CALLIOPE) | 3 GPa |
+|---|---:|---:|---:|
+| Surface pressure of hydrogen-rich planets, median change | -40 % | -39 % | -37 % |
+| Planets with a buffer offset changed by more than 0.5 | 73 | 72 | 70 |
+| Median offset change of planets below IW | +1.3 | +1.1 | +1.0 |
+
+The pressure effect fades as the planet cools: the median change is -20 % at 2800 K and -5 % at 2000 K. The offset can keep a trace of the hot state. At 1500 K, 18 of the 128 planets are more reduced by over 0.5. They started at the same oxygen fugacity with less gas, so they got less oxygen, and the H$_2$ returned when the melt froze.
+
+## Limits { #limits }
+
+- **Outside the ranges.** The law is evaluated at every state. The first state outside both the basalt box and the simulated box logs 1 warning.
+- **Above 10 GPa.** $\Lambda$ uses 10 GPa, the end of the simulations.
+- **Composition.** The runs are basalt and the simulations MgSiO$_3$. No term corrects for other melts. Water in the melt does not change the law.
+- **Reaction with the silicate.** Hot H$_2$ can take oxygen from the melt, SiO$_2$ + H$_2$ = SiO + H$_2$O. CALLIOPE leaves this out, so the water of a hot, hydrogen-rich planet is a lower limit.
+- **Real gas.** Only this law uses the fugacity of H$_2$. The gas reactions of CALLIOPE treat every gas as ideal.
+- **Metal.** With a [metal reservoir](metal.md), the H partition coefficient applies to all H of the melt, dissolved H$_2$ included.
+- **Density.** CALLIOPE returns the dissolved mass in `H2_kg_liquid` and does not compute a melt density. An interior model that leaves this H$_2$ out gets a mantle that is slightly too dense.
+
+**Where this is checked.** [H$_2$ in the melt](../Validation/h2_melt.md) on the Validation tab.
+
+[^cite-bower2022]: D. J. Bower, K. Hakim, P. A. Sossi, P. Sanan, *[Retention of water in terrestrial magma oceans and carbon-rich early atmospheres](https://doi.org/10.3847/PSJ/ac5fb1)*, The Planetary Science Journal, 3, 93, 2022. [SciX](https://scixplorer.org/abs/2022PSJ.....3...93B/abstract).
+[^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
+[^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
+[^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026.
+[^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).

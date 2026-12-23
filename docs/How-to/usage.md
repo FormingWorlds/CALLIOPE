@@ -136,6 +136,7 @@ To override the default solubility law for a species, instantiate the law explic
 | CH$_4$ | `SolubilityCH4` | `basalt_ardia` | Ardia et al. (2013)[^cite-ardia2013] |
 | N$_2$ | `SolubilityN2` | `dasgupta` (in `dissolved_mass`) | Dasgupta et al. (2022)[^cite-dasgupta2022] |
 | S$_2$ | `SolubilityS2` | `gaillard` | Gaillard et al. (2022)[^cite-gaillard2022] |
+| H$_2$ | `SolubilityH2` | `none`; set by [`solubility_H2`](configuration.md#optional-h2-in-the-melt) | [H$_2$ in the melt](../Explanations/h2_melt.md) |
 
 Alternative compositions (e.g. `SolubilityH2O('basalt_dixon')`, `SolubilityH2O('lunar_glass')`) are documented in the [API reference](../Reference/api/calliope.solubility.md) and discussed in [Solubility laws](../Explanations/solubility.md).
 

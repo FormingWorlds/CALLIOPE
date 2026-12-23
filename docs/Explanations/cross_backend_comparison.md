@@ -42,7 +42,7 @@ Four axes contribute to cross-backend $\Delta\mathrm{IW}$ disagreement. Two can 
 | CO$_2$ solubility | Dixon et al. (1995)[^cite-dixon1995] basalt | `CO2_basalt_dixon95` | Yes |
 | N$_2$ solubility | Dasgupta et al. (2022)[^cite-dasgupta2022] | `N2_basalt_dasgupta22` | Yes |
 | S$_2$ solubility | Gaillard et al. (2022)[^cite-gaillard2022] sulfide-only | `S2_sulfide_basalt_boulliung23` (Boulliung & Wood (2023)[^cite-boulliungwood2023], CoMP) | No |
-| H$_2$, CO, CH$_4$ solubility | H$_2$: none (Bower et al. (2022)[^cite-bower2022] §2.2.3); [CO and CH$_4$](solubility.md): Armstrong et al. (2015)[^cite-armstrong2015], Ardia et al. (2013)[^cite-ardia2013] | Hirschmann et al. (2012)[^cite-hirschmann2012], Yoshioka et al. (2019)[^cite-yoshioka2019], Ardia et al. (2013)[^cite-ardia2013] | H$_2$: set its key to `none`; CO: no; CH$_4$: same source |
+| H$_2$, CO, CH$_4$ solubility | H$_2$: none by default, [2 laws](h2_melt.md) (Bower et al. (2022)[^cite-bower2022] §2.2.3); [CO and CH$_4$](solubility.md): Armstrong et al. (2015)[^cite-armstrong2015], Ardia et al. (2013)[^cite-ardia2013] | Hirschmann et al. (2012)[^cite-hirschmann2012], Yoshioka et al. (2019)[^cite-yoshioka2019], Ardia et al. (2013)[^cite-ardia2013] | H$_2$: set its key to `none`; CO: no; CH$_4$: same source |
 | Gas-phase EOS | ideal | ideal by default; real-gas selectable | Yes (with EOS off) |
 | Equilibrium constants | JANAF + Schaefer-Fegley fits | atmodeller thermodata | No |
 | Solver | scipy `fsolve` + `trust-constr` from a start in $\ln p$ | JAX gradient-based with multistart | Different by construction; the start decides which root is found where [more than one exists](mass_balance.md#more-than-one-root) |

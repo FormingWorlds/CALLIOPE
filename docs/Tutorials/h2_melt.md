@@ -1,0 +1,129 @@
+# Hydrogen in a hot magma ocean
+
+This tutorial puts a hydrogen-rich planet through CALLIOPE 3 times: with no H$_2$ in the melt, with the law of cool basalt, and with the law that also covers hot melt. The [explanation](../Explanations/h2_melt.md) says where the laws come from.
+
+By the end of it you will:
+
+- know how much H$_2$ silicate melt holds at different temperatures;
+- have switched the H$_2$ law of a solve with 1 key;
+- have seen why the law changes the pressure and the oxygen fugacity of a hot planet;
+- know how to find a state in which gas and melt are 1 fluid.
+
+## Step 1: the law
+
+`h2_ppmw` takes the H$_2$ pressure and the total pressure in bar and the temperature in K. Here the gas is pure H$_2$ at 10, 1000 and 10 000 bar.
+
+```python
+from calliope.h2_melt import h2_ppmw
+
+for temp in (1673.0, 2500.0, 3500.0):
+    row = [h2_ppmw(p, p, temp) for p in (10.0, 1.0e3, 1.0e4)]
+    print(f'{temp:5.0f} K' + ''.join(f'{c:12.4g}' for c in row) + '  ppmw')
+```
+
+```text
+ 1673 K      0.5225       51.69       467.7  ppmw
+ 2500 K       4.143       386.2        2769  ppmw
+ 3500 K       13.83        1316   1.256e+04  ppmw
+```
+
+At 1673 K the melt holds about 0.05 ppmw per bar, as measured in basalt. At 3500 K and 10 000 bar it holds more than 1 % of its mass.
+
+## Step 2: 1 planet, 3 settings
+
+The planet has a molten mantle of Earth mass with 5000 ppmw of H, at 2173 K and 2 log units below the iron-wüstite buffer (IW-2). The key `solubility_H2` selects the law.
+
+```python
+from calliope.constants import volatile_species
+from calliope.solve import equilibrium_atmosphere
+
+mantle = 4.03e24  # kg
+planet = {
+    'M_mantle': mantle,
+    'gravity': 9.81,
+    'radius': 6.371e6,
+    'T_magma': 2173.0,
+    'Phi_global': 1.0,
+    'fO2_shift_IW': -2.0,
+}
+planet |= {f'{s}_included': 1 for s in volatile_species}
+budget = {
+    'H': 5.0e-3 * mantle,  # 5000 ppmw of the mantle
+    'C': 1.0e-4 * mantle,
+    'N': 2.0e-6 * mantle,
+    'S': 2.0e-4 * mantle,
+}
+start = {}
+for law in ('none', 'basalt_chaudhari25', 'basalt_gilmore26'):
+    out = equilibrium_atmosphere(budget, planet | {'solubility_H2': law}, print_result=False)
+    start[law] = out
+    print(
+        f"{law:20s} P {out['P_surf']:7.0f} bar  H2 gas {out['H2_kg_atm']:.2e} kg"
+        f"  H2 melt {out['H2_kg_liquid']:.2e} kg"
+    )
+```
+
+```text
+solubility_H2 'basalt_chaudhari25' is extrapolated at 2173 K and 4.89e+03 bar; it rests on 1673-1723 K at 5e+03-3e+04 bar
+solubility_H2 'basalt_gilmore26' is extrapolated at 2173 K and 4.32e+03 bar; it rests on 1673-1723 K at 5e+03-3e+04 bar, 2500-3500 K at 2e+04-1e+05 bar
+none                 P    5155 bar  H2 gas 1.33e+22 kg  H2 melt 0.00e+00 kg
+basalt_chaudhari25   P    4893 bar  H2 gas 1.26e+22 kg  H2 melt 9.13e+20 kg
+basalt_gilmore26     P    4322 bar  H2 gas 1.11e+22 kg  H2 melt 2.91e+21 kg
+```
+
+The 2 warnings say that 2173 K lies outside the measured and the simulated range. Each comes once per Python process. The planet is not in a range where the law is tested, so treat the difference between the settings as a measure of the uncertainty.
+
+## Step 3: heat the planet
+
+A planet that heats up keeps its oxygen, so the next solve uses the oxygen mass of step 2 and lets CALLIOPE find the oxygen fugacity ([authoritative-oxygen mode](../Explanations/authoritative_oxygen.md)).
+
+```python
+from calliope.solve import equilibrium_atmosphere_authoritative_O
+
+hot = {}
+for law, out in start.items():
+    hot[law] = equilibrium_atmosphere_authoritative_O(
+        budget | {'O': out['O_kg_total']},
+        planet | {'solubility_H2': law, 'T_magma': 4000.0},
+        fO2_hint=-2.0,
+        print_result=False,
+    )
+    print(
+        f"{law:20s} P {hot[law]['P_surf']:7.0f} bar  H2 {hot[law]['H2_bar']:6.0f} bar"
+        f"  H2O {hot[law]['H2O_bar']:5.0f} bar  IW{hot[law]['fO2_shift_derived']:+.2f}"
+    )
+```
+
+```text
+none                 P    5203 bar  H2   4691 bar  H2O   489 bar  IW-2.06
+basalt_chaudhari25   P    4938 bar  H2   4450 bar  H2O   464 bar  IW-2.06
+basalt_gilmore26     P    1948 bar  H2   1425 bar  H2O   480 bar  IW-1.04
+```
+
+With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised although no oxygen moved.
+
+## Step 4: is there still a surface?
+
+Above the critical temperature, H$_2$ and silicate melt mix in any proportion. The output `H2_miscible` is 1 where this holds. Only `'basalt_gilmore26'` gives this output.
+
+```python
+from calliope.h2_melt import critical_temperature
+
+print(f'{critical_temperature(2.0e4):.0f} K at 2 GPa, {critical_temperature(1.0e5):.0f} K at 10 GPa')
+print(hot['basalt_gilmore26']['H2_miscible'])
+print('H2_miscible' in hot['basalt_chaudhari25'])
+```
+
+```text
+3487 K at 2 GPa, 2641 K at 10 GPa
+0
+False
+```
+
+This planet is hot enough, but its gas has 1948 bar, below the 2 GPa (20 000 bar) from which CALLIOPE sets the flag. Where the flag is 1, use the total mass of H and not its split between gas and melt.
+
+## Where next
+
+- [H$_2$ in the melt](../Explanations/h2_melt.md): the equations, the uncertainty and the limits.
+- [Validation](../Validation/h2_melt.md): the checks against experiments, simulations and a second code.
+- [Two-mode round-trip](two_modes.md): how the 2 solves of steps 2 and 3 fit together.
