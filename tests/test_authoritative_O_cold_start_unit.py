@@ -92,14 +92,11 @@ def test_search_at_the_root_returns_the_hint(monkeypatch):
 
 
 def test_no_sign_change_in_the_box_raises(monkeypatch):
-    """An O budget above the O at FO2_HARD_MAX raises after the search reaches the box edge."""
+    """An O budget above the O at every offset raises after the search reaches both box edges."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)  # ln ratio < 0 for f < 50
-    with pytest.raises(
-        calsolve._NoOffsetHoldsO, match='above the O .* highest offset .* IW.12'
-    ):
+    with pytest.raises(calsolve._NoOffsetHoldsO, match=r'above the O .* nearest is at IW\+12'):
         calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
-    assert calls[-1] == calsolve.FO2_HARD_MAX
-    assert calls == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
+    assert calls == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
 
 
 def test_solve_without_O_raises(monkeypatch):
@@ -247,9 +244,9 @@ def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
     """Without O the search walks down to IW-12: it raises there if the gas and melt hold O,
     and returns that solve if they hold less than TRUNC_MASS (10 kg) of it."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f)
-    with pytest.raises(calsolve._NoOffsetHoldsO, match='of 0 kg is below the O .* IW-12'):
+    with pytest.raises(calsolve._NoOffsetHoldsO, match='of 0 kg is below the O .* IW-12 to'):
         calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
-    assert calls == [2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
+    assert calls[:8] == [2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
     _mock_buffered(monkeypatch, lambda f: np.log(9.0 / O_TARGET) + f + 12.0)  # 9 kg at IW-12
     x = _search_or_fail({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(-12.0, abs=1e-12)
@@ -261,6 +258,31 @@ def test_curved_ln_ratio_converges_in_few_solves(monkeypatch):
     x = calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert x[4] == pytest.approx(9.3, abs=1e-6)
     assert len(calls) < 20
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('hint', [4.0, -6.0, 1.3, 8.0])
+def test_o_mass_with_a_minimum_in_the_range_is_searched_between_the_steps(monkeypatch, hint):
+    """ln(O / O_target) = 0.1 (f - 1.3)^2 - 1e-3 is negative from 1.2 to 1.4 alone: no 2 dex step
+    lands there, and the search goes to the minimum. 1e-3 above the budget it has no root."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.3) ** 2 - 1.0e-3)
+    x = _search_or_fail(TARGET, HOT, hint, {}, None)
+    assert min(abs(x[4] - 1.2), abs(x[4] - 1.4)) < 1e-5
+    assert len(calls) <= calsolve.WARM_START_MAX_SOLVES
+    _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.3) ** 2 + 1.0e-3)
+    with pytest.raises(
+        calsolve._NoOffsetHoldsO, match=r'below the O .* nearest is at IW\+1\.3'
+    ):
+        calsolve._warm_start_authoritative_O(TARGET, HOT, hint, {}, None)
+
+
+def test_root_on_the_other_side_of_the_start_is_found(monkeypatch):
+    """O falls with the offset up to IW+6: the search from +4 goes down first, then finds +4.7."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.02 * ((f - 6.0) ** 2 - 1.3**2))
+    x = _search_or_fail(TARGET, HOT, 4.0, {}, None)
+    assert x[4] == pytest.approx(4.7, abs=1e-5)
+    assert calls[:9] == [4.0, 2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
+    assert calls[9] == 6.0
 
 
 @pytest.mark.parametrize('hint,first', [(-12.0, [-6.0, -4.0, -2.0]), (12.0, [8.0, 6.0, 4.0])])
@@ -282,7 +304,7 @@ def test_failed_start_tries_both_sides_of_the_hint(monkeypatch, hint, good):
     """One start alone solves, at an edge of the window: the search finds it on either side."""
     calls = _mock_buffered(
         monkeypatch,
-        lambda f: 0.0 if f == good else np.nan,
+        lambda f: 0.0,
         bad=lambda f: False if f == good else 'raise',
     )
     x = calsolve._warm_start_authoritative_O(TARGET, HOT, hint, {}, None)
@@ -319,7 +341,8 @@ def test_box_edge_message_names_the_last_failed_solve(monkeypatch):
     with pytest.raises(RuntimeError, match='holds the O budget.*fixed-fO2 solve failed'):
         calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     # Halving stops 0.25 dex above 3; the failed steps after it are not halved again.
-    assert calls == pytest.approx([2.0, 4.0, 3.0, 3.5, 3.25, 6.0, 8.0, 10.0, 12.0], abs=1e-12)
+    up = [2.0, 4.0, 3.0, 3.5, 3.25, 6.0, 8.0, 10.0, 12.0]
+    assert calls == pytest.approx(up + [0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0], abs=1e-12)
 
 
 @pytest.mark.physics_invariant

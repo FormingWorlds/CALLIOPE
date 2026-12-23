@@ -448,13 +448,16 @@ class TestConvergenceFailure:
 
     @pytest.mark.parametrize(
         ('o_kg', 'message'),
-        [(1e30, 'above the O .* highest offset'), (1e12, 'below the O .* lowest offset')],
+        [
+            (1e30, r'above the O .* nearest is at IW\+1'),
+            (1e12, 'below the O .* nearest is at IW-12'),
+        ],
     )
     def test_impossible_O_target_stops_at_the_end_of_the_range(
         self, monkeypatch, o_kg, message
     ):
         """An O budget outside the O masses of the whole offset range raises after the walk to
-        that end, about 10 fixed-fO2 solves, and draws no random start."""
+        both ends, about 15 fixed-fO2 solves, names the nearest one and draws no start."""
         solves, real = [], solve_mod.equilibrium_atmosphere
 
         def spy(*args, **kwargs):
@@ -469,7 +472,7 @@ class TestConvergenceFailure:
             equilibrium_atmosphere_authoritative_O(
                 dict(_earth_target_HCNS(), O=o_kg), _ddict(), fO2_hint=4.0, print_result=False
             )
-        assert 1 < len(solves) <= 10
+        assert 10 < len(solves) <= 20
 
     def test_runtime_error_message_includes_final_attempt(self, monkeypatch):
         """Without a start from the search, the error after the last random attempt gives

@@ -434,7 +434,7 @@ def test_p_guess_tiny_pressure_collapses_upper_bound(monkeypatch):
 
 @pytest.mark.parametrize(
     ('offset', 'reason'),
-    [(-12.01, 'fO2_shift -12.010 is below the range'), (20.0, 'a gas above')],
+    [(-12.01, 'fO2_shift -12.010 is outside'), (20.0, 'fO2_shift 20.000 is outside')],
 )
 def test_root_with_out_of_box_fo2_is_rejected(monkeypatch, caplog, offset, reason):
     """A converged root whose offset lies below IW-12, or whose O2 lies above
@@ -443,7 +443,7 @@ def test_root_with_out_of_box_fo2_is_rejected(monkeypatch, caplog, offset, reaso
     The refusal uses the single attempt, so the loop raises RuntimeError. The
     debug log says why an apparently converged solve was discarded.
     """
-    sol = [1e-3, 1e-9, 1e-3, 1e-12, offset]
+    sol = [1e-3, 1e-9, 1e-3, 0.0, offset]
     _stub_solver(monkeypatch, sol, residual=np.zeros(5))
 
     caplog.set_level(logging.DEBUG, logger=_SOLVE_LOGGER)

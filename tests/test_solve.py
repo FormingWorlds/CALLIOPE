@@ -948,13 +948,24 @@ _POLISH_TOL = np.array([1.0e7, 5.0e14, solve_mod.TRUNC_MASS, 1.0e13])
 _POLISH_GATE = 5.0e19 * 1e-5 + 1e10 + solve_mod.TRUNC_MASS
 
 
+def _polish_check(residual, tol=_POLISH_TOL, p_max=max):
+    """The acceptance rule of the buffered solve, for a stubbed residual and the pressures alone."""
+
+    def closes(r):
+        return np.amax(r[:4]) <= _POLISH_GATE and np.all(r[4:] <= tol[4:])
+
+    return lambda x: solve_mod._checked_state(
+        x, slice(None), [], residual, closes, lambda x: {'max': p_max(x)}
+    )
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('s_root', 'at_root', 'nsolve', 'polished', 'converged'),
     [
         (0.7, {}, 1500, True, True),
         (0.7, {}, 2, True, False),
-        (-0.1, {}, 1500, False, True),
+        (-0.1, {}, 1500, True, True),
         (0.7, {0: -1.0e17}, 1500, False, True),
         (0.7, {2: 100.0}, 1500, False, True),
         (None, {}, 1500, False, False),
@@ -968,10 +979,11 @@ def test_polished_fallback_is_kept_only_when_valid_and_better(
     misses S by 1.59e13 kg against a 1e13 kg tolerance, as a negative-pH2O root
     does once its phantom H2S is dropped. Re-solving pCO2 and pS2 with the zero
     primaries held at zero gives a state that closes S, and it replaces the
-    fallback. The polished state is judged by its own residuals, not by the
+    fallback. A re-solve that ends at a negative pS2 is judged with pS2 at zero, where it
+    closes S here. The polished state is judged by its own residuals, not by the
     solver's verdict: a re-solve stopped by maxfev (nsolve = 2) after it has
     reached the root reports failure and is kept too. The fallback is kept as it is
-    when the polished state has a negative pS2, lies outside the scalar mass
+    when the polished state lies outside the scalar mass
     gate (H at 1e17 kg), misses as many elements by as much (N at 100 kg for S),
     or does not move (an S residual flat in pS2)."""
     state = np.array([0.0, 6.0, 0.0, 0.7 - 1.59e-5])
@@ -998,14 +1010,14 @@ def test_polished_fallback_is_kept_only_when_valid_and_better(
     resid = np.abs(np.asarray(_residual(state)))
     assert solve_mod._fallback_rank(resid, _POLISH_TOL)[0] == 2
     out, out_resid = solve_mod._polish_fallback(
-        state, resid, {}, {}, _POLISH_TOL, _POLISH_GATE, 1e-8, nsolve
+        state, resid, {}, {}, _POLISH_TOL, _polish_check(_residual), 1e-8, nsolve
     )
     assert verdicts == [converged]
     assert np.all(out >= 0.0)
     np.testing.assert_array_equal(out[[0, 2]], 0.0)
     np.testing.assert_allclose(out_resid, np.abs(_residual(out)), rtol=1e-12)
     if polished:
-        assert out[3] == pytest.approx(0.7, abs=1.0e-6)
+        assert out[3] == pytest.approx(max(s_root, 0.0), abs=1.0e-6)
         assert out_resid[3] <= _POLISH_TOL[3]
         assert solve_mod._fallback_rank(out_resid, _POLISH_TOL) == (1, 1.0e5)
     else:
@@ -1033,7 +1045,7 @@ def test_polished_fallback_must_close_each_noble_gas(monkeypatch, he_at_root, po
     monkeypatch.setattr(solve_mod, 'func', _residual)
     resid = np.abs(np.asarray(_residual(state)))
     out, out_resid = solve_mod._polish_fallback(
-        state, resid, {}, {}, tol, _POLISH_GATE, 1e-8, 1500
+        state, resid, {}, {}, tol, _polish_check(_residual, tol), 1e-8, 1500
     )
     if polished:
         assert out[3] == pytest.approx(0.7, abs=1.0e-6)
@@ -1046,6 +1058,25 @@ def test_polished_fallback_must_close_each_noble_gas(monkeypatch, he_at_root, po
     assert (2, 5.0e4) < solve_mod._fallback_rank(resid, tol) == (2, 1.0e5)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('n2_root', 'kept'), [(1.0e7, True), (1.0e7 + 50.0, False)])
+def test_polished_fallback_stays_below_the_pressure_limit(monkeypatch, n2_root, kept):
+    """A re-solve that closes N at 10,000,050 bar of N2 is above the limit of 1e7 bar: the
+    fallback at 9,999,000 bar is returned as it is. At 1e7 bar the polished state is kept."""
+    state = np.array([0.0, 6.0, 0.9999e7, 0.0])
+
+    def _residual(x, *a):
+        return [-1.0e12, (x[1] - 6.0) * 1.0e19, (x[2] - n2_root) * 1.0e10, 0.0]
+
+    monkeypatch.setattr(solve_mod, 'func', _residual)
+    resid = np.abs(np.asarray(_residual(state)))
+    out, _ = solve_mod._polish_fallback(
+        state, resid, {}, {}, _POLISH_TOL, _polish_check(_residual), 1e-8, 1500
+    )
+    assert out[2] == pytest.approx(n2_root if kept else 0.9999e7, rel=1e-9)
+    assert max(out) <= solve_mod.P_CEILING_BAR * (1.0 + 1.0e-6)
+
+
 def test_polish_leaves_a_fallback_with_no_zero_primary_untouched(monkeypatch):
     """With every primary positive there is nothing to hold at zero, so the
     fallback is returned as it is and the residual is not evaluated again; with
@@ -1055,7 +1086,7 @@ def test_polish_leaves_a_fallback_with_no_zero_primary_untouched(monkeypatch):
     resid = np.array([1.0e12, 0.0, 0.0, 1.59e13])
     for state in (np.array([1.0e-3, 6.0, 1.0e-9, 0.7]), np.zeros(4)):
         out, out_resid = solve_mod._polish_fallback(
-            state, resid, {}, {}, _POLISH_TOL, _POLISH_GATE, 1e-8, 1500
+            state, resid, {}, {}, _POLISH_TOL, _polish_check(None), 1e-8, 1500
         )
         assert out is state
         assert out_resid is resid
@@ -1250,10 +1281,11 @@ def test_budget_within_the_mass_floor_may_be_emptied(monkeypatch, caplog):
 
 
 def test_zero_budget_is_never_empty(monkeypatch, caplog):
-    """An element with no budget and no residual is not refused as emptied."""
+    """An element with no budget is not refused as emptied, and its primary is exactly 0."""
     r = _empty_budget_solve(monkeypatch, [0.0, 0.0, 0.0, 0.0], target=dict(_LOW_H, N=0.0))
     assert 'No root closes' not in caplog.text
-    np.testing.assert_array_equal([r[g + '_bar'] for g in _PRIMARIES], _STUB_ROOT)
+    held = [0.0 if g == 'N2' else p for g, p in zip(_PRIMARIES, _STUB_ROOT)]
+    np.testing.assert_array_equal([r[g + '_bar'] for g in _PRIMARIES], held)
 
 
 def test_fallback_warns_on_every_call(monkeypatch, caplog):
