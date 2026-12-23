@@ -662,6 +662,20 @@ def test_start_that_misses_a_trace_budget_does_not_replace_the_guess(monkeypatch
     assert abs(out['N_res']) <= max(1e-4 * out['N_kg_total'], 10.0)
 
 
+@pytest.mark.parametrize('bad', [np.nan, np.inf, 1.0 + 1.0e-9j])
+def test_candidate_that_is_not_finite_and_real_is_refused(bad):
+    """The check of the numbers comes first: here every balance closes and no gas is too high."""
+
+    def judge(x):
+        return calsolve._checked_state(
+            x, slice(None), [], lambda x: np.zeros(2), lambda r: True, lambda x: {'CO2': 1.0}
+        )
+
+    state, resid = judge([1.0, 2.0])
+    assert state.tolist() == pytest.approx([1.0, 2.0]) and not resid.any()
+    assert judge([1.0, bad]) is None
+
+
 @pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
 def test_high_root_of_a_guess_stays_if_no_lower_one_is_found(monkeypatch, mode):
     """The search for a lower root fails, or finds that no offset fits: the guess is kept."""
