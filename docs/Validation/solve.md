@@ -189,6 +189,7 @@ The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Eart
 
 - `tests/test_authoritative_O.py` and the files `test_authoritative_O_*.py`: the contract of the authoritative-O solve, its monotonicity and its input checks.
 - `tests/test_log_pressure_start.py`: the cold start in $\ln p$ on 8 planets with noble gases, on states of escape runs, on atmospheres of free O$_2$, at the pressure limit of $10^7$ bar, on budgets that cannot be solved, and on planets with more than 1 root.
+- `tests/test_log_pressure_start_unit.py`: the same start with the solver mocked, for the choice between the start, a guess and the result of the solver.
 - `tests/test_equilibrium_paths.py`: the buffered solve on compositions with many species.
 - `tests/test_partial_species.py`: solves with some elements left out.
 - `tests/test_stoichiometry.py`: the stoichiometric ratios of the reactions.
