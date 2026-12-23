@@ -1,0 +1,21 @@
+# Molecular H2 in quenched basalt melt, contents as printed in the 2 papers.
+# hirschmann2012: Hirschmann, Withers, Ardia & Foley (2012), Earth Planet. Sci. Lett. 345-348, 38-48, https://doi.org/10.1016/j.epsl.2012.06.031, Tables 1 and 2 (p. 39-40): run, H2 content, H2 fugacity of the buffer. The contents use an extinction coefficient of 0.26 L/mol/cm.
+# chaudhari2025: Chaudhari, Masotta, Shcheka & Keppler (2025), Contrib. Mineral. Petrol. 180, 84, https://doi.org/10.1007/s00410-025-02272-y, Table 2 (p. 5), Fe-FeO-H2O buffer. The contents use their measured 2.12 +- 0.05 L/mol/cm.
+# x_H2_fluid: mole fraction of H2 in the buffered H2O-H2 fluid; 0.46 at 0.5 GPa from Chaudhari et al. p. 15, at 1.2 and 2 GPa from the H2 fugacity of the IW runs of Hirschmann et al. (2012) and the fugacity coefficient of calliope.h2_melt, the rule of the other 12 runs. Chaudhari et al. p. 15 give about 0.32 at 2 GPa for an ideal gas mixture; with it and a new fit of A the law gives 0.6 % more H2 at 1673 K and low pressure.
+# H2O_wt: weight percent of total H2O in the same glass, Table 2 of each paper. All contents count per mass of glass with its H2O and H2; the methane of the glasses (below 0.05 %) is left out of the conversion.
+source,run,P_GPa,T_C,H2_ppmw,H2O_wt,f_H2_bar,x_H2_fluid
+hirschmann2012,B343,0.7,1400,1200,0.66,5319,
+hirschmann2012,A812,1.5,1400,3600,1.28,19557,
+hirschmann2012,B337,1.5,1400,3000,1.25,19557,
+hirschmann2012,A697,1.5,1450,1800,0.73,19058,
+hirschmann2012,A711,1.5,1450,2600,0.52,19058,
+hirschmann2012,A813,2,1400,4600,1.95,36491,
+hirschmann2012,B339,0.7,1400,700,1.94,3492,
+hirschmann2012,B341,0.7,1400,900,1.71,3492,
+hirschmann2012,A808,1.5,1400,1800,1.57,12533,
+hirschmann2012,A811,2,1400,1500,2.02,23338,
+hirschmann2012,A809,3,1400,2800,2.59,68163,
+hirschmann2012,B338,1.5,1400,900,1.82,11148,
+chaudhari2025,AMPC 38,0.5,1400,75,3.23,,0.46
+chaudhari2025,AMPC 25,1.2,1400,267,1.15,,0.385
+chaudhari2025,AMPC 39,2,1400,407,1.84,,0.35

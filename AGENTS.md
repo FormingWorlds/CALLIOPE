@@ -3,7 +3,7 @@
 CALLIOPE computes the equilibrium between a magma ocean and its atmosphere: the partial pressures of H2O, CO2, O2, H2, CO, CH4, N2, S2, SO2, H2S, NH3 and the noble gases, the volatiles dissolved in the melt, and optionally a metal reservoir in equilibrium with the melt. PROTEUS calls it in the outgassing step (`outgas.module = 'calliope'`); it also runs standalone for equilibrium-chemistry studies. Before a first edit:
 
 - Tests for `src/calliope/<file>.py` go in `tests/test_<file>.py`; the test rules are in `tests/AGENTS.md`.
-- Physics sources: `chemistry.py`, `core_split.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`. Utility sources: `__init__.py`, `_version.py`, `constants.py`. The [API reference](docs/Reference/api/index.md) describes each module.
+- Physics sources: `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`. Utility sources: `__init__.py`, `_version.py`, `constants.py`. The [API reference](docs/Reference/api/index.md) describes each module.
 - These commands decide whether a change is ready (CI runs the tests, the structure check, the test-quality lint, the agent-file check and pre-commit):
 
 ```bash
@@ -82,7 +82,7 @@ Style: lines of at most 96 characters (ruff `line-length`); `snake_case` names, 
 
 - `tests.yaml` (each pull request to `main`, each push to `main`, and on dispatch; Ubuntu and macOS with Python 3.12 and 3.13, only Ubuntu with 3.12 for a draft pull request): `pytest -m "(unit or smoke) and not skip"` with coverage against the fast gate, and on one job `validate_test_structure.sh`, `check_test_quality.py --check` (blocking), the agent-file check, and a guard that rejects a pull request that lowers `[tool.coverage.report].fail_under` below `min(base, 90)` or raises it above 90.
 - `code-style.yaml` runs pre-commit on the changed files; `docs.yaml` builds and deploys the docs on a push to `main`, so build them locally when a change touches `docs/` or `mkdocs.yml`.
-- `nightly.yml`: all tiers, coverage to Codecov, the full gate enforced, and a job that installs atmodeller and runs `tests/test_cross_code_consistency.py`.
+- `nightly.yml`: all tiers, coverage to Codecov, the full gate enforced, and a job that installs atmodeller and runs `tests/test_cross_code_consistency.py` and `tests/test_cross_code_h2_melt.py`.
 - `publish-test-badges.yml` refreshes the test-count badges on the `badges` branch; `publish.yaml` releases to PyPI on a tag.
 
 ## Physics and coupling contract

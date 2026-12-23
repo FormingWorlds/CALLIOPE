@@ -32,8 +32,9 @@ from calliope import chemistry  # noqa: E402
 from calliope import solve as calsolve  # noqa: E402
 from calliope.chemistry import ModifiedKeq  # noqa: E402
 from calliope.constants import volatile_species  # noqa: E402
+from calliope.h2_melt import MASS_RATIO, h2_mole_fraction, h2_ppmw  # noqa: E402
 from calliope.oxygen_fugacity import OxygenFugacity  # noqa: E402
-from calliope.solubility import SolubilityN2, SolubilityS2  # noqa: E402
+from calliope.solubility import H2_LAWS, SolubilityH2, SolubilityN2, SolubilityS2  # noqa: E402
 
 # Fixed-seed (derandomized) profile so the property-based exploration
 # replays identically across hypothesis versions. A failure surfaced
@@ -314,3 +315,41 @@ def test_o_budget_cold_start_returns_the_chosen_offset(log10_p, dIW, T, phi, hin
     for e, budget in target.items():
         assert abs(out[e + '_res']) <= max(1e-6 * budget, calsolve.TRUNC_MASS), e
     assert abs(out['fO2_shift_derived'] - dIW) <= 2.0 * out['fO2_shift_uncertainty'] + 1e-6
+
+
+# ===========================================================================
+# H2 in the melt: bounds, monotonicity and the error contract of the law
+# ===========================================================================
+
+H2_BAR = st.just(0.0) | st.floats(min_value=1e-300, max_value=1e7)
+H2_KELVIN = st.floats(min_value=1000.0, max_value=10000.0)
+
+
+@pytest.mark.physics_invariant
+@given(p_low=H2_BAR, p_high=H2_BAR, p_rest=H2_BAR, T=H2_KELVIN)
+@settings(deadline=None, max_examples=500)
+def test_h2_in_melt_is_bounded_and_rises_with_its_pressure(p_low, p_high, p_rest, T):
+    """At any total pressure up to 2e7 bar, 1000-10000 K: 0 <= x <= x(pure H2) <= 1, and more
+    H2 in the gas never dissolves less."""
+    p_low, p_high = sorted((p_low, p_high))
+    total = p_high + p_rest
+    low, high, pure = (h2_mole_fraction(p, total, T) for p in (p_low, p_high, total))
+    assert 0.0 <= low <= high * (1.0 + 1e-12) <= pure * (1.0 + 1e-11) <= 1.0 + 1e-10
+    assert (low == 0.0) == (p_low == 0.0)
+    ppmw = h2_ppmw(p_high, total, T)
+    assert math.isfinite(ppmw) and ppmw >= 1e6 * MASS_RATIO * high * (1.0 - 1e-9)
+
+
+@given(st.one_of(st.floats(), st.integers(), st.booleans(), st.none(), st.text(), st.binary()))
+@example('basalt')
+@example('__init__')
+@example('power_law')
+@settings(deadline=None, max_examples=300)
+def test_h2_law_refuses_every_name_outside_its_list(name):
+    """Any value that is not a listed law raises ValueError in the class and in the solve."""
+    assume(not (isinstance(name, str) and name in H2_LAWS))
+    with pytest.raises(ValueError, match='solubility_H2'):
+        SolubilityH2(name)
+    ddict = {**{s + '_included': 1 for s in volatile_species}, 'solubility_H2': name}
+    with pytest.raises(ValueError, match='solubility_H2'):
+        calsolve.equilibrium_atmosphere({'H': 1.0, 'C': 1.0, 'N': 1.0, 'S': 1.0}, ddict)

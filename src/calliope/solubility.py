@@ -6,6 +6,7 @@ import logging
 import numpy as np
 
 from .constants import molar_mass, noble_gases
+from .h2_melt import h2_ppmw
 from .oxygen_fugacity import DEFAULT_FO2_MODEL, OxygenFugacity
 
 log = logging.getLogger('fwl.' + __name__)
@@ -25,6 +26,8 @@ JAMBON86_STP_HENRY = {  # cm3 STP / g / bar
 # [cm3 / mol]. Converts the STP-volume Henry constants above into a molar
 # basis. The 2.24e4 literal matches atmodeller's conversion exactly.
 STP_MOLAR_VOLUME_CM3 = 2.24e4
+
+H2_LAWS = ('none', 'basalt_chaudhari25', 'basalt_gilmore26')
 
 
 class Solubility:
@@ -233,6 +236,40 @@ class SolubilityCO(Solubility):
     def pressure_of_maximum(self):
         """Total pressure [bar] above which a gas of fixed composition loses dissolved CO."""
         return 0.876 / (5.44e-5 * np.log(10.0))
+
+
+class SolubilityH2(Solubility):
+    """H2 solubility models, for the H2 pressure and the total pressure [bar] and T [K].
+
+    Parameters
+    ----------
+    composition : str, default 'none'
+        'none': no H2 in the melt. 'basalt_chaudhari25': 515 ppmw per GPa of H2, dry basalt at
+        1673 K and 0.5-2 GPa, used at any temperature. 'basalt_gilmore26': the same basalt
+        data and first-principles simulations in 1 equation, see :mod:`calliope.h2_melt`.
+
+    Raises
+    ------
+    ValueError
+        ``composition`` is not one of ``H2_LAWS``.
+    """
+
+    def __init__(self, composition='none'):
+        if not isinstance(composition, str) or composition not in H2_LAWS:
+            raise ValueError(f'solubility_H2 {composition!r}: use one of {H2_LAWS}')
+        super().__init__(composition)
+
+    def none(self, p, p_total, temp):
+        """No H2 in the melt."""
+        return 0.0
+
+    def basalt_chaudhari25(self, p, p_total, temp):
+        """Chaudhari et al. (2025), p. 15"""
+        return self.power_law(p, 0.0515, 1.0)
+
+    def basalt_gilmore26(self, p, p_total, temp):
+        """Gilmore & Stixrude (2026) with its H2-poor coefficient fitted to basalt"""
+        return h2_ppmw(p, p_total, temp)
 
 
 def jambon86_ppmw_per_bar(gas: str) -> float:

@@ -49,6 +49,16 @@ If the calling code uses `calliope.solve.get_target_from_params(ddict)` to build
 
 When CALLIOPE is called from PROTEUS, the wrapper in `proteus.outgas.calliope` sets these four fields automatically based on the `[planet.elements]` block of the PROTEUS config.
 
+### Optional: H$_2$ in the melt { #optional-h2-in-the-melt }
+
+| Key | Type | Units | Meaning |
+|---|---|---|---|
+| `solubility_H2` | str | n/a | Law of the H$_2$ dissolved in the melt: `'none'` (default), `'basalt_chaudhari25'` or `'basalt_gilmore26'`. Any other value raises `ValueError` before the solve. [H$_2$ in the melt](../Explanations/h2_melt.md) explains the laws and their limits. |
+
+With a law, `H2_kg_liquid` in the result is the mass of dissolved H$_2$ \[kg\], and it is part of `H_kg_liquid`. `'basalt_gilmore26'` also adds the output `H2_miscible`: 1 where the melt holds H$_2$, the gas has at least 2 GPa and the magma ocean is above the critical temperature, so that H$_2$ and melt are 1 fluid, else 0. The flag uses the solved pressure. Close to one of these 2 limits, the small error that the solver leaves in the pressure can decide its value. With `'none'`, `H2_kg_liquid` is 0 and the result has no `H2_miscible`.
+
+The solve checks each accepted state and raises `RuntimeError` if the H or O of the melt is not the sum over its species, or if `'basalt_gilmore26'` gives more H$_2$ than the melt holds under pure H$_2$. A state with dissolved H$_2$ outside the [data of its law](../Explanations/h2_melt.md#limits) logs 1 warning per law and Python process, and so does a state with `H2_miscible` 1.
+
 ### Optional: metal reservoir
 
 These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). What the solve checks depends on `metal_mass`:

@@ -12,7 +12,8 @@ src/calliope/
 ├── iw_pressure.py       # sastre27 IW buffer above 100 GPa, sastre27_flags
 ├── data/                # paleos_fe_volumes.npz (iron volume table of sastre27)
 ├── chemistry.py         # ModifiedKeq (six redox couples)
-├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2}
+├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2,H2,NobleGas}
+├── h2_melt.py           # H2 in silicate melt: h2_ppmw, h2_mole_fraction, critical_temperature, is_miscible
 ├── solve.py             # equilibrium_atmosphere() and supporting functions
 ├── metal.py             # partition file reader, partition laws, named laws, metal reservoir masses
 ├── core_split.py        # split_core_mantle() core and mantle split of a bulk inventory
@@ -35,7 +36,9 @@ src/calliope/
 
 ### Solubility
 
-- [`calliope.solubility`](calliope.solubility.md) - `Solubility` base class plus six concrete subclasses with multiple alternative compositions per species. Returns dissolved-volatile concentration in ppmw given partial pressure (and, where relevant, $T_\mathrm{magma}$, $p_\mathrm{tot}$, $\Delta\mathrm{IW}$).
+- [`calliope.solubility`](calliope.solubility.md) - `Solubility` base class plus eight concrete subclasses, 7 for reactive gases and 1 for the noble gases. Returns dissolved-volatile concentration in ppmw given partial pressure (and, where relevant, $T_\mathrm{magma}$, $p_\mathrm{tot}$, $\Delta\mathrm{IW}$).
+
+- [`calliope.h2_melt`](calliope.h2_melt.md) - the H$_2$ law `'basalt_gilmore26'`: H$_2$ content of the melt, critical temperature and miscibility flag. See [H$_2$ in the melt](../../Explanations/h2_melt.md).
 
 ### Oxygen fugacity
 
