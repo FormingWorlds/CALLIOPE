@@ -126,7 +126,7 @@ Add the pressure of each included noble gas; a missing key raises `ValueError`. 
 
 ## Choosing solubility laws
 
-To override the default solubility law for a species, instantiate the law explicitly and pass it through your own wrapper rather than calling `equilibrium_atmosphere()` directly. The defaults are:
+Choose the H$_2$ law with the key [`solubility_H2`](configuration.md#optional-h2-in-the-melt) of `ddict`. To override the default law of another species, instantiate the law explicitly and pass it through your own wrapper rather than calling `equilibrium_atmosphere()` directly. The defaults are:
 
 | Species | Default class | Default composition | Source |
 |---|---|---|---|
@@ -136,7 +136,7 @@ To override the default solubility law for a species, instantiate the law explic
 | CH$_4$ | `SolubilityCH4` | `basalt_ardia` | Ardia et al. (2013)[^cite-ardia2013] |
 | N$_2$ | `SolubilityN2` | `dasgupta` (in `dissolved_mass`) | Dasgupta et al. (2022)[^cite-dasgupta2022] |
 | S$_2$ | `SolubilityS2` | `gaillard` | Gaillard et al. (2022)[^cite-gaillard2022] |
-| H$_2$ | `SolubilityH2` | `none`; set by [`solubility_H2`](configuration.md#optional-h2-in-the-melt) | [H$_2$ in the melt](../Explanations/h2_melt.md) |
+| H$_2$ | `SolubilityH2` | `none` | [H$_2$ in the melt](../Explanations/h2_melt.md) |
 
 Alternative compositions (e.g. `SolubilityH2O('basalt_dixon')`, `SolubilityH2O('lunar_glass')`) are documented in the [API reference](../Reference/api/calliope.solubility.md) and discussed in [Solubility laws](../Explanations/solubility.md).
 

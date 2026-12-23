@@ -11,7 +11,7 @@ src/calliope/
 ├── constants.py             # molar masses, element list, plotting colours
 ├── oxygen_fugacity.py       # IW buffer parameterisations
 ├── chemistry.py             # ModifiedKeq class, six redox couples
-├── solubility.py            # solubility classes, one per gas
+├── solubility.py            # solubility classes of the reactive and noble gases
 ├── h2_melt.py               # H2 in silicate melt, activity model
 ├── solve.py                 # speciation, mass balance, outer solver
 ├── metal.py                 # partition file reader, partition laws, named laws, metal reservoir masses
@@ -58,7 +58,7 @@ Single class `ModifiedKeq` with eight model methods (`schaefer_C`, `schaefer_H`,
 
 ### `solubility.py`
 
-Seven concrete subclasses of an abstract `Solubility` base: `SolubilityH2O`, `SolubilityCO2`, `SolubilityCO`, `SolubilityCH4`, `SolubilityN2`, `SolubilityS2`, `SolubilityH2`. Each carries multiple alternative composition methods selectable through the constructor. The `__call__` interface is uniform (`solubility(p, *args)` returns ppmw) but the `*args` differ per species: H$_2$O takes only $p$, CO$_2$ takes $(p, T)$, S$_2$ takes $(p, T, \Delta\mathrm{IW})$, etc. This irregularity is by design; flat-out wrapping into a uniform signature would hide the actual physical dependences.
+Eight concrete subclasses of an abstract `Solubility` base: `SolubilityH2O`, `SolubilityCO2`, `SolubilityCO`, `SolubilityCH4`, `SolubilityN2`, `SolubilityS2`, `SolubilityH2`, and `SolubilityNobleGas` for the noble gases. The constructor selects the composition, the law or the noble gas. The `__call__` interface is uniform (`solubility(p, *args)` returns ppmw) but the `*args` differ per species: H$_2$O takes only $p$, CO$_2$ takes $(p, T)$, S$_2$ takes $(p, T, \Delta\mathrm{IW})$, etc. This irregularity is by design; flat-out wrapping into a uniform signature would hide the actual physical dependences.
 
 See [Solubility laws](solubility.md) for the equations.
 

@@ -31,7 +31,7 @@ At 1673 K the melt holds about 0.05 ppmw per bar, as measured in basalt. At 3500
 
 ## Step 2: 1 planet, 3 settings
 
-The planet has a molten mantle of Earth mass with 5000 ppmw of H, at 2173 K and 2 log units below the iron-wüstite buffer (IW-2). The key `solubility_H2` selects the law.
+The planet has a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H, at 2173 K and 2 log units below the iron-wüstite buffer (IW-2). The key `solubility_H2` selects the law.
 
 ```python
 from calliope.constants import volatile_species
@@ -64,18 +64,18 @@ for law in ('none', 'basalt_chaudhari25', 'basalt_gilmore26'):
 ```
 
 ```text
-solubility_H2 'basalt_chaudhari25' is extrapolated at 2173 K and 4.89e+03 bar; it rests on 1673-1723 K at 5e+03-3e+04 bar
-solubility_H2 'basalt_gilmore26' is extrapolated at 2173 K and 4.32e+03 bar; it rests on 1673-1723 K at 5e+03-3e+04 bar, 2500-3500 K at 2e+04-1e+05 bar
+solubility_H2 'basalt_chaudhari25' is extrapolated at 2173 K and 4.89e+03 bar; it rests on 0.5-2 GPa at 1673 K
+solubility_H2 'basalt_gilmore26' is extrapolated at 2173 K and 4.32e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
 none                 P    5155 bar  H2 gas 1.33e+22 kg  H2 melt 0.00e+00 kg
 basalt_chaudhari25   P    4893 bar  H2 gas 1.26e+22 kg  H2 melt 9.13e+20 kg
 basalt_gilmore26     P    4322 bar  H2 gas 1.11e+22 kg  H2 melt 2.91e+21 kg
 ```
 
-The 2 warnings say that 2173 K lies outside the measured and the simulated range. Each comes once per Python process. The planet is not in a range where the law is tested, so treat the difference between the settings as a measure of the uncertainty.
+The 2 warnings say that 2173 K lies outside the measured and the simulated range. Each comes once per Python process. No data test a law at this state, so the difference between the settings shows how uncertain the result is.
 
 ## Step 3: heat the planet
 
-A planet that heats up keeps its oxygen, so the next solve uses the oxygen mass of step 2 and lets CALLIOPE find the oxygen fugacity ([authoritative-oxygen mode](../Explanations/authoritative_oxygen.md)).
+A planet that heats up keeps its total mass of oxygen, so the next solve takes this mass from step 2 and lets CALLIOPE find the oxygen fugacity ([authoritative-oxygen mode](../Explanations/authoritative_oxygen.md)). The 3 settings hold different masses of oxygen, because step 2 gave them the same oxygen fugacity and not the same mass.
 
 ```python
 from calliope.solve import equilibrium_atmosphere_authoritative_O
@@ -100,27 +100,29 @@ basalt_chaudhari25   P    4938 bar  H2   4450 bar  H2O   464 bar  IW-2.06
 basalt_gilmore26     P    1948 bar  H2   1425 bar  H2O   480 bar  IW-1.04
 ```
 
-With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised although no oxygen moved.
+With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the total mass of oxygen did not change.
 
 ## Step 4: is there still a surface?
 
 Above the critical temperature, H$_2$ and silicate melt mix in any proportion. The output `H2_miscible` is 1 where this holds. Only `'basalt_gilmore26'` gives this output.
 
 ```python
-from calliope.h2_melt import critical_temperature
+from calliope.h2_melt import critical_temperature, is_miscible
 
 print(f'{critical_temperature(2.0e4):.0f} K at 2 GPa, {critical_temperature(1.0e5):.0f} K at 10 GPa')
+print(is_miscible(2.0e4, 4000.0))
 print(hot['basalt_gilmore26']['H2_miscible'])
 print('H2_miscible' in hot['basalt_chaudhari25'])
 ```
 
 ```text
 3487 K at 2 GPa, 2641 K at 10 GPa
+True
 0
 False
 ```
 
-This planet is hot enough, but its gas has 1948 bar, below the 2 GPa (20 000 bar) from which CALLIOPE sets the flag. Where the flag is 1, use the total mass of H and not its split between gas and melt.
+At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1948 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
 
 ## Where next
 

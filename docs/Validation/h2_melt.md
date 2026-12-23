@@ -10,7 +10,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Terms used on this page.**
 
-- **ppmw** means parts per million by weight, here mass of dissolved H$_2$ over mass of dry melt.
+- **ppmw** means parts per million by weight. For dissolved H$_2$ it is the mass of H$_2$ over the mass of dry melt, for the H of a planet the mass of H over the mass of the mantle.
 - **dex** is a step of 1 in log10, so 0.01 dex is 2.3 %.
 - The **IW offset** is the oxygen fugacity in log10 units from the iron-wüstite buffer.
 
@@ -18,20 +18,20 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** Laboratory runs are the only direct measure of H$_2$ in melt. The 2012 contents used without their correction are 8 times too high, and the repulsion constant of the simulations gives 1.5 times the measured content.
 
-**What it tests.** The code computes the H$_2$ content at the pressure, temperature and H$_2$ pressure of 15 runs with basalt melt at 0.5 to 3 GPa and 1673 to 1723 K. The mean ratio of measured to computed content must be 1, and no run may be off by more than a factor of 1.7.
+**What it tests.** The code computes the H$_2$ content at the pressure, temperature and H$_2$ pressure of 15 runs with basalt melt at 0.5 to 3 GPa and 1673 to 1723 K. The geometric mean of the ratio of measured to computed content must be 1, and no run may be off by more than a factor of 1.7.
 
-**How we know the right answer.** Hirschmann et al. (2012)[^cite-hirschmann2012] measured 12 runs and Chaudhari et al. (2025)[^cite-chaudhari2025] 3. The older contents are corrected with the infrared calibration of Chaudhari et al. (2025). One constant of the law, $A$, is fitted to these runs, so the mean of 1 checks the fit and the code, not the law. The scatter is an independent result.
+**How we know the right answer.** Hirschmann et al. (2012)[^cite-hirschmann2012] measured 12 runs and Chaudhari et al. (2025)[^cite-chaudhari2025] 3. The older contents are corrected with the infrared calibration of Chaudhari et al. (2025). One constant of the law, $A$, is fitted to these runs, so the mean of 1 checks the fit and the code, not the law. The fit does not set the scatter.
 
 **Why it matters.** These runs fix the law for magma oceans that are about to freeze.
 
 ![Ratio of measured to computed H2 content for 15 basalt runs against pressure](../assets/validation/h2_melt_basalt.svg#only-light){ width="80%" }
 ![Ratio of measured to computed H2 content for 15 basalt runs against pressure](../assets/validation/h2_melt_basalt_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each mark is 1 run; its height is the measured content over that of the code. The solid line at 1 is perfect agreement. The dotted lines at 1.7 and 1/1.7 are the limits of the test. A pass means that every mark lies between them. The marks spread by about 30 %, which is the scatter of the experiments.
+**How to read the plot.** Each mark is 1 run; its height is the measured content over that of the code. The solid line at 1 is perfect agreement. The dotted lines at 1.7 and 1/1.7 are the limits of the test. Every mark must lie between them; the test also checks the geometric mean and the scatter. They spread by about 30 %. This is the scatter of the experiments.
 
 ??? info "Test details"
     - Reference: Hirschmann et al. (2012), Tables 1 and 2, times 0.26/2.12; Chaudhari et al. (2025), Table 2.
-    - Tolerance: mean factor 1.00 ± 0.02; standard deviation of ln(ratio) 0.294 ± 0.02; each run within a factor of 1.7.
+    - Tolerance: geometric mean of the ratio 1.00 ± 0.02; standard deviation of ln(ratio) 0.294 ± 0.02; each run within a factor of 1.7.
     - Test id: `tests/test_h2_melt.py::test_basalt_measurements_scatter_around_the_law`
     - Command: `pytest tests/test_h2_melt.py -k basalt_measurements`
 
@@ -66,10 +66,10 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why it matters.** The boundary sets the largest H$_2$ content of a magma ocean and the output `H2_miscible`.
 
-![Temperature against H2 fraction of the melt at 2, 5 and 10 GPa, with 4 simulated pairs and 2 published critical temperatures](../assets/validation/h2_melt_phases.svg#only-light){ width="80%" }
-![Temperature against H2 fraction of the melt at 2, 5 and 10 GPa, with 4 simulated pairs and 2 published critical temperatures](../assets/validation/h2_melt_phases_dark.svg#only-dark){ width="80%" }
+![Temperature against H2 fraction of the melt at the pressures of 4 simulated pairs, with the pairs and 2 published critical temperatures](../assets/validation/h2_melt_phases.svg#only-light){ width="80%" }
+![Temperature against H2 fraction of the melt at the pressures of 4 simulated pairs, with the pairs and 2 published critical temperatures](../assets/validation/h2_melt_phases_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each line is the H$_2$ fraction of melt under pure H$_2$ at 1 pressure; the open mark at its top is the critical temperature. Filled marks are the simulated pairs near that pressure, with a bar of ± 0.05 in the fraction. Dotted lines are the published critical temperatures at 2 and 10 GPa. A pass means that filled marks lie at most 150 K from the line of their colour.
+**How to read the plot.** Each line is the H$_2$ fraction of melt under pure H$_2$ at the pressure of 1 simulated pair, and the mark of the same colour is that pair. The vertical bars are the 150 K of the test, the horizontal bars the ± 0.05 in the fraction. A pass means that each line crosses the vertical bar of its colour. The dotted lines are the published critical temperatures at 2 and 10 GPa.
 
 **Known limit.** The pair at 5.14 GPa and 3000 K has a fraction of 0.587, and the code gives 0.39 there. The curve is flat near its top, so a shift of 131 K closes this gap.
 
@@ -106,18 +106,18 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** 128 random planets of 0.7 to 10 Earth masses hold 10 to 40 000 ppmw of H. Each starts at 2173 K, heats to 4000 K and cools to 1500 K while its mantle freezes, 8 steps in all. Every step must end, with the law and without it, and H, C, N, S and O must add up to their budgets.
 
-**How we know the right answer.** Conservation of mass fixes the sums. The sign of the effect is known too: H$_2$ in the melt is missing in the gas, so hydrogen-rich planets must have a lower surface pressure. The 2 pinned medians (-39 % at 4000 K, -13 % at 2173 K) are results of the code, so that part is a regression check.
+**How we know the right answer.** Conservation of mass fixes the sums. The sign of the effect is known for the median: H$_2$ in the melt is missing in the gas, so the median pressure of the hydrogen-rich planets must fall. Single planets can differ, because the new oxygen fugacity can drive N, S or O out of the melt. The 2 pinned medians (-39 % at 4000 K, -13 % at 2173 K) are results of the code, so that part is a regression check.
 
 **Why it matters.** A planet that fails in 1 step stops a PROTEUS run.
 
 ![Surface pressure with the law over without it for 128 planets at 8 temperatures](../assets/validation/h2_melt_planets.svg#only-light){ width="80%" }
 ![Surface pressure with the law over without it for 128 planets at 8 temperatures](../assets/validation/h2_melt_planets_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Time runs from left to right: each position is 1 step with its temperature. The height is the surface pressure with the law over that without it. Marks are medians and bars hold 90 % of the planets. Circles are planets with more than 1 kbar of H$_2$, squares the others. The test asserts that the circles lie below the dotted line at 1.
+**How to read the plot.** Time runs from left to right: each position is 1 step with its temperature. The height is the surface pressure with the law over that without it. Marks are medians and bars hold 90 % of the planets. Circles are planets with more than 1 kbar of H$_2$ in the run without the law, squares the others. The test asserts that the circles lie below the dotted line at 1.
 
 ??? info "Test details"
     - Reference: conservation of mass (analytical); the 2 medians are stored results.
-    - Tolerance: every element closes to 1.05e-5; no solve lost; median change -0.39 ± 0.03 at 4000 K and -0.13 ± 0.02 at 2173 K.
+    - Tolerance: every element closes to 1.05e-5; no solve lost; the dissolved H$_2$ is that of the law; median change -0.39 ± 0.03 at 4000 K and -0.13 ± 0.02 at 2173 K.
     - Test id: `tests/test_h2_planets.py::test_every_planet_cools_with_the_law_as_without_it`
     - Command: `pytest tests/test_h2_planets.py` (about 1 minute)
 
@@ -125,7 +125,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** CALLIOPE adds the dissolved H$_2$ to its own mass balance. A slip there, for example H$_2$ counted per mole in place of per mass, can still give a closed balance with wrong pressures.
 
-**What it tests.** 240 planets that hold only H and O are solved by CALLIOPE and by atmodeller, with the same H$_2$ and H$_2$O laws. They cover 0.7 to 10 Earth masses, 10 to 40 000 ppmw of H, IW-6 to IW+6 and 1673 to 4000 K. Dissolved H$_2$ and the IW offset must agree.
+**What it tests.** 240 planets that hold only H and O are solved by CALLIOPE and by atmodeller, with the same H$_2$ and H$_2$O laws. They cover 0.7 to 10 Earth masses, 10 to 40 000 ppmw of H, IW-6 to IW+6 and 1673 to 4000 K. In both codes the contents count per mass of dry melt. No planet is left out, and dissolved H$_2$ and the IW offset must agree on each.
 
 **How we know the right answer.** atmodeller has its own thermodynamic data, mass balance and solver. The test gives it the H$_2$ law in a second form that finds the root and its slope in another way.
 
@@ -134,13 +134,13 @@ Each case says why the check exists, what it tests, how we know the right answer
 ![Largest difference of dissolved H2 and of the IW offset between the codes against the dissolved gas content of the melt](../assets/validation/h2_melt_atmodeller.svg#only-light){ width="80%" }
 ![Largest difference of dissolved H2 and of the IW offset between the codes against the dissolved gas content of the melt](../assets/validation/h2_melt_atmodeller_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The horizontal axis is the mass of dissolved gas over the mass of the melt. Each mark is the largest difference of all planets in that range, circles for dissolved H$_2$ and squares for the offset. The dashed lines are the limits of the test in the same colour. A pass means that every mark lies below its line.
+**How to read the plot.** The horizontal axis is the mass of dissolved H$_2$ and H$_2$O over the mass of dry melt. Each mark is the largest difference of all planets in that range, circles for dissolved H$_2$ and squares for the offset. The dashed lines are the limits of the test in the same colour. A pass means that every mark lies below its line.
 
-**Known limit.** The codes differ by up to 0.42 dex where the melt holds more than 10 % of gas. CALLIOPE counts ppmw per dry melt, and atmodeller per melt with its gas.
+**Known limit.** The codes differ by up to 0.004 dex in dissolved H$_2$ and 0.008 dex in the offset. This is the thermodynamic data and not the melt. The equilibrium constants of the 2 codes for the reaction of H$_2$ and O$_2$ to H$_2$O differ by up to 0.004 dex, the offset changes by twice this, and the difference does not grow with the dissolved mass.
 
 ??? info "Test details"
     - Reference: atmodeller (cross-code check).
-    - Tolerance: dissolved H$_2$ and offset within 0.01 and 0.03 dex below 1 % of dissolved gas, 0.07 and 0.10 dex from 1 to 10 %, 0.55 and 0.21 dex above.
+    - Tolerance: 0.006 dex in dissolved H$_2$ and 0.012 dex in the offset, on each of the 240 planets.
     - Test id: `tests/test_cross_code_h2_melt.py::test_h_and_o_planets_agree_with_atmodeller`
     - Command: `pytest tests/test_cross_code_h2_melt.py -k planets` (needs atmodeller)
 
@@ -148,9 +148,10 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 These tests have no outside source and so no plot. They run in the unit and smoke tiers.
 
-- `tests/test_h2_melt.py::test_fraction_equals_a_separate_root_search`: the fast root and table equal a slow search of the same equations to a relative 1e-6.
+- `tests/test_h2_melt.py::test_fraction_equals_a_separate_root_search`: the fast root and the coexistence line equal a slow search of the same equations to a relative 1e-6.
+- `tests/test_h2_melt.py::test_mass_beside_the_critical_point_and_beside_the_end_of_the_continuation`: the dissolved mass, which reacts to the largest activity far more than the fraction does, equals the slow search too.
 - `tests/test_h2_melt.py::test_no_jump_at_the_critical_temperature_or_at_2_gpa`: the H$_2$ fraction has no jump where 2 parts of the law meet.
-- `tests/test_h2_solve.py::test_none_is_the_solve_without_the_key`: the default changes no result.
+- `tests/test_h2_solve.py::test_without_a_law_every_output_is_that_of_the_code_without_it`: with `'none'` every output equals the stored output of CALLIOPE 26.12.12, which has no H$_2$ law.
 
 [^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
 [^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.

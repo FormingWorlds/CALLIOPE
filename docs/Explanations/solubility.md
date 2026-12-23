@@ -6,7 +6,7 @@ $$
 X_i^\mathrm{melt} = \alpha_i\, p_i^{\,1/\beta_i},
 $$
 
-with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$.
+with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$. The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$.
 
 This page lists the implemented laws, the experimental sources behind each, and the alternative compositions a user can select. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
 
@@ -106,7 +106,7 @@ By default no H$_2$ dissolves. The key `solubility_H2` of `ddict` selects a law,
 
 ## What about the missing laws?
 
-CALLIOPE does not include explicit solubility laws for NH$_3$, SO$_2$, H$_2$S, or O$_2$, and by default none for H$_2$. Their dissolved masses are computed from the *primary*-species solubilities (H$_2$O for H-bearing species, CO$_2$ for C-bearing species, S$_2$ for S-bearing species, N$_2$ for N-bearing species) via stoichiometric atom-counting in `dissolved_mass()`. This is consistent with Bower et al. (2022)[^cite-bower2022] Section 2.2.3 which sets $\alpha_\mathrm{H_2} = \alpha_\mathrm{CO} = \alpha_\mathrm{CH_4} = 0$ on the grounds that experimentally constrained solubilities are 1-2 dex smaller than those of H$_2$O / CO$_2$ at equivalent fugacities (Hirschmann et al. (2012)[^cite-hirschmann2012]; Li et al. (2015)[^cite-li2015]; Yoshioka et al. (2019)[^cite-yoshioka2019]; Ardia et al. (2013)[^cite-ardia2013]); within the CALLIOPE framework the same logic justifies omitting solubility for the three S species and ammonia.
+CALLIOPE does not include explicit solubility laws for NH$_3$, SO$_2$, H$_2$S, or O$_2$, and by default none for H$_2$. The dissolved mass of each of these species is 0. The H, C, N, S and O of the melt are the atoms of the species that do dissolve, which `dissolved_mass()` counts: dissolved S$_2$ gives S, for example. This is consistent with Bower et al. (2022)[^cite-bower2022] Section 2.2.3 which sets $\alpha_\mathrm{H_2} = \alpha_\mathrm{CO} = \alpha_\mathrm{CH_4} = 0$ on the grounds that experimentally constrained solubilities are 1-2 dex smaller than those of H$_2$O / CO$_2$ at equivalent fugacities (Hirschmann et al. (2012)[^cite-hirschmann2012]; Li et al. (2015)[^cite-li2015]; Yoshioka et al. (2019)[^cite-yoshioka2019]; Ardia et al. (2013)[^cite-ardia2013]); within the CALLIOPE framework the same logic justifies omitting solubility for the three S species and ammonia.
 
 For H$_2$, use the setting above. For other reduced species, the [atmodeller](https://atmodeller.readthedocs.io/) project provides full per-species solubility laws including H$_2$ (Hirschmann et al. (2012)[^cite-hirschmann2012], whose contents are [about 8 times too high](h2_melt.md#measured-simulated-added)), CO (Yoshioka et al. (2019)[^cite-yoshioka2019]), and CH$_4$ (Ardia et al. (2013)[^cite-ardia2013]), with non-ideal real-gas activity coefficients.
 
