@@ -97,21 +97,21 @@ It must return the chosen pressures.
 **Why this check exists.** On a planet that is very rich in carbon, 3 atmospheres of different pressure can hold the same carbon ([More than one root](../Explanations/mass_balance.md#more-than-one-root)). If the start of the solve decides which one comes out, the result changes with a setting of the solver.
 
 **What it tests.** The test takes 3 planets with C and no other element: one where the CO$_2$ law falls above its maximum, one where the CO law does, and one with metal that holds 1000 times the C mass fraction of the melt.
-The buffered solve gets the C budget with 4 ranges of the random draws, and then with a guess at each of the 3 states.
-It must return the state of lowest pressure every time.
+The start in $\ln p$ gets the C budget with 4 ranges of the random draws, and the buffered solve gets it with a guess at each of the 3 states.
+Both must return the state of lowest pressure every time.
 
-**How we know the right answer.** With C alone, 1 pressure sets the whole state. The test computes the C mass of gas, melt and metal on a fine grid of this pressure and finds each crossing with the budget by bisection. This gives all 3 states without the solver.
+**How we know the right answer.** With C alone, 1 pressure sets the whole state. The test computes the C mass of gas, melt and metal on a fine grid of this pressure and finds each crossing with the budget with Brent's method in $\ln p$. This gives all 3 states without the solver.
 
 **Why it matters.** In a coupled run the solve starts from the pressures of the step before. The surface pressures of the 3 states differ by a factor of up to 12, so a jump between them would change the climate of the planet from one step to the next.
 
 ![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots.svg#only-light){ width="80%" }
 ![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each line is one planet. The x-axis is the total pressure in bar, the y-axis is the C mass divided by the budget. A state holds the budget where its line crosses 1 (dotted). Open circles are the crossings from the bisection, the filled circle is the state from the solve. A pass means that the filled circle lies on the leftmost crossing of each line.
+**How to read the plot.** Each line is one planet. The x-axis is the total pressure in bar, the y-axis is the C mass divided by the budget. A state holds the budget where its line crosses 1 (dotted). Open circles are the crossings from this search, the filled circle is the state from the solve. A pass means that the filled circle lies on the leftmost crossing of each line.
 
 ??? info "Test details"
-    - Reference: separate root search, bisection between the points of a grid of 800 pressures.
-    - Tolerance: relative 1e-6 on the start, 1e-4 on the pressure from a guess.
+    - Reference: separate root search, Brent's method in $\ln p$ between the points of a grid of 800 pressures. It uses the same mass functions as the solver.
+    - Tolerance: relative 1e-6 on the CO$_2$ pressure of the start, 1e-4 on that from a guess.
     - Test id: `tests/test_log_pressure_start.py::test_lowest_of_3_carbon_roots_is_returned`
     - Command: `pytest tests/test_log_pressure_start.py -k lowest_of_3`
 
