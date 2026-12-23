@@ -479,6 +479,32 @@ def test_pure_h2_at_the_critical_point_gives_the_critical_fraction(p):
 
 
 @pytest.mark.physics_invariant
+def test_critical_fraction_holds_only_for_pure_h2_and_only_at_the_critical_point():
+    """Dilute H2 at T_C has less than the critical fraction, and so has pure H2 just below T_C.
+
+    The dilute values are roots of the activity model from Brent's method. Below T_C the
+    distance to the critical fraction grows as the square root of T_C - T, so a step 100 times
+    larger gives 10 times the distance.
+    """
+    p = 5.0e4
+    t = h2.critical_temperature(p)
+
+    def ln_activity(x):
+        return math.log(x) + h2._excess(x, h2.LAM_CRIT)
+
+    a_max = math.exp(ln_activity(h2.X_CRIT))
+    for y in (0.01, 0.5, 0.99):
+        ln_a = math.log(y / (1.0 + y * (1.0 / a_max - 1.0)))
+        root = brentq(lambda x: ln_activity(x) - ln_a, 1e-9, h2.X_CRIT, xtol=1e-15)
+        assert root < 0.6
+        assert h2.h2_mole_fraction(y * p, p, t) == pytest.approx(root, rel=1e-9)
+
+    near, far = (h2.X_CRIT - h2.h2_mole_fraction(p, p, t - step) for step in (1e-4, 1e-2))
+    assert near > 1e-4
+    assert far / near == pytest.approx(10.0, rel=0.01)
+
+
+@pytest.mark.physics_invariant
 def test_no_jump_at_the_critical_temperature_or_at_2_gpa():
     """A relative step of 1e-9 in T or P moves x by less than 1e-5 at every joint of the law.
 
