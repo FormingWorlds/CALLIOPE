@@ -203,7 +203,7 @@ def test_largest_activity_reaches_one_where_the_least_slope_is_at_pure_h2():
 @pytest.mark.parametrize(
     'failure', ['stops_at_its_start', 'equal_phases', 'last_pair_collapsed']
 )
-def test_a_coexistence_line_that_did_not_converge_is_refused(failure, monkeypatch):
+def test_a_coexistence_line_that_did_not_converge_is_refused(failure, monkeypatch, request):
     """A root search that stops early, or finds 2 equal phases, raises and is not kept.
 
     The collapsed pair lies 1e-11 to each side of the critical fraction: it solves the 2
@@ -221,6 +221,7 @@ def test_a_coexistence_line_that_did_not_converge_is_refused(failure, monkeypatc
     lam = 2.0 * h2.LAM_CRIT
     good = h2.ln_activity_max(lam)
     h2._coexistence_line.cache_clear()
+    request.addfinalizer(h2._coexistence_line.cache_clear)
     with monkeypatch.context() as patch:
         patch.setattr(h2, 'fsolve', failed)
         with pytest.raises(RuntimeError, match='coexistence'):

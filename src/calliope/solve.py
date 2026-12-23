@@ -4,7 +4,6 @@ import logging
 import math
 import numbers
 import warnings
-from functools import lru_cache
 
 import numpy as np
 import scipy.optimize as opt
@@ -34,6 +33,7 @@ from .metal import (
 )
 from .oxygen_fugacity import DEFAULT_FO2_MODEL, FO2_MODELS, OxygenFugacity
 from .solubility import (
+    H2_LAWS,
     SolubilityCH4,
     SolubilityCO,
     SolubilityCO2,
@@ -52,8 +52,14 @@ log = logging.getLogger('fwl.' + __name__)
 # construction, so a test that monkeypatches those dicts at runtime must
 # rebuild this mapping for the change to take effect.
 _NOBLE_SOLUBILITY = {gas: SolubilityNobleGas(gas) for gas in noble_gases}
-# The H2 law of a name, built once; an unknown name raises ValueError
-_h2_solubility = lru_cache(maxsize=None)(SolubilityH2)
+_H2_SOLUBILITY = {law: SolubilityH2(law) for law in H2_LAWS}
+
+
+def _h2_solubility(ddict):
+    """The H2 law that ``solubility_H2`` names, 'none' without the key; else ValueError."""
+    law = ddict.get('solubility_H2', 'none')
+    known = isinstance(law, str) and law in _H2_SOLUBILITY
+    return _H2_SOLUBILITY[law] if known else SolubilityH2(law)  # the class names the options
 
 
 def _active_noble(ddict):
@@ -620,9 +626,9 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
     for gas in _active_noble(ddict):
         mass_int_d[gas] = prefactor * _NOBLE_SOLUBILITY[gas](p_d[gas])
 
-    law = ddict.get('solubility_H2', 'none')
-    if law != 'none':
-        mass_int_d['H2'] = prefactor * _h2_solubility(law)(p_d['H2'], ptot, ddict['T_magma'])
+    h2_law = _h2_solubility(ddict)
+    if h2_law is not _H2_SOLUBILITY['none']:
+        mass_int_d['H2'] = prefactor * h2_law(p_d['H2'], ptot, ddict['T_magma'])
 
     # H2S, NH3, SO2 and O2 stay in the gas. Dissolved H2 brings H and no O.
     mass_int_d['H'] = mass_int_d['H2O'] * 2 / molar_mass['H2O']
@@ -1208,7 +1214,7 @@ def equilibrium_atmosphere(
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
-    SolubilityH2(ddict.get('solubility_H2', 'none'))  # refuse an unknown law before the search
+    _h2_solubility(ddict)  # refuse an unknown law before the search
     # a call without a generator draws exactly as before: rng is passed only when given
     draw_kw = {} if rng is None else {'rng': rng}
 
@@ -2006,7 +2012,7 @@ def equilibrium_atmosphere_authoritative_O(
     True
     """
     ddict = _with_fO2_model(ddict, fO2_model)
-    SolubilityH2(ddict.get('solubility_H2', 'none'))  # refuse an unknown law before the search
+    _h2_solubility(ddict)  # refuse an unknown law before the search
 
     if 'metal_mass' in ddict and '_metal_D' not in ddict:
         check_metal_fields(ddict)
