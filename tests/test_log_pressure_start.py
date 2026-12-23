@@ -284,8 +284,8 @@ def test_infinite_dissolved_mass_at_a_trial_does_not_end_the_search(
     monkeypatch, temperature, shift, nitrogen, p_guess_max
 ):
     """Cold, reduced planets with 1e23 kg (2.5 percent of the mantle mass) or 0.1 kg of N: steps
-    of the search pass finite pressures whose dissolved N2 is infinite. No NaN trial follows and
-    the root is found."""
+    of the search pass finite pressures whose dissolved N2 is infinite. The masses of a pressure
+    that is not finite are never computed, and the root is found."""
     d = _options(M_mantle=4e24, gravity=9.8, radius=6.4e6, T_magma=temperature, Phi_global=0.1)
     d['fO2_shift_IW'] = shift
     target = {

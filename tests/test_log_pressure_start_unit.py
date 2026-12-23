@@ -202,7 +202,7 @@ def test_arithmetic_error_of_a_draw_goes_to_the_next_draw(monkeypatch):
     ('ln_p', 'evaluated'), [(709.0, True), (710.0, False), (np.nan, False)]
 )
 def test_solve_ends_at_a_trial_pressure_that_is_not_finite(monkeypatch, ln_p, evaluated):
-    """exp(709) bar is a float, exp(710) bar is not: the residual raises before the masses of it."""
+    """exp(709) is finite, exp(710) is not: the residual raises before it computes the masses."""
     target, d = _low_offset_state()
     masses, ended = [], []
     zero = dict.fromkeys(target, 0.0)
@@ -212,7 +212,7 @@ def test_solve_ends_at_a_trial_pressure_that_is_not_finite(monkeypatch, ln_p, ev
     def root(residual, x, args, **kwargs):
         x[1] = ln_p
         try:
-            residual(x, *args)
+            assert np.isfinite(residual(x, *args)).all()  # with a mass of 0
         except ArithmeticError as err:
             ended.append(str(err))
             raise
