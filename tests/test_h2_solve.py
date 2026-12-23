@@ -86,9 +86,13 @@ def test_without_a_law_every_output_is_that_of_the_code_without_it(law):
         )
         for out, key in ((fixed, name), (free, name + '_O_budget')):
             assert out['H2_kg_liquid'] == 0.0 < out['H2_bar']
-            values = {k: v for k, v in out.items() if not k.endswith('_res')}
-            assert list(values) == list(stored[key])
-            assert values == pytest.approx(stored[key], rel=1e-6)
+            assert list(out) == list(stored[key])
+            values = {k: v for k, v in stored[key].items() if not k.endswith('_res')}
+            assert {k: out[k] for k in values} == pytest.approx(values, rel=1e-6)
+            # the residuals are rounding noise of the solve: held mass minus budget
+            for e, kg in (budget if out is fixed else target).items():
+                held = out[e + '_kg_atm'] + out[e + '_kg_liquid']
+                assert out[e + '_res'] == pytest.approx(held - kg, rel=0, abs=1e-12 * kg)
 
 
 @pytest.mark.physics_invariant
@@ -176,7 +180,24 @@ def test_flag_needs_melt_and_h2(missing, caplog):
     assert not [r for r in caplog.records if 'H2' in r.getMessage()]
 
 
-@pytest.mark.parametrize('name', ['basalt', 'NONE', '', 'power_law', None, True, 1, ['none']])
+@pytest.mark.parametrize('law', H2_LAWS)
+def test_a_solve_builds_no_law(law, monkeypatch):
+    """The laws exist once per process: 2 solves and the melt tally build none."""
+    monkeypatch.setattr(SolubilityH2, '__init__', lambda *a, **k: pytest.fail('built again'))
+    planet = _planet(law)
+    fixed = _solve(OCEAN, planet)
+    free = equilibrium_atmosphere_authoritative_O(
+        {**OCEAN, 'O': fixed['O_kg_total']}, planet, fO2_hint=-2.0, print_result=False
+    )
+    assert free['H2_kg_liquid'] == pytest.approx(fixed['H2_kg_liquid'], rel=1e-4)
+    assert (fixed['H2_kg_liquid'] > 0.0) == (law != 'none')
+
+
+@pytest.mark.parametrize(
+    'name',
+    ['basalt', 'NONE', '', 'power_law', None, True, 1, ['none'], {}, np.array(['none'])],
+    ids=repr,
+)
 def test_unknown_law_stops_before_the_search(name, monkeypatch):
     """A wrong name or type raises ValueError with the options, and no solve starts."""
     monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *a, **k: pytest.fail('search'))
@@ -187,6 +208,9 @@ def test_unknown_law_stops_before_the_search(name, monkeypatch):
         equilibrium_atmosphere_authoritative_O({**OCEAN, 'O': 1e21}, planet, fO2_hint=0.0)
     with pytest.raises(ValueError, match='basalt_gilmore26'):
         SolubilityH2(name)
+    pressures = {'H2O': 300.0, 'CO2': 40.0, 'N2': 2.0, 'S2': 0.1}
+    with pytest.raises(ValueError, match='basalt_gilmore26'):
+        dissolved_mass(pressures, planet)
 
 
 @pytest.mark.physics_invariant

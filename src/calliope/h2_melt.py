@@ -76,6 +76,11 @@ def _excess_silicate(x, lam):
 _EXCESS_MAX = _excess(SLOPE_0 / SLOPE_1, 1.0)  # J/mol, the maximum of _excess / lam
 
 
+def _is_stable(x, lam):
+    """True where the H2 activity rises with x; a mixture where it falls splits in 2 fluids."""
+    return 1.0 + 2.0 * lam * x * (1.0 - x) * (SLOPE_0 - SLOPE_1 * x) > 0.0
+
+
 def critical_temperature(p_total):
     """Temperature [K] above which H2 and silicate melt mix in any proportion."""
     p = min(max(p_total, P_JOIN), P_END)
@@ -97,7 +102,8 @@ def _coexistence_line():
     Raises
     ------
     RuntimeError
-        A point of the line does not solve the 2 equations with 2 different fluids.
+        A point of the line does not solve the 2 equations with 2 stable fluids, 1 on each
+        side of the critical fraction.
     """
 
     def unequal(state, lam_s):
@@ -114,7 +120,8 @@ def _coexistence_line():
         states.append(fsolve(unequal, start, args=(value,), xtol=1.0e-10))
     states = np.array(states[2:]).T
     x, y = np.exp(states[0]), -np.expm1(states[1])
-    if not (np.abs(unequal(states, lam_s)).max() < 1e-9 and x.max() < X_CRIT < y.min()):
+    solved = np.abs(unequal(states, lam_s)).max() < 1e-9 and x.max() < X_CRIT < y.min()
+    if not (solved and _is_stable(x, lam_s).all() and _is_stable(y, lam_s).all()):
         raise RuntimeError('H2 in melt: no convergence on the coexistence line')
     # Gibbs-Duhem along the coexistence line gives d ln(a) / d lam
     g_x, g_y = (z * (1.0 - z) * (A * (1.0 - z) + B * z) for z in (x, y))
@@ -206,8 +213,7 @@ def h2_mole_fraction(p_h2, p_total, temp):
     for _ in range(N_BISECT):
         ln_x = 0.5 * (low + high)
         x = math.exp(ln_x)
-        rises = 1.0 + 2.0 * lam * x * (1.0 - x) * (SLOPE_0 - SLOPE_1 * x) > 0.0
-        if rises and ln_x + _excess(x, lam) < ln_a:
+        if _is_stable(x, lam) and ln_x + _excess(x, lam) < ln_a:
             low = ln_x
         else:
             high = ln_x

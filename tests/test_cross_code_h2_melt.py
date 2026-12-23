@@ -182,6 +182,11 @@ def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
         budget = {'H': hydrogen, 'C': 1e9, 'N': 1e9, 'S': 1e9}  # traces
         ours.append(equilibrium_atmosphere(budget, planet, print_result=False))
 
+    held = {e: np.array([out[e + '_kg_total'] for out in ours]) for e in 'HO'}
+    assert held['H'] == pytest.approx([hydrogen for _, hydrogen, _ in cases], rel=1e-5)
+    # equal moles: the molar masses of the codes differ in the 5th digit
+    budgets = {e: kg * (Formula(e).mass / 1e3 / molar_mass[e]) for e, kg in held.items()}
+
     gas = tuple(atmodeller.ChemicalSpecies.create_gas(s) for s in ('H2O', 'H2', 'O2'))
     h2o_law = SolubilityPowerLaw(SolubilityH2O()(1.0), 0.5)
     melt = tuple(
@@ -200,12 +205,7 @@ def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
                 mantle_melt_fraction=np.array([p['Phi_global'] for *_, p in cases]),
                 surface_radius=np.array([p['radius'] for *_, p in cases]),
             ),
-            mass_constraints={
-                # equal moles: the molar masses of the codes differ in the 5th digit
-                e: np.array([out[e + '_kg_total'] for out in ours])
-                * (Formula(e).mass / 1e3 / molar_mass[e])
-                for e in ('H', 'O')
-            },
+            mass_constraints=budgets,
             solver_parameters=atmodeller.SolverParameters(
                 atol=1e-6, rtol=1e-6, max_steps=1024, max_starts=10
             ),
@@ -226,9 +226,14 @@ def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
     d_offset = their_offset - np.array([p['fO2_shift_IW'] for *_, p in cases])
     assert share.shape == d_h2.shape == d_offset.shape == (240,)
     assert 0.0 < share.min() < 1e-4 and 0.5 < share.max() < 1.0  # trace to more than half
-    for e in 'HO':  # each code closes on the budget of the comparison
-        held = np.array([out[e + '_kg_atm'] + out[e + '_kg_liquid'] for out in ours])
-        assert held == pytest.approx([out[e + '_kg_total'] for out in ours], rel=1e-9)
+    for e, kg in budgets.items():  # gas and melt of atmodeller hold the budget too
+        theirs_kg = sum(
+            np.ravel(mass) * Formula(name.split('_')[0]).composition()[e].fraction
+            for phase in ('gas', 'silicate_melt')
+            for name, mass in theirs[phase]['species']['mass'].items()
+            if e in name
+        )
+        assert theirs_kg == pytest.approx(kg, rel=1e-6)
     assert np.abs(d_h2).max() < H2_DEX
     assert np.abs(d_offset).max() < OFFSET_DEX
 
