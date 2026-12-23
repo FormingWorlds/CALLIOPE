@@ -120,7 +120,8 @@ def _coexistence_line():
         states.append(fsolve(unequal, start, args=(value,), xtol=1.0e-10))
     states = np.array(states[2:]).T
     x, y = np.exp(states[0]), -np.expm1(states[1])
-    solved = np.abs(unequal(states, lam_s)).max() < 1e-9 and x.max() < X_CRIT < y.min()
+    # 1e-12 bounds the error of a fraction to 1.2e-8, the largest beside the critical point
+    solved = np.abs(unequal(states, lam_s)).max() < 1e-12 and x.max() < X_CRIT < y.min()
     if not (solved and _is_stable(x, lam_s).all() and _is_stable(y, lam_s).all()):
         raise RuntimeError('H2 in melt: no convergence on the coexistence line')
     # Gibbs-Duhem along the coexistence line gives d ln(a) / d lam
