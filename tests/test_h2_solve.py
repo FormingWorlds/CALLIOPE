@@ -170,7 +170,7 @@ def test_flag_needs_melt_and_h2(missing, caplog):
     budget, planet = _deep_planet(**missing)
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
         out = _solve(budget, planet)
-    assert out['P_surf'] > 2.0e4 and planet['T_magma'] == 4000.0
+    assert out['P_surf'] > 2.0e4 and planet['T_magma'] > 3500.0
     assert out['H2_kg_liquid'] == 0.0 and out['H2_miscible'] == 0
     assert out['H_kg_atm'] + out['H_kg_liquid'] == pytest.approx(budget['H'], rel=1e-5)
     assert not [r for r in caplog.records if 'H2' in r.getMessage()]

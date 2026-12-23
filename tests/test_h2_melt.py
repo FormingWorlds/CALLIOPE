@@ -233,13 +233,15 @@ def test_largest_activity_joins_at_the_critical_point_and_ends_at_one():
 @pytest.mark.physics_invariant
 def test_fraction_equals_a_separate_root_search():
     """200 random gases, 1 bar to 20 GPa and 1500-5000 K, against scipy on the equations."""
-    rng = np.random.default_rng(5)
+    rng, one_fluid = np.random.default_rng(5), 0
     for _ in range(200):
         p_total, temp = 10 ** rng.uniform(0, 5.3), rng.uniform(1500, 5000)
         p_h2 = p_total * rng.uniform(1e-3, 1) ** 2
+        one_fluid += temp > h2.critical_temperature(p_total)
         code = h2.h2_mole_fraction(p_h2, p_total, temp)
         reference = _reference_fraction(p_h2, p_total, temp)
         assert code == pytest.approx(reference, rel=1e-6, abs=0), (p_h2, p_total, temp)
+    assert 50 < one_fluid < 150  # the draws cover both sides of the critical temperature
 
 
 @pytest.mark.physics_invariant

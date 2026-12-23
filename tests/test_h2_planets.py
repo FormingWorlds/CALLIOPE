@@ -104,7 +104,7 @@ def test_every_planet_cools_with_the_law_as_without_it(validation_plot):
     # hot melt takes up more H2 than cool melt: 39 % less pressure at 4000 K, 13 % at 2173 K
     assert medians[1] == pytest.approx(-0.39, abs=0.03)
     assert medians[0] == pytest.approx(-0.13, abs=0.02)
-    # not on every planet: where O leaves the melt with the lost H2, the total can rise
+    # not on every planet: the loss of H2 shifts fO2, and the melt can then release N, S or O
     assert 0 < (change[rich[:, 1], 1] > 0).sum() < 10
 
     def figure():
