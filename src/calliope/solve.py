@@ -937,7 +937,10 @@ def _log_pressure_start(target_d, ddict, p_guess_max=P_GUESS_MAX_BAR, rtol=LOG_S
         return p
 
     def residual(ln_p, melt_carbon):
-        pin = dict(zip(primaries, pressures(ln_p)))
+        p = pressures(ln_p)
+        if not np.isfinite(p).all():  # ends this solve; the next start follows
+            raise FloatingPointError('trial pressure is not finite')
+        pin = dict(zip(primaries, p))
         gas = atmosphere_mass(pin, ddict)
         shift = ddict['fO2_shift_IW']
         melt = _dissolved_mass(pin, shift, ddict, hold_carbon=melt_carbon == 'held')
