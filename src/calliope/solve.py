@@ -919,7 +919,8 @@ def _log_pressure_start(target_d, ddict, p_guess_max=P_GUESS_MAX_BAR):
     where C rises with the pressure and the melt holds at least the C of the real laws: this
     root lies at or below every real one, and the solve with the real laws starts from it.
     If that solve finds no root, the C budget is above what the melt can keep at a low
-    pressure, and the solve starts from above: from the root without C in the melt.
+    pressure, and the solve starts from above: from the root without C in the melt. The draw
+    itself is the last start point.
 
     The draws are log-uniform and come from a generator of their own, so the start depends on
     the inputs alone. They span ``P_GUESS_MIN_BAR`` to ``p_guess_max``, and for S2 the same
@@ -980,17 +981,16 @@ def _log_pressure_start(target_d, ddict, p_guess_max=P_GUESS_MAX_BAR):
         bottom = top - (np.log(p_guess_max) - np.log(P_GUESS_MIN_BAR))
         for _ in range(LOG_START_DRAWS):
             draw = rng.uniform(bottom, top)[held]
-            try:
-                below, held_miss = solve(draw, 'held')
-                ln_p, miss = solve(below, 'law')
-                if held_miss <= LOG_START_TOL < miss:
-                    ln_p, miss = solve(solve(below, 'none')[0], 'law')
-            except (ArithmeticError, ValueError):
-                continue
-            if miss <= best_miss:
-                best, best_miss = pressures(ln_p), miss
-            if miss <= LOG_START_TOL:
-                break
+            for first in ('held', 'none', None):
+                try:
+                    ln_p = solve(draw, first)[0] if first else draw
+                    ln_p, miss = solve(ln_p, 'law')
+                except (ArithmeticError, ValueError):
+                    continue
+                if miss <= best_miss:
+                    best, best_miss = pressures(ln_p), miss
+                if miss <= LOG_START_TOL:
+                    return best
     return best
 
 
