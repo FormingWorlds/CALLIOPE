@@ -3,9 +3,9 @@
 `get_target_from_params` and `get_target_from_pressures` are the two
 public entry points PROTEUS uses to build the H/C/N/S target inventory
 that `equilibrium_atmosphere` then solves against. Neither is exercised
-by the rest of the suite. This module covers both, including the four
-short-circuit branches in `get_target_from_pressures` (low p_total
-raises, no-S/no-C/no-N zero-pin shortcuts).
+by the rest of the suite. This module covers both, including the low
+p_total error of `get_target_from_pressures`, an element without any gas,
+and trace pressures whose element is held by the melt.
 """
 
 from __future__ import annotations
@@ -271,6 +271,28 @@ class TestGetTargetFromPressures:
         assert result['CO2_bar'] == pytest.approx(P0['CO2'], rel=0.01)
         assert result['N2_bar'] == pytest.approx(P0['N2'], rel=0.01)
         assert result['S2_bar'] == pytest.approx(P0['S2'], rel=0.01)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('trace', ['S2', 'CO2', 'N2'])
+    def test_trace_pressure_gives_the_budget_that_gives_it_back(self, trace):
+        """A gas far below 1e-20 bar keeps its element: the melt holds S and N by p^0.5.
+
+        At 1500 K and IW-4 the melt holds about 1e14 kg of S under 2.5e-23 bar of S2, which a
+        cut on the pressure would delete from the budgets.
+        """
+        p_trace = 2.5e-23
+        ddict = _base_ddict(T_magma=1500.0, fO2_shift_IW=-4.0)
+        pressures = {'H2O': 1.0, 'CO2': 0.1, 'N2': 0.1, 'S2': 1.0e-6, trace: p_trace}
+        for sp, p in pressures.items():
+            ddict[f'{sp}_initial_bar'] = p
+        target = get_target_from_pressures(ddict)
+        assert target[trace[0]] > 0.0
+        if trace == 'S2':
+            assert 5.0e13 < target['S'] < 2.0e14
+        out = equilibrium_atmosphere(target, ddict, rtol=1e-9, print_result=False)
+        for sp, p in pressures.items():
+            if target[sp[0]] > 1.0e9:  # below it the 10 kg floor of the tolerance is loose
+                assert out[f'{sp}_bar'] == pytest.approx(p, rel=1e-5, abs=0), sp
 
     def test_unphysical_negative_initial_pressure_raises_or_propagates(self):
         """Negative initial pressure in one slot. Function does not

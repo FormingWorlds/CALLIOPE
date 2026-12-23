@@ -22,14 +22,14 @@ from pathlib import Path
 import pytest
 
 from calliope.constants import volatile_species
-from calliope.solve import FALLBACK_ATTEMPTS, TRUNC_MASS, equilibrium_atmosphere
+from calliope.solve import TRUNC_MASS, equilibrium_atmosphere
 
 # 4 x the CALLIOPE-nightly duration of the trace-S fallback test (docs/Explanations/testing.md)
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(780)]
 
 
 _DEFAULTS = inspect.signature(equilibrium_atmosphere).parameters
-RTOL, ATOL = _DEFAULTS['rtol'].default, _DEFAULTS['atol'].default
+RTOL = _DEFAULTS['rtol'].default
 NGUESS = 5000
 
 
@@ -158,27 +158,27 @@ class TestEquilibriumAtmosphereIntegration:
             total = result[f'{e}_kg_atm'] + result[f'{e}_kg_liquid']
             assert total == pytest.approx(target_kg, rel=RTOL), e
 
-    def test_trace_sulfur_far_below_hydrogen_returns_the_warned_fallback(self, caplog):
-        """S 1e15 kg under H 1e20 kg (S/H 1e-5): the restarts reach no root that closes S.
-
-        The solve returns the fallback after FALLBACK_ATTEMPTS more attempts; its warning
-        names S alone, and the returned state passes the scalar CHNOS mass gate. The size of
-        the S residual depends on round-off and is not pinned.
-        """
+    def test_trace_sulfur_far_below_hydrogen_closes(self, caplog):
+        """S 1e15 kg under H 1e20 kg (S/H 1e-5) at IW+0 closes at pS2 = 3.5e-16 bar."""
         target = {'H': 1e20, 'C': 1e17, 'N': 1e17, 'S': 1e15}
         with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
             result = self._run_equilibrium(target, T=2500.0, Phi=1.0, dIW=0.0)
-        assert result['fallback'] is True
-        warning = [m for m in caplog.messages if 'No root closes' in m]
-        assert len(warning) == 1
-        assert re.findall(r'(?:for|,) ([A-Z][a-z]?) \(', warning[0]) == ['S']
-        attempts = int(re.search(r'after (\d+) attempts', warning[0]).group(1))
-        assert FALLBACK_ATTEMPTS < attempts < NGUESS
-        # scalar CHNOS gate (largest budget x rtol + atol + TRUNC_MASS): it bounds H, C
-        # and N; it exceeds the whole S budget, so it does not bound the S kept
-        gate = max(target.values()) * RTOL + ATOL + TRUNC_MASS
-        assert max(abs(result[f'{e}_res']) for e in 'HCNS') <= gate
+        assert result['fallback'] is False
+        assert not caplog.records
+        assert abs(result['S_res']) <= RTOL * target['S']
+        assert result['S2_bar'] == pytest.approx(3.507e-16, rel=1e-3)
         assert result['P_surf'] == pytest.approx(0.361192, rel=1e-4)
+
+    def test_trace_sulfur_over_a_reduced_melt_closes(self, caplog):
+        """S 1e14 kg at IW-4 and 1500 K sits in the melt, under 2.5e-23 bar of S2."""
+        target = {'H': 1e20, 'C': 5e19, 'N': 5e19, 'S': 1e14}
+        with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
+            result = self._run_equilibrium(target, T=1500.0, Phi=1.0, dIW=-4.0)
+        assert result['fallback'] is False
+        assert not caplog.records
+        assert result['S2_bar'] == pytest.approx(2.51e-23, rel=1e-2, abs=0)
+        assert result['S_kg_liquid'] == pytest.approx(target['S'], rel=1e-3)
+        assert all(abs(result[f'{e}_res']) <= RTOL * m for e, m in target.items())
 
     def test_installation_page_example_prints_the_stated_pressure(self, capsys, caplog):
         """The solver example of docs/How-to/installation.md converges and prints 0.36 bar."""

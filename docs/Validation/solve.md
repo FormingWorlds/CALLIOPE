@@ -6,7 +6,7 @@ This page checks the equilibrium solve in `src/calliope/solve.py`.
 The solve finds the partial pressures of the gas and the dissolved masses for a given inventory of H, C, N, S and O.
 Validation here means that we run the code on a case where another source gives the right answer.
 The test then checks that the code gives that answer within a stated tolerance.
-On this page the right answer comes from a second CALLIOPE solve that must agree with the first, from a closed-form result for the noble gases, and from a second code, atmodeller, for the gas-only grid.
+On this page the right answer comes from a second CALLIOPE solve that must agree with the first, from a closed-form result for the noble gases, from the pressure of a gas column, from pressures chosen before the budgets, from a separate search for the roots of the carbon balance, and from a second code, atmodeller, for the gas-only grid.
 If the solve is wrong, every outgassing step of a PROTEUS run gets the wrong atmosphere.
 Each case below says why the check exists, what it tests, how we know the right answer and why it matters.
 A box "Test details" at the end of each case gives the reference, the tolerance, the test id and the command.
@@ -68,6 +68,90 @@ The [metal reservoir page](metal.md) uses the same 2 names, and the [authoritati
     - Test id: `tests/test_noble_gases.py::test_partition_ratio_matches_henry_versus_hydrostatic_column`
     - Command: `pytest tests/test_noble_gases.py -k partition_ratio_matches_henry`
 
+## Chosen pressures from their budgets
+
+**Why this check exists.** A solve that starts badly can fail, or return a state that has lost one element. It can also return pressures that are wrong by more than the tolerance where one pressure is far smaller than the others.
+
+**What it tests.** The test chooses 25 states at random: 4 pressures, log-uniform between $10^{-14}$ and $10^{4.5}$ bar, for H$_2$O, CO$_2$, N$_2$ and S$_2$, a temperature from 1200 to 4000 K, a melt fraction from 0 to 1 and $\Delta\mathrm{IW}$ from -6 to +8.
+It computes the budgets of H, C, N and S that belong to these pressures.
+The buffered solve gets the budgets alone, with no `p_guess` and 1 attempt.
+It must return the chosen pressures.
+
+**How we know the right answer.** The chosen pressures are the answer, because the budgets were computed from them. The same mass functions give the budgets and serve in the solve, so an error in a solubility law or in the gas column does not show here.
+
+**Why it matters.** Each PROTEUS run starts with such a solve. In a run that loses its N, C or S to space, one pressure becomes far smaller than the others, and a failed solve stops the run.
+
+![Pressures from the solve against the chosen pressures of H2O, CO2, N2 and S2 for 25 states](../assets/validation/solve_chosen_states.svg#only-light){ width="80%" }
+![Pressures from the solve against the chosen pressures of H2O, CO2, N2 and S2 for 25 states](../assets/validation/solve_chosen_states_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Both axes are logarithmic and in bar. Each mark is one pressure of one state: the chosen value on the x-axis and the value from the solve on the y-axis. The test asserts all marks. A pass means that every mark lies on the dotted 1:1 line. The tolerance of 0.1 % is too small to see.
+
+??? info "Test details"
+    - Reference: manufactured solution, the pressures chosen before the budgets. States with a budget below $10^6$ kg or above $10^{25}$ kg are left out and drawn again.
+    - Tolerance: relative 1e-3 on each of the 100 pressures; `rtol = 1e-7`, `nguess = 1`.
+    - Test id: `tests/test_log_pressure_start.py::test_cold_start_returns_the_chosen_states`
+    - Command: `pytest tests/test_log_pressure_start.py -k chosen_states`
+
+## Lowest of 3 carbon states
+
+**Why this check exists.** On a planet that is very rich in carbon, 3 atmospheres of different pressure can hold the same carbon ([More than one root](../Explanations/mass_balance.md#more-than-one-root)). If the start of the solve decides which one comes out, the result changes with a setting of the solver.
+
+**What it tests.** The test takes 3 planets with C and no other element: one where the CO$_2$ law falls above its maximum, one where the CO law does, and one with metal that holds 1000 times the C mass fraction of the melt.
+The start in $\ln p$ gets the C budget with 4 ranges of the random draws, and the buffered solve gets it with a guess at each of the 3 states.
+Both must return the state of lowest pressure every time.
+
+**How we know the right answer.** With C alone, 1 pressure sets the whole state. The test computes the C mass of gas, melt and metal on a fine grid of this pressure and finds each crossing with the budget with Brent's method in $\ln p$. This gives all 3 states without the solver.
+
+**Why it matters.** In a coupled run the solve starts from the pressures of the step before. The surface pressures of the 3 states differ by a factor of up to 12, so a jump between them would change the climate of the planet from one step to the next.
+
+![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots.svg#only-light){ width="80%" }
+![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Each line is one planet. The x-axis is the total pressure in bar, the y-axis is the C mass divided by the budget. A state holds the budget where its line crosses 1 (dotted). Open circles are the crossings from this search, the filled circle is the state from the solve. A pass means that the filled circle lies on the leftmost crossing of each line.
+
+??? info "Test details"
+    - Reference: separate root search, Brent's method in $\ln p$ between the points of a grid of 800 pressures. It uses the same mass functions as the solver.
+    - Tolerance: relative 1e-6 on the CO$_2$ pressure of the start, 1e-4 on that from a guess.
+    - Test id: `tests/test_log_pressure_start.py::test_lowest_of_3_carbon_roots_is_returned`
+    - Command: `pytest tests/test_log_pressure_start.py -k lowest_of_3`
+
+## Free oxygen above the buffer
+
+**Why this check exists.** A cool atmosphere of free O$_2$ lies tens of powers of 10 above the IW buffer. If the solver stops its search at IW+12, or refuses a root above it, such a planet has no result.
+
+**What it tests.** The authoritative-O solve gets $10^{20}$ kg of O and only $10^{13}$ kg each of H, C, N and S, without melt, at 5 temperatures from 700 to 1400 K.
+The gas is then almost pure O$_2$.
+Its pressure must equal that of the gas column, and $\Delta\mathrm{IW}$ must equal $\log_{10}$ of this pressure over the $f_{\mathrm{O}_2}$ of the buffer.
+
+**How we know the right answer.** The pressure at the base of a thin gas column is its weight per area: $p = M g / (4 \pi R^2)$, with the gas mass $M$ \[kg\], the gravity $g$ \[m s$^{-2}$\] and the radius $R$ \[m\]. With $M = 10^{20}$ kg, $g = 9.8$ m s$^{-2}$ and $R = 6400$ km this is $1.9 \times 10^6$ Pa, or 19 bar.
+
+**Why it matters.** A planet that loses its H to space and keeps its O ends in this state. PROTEUS then needs its O$_2$ pressure and its $\Delta\mathrm{IW}$ at each step.
+
+![Delta IW of an O2 atmosphere from the solve and from the weight of the gas column, for 700 to 1400 K](../assets/validation/solve_free_oxygen.svg#only-light){ width="80%" }
+![Delta IW of an O2 atmosphere from the solve and from the weight of the gas column, for 700 to 1400 K](../assets/validation/solve_free_oxygen_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the temperature in K, the y-axis is $\Delta\mathrm{IW}$ in dex. The line is the $\Delta\mathrm{IW}$ of the gas column. The marks are the 5 solves, and the test asserts them. A pass means that the marks lie on the line. The line falls because the buffer rises with temperature while the pressure stays the same.
+
+??? info "Test details"
+    - Reference: analytical limit, the weight of a pure O$_2$ column.
+    - Tolerance: relative 1e-4 on the pressure (the molar mass of O$_2$ in `constants.py` is 3e-5 larger than that of 2 O); 1e-4 dex on $\Delta\mathrm{IW}$, which must exceed 12.
+    - Test id: `tests/test_log_pressure_start.py::test_free_oxygen_gas_has_the_pressure_of_its_column`
+    - Command: `pytest tests/test_log_pressure_start.py -k free_oxygen`
+
+### Free oxygen in 2 codes
+
+Do CALLIOPE and atmodeller agree on such a gas, and is its O$_2$ pressure realistic? The table compares 3 states of planets that lose H, C and N to space. CALLIOPE and atmodeller 26.12.9 get the same budgets of H, C, N, S and O, the same species, no noble gases and no melt.
+
+| State | $T$ \[K\] | O budget \[kg\] | $\Delta\mathrm{IW}$ of both pressures on the CALLIOPE buffer | $p_{\mathrm{O}_2}$ CALLIOPE \[bar\] | $p_{\mathrm{O}_2}$ atmodeller \[bar\] | O that 8 wt% FeO of the mantle can bind \[kg\] |
+|---|---|---|---|---|---|---|
+| 0.7 Earth masses, some H left | 1400 | $1.41 \times 10^{20}$ | +13.84 | 8.0900 | 8.0895 | $3.4 \times 10^{22}$ |
+| the same planet, H nearly gone | 1000 | $6.92 \times 10^{19}$ | +21.65 | 6.8461 | 6.8459 | $3.4 \times 10^{22}$ |
+| 1.26 Earth masses, H nearly gone | 700 | $1.53 \times 10^{22}$ | +35.93 | 1804.8 | 1804.8 | $4.3 \times 10^{22}$ |
+
+The 2 codes give the same gas. The last column shows what both leave out. FeO of the mantle turns into Fe$_2$O$_3$ and binds 1 O$_2$ for each 4 FeO; with 8 wt% FeO it could take up more O than the whole budget of each state. The O$_2$ pressure is therefore an upper limit for a planet whose mantle still reacts with its gas.
+
+The CI does not run this comparison. The budgets are those of H, C, N, S and O of the states `c01_free_O2_1400K`, `c01_free_O2_1000K` and `g1_a_free_O2_700K` of `tests/data/cold_start_states.json`. `tests/test_log_pressure_start.py` checks the CALLIOPE results of these states with their noble gases, which lower the O$_2$ pressure (6.9 bar instead of 8.1 bar at 1400 K).
+
 ## Gas-only grid against atmodeller
 
 **Why this check exists.** If the 2 codes give different gases for the same planet, a run changes when you change the code. This case finds a change in either code that moves the 2 apart.
@@ -104,6 +188,8 @@ The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Eart
 `solve.py` is a large file, so its tests are split by topic:
 
 - `tests/test_authoritative_O.py` and the files `test_authoritative_O_*.py`: the contract of the authoritative-O solve, its monotonicity and its input checks.
+- `tests/test_log_pressure_start.py`: the cold start in $\ln p$ on 8 planets with noble gases, on states of escape runs, on atmospheres of free O$_2$, at the pressure limit of $10^7$ bar, on budgets that cannot be solved, and on planets with more than 1 root.
+- `tests/test_log_pressure_start_unit.py`: the same start with the solver mocked, for the choice between the start, a guess and the result of the solver.
 - `tests/test_equilibrium_paths.py`: the buffered solve on compositions with many species.
 - `tests/test_partial_species.py`: solves with some elements left out.
 - `tests/test_stoichiometry.py`: the stoichiometric ratios of the reactions.
@@ -116,6 +202,7 @@ The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Eart
 ## Related code and pages
 
 - `src/calliope/solve.py`: the 2 solves.
+- [Mass balance & solver](../Explanations/mass_balance.md#solver): the explanation page of the buffered solve and its start.
 - [Authoritative oxygen](../Explanations/authoritative_oxygen.md): the explanation page of the authoritative-O solve.
 - [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer against atmodeller with the Hirschmann buffer at the Earth case, with a residual of 0.16 dex in $\Delta\mathrm{IW}$.
 

@@ -60,7 +60,7 @@ The Jambon et al. (1986) constants are a 1 bar, tholeiitic-basalt calibration me
 
 - `src/calliope/constants.py`: the `noble_gases` list, molar masses, and colours.
 - `src/calliope/solubility.py`: `SolubilityNobleGas` and the `jambon86_ppmw_per_bar` conversion.
-- `src/calliope/solve.py`: the noble gas unknowns, residuals, and the two-stage warm start in `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O`.
+- `src/calliope/solve.py`: the noble gas unknowns and residuals in `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O`, and `_log_pressure_start`, the [start in $\ln p$](mass_balance.md#start-in-ln-p) that includes them.
 
 ## References
 

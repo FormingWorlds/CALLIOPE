@@ -114,15 +114,17 @@ Optional keyword arguments to `equilibrium_atmosphere()`:
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `rtol` | `1e-5` | Relative mass-balance tolerance. Solution is accepted if max residual $< \max(\text{target}) \cdot r_\text{tol} + a_\text{tol} + 10\,\mathrm{kg}$. |
-| `atol` | `1e10` | Absolute mass-balance tolerance, kg. The default is loose; PROTEUS uses `mass_thresh` ($10^{16}$ kg) instead. |
+| `rtol` | `1e-5` | Relative mass-balance tolerance. A root is accepted if every element closes to $\max(\text{rtol} \cdot \text{budget}, 10\,\mathrm{kg})$. |
+| `atol` | `1e10` | Absolute tolerance \[kg\] of the looser test that a [fallback state](../Explanations/mass_balance.md#no-root-and-fallback) must pass. PROTEUS uses `mass_thresh` ($10^{16}$ kg). |
 | `xtol` | `1e-8` | Relative tolerance on partial-pressure updates passed to `fsolve`. |
-| `nsolve` | `1500` | Maximum iterations per `fsolve` / `trust-constr` invocation. |
-| `nguess` | `7500` | Maximum number of Monte-Carlo restarts before giving up. |
-| `p_guess` | `None` | Optional dict `{'H2O': p, 'CO2': p, 'N2': p, 'S2': p}` used as the first initial guess. PROTEUS warm-starts from the previous-iteration partial pressures via this argument. |
+| `nsolve` | `1500` | Maximum function calls or iterations per `fsolve` / `trust-constr` invocation. |
+| `nguess` | `7500` | Maximum number of attempts: the start in $\ln p$, then random restarts. |
+| `p_guess` | `None` | Optional dict `{'H2O': p, 'CO2': p, 'N2': p, 'S2': p}` \[bar\], with a key for each included noble gas, used as the first start. PROTEUS warm-starts from the previous-iteration partial pressures via this argument. |
 | `opt_solver` | `True` | If `True`, alternate between `fsolve` and `trust-constr` on failure. If `False` (PROTEUS default), use `fsolve` only. |
 | `hide_warnings` | `True` | Suppress the `RuntimeWarning`/`UserWarning` floods from `scipy` when the solver evaluates physically nonsensical guesses. |
 | `print_result` | `True` | If `True`, log the final partial pressures at INFO level. PROTEUS sets this to `False`. |
+
+A result with `fallback` True misses the tolerance of an element. Check the warning and the residuals before you use it.
 
 ## Next step
 

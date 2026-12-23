@@ -6,7 +6,7 @@ By the end of it you will:
 
 - have reproduced the $O = 1.26 \times 10^{22}$ kg volatile-O reference from the Krijt H/C/N/S budget;
 - have verified that the authoritative-O entry point recovers $\Delta\mathrm{IW} = +3.5$ from that O reference to within solver tolerance;
-- understand why the buffered call at high $\Delta\mathrm{IW}$ + carbon-rich BSE needs a tight `p_guess` (it has a spurious secondary basin without it).
+- know why the buffered call needs no `p_guess`, although its inventory is rich in carbon.
 
 You should already have completed [Two-mode round-trip](two_modes.md), which introduces both entry points.
 
@@ -31,11 +31,7 @@ earth_hcns = {'H': 5.6e20, 'C': 3.1e21, 'N': 3.7e19, 'S': 1.0e21}
 
 ## Step 2: derive the volatile-O reference via buffered mode
 
-This is the step that needs the tight `p_guess`.
-
-Without one, the buffered solver at high $\Delta\mathrm{IW}$ with a carbon-rich BSE inventory has two basins: the physical CO$_2$-dominated one at $P_\mathrm{surf} \approx 1755$ bar with $p_\mathrm{H_2O} \approx 5.6$ bar, and a spurious H$_2$O-free one at lower $P_\mathrm{surf}$ with $p_\mathrm{H_2O} = 0$. The Monte-Carlo restart lands in the spurious basin a few percent of the time, which is rare but too often for a reproducible tutorial.
-
-A `p_guess` near the CO$_2$-dominated basin pins the right answer reliably:
+At high $\Delta\mathrm{IW}$, this carbon-rich inventory gives an atmosphere of CO$_2$ at $P_\mathrm{surf} \approx 1755$ bar with only $p_\mathrm{H_2O} \approx 5.6$ bar. A solve in bar and kg from a random start can miss the small H$_2$O pressure. CALLIOPE [starts in $\ln p$](../Explanations/mass_balance.md#start-in-ln-p) instead, where each element has the same weight. The call therefore needs no `p_guess`:
 
 ```python
 # The backend-comparison page is anchored on the Fischer 2011 buffer, so
@@ -46,15 +42,9 @@ for sp in volatile_species:
     ddict[f'{sp}_included']    = 1
     ddict[f'{sp}_initial_bar'] = 0.0
 
-# Pin the canonical CO2-dominated basin. Numbers are approximate; the
-# solver tightens them to the converged values during fsolve.
-canonical_guess = {'H2O': 5.0, 'CO2': 1500.0, 'N2': 3.0, 'S2': 1e-3}
-
 with warnings.catch_warnings():
     warnings.simplefilter('ignore')
-    buf = equilibrium_atmosphere(
-        earth_hcns, ddict, p_guess=canonical_guess, print_result=False,
-    )
+    buf = equilibrium_atmosphere(earth_hcns, ddict, print_result=False)
 
 print(f'derived O_kg_total = {buf["O_kg_total"]:.3e} kg')
 print(f'P_surf            = {buf["P_surf"]:.0f} bar')
@@ -107,7 +97,7 @@ Expected output: `residual` $\lesssim 10^{-9}$ dex, i.e. essentially zero (the e
 
 *Earth fiducial reproduced from scratch. The cream band represents the Frost & McCammon (2008)[^cite-frostmccammon2008] empirical Earth-mantle range, $\Delta\mathrm{IW} \in [+1, +5]$ (a conversion of their stated FMQ $\pm 2$ dex upper-mantle window onto the IW reference). The dotted vertical is the Sossi et al. (2020)[^cite-sossi2020] upper-mantle anchor, $\Delta\mathrm{IW} = +3.50$. The solid line is the CALLIOPE recovered value after the buffered $\to$ authoritative-O round-trip. The summary box reports the derived O budget, the absolute closure residual (a few parts in $10^9$), and the converged surface pressure. The reproduced CALLIOPE line sits exactly on the Sossi anchor, as it should: the entire workflow is constructed to land on this value.*
 
-If your reproduced figure does not show the CALLIOPE line on the Sossi anchor, the most likely cause is that you skipped the `canonical_guess` in Step 2 and the buffered solver landed in the spurious H$_2$O-free basin. Add the `p_guess` and re-run.
+If your reproduced figure does not show the CALLIOPE line on the Sossi anchor, compare `P_surf` and the $p_\mathrm{H_2O}$ of Step 2 with the values above, and check that both steps use the same `fO2_model`.
 
 ## Where to go next
 

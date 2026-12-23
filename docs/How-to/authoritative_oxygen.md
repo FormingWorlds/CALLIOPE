@@ -56,10 +56,10 @@ The returned `result` dict carries every field that `equilibrium_atmosphere` ret
 
 It adds 4 keys:
 
-- `fO2_shift_derived`: the converged $\Delta\mathrm{IW}$ [dex];
-- `O_res`: the residual of the fifth mass balance, for O [kg];
-- `dlnO_dlog10fO2`: the relative change of the O mass per dex of $f_{\mathrm{O}_2}$, at fixed H, C, N and S budgets [dimensionless];
-- `fO2_shift_uncertainty`: the first-order change of $\Delta\mathrm{IW}$ that the tolerance `rtol` on all budgets allows [dex] ([How well the O budget sets $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#o-budget-conditioning)).
+- `fO2_shift_derived`: the converged $\Delta\mathrm{IW}$ \[dex\];
+- `O_res`: the residual of the fifth mass balance, for O \[kg\];
+- `dlnO_dlog10fO2`: the relative change of the O mass per dex of $f_{\mathrm{O}_2}$, at fixed H, C, N and S budgets \[dimensionless\];
+- `fO2_shift_uncertainty`: the first-order change of $\Delta\mathrm{IW}$ that the tolerance `rtol` on all budgets allows \[dex\] ([How well the O budget sets $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#o-budget-conditioning)).
 
 ## Recipe 2 - round-trip from buffered mode
 
@@ -107,18 +107,15 @@ result_new = equilibrium_atmosphere_authoritative_O(
 )
 ```
 
+Add the pressure of each included noble gas, for example `'Ar': result['Ar_bar']`: a missing key raises `ValueError`.
+
 If you omit the `'fO2_shift_IW'` key in `p_guess`, the solver falls back to `fO2_hint` for the fifth unknown. Supply the key from the `fO2_shift_derived` of the previous call when the inputs change slowly between calls (small time step, small budget perturbation): convergence then needs ${\sim}1$ to ${\sim}3$ `fsolve` iterations.
 
-If the first attempt fails, the second attempt starts from the [cold-start search](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve) when both of these hold, with or without the `'fO2_shift_IW'` key:
-
-- `nguess` is at least 2;
-- no noble gas is included.
-
-With noble gases, the later attempts start from random draws.
+If the first attempt fails, the second attempt starts from the [cold-start search](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve) if `nguess` is at least 2, with or without the `'fO2_shift_IW'` key. If the guess leads to a state above the [maximum of a carbon law](../Explanations/mass_balance.md#more-than-one-root), the solver runs the search as well, and returns the state of the search if its surface pressure is lower.
 
 ## Recipe 4 - reproducibility for regression tests
 
-The buffered solves of the cold start and the Monte-Carlo restarts draw nondeterministic guesses by default. Pass `random_seed=<int>` to make the solver reproducible across runs to solver tolerance:
+The start of a solve uses a fixed seed of its own, so a call that needs no restart gives the same result each time. The restarts, of the solve and of the buffered solves inside its search, draw from the global `np.random` state by default. Pass `random_seed=<int>` to make the solver reproducible across runs to solver tolerance:
 
 ```python
 import math
@@ -134,21 +131,18 @@ assert math.isclose(
 )
 ```
 
-The seed fixes the draws of the cold-start buffered solves and of the Monte-Carlo restarts; the inner `fsolve` and `trust-constr` calls are deterministic in their own right, so two seeded runs converge to the same root within `xtol`. For regression tests that compare against checked-in golden values, this is the right level of reproducibility. For production runs, leave `random_seed=None` (the default) so restart draws use the global `np.random` state.
+The seed fixes the draws of the random restarts; the inner `fsolve` and `trust-constr` calls are deterministic in their own right, so two seeded runs converge to the same root within `xtol`. For regression tests that compare against checked-in golden values, this is the right level of reproducibility. For production runs, leave `random_seed=None` (the default) so restart draws use the global `np.random` state.
 
 ## Pitfalls
 
 - **`KeyError: target_d is missing required element keys: ['O']`** - you forgot to include `'O'` in `target_d`. The four-element dict that `get_target_from_params` returns is the buffered-mode input; in authoritative-O mode you have to add the O budget yourself.
-- **`ValueError: fO2_hint=...` outside `[-12, +12]`** - the hint must be a finite real number in the solver-bounds window. Common values lie in $[-4, +6]$; values outside $[-12, +12]$ are rejected up front because they almost always indicate a unit confusion (e.g. passing absolute $\log_{10} f_{\mathrm{O}_2}$ instead of the IW-buffer offset).
-- **`RuntimeError: Could not find solution ... (max attempts: N)`** - none of the `N` attempts gave a root that passes the per-element test; where the cold-start search ran, its start was one of these attempts. The integer `N` is whatever `nguess` was set to ($7500$ if the entry point is called directly with defaults; $1000$ if called through the PROTEUS wrapper). The failure message includes the final-attempt partial pressures and $\Delta\mathrm{IW}$. The diagnostic question is whether the target O budget is physically reachable at the supplied $(H, C, N, S, T_\mathrm{magma}, \Phi_\mathrm{global})$. Bumping `nguess` rarely helps; investigate whether the upstream inventory is consistent first.
-- **Slow cold start** - a cold start can take tens of seconds when no $\Delta\mathrm{IW}$ holds the O budget. The search runs up to 40 buffered solves, and a buffered solve that fails uses all of its 200 attempts. Measured with the inventory `_targets(1.0)` of `tests/test_authoritative_O_cold_start.py` and its O budget times $10^6$, `fO2_hint = 2` and `nguess = 1`, where the search ran 9 buffered solves, on one CPU core:
-    - with melt ($\Phi_\mathrm{global} = 1$): a failed buffered solve took 7 to 9 s at 2000 K, and the call took 27 s at 2000 K and 38 s at 3000 K;
-    - without melt: the call took about 2 s.
-
-    Check the O budget before you raise `nguess`.
+- **`ValueError: fO2_hint=...` outside `[-12, +12]`** - the hint must be a finite real number in this window. The derived $\Delta\mathrm{IW}$ [can lie above it](../Explanations/authoritative_oxygen.md#range-of-iw) in an atmosphere of free O$_2$. Common values lie in $[-4, +6]$; values outside $[-12, +12]$ are rejected up front because they almost always indicate a unit confusion (e.g. passing absolute $\log_{10} f_{\mathrm{O}_2}$ instead of the IW-buffer offset).
+- **`RuntimeError: Could not find solution ... (max attempts: N)`** - none of the `N` attempts gave a root that passes the per-element test; where the cold-start search ran, its start was one of these attempts. The integer `N` is whatever `nguess` was set to ($7500$ if the entry point is called directly with defaults; $1000$ if called through the PROTEUS wrapper). The message includes the final-attempt partial pressures and $\Delta\mathrm{IW}$. The diagnostic question is whether the target O budget is physically reachable at the supplied $(H, C, N, S, T_\mathrm{magma}, \Phi_\mathrm{global})$. Bumping `nguess` rarely helps; investigate whether the upstream inventory is consistent first.
+- **`RuntimeError: no state found that holds the O budget of ... kg`** - the search solved the whole range from IW-12 to the O$_2$ pressure limit of $10^7$ bar, and gas and melt hold more O than the budget at each solved $\Delta\mathrm{IW}$, or less at each. The message says which, and names the nearest $\Delta\mathrm{IW}$. Check the O budget and its unit (kg). If they are right, try another `fO2_hint`, because the search solves samples of the range. With a metal reservoir this text is a warning in the log, and random draws follow. With a `p_guess`, this search needs `nguess` of at least 2.
+- **Slow call** - a cold start makes up to 40 buffered solves, which take a few tenths of a second when they all succeed. With a metal reservoir the solve repeats until the metal settles and can take some seconds. A buffered solve that fails can use up to 200 attempts, and the solve then goes on with up to `nguess` random draws. Check the budgets before you raise `nguess`.
 - **Large `fO2_shift_uncertainty`** - the solve converged, but the O budget sets $\Delta\mathrm{IW}$ only loosely, as in cool, oxidised states where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$. The key bounds how far $\Delta\mathrm{IW}$ can move while the budgets stay inside `rtol`, not the error of the returned root. Lower `rtol`, or read the derived $\Delta\mathrm{IW}$ with this bound.
 - **Extrapolated solubility laws** - the entry point does not flag extrapolation. The Dasgupta N$_2$ and Gaillard S$_2$ laws carry $\ln f_{\mathrm{O}_2}$ terms with finite calibration footprints; outside those footprints the dissolved-N and dissolved-S branches of the O balance are uncertain. Consult the [validity envelope](../Explanations/solubility.md#validity-envelope) before interpreting results at unusual $T_\mathrm{magma}$ or $\Delta\mathrm{IW}$.
-- **`p_guess` missing one of `'H2O'`, `'CO2'`, `'N2'`, `'S2'`** - the four primary keys are required. A missing `'fO2_shift_IW'` is fine and falls back to `fO2_hint`. Non-finite values in any key raise `ValueError`.
+- **`p_guess` missing one of `'H2O'`, `'CO2'`, `'N2'`, `'S2'` or an included noble gas** - these keys are required. A missing `'fO2_shift_IW'` is fine and falls back to `fO2_hint`. Non-finite values in any key raise `ValueError`.
 
 ## Next step
 

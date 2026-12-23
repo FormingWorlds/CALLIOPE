@@ -294,8 +294,9 @@ class TestPGuessValidation:
         keys' message."""
         kwargs = _base_kwargs()
         kwargs['p_guess'] = {}
-        with pytest.raises(ValueError, match='missing required keys'):
+        with pytest.raises(Exception) as caught:
             equilibrium_atmosphere_authoritative_O(_target(), _ddict(), **kwargs)
+        assert caught.type is ValueError and 'missing required keys' in str(caught.value)
 
     def test_p_guess_with_nan_raises_valueerror(self):
         """A NaN value inside p_guess raises ValueError with a 'finite'

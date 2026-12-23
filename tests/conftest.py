@@ -39,6 +39,12 @@ def _seed_global_rng():
     np.random.seed(0)
 
 
+@pytest.fixture
+def random_starts(monkeypatch):
+    """Switch off the cold start in ln(p), so a solve starts and restarts from random draws."""
+    monkeypatch.setattr('calliope.solve._log_pressure_start', lambda *args, **kwargs: None)
+
+
 def _janaf_log_kf(species):
     """Map T [K] to log10 Kf in the NIST-JANAF table copy ``tools/janaf_<species>.dat``."""
     tab = np.loadtxt(Path(__file__).resolve().parents[1] / 'tools' / f'janaf_{species}.dat')

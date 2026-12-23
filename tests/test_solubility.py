@@ -25,12 +25,16 @@ from __future__ import annotations
 import math
 import warnings
 
+import numpy as np
 import pytest
 
 from calliope.constants import molar_mass, noble_gases
 from calliope.solubility import (
     JAMBON86_STP_HENRY,
     STP_MOLAR_VOLUME_CM3,
+    SolubilityCH4,
+    SolubilityCO,
+    SolubilityCO2,
     SolubilityH2O,
     SolubilityN2,
     SolubilityNobleGas,
@@ -195,9 +199,9 @@ class TestSolubilityS2_buffer:
         """At T = 2500 K, p_S2 = 1 bar and fO2_shift = 0, O'Neill & Eggins
         (2002) sits 0.713 dex below Hirschmann (2021), so the O'Neill
         solubility is 10**(0.5 * 0.713) ~ 2.27 times the default one, and
-        equals the default evaluated at a shift lower by that offset. Below
-        the 1e-20 bar threshold the law returns zero on any buffer, and an
-        unknown buffer name is refused at construction.
+        equals the default evaluated at a shift lower by that offset. Without
+        S2 the law returns zero on any buffer, and an unknown buffer name is
+        refused at construction.
         """
         from calliope.oxygen_fugacity import OxygenFugacity
 
@@ -214,7 +218,7 @@ class TestSolubilityS2_buffer:
         assert SolubilityS2(fO2_model='hirschmann')(1.0, T, 0.0) == pytest.approx(
             default, rel=1e-14
         )
-        assert SolubilityS2(fO2_model='oneill')(1.0e-21, T, 0.0) == pytest.approx(0, abs=1e-300)
+        assert SolubilityS2(fO2_model='oneill')(0.0, T, 0.0) == 0.0
         with pytest.raises(ValueError, match='Unknown IW buffer'):
             SolubilityS2(fO2_model='typo')
 
@@ -329,21 +333,27 @@ class TestSolubilityS2_xFeO:
             wrong_ratio_multiplicative = x_FeO / 10.0
             assert abs(ratio - wrong_ratio_multiplicative) > 0.03
 
-    def test_xFeO_does_not_affect_zero_pressure_short_circuit(self):
-        """Edge case: at p_S2 < 1e-20 bar the law returns 0.0
-        identically; the x_FeO kwarg must not bypass that guard. Keeps
-        the divergence-in-log handling intact."""
-        for x_FeO in (0.0, 10.0, 50.0):
-            s = SolubilityS2(x_FeO=x_FeO)
-            assert s(1.0e-25, 2500.0, 0.0) == pytest.approx(0.0, abs=1e-30)
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('x_FeO', [0.0, 10.0, 50.0])
+    def test_dissolved_sulfur_follows_the_root_of_any_trace_pressure(self, x_FeO):
+        """The melt holds S proportional to p_S2^0.5 down to no S2 at all, with no cut-off.
 
-        # Discrimination guard: the floor branch at low p_S2 must be distinct
-        # from the main path. At p_S2 = 1.0 bar each of the three x_FeO values
-        # gives a different, nonzero result; a stub that hard-coded 0.0 would
-        # fail here.
-        for x_FeO in (0.0, 10.0, 50.0):
-            s = SolubilityS2(x_FeO=x_FeO)
-            assert s(1.0, 2500.0, 0.0) > 0.0
+        A cut-off leaves a gap of S masses that no pressure gives: a melt of 4e24 kg would
+        jump from 0 to about 2e15 kg of S at 1e-20 bar, 1500 K and IW-4.
+        """
+        law = SolubilityS2(x_FeO=x_FeO)
+        at_1_bar = law(1.0, 1500.0, -4.0)
+        for p in (1.0e-10, 1.0e-19, 1.0e-21, 1.0e-32, 1.0e-60):
+            assert law(p, 1500.0, -4.0) == pytest.approx(at_1_bar * p**0.5, rel=1e-10, abs=0)
+        # p / fO2 underflows here, the root of it does not
+        assert law(1.0e-306, 2000.0, 12.0) == pytest.approx(
+            law(1.0, 2000.0, 12.0) * 1.0e-153, rel=1e-10, abs=0
+        )
+        assert law(1.0e-320, 2000.0, 12.0) == pytest.approx(
+            law(1.0, 2000.0, 12.0) * 1.0e-160, rel=1e-3, abs=0
+        )
+        assert law(0.0, 1500.0, -4.0) == 0.0
+        assert law(-1.0, 1500.0, -4.0) == 0.0  # trial point of a solver
 
     def test_xFeO_extreme_negative_evaluates_finitely(self):
         """Edge case: a physically nonsensical negative x_FeO value
@@ -592,6 +602,34 @@ class TestSolubilityN2_shift:
 # ---------------------------------------------------------------------------
 # Backward-compatibility regression tests (PROTEUS callers)
 # ---------------------------------------------------------------------------
+
+
+class TestCarbonLawMaximum:
+    """The CO2 law falls above a CO2 pressure, the CO and CH4 laws above a total pressure."""
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('temp', [1500.0, 2000.0, 4000.0])
+    def test_co2_law_has_its_maximum_at_the_stated_pressure(self, temp):
+        """The largest value on a fine grid lies at R T / (23 cm3/mol), 7230 bar at 2000 K."""
+        law = SolubilityCO2()
+        p = np.linspace(10.0, 4.0e4, 400_000)
+        found = p[np.argmax(law.basalt_dixon(p, temp))]
+        assert law.pressure_of_maximum(temp) == pytest.approx(found, abs=0.2)
+        assert found == pytest.approx(3.6152 * temp, rel=1e-3)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('share', [1.0, 0.01])
+    @pytest.mark.parametrize(
+        ('law', 'expected'), [(SolubilityCO, 6993.0), (SolubilityCH4, 5181.0)]
+    )
+    def test_co_and_ch4_laws_have_their_maximum_at_the_stated_total_pressure(
+        self, law, expected, share
+    ):
+        """For a gas of fixed composition the maximum does not depend on the share of the gas."""
+        total = np.linspace(10.0, 2.0e4, 20_000)
+        found = total[np.argmax([law()(share * p, p) for p in total])]
+        assert law().pressure_of_maximum() == pytest.approx(found, abs=1.0)
+        assert law().pressure_of_maximum() == pytest.approx(expected, abs=1.0)
 
 
 class TestBackwardCompatibility:

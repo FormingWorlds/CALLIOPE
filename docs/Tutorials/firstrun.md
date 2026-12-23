@@ -55,7 +55,7 @@ for el, kg in target.items():
 result = equilibrium_atmosphere(target, ddict, print_result=False)
 ```
 
-The first call may take a few seconds because CALLIOPE's Monte-Carlo initial-guess generator typically needs 10-50 restarts to find the right basin without a warm start. Subsequent calls with `p_guess=` from the previous result complete in tens of milliseconds.
+The call takes a few milliseconds. CALLIOPE first solves the balances for the [logarithm of the pressures](../Explanations/mass_balance.md#start-in-ln-p), then confirms the root in bar and kg. Later calls with `p_guess=` from the previous result skip the first stage.
 
 ## Step 3: read the result
 
@@ -113,7 +113,7 @@ plt.show()
 
 ### Compare your output against the reference
 
-The figure below is the same Earth-like inputs run through `equilibrium_atmosphere` on a clean CALLIOPE install. Your numbers should reproduce these to within a few percent (the residual reflects Monte-Carlo restart variability, not a calibration issue).
+The figure below is the same Earth-like inputs run through `equilibrium_atmosphere` on a clean CALLIOPE install. Your numbers should reproduce these to within a few percent (the solve itself gives the same result in each call).
 
 ![First-run reference](../assets/figures/tutorials/firstrun_reference.png)
 

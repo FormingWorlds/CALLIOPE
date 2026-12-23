@@ -134,18 +134,14 @@ class TestS2SolubilityMonotonicity:
             f'{values[0] / values[-1]:.2f}, expected > 10x'
         )
 
-    def test_negative_pressure_returns_zero(self):
-        """Sad-path: at p_S2 < 1e-20 bar the implementation returns 0
-        to avoid log(0). Verify the floor behaves correctly."""
+    def test_only_a_pressure_of_zero_or_below_dissolves_nothing(self):
+        """No S dissolves at p_S2 <= 0, and a trace follows the square root of p_S2."""
         S2 = SolubilityS2('gaillard')
-        assert S2.gaillard(1e-30, 1800.0, 0.0) == pytest.approx(0.0, abs=1e-30)
+        assert S2.gaillard(0.0, 1800.0, 0.0) == S2.gaillard(-1e-3, 1800.0, 0.0) == 0.0
 
-        # Discrimination guard: a stub that always returned 0 would pass.
-        # Confirm a normal p_S2 of 0.1 bar gives a nonzero, finite value
-        # so the floor branch is genuinely distinct from the main path.
         normal = S2.gaillard(0.1, 1800.0, 0.0)
-        assert normal > 0.0
-        assert math.isfinite(normal)
+        assert 0.0 < normal < math.inf
+        assert S2.gaillard(1e-31, 1800.0, 0.0) == pytest.approx(1e-15 * normal, rel=1e-9, abs=0)
 
 
 # ===========================================================================

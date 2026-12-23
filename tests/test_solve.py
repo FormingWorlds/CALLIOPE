@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 import re
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
@@ -560,6 +561,7 @@ def test_low_h_cold_start_rejects_the_negative_water_root(monkeypatch, caplog):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.usefixtures('random_starts')
 def test_absent_element_root_is_accepted_and_reported_clipped(monkeypatch):
     """With no N, fsolve leaves pN2 negative along a flat residual direction.
 
@@ -648,6 +650,7 @@ def test_root_that_empties_hydrogen_is_refused_and_h_is_kept(
         assert abs(r[e + '_res']) <= max(target[e] * _COLD['rtol'], solve_mod.TRUNC_MASS), e
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_unjudgeable_clipped_root_is_rejected(monkeypatch):
     """A root with a negative primary whose clipped residual is NaN is a
     failed attempt: with one attempt the solver raises."""
@@ -685,6 +688,7 @@ def test_clipped_root_must_close_each_noble_gas(monkeypatch, caplog):
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('seed', [0, 1, 2])
+@pytest.mark.usefixtures('random_starts')
 def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, seed):
     """An S budget below the scalar mass gate with no N. A root that keeps S
     exists (pS2 2.507e-17 bar), but the restarts do not reach it: every root
@@ -712,6 +716,7 @@ def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, 
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.usefixtures('random_starts')
 def test_polished_fallback_that_closes_every_element_is_a_success(monkeypatch, caplog):
     """No H and no N: the 3 attempts end on a refused root, and the polish of
     its positive primaries closes every element (C 8.2e3 kg, S 7.7e5 kg against
@@ -855,6 +860,7 @@ _TOL_N, _TOL_S = _LOW_H['N'] * _COLD['rtol'], _LOW_H['S'] * _COLD['rtol']
 _N_TWICE = [0.0, 0.0, 2.0 * _TOL_N, 0.0]
 
 
+@pytest.mark.usefixtures('random_starts')
 @pytest.mark.parametrize(
     ('first', 'second', 'co2'),
     [
@@ -943,13 +949,24 @@ _POLISH_TOL = np.array([1.0e7, 5.0e14, solve_mod.TRUNC_MASS, 1.0e13])
 _POLISH_GATE = 5.0e19 * 1e-5 + 1e10 + solve_mod.TRUNC_MASS
 
 
+def _polish_check(residual, tol=_POLISH_TOL, p_max=max):
+    """The acceptance rule of the buffered solve, for a stubbed residual and the pressures alone."""
+
+    def closes(r):
+        return np.amax(r[:4]) <= _POLISH_GATE and np.all(r[4:] <= tol[4:])
+
+    return lambda x: solve_mod._checked_state(
+        x, slice(None), [], residual, closes, lambda x: {'max': p_max(x)}
+    )
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('s_root', 'at_root', 'nsolve', 'polished', 'converged'),
     [
         (0.7, {}, 1500, True, True),
         (0.7, {}, 2, True, False),
-        (-0.1, {}, 1500, False, True),
+        (-0.1, {}, 1500, True, True),
         (0.7, {0: -1.0e17}, 1500, False, True),
         (0.7, {2: 100.0}, 1500, False, True),
         (None, {}, 1500, False, False),
@@ -963,10 +980,11 @@ def test_polished_fallback_is_kept_only_when_valid_and_better(
     misses S by 1.59e13 kg against a 1e13 kg tolerance, as a negative-pH2O root
     does once its phantom H2S is dropped. Re-solving pCO2 and pS2 with the zero
     primaries held at zero gives a state that closes S, and it replaces the
-    fallback. The polished state is judged by its own residuals, not by the
+    fallback. A re-solve that ends at a negative pS2 is judged with pS2 at zero, where it
+    closes S here. The polished state is judged by its own residuals, not by the
     solver's verdict: a re-solve stopped by maxfev (nsolve = 2) after it has
     reached the root reports failure and is kept too. The fallback is kept as it is
-    when the polished state has a negative pS2, lies outside the scalar mass
+    when the polished state lies outside the scalar mass
     gate (H at 1e17 kg), misses as many elements by as much (N at 100 kg for S),
     or does not move (an S residual flat in pS2)."""
     state = np.array([0.0, 6.0, 0.0, 0.7 - 1.59e-5])
@@ -993,19 +1011,38 @@ def test_polished_fallback_is_kept_only_when_valid_and_better(
     resid = np.abs(np.asarray(_residual(state)))
     assert solve_mod._fallback_rank(resid, _POLISH_TOL)[0] == 2
     out, out_resid = solve_mod._polish_fallback(
-        state, resid, {}, {}, _POLISH_TOL, _POLISH_GATE, 1e-8, nsolve
+        state, resid, {}, {}, _POLISH_TOL, _polish_check(_residual), 1e-8, nsolve
     )
     assert verdicts == [converged]
     assert np.all(out >= 0.0)
     np.testing.assert_array_equal(out[[0, 2]], 0.0)
     np.testing.assert_allclose(out_resid, np.abs(_residual(out)), rtol=1e-12)
     if polished:
-        assert out[3] == pytest.approx(0.7, abs=1.0e-6)
+        assert out[3] == pytest.approx(max(s_root, 0.0), abs=1.0e-6)
         assert out_resid[3] <= _POLISH_TOL[3]
         assert solve_mod._fallback_rank(out_resid, _POLISH_TOL) == (1, 1.0e5)
     else:
         np.testing.assert_array_equal(out, state)
         np.testing.assert_array_equal(out_resid, resid)
+
+
+def test_complex_re_solve_does_not_replace_the_fallback(monkeypatch):
+    """A re-solve that ends at a complex pS2 with a small imaginary part is refused: numpy would
+    drop that part, and the real part closes S here."""
+    state = np.array([0.0, 6.0, 0.0, 0.5])
+
+    def _residual(x, *a):
+        return [-1.0e12, 0.0, 0.0, (np.real(x[3]) - 0.7) * 1.0e18]
+
+    found = SimpleNamespace(x=np.array([6.0, 0.7 + 1.0e-9j]))
+    monkeypatch.setattr(solve_mod, 'func', _residual)
+    monkeypatch.setattr(solve_mod.opt, 'root', lambda *a, **k: found)
+    resid = np.abs(np.asarray(_residual(state)))
+    out, out_resid = solve_mod._polish_fallback(
+        state, resid, {}, {}, _POLISH_TOL, _polish_check(_residual), 1e-8, 1500
+    )
+    np.testing.assert_array_equal(out, state)
+    np.testing.assert_array_equal(out_resid, resid)
 
 
 @pytest.mark.parametrize(
@@ -1028,7 +1065,7 @@ def test_polished_fallback_must_close_each_noble_gas(monkeypatch, he_at_root, po
     monkeypatch.setattr(solve_mod, 'func', _residual)
     resid = np.abs(np.asarray(_residual(state)))
     out, out_resid = solve_mod._polish_fallback(
-        state, resid, {}, {}, tol, _POLISH_GATE, 1e-8, 1500
+        state, resid, {}, {}, tol, _polish_check(_residual, tol), 1e-8, 1500
     )
     if polished:
         assert out[3] == pytest.approx(0.7, abs=1.0e-6)
@@ -1041,6 +1078,25 @@ def test_polished_fallback_must_close_each_noble_gas(monkeypatch, he_at_root, po
     assert (2, 5.0e4) < solve_mod._fallback_rank(resid, tol) == (2, 1.0e5)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('n2_root', 'kept'), [(1.0e7, True), (1.0e7 + 50.0, False)])
+def test_polished_fallback_stays_below_the_pressure_limit(monkeypatch, n2_root, kept):
+    """A re-solve that closes N at 10,000,050 bar of N2 is above the limit of 1e7 bar: the
+    fallback at 9,999,000 bar is returned as it is. At 1e7 bar the polished state is kept."""
+    state = np.array([0.0, 6.0, 0.9999e7, 0.0])
+
+    def _residual(x, *a):
+        return [-1.0e12, (x[1] - 6.0) * 1.0e19, (x[2] - n2_root) * 1.0e10, 0.0]
+
+    monkeypatch.setattr(solve_mod, 'func', _residual)
+    resid = np.abs(np.asarray(_residual(state)))
+    out, _ = solve_mod._polish_fallback(
+        state, resid, {}, {}, _POLISH_TOL, _polish_check(_residual), 1e-8, 1500
+    )
+    assert out[2] == pytest.approx(n2_root if kept else 0.9999e7, rel=1e-9)
+    assert max(out) <= solve_mod.P_CEILING_BAR * (1.0 + 1.0e-6)
+
+
 def test_polish_leaves_a_fallback_with_no_zero_primary_untouched(monkeypatch):
     """With every primary positive there is nothing to hold at zero, so the
     fallback is returned as it is and the residual is not evaluated again; with
@@ -1050,7 +1106,7 @@ def test_polish_leaves_a_fallback_with_no_zero_primary_untouched(monkeypatch):
     resid = np.array([1.0e12, 0.0, 0.0, 1.59e13])
     for state in (np.array([1.0e-3, 6.0, 1.0e-9, 0.7]), np.zeros(4)):
         out, out_resid = solve_mod._polish_fallback(
-            state, resid, {}, {}, _POLISH_TOL, _POLISH_GATE, 1e-8, 1500
+            state, resid, {}, {}, _POLISH_TOL, _polish_check(None), 1e-8, 1500
         )
         assert out is state
         assert out_resid is resid
@@ -1126,6 +1182,7 @@ def test_sub_gate_budget_worsened_by_the_clip_is_rejected(monkeypatch, caplog):
     assert 1.0e15 < max(target.values()) * _COLD['rtol'] + _COLD['atol']
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_trace_hydrogen_without_opt_solver_returns_through_the_fallback(caplog):
     """With the library tolerances and fsolve only, no attempt keeps a trace H
     budget (1e12 kg): every root the restarts find that passes the mass gate
@@ -1155,6 +1212,31 @@ def test_trace_hydrogen_without_opt_solver_returns_through_the_fallback(caplog):
     assert _fallback_elements(caplog) == _over_tolerance(r, target, 1e-5) == {'H'}
     assert abs(r['S_res']) <= 1.0e18 * 1e-5
     assert r['H_kg_total'] == pytest.approx(0.0, abs=1.0e12 * 1e-5)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('target', 'primary', 'pressure'),
+    [
+        ({'H': 1.0e12, 'C': 5.0e19, 'N': 0.0, 'S': 1.0e18}, 'H2O', 1.79e-17),
+        ({'H': 1.0e20, 'C': 5.0e19, 'N': 0.0, 'S': 1.0e14}, 'S2', 2.507e-17),
+    ],
+    ids=['trace_H', 'trace_S'],
+)
+def test_cold_start_keeps_a_trace_budget(target, primary, pressure):
+    """A trace budget 7 decades below the largest one closes in the first attempt of a cold start.
+
+    The pressure of its primary lies below the 1e-12 bar floor of the random draws, whose
+    roots empty that budget.
+    """
+    r = equilibrium_atmosphere(
+        dict(target), _earth_ddict(T=1500.0, dIW=2.0), **{**_COLD, 'nguess': 1}
+    )
+    assert r['fallback'] is False
+    assert r[primary + '_bar'] == pytest.approx(pressure, rel=2e-3, abs=0)
+    assert r['N2_bar'] == pytest.approx(0.0, abs=1e-30)
+    for e in 'HCNS':
+        assert abs(r[e + '_res']) <= max(target[e] * _COLD['rtol'], solve_mod.TRUNC_MASS), e
 
 
 _SUB_GATE_N = dict(_LOW_H, N=1.0e15)
@@ -1219,10 +1301,11 @@ def test_budget_within_the_mass_floor_may_be_emptied(monkeypatch, caplog):
 
 
 def test_zero_budget_is_never_empty(monkeypatch, caplog):
-    """An element with no budget and no residual is not refused as emptied."""
+    """An element with no budget is not refused as emptied, and its primary is exactly 0."""
     r = _empty_budget_solve(monkeypatch, [0.0, 0.0, 0.0, 0.0], target=dict(_LOW_H, N=0.0))
     assert 'No root closes' not in caplog.text
-    np.testing.assert_array_equal([r[g + '_bar'] for g in _PRIMARIES], _STUB_ROOT)
+    held = [0.0 if g == 'N2' else p for g, p in zip(_PRIMARIES, _STUB_ROOT)]
+    np.testing.assert_array_equal([r[g + '_bar'] for g in _PRIMARIES], held)
 
 
 def test_fallback_warns_on_every_call(monkeypatch, caplog):
@@ -1277,6 +1360,7 @@ _LIBRARY = dict(xtol=1e-8, rtol=1e-5, atol=1e10, nguess=50, nsolve=3000, print_r
     ],
     ids=['H1e12_N0', 'H1e12_N1e14'],
 )
+@pytest.mark.usefixtures('random_starts')
 def test_trace_hydrogen_falls_back_to_the_clipped_root(caplog, target, seed):
     """At library tolerances the restarts close a 1e12 kg H budget only with roots
     whose negative pH2O carries the H in CH4 and H2S; the root with pH2O 1.79e-17
@@ -1308,6 +1392,7 @@ def test_trace_hydrogen_falls_back_to_the_clipped_root(caplog, target, seed):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.usefixtures('random_starts')
 def test_library_defaults_warn_for_every_element_a_trace_state_misses(caplog):
     """With the library defaults (opt_solver on) and a 1e12 kg H budget at
     1500 K and IW+2, no root the restarts reach keeps H, and a returned state can miss a trace

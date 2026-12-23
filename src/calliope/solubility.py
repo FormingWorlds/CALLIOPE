@@ -100,15 +100,15 @@ class SolubilityS2(Solubility):
         # https://doi.org/10.1016/j.epsl.2021.117255
         # https://ars.els-cdn.com/content/image/1-s2.0-S0012821X21005112-mmc1.pdf
 
-        if p < 1.0e-20:
+        if p <= 0.0:
             return 0.0
 
-        # calculate fO2 [bar]
-        fO2 = 10 ** self.fO2_model(temp, fO2_shift)
+        # ln(p / fO2) from the logarithms, as the quotient underflows for a trace p [bar]
+        ln_ratio = np.log(p) - np.log(10.0) * self.fO2_model(temp, fO2_shift)
 
         # calculate log(Ss); x_FeO [wt%] is set on the instance, default
         # 10.0 wt% (Earth-mantle reference).
-        out = 13.8426 - 26.476e3 / temp + 0.124 * self.x_FeO + 0.5 * np.log(p / fO2)
+        out = 13.8426 - 26.476e3 / temp + 0.124 * self.x_FeO + 0.5 * ln_ratio
 
         # convert to concentration ppmw
         out = np.exp(out)  # * 10000.0
@@ -127,6 +127,14 @@ class SolubilityCO2(Solubility):
         ppmw = (3.8e-7) * p * np.exp(-23 * (p - 1) / (83.15 * temp))
         ppmw = 1.0e4 * (4400 * ppmw) / (36.6 - 44 * ppmw)
         return ppmw
+
+    def pressure_of_maximum(self, temp):
+        """CO2 pressure [bar] above which ``basalt_dixon`` falls, at ``temp`` [K].
+
+        The law is ``p exp(-dV (p - 1) / (R T))`` with dV = 23 cm3/mol, so its maximum lies
+        at ``R T / dV``, the pressure at which 1 mol of ideal gas fills dV.
+        """
+        return 83.15 * temp / 23
 
 
 class SolubilityN2(Solubility):
@@ -206,6 +214,10 @@ class SolubilityCH4(Solubility):
         ppmw = p * np.exp(4.93 - (1.93 * p_total))
         return ppmw
 
+    def pressure_of_maximum(self):
+        """Total pressure [bar] above which a gas of fixed composition loses dissolved CH4."""
+        return 1e4 / 1.93
+
 
 class SolubilityCO(Solubility):
     """CO solubility models"""
@@ -217,6 +229,10 @@ class SolubilityCO(Solubility):
         """Armstrong 2015"""
         ppmw = 10 ** (-0.738 + 0.876 * np.log10(p) - 5.44e-5 * p_total)
         return ppmw
+
+    def pressure_of_maximum(self):
+        """Total pressure [bar] above which a gas of fixed composition loses dissolved CO."""
+        return 0.876 / (5.44e-5 * np.log(10.0))
 
 
 def jambon86_ppmw_per_bar(gas: str) -> float:

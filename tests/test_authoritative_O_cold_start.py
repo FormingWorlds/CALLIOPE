@@ -185,10 +185,11 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     out = equilibrium_atmosphere_authoritative_O(
         dict(target), _ddict(T=3000.0, Phi=1.0), fO2_hint=2.0, random_seed=42, **SOLVE_KW
     )
-    assert calls['n'] == 5  # the start moves from the hint 2 down to the window edge -6
+    assert calls['n'] == 8  # every start of the window, on both sides of the hint 2
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
     """O budget 1e3 times the base at 3000 K: buffered solves fail from +9 up, the root lies near +8.0.
 
@@ -285,6 +286,7 @@ def test_seeded_cold_start_is_reproducible():
     assert all(a[s + '_bar'] == b[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2', 'SO2'))
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_solves_without_generator_call_the_draw_as_before(monkeypatch):
     """Without a seed, the buffered and the authoritative-O cold start call get_initial_pressures with 3 arguments.
 
@@ -317,6 +319,7 @@ def test_solves_without_generator_call_the_draw_as_before(monkeypatch):
     assert seen == [(calsolve.P_GUESS_MAX_BAR, 0)] * 2
 
 
+@pytest.mark.usefixtures('random_starts')
 def test_metal_solve_passes_the_generator_to_the_draw(monkeypatch):
     """A buffered solve with a metal reservoir hands the caller's generator to its first draw."""
 
@@ -637,12 +640,12 @@ def test_failed_conditioning_keeps_the_root(monkeypatch, result):
 
 
 def test_zero_O_budget_raises_without_warnings():
-    """A zero O budget raises RuntimeError; with hide_warnings (default) no RuntimeWarning reaches the caller."""
+    """No O next to H and C raises at the lowest offset; no RuntimeWarning reaches the caller (default)."""
     target = _targets(1.0)
     target['O'] = 0.0
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        with pytest.raises(RuntimeError, match='authoritative-O'):
+        with pytest.raises(RuntimeError, match='O budget of 0 kg .* nearest at IW-12'):
             equilibrium_atmosphere_authoritative_O(
                 target,
                 _ddict(T=3000.0, Phi=1.0),
