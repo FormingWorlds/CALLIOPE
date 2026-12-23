@@ -948,10 +948,9 @@ def _log_pressure_start(target_d, ddict, p_guess_max=P_GUESS_MAX_BAR, rtol=LOG_S
             melt['C'] = 0.0
         core = _core_masses(melt, ddict)
         mass = np.array([gas[e] + melt[e] + core.get(e, 0.0) for e in elements])
-        # an infinite mass of a law stays finite here, since MINPACK steps from inf to NaN
-        return np.log(
-            np.clip(mass[held], np.finfo(float).tiny, np.finfo(float).max) / target[held]
-        )
+        # finite for a mass of 0 or infinity, since MINPACK steps from an infinite value to NaN
+        limits = np.finfo(float)
+        return np.log(np.clip(mass[held] / target[held], limits.tiny, limits.max))
 
     def solve(ln_p, melt_carbon):
         # opt.root (MINPACK hybrd, as fsolve) stays out of the restart loop's count
