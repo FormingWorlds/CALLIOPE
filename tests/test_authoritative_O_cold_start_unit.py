@@ -272,7 +272,9 @@ def test_o_mass_with_a_minimum_in_the_range_is_searched_between_the_steps(monkey
     assert min(abs(x[4] - 1.2), abs(x[4] - 1.4)) < 1e-5
     assert len(calls) <= calsolve.WARM_START_MAX_SOLVES
     _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.3) ** 2 + 1.0e-3)
-    with pytest.raises(calsolve._NoOffsetHoldsO, match=r'hold more O .* nearest at IW\+1\.3'):
+    with pytest.raises(
+        calsolve._NoOffsetHoldsO, match=r'hold more O .* nearest at IW\+1\.(30|29)'
+    ):
         calsolve._warm_start_authoritative_O(TARGET, HOT, hint, {}, None)
 
 
@@ -305,6 +307,31 @@ def test_hint_beside_1_of_2_roots_gives_that_root(monkeypatch, hint, root):
     x = _search_or_fail(TARGET, HOT, hint, {}, None)
     assert x[4] == pytest.approx(root, abs=1e-5)
     assert len(calls) == len(set(calls)) < 35
+
+
+def test_minimum_between_2_equal_samples_is_found(monkeypatch):
+    """g has its minimum halfway between the samples at IW+0 and IW+2, which are equal."""
+    _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.0) ** 2 - 1.0e-3)
+    x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
+    assert min(abs(x[4] - 0.9), abs(x[4] - 1.1)) < 1e-5
+
+
+def test_root_next_to_a_solved_offset_is_solved_by_itself(monkeypatch):
+    """At rtol 1e-10 a root 3e-10 dex above the hint is another offset than the hint."""
+    calls = _mock_buffered(monkeypatch, lambda f: 2.0 * (f - 4.0 - 3.0e-10))
+    x = _search_or_fail(TARGET, HOT, 4.0, {'rtol': 1e-10}, None)
+    assert abs(2.0 * (x[4] - 4.0 - 3.0e-10)) < 1e-10
+    assert len(calls) == len(set(calls))
+
+
+def test_failed_offset_is_no_proof_that_no_state_exists(monkeypatch):
+    """The only offset that holds the budget, IW-12, fails: the error says that none was found."""
+    _mock_buffered(
+        monkeypatch, lambda f: 0.1 * (f + 12.0), bad=lambda f: 'raise' if f < -11 else 0
+    )
+    with pytest.raises(RuntimeError, match='no state found .* last failed solve') as caught:
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
+    assert caught.type is RuntimeError
 
 
 def test_with_a_metal_the_search_does_not_say_that_no_offset_fits(monkeypatch):

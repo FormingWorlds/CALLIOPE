@@ -23,6 +23,7 @@ Newton solve in ln(p). Commands: docs/How-to/build_tests.md.
 from __future__ import annotations
 
 import json
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -162,7 +163,8 @@ def test_cold_start_leaves_the_random_draws_of_the_caller():
 
 
 @pytest.mark.parametrize(
-    'budget', [-1.0, -(10**20), np.nan, np.inf, 1e20 + 1j, None, True, 'x']
+    'budget',
+    [-1.0, -(10**20), Fraction(-1, 10**330), np.nan, np.inf, 1e20 + 1j, None, True, 'x'],
 )
 @pytest.mark.parametrize(
     'solver', [equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O]
@@ -193,6 +195,16 @@ def test_integer_inputs_give_the_result_of_float_inputs():
             for big in (10**20, 1e20)
         ]
         assert p[0] == p[1] == pytest.approx(fixed['P_surf'], rel=1e-3)
+
+
+@pytest.mark.parametrize('bad', [None, True, '4', 1.0j, np.inf])
+def test_unusable_hint_is_named_with_and_without_a_guess(bad):
+    """A bad `fO2_hint` is named as such, also where it stands for the offset of a guess."""
+    d = _options((), **EARTH, T_magma=2000.0, Phi_global=0.5)
+    target = {'H': 1e20, 'C': 1e20, 'N': 1e19, 'S': 1e18, 'O': 1e21}
+    for guess in (None, dict.fromkeys(PRIMARIES, 1e4)):
+        with pytest.raises(ValueError, match='^fO2_hint must be a finite real number'):
+            equilibrium_atmosphere_authoritative_O(target, d, fO2_hint=bad, p_guess=guess, **KW)
 
 
 @pytest.mark.parametrize('bad', [1.0 + 3.0j, np.nan, np.inf, None])
@@ -438,8 +450,11 @@ def test_gas_at_the_pressure_limit_of_o2_is_found(excess):
     target['O'] *= 1.0 + excess
     out = _solve(equilibrium_atmosphere_authoritative_O, target, d, **KW)
     assert out['O2_bar'] == pytest.approx(1e7, rel=2e-6)
-    with pytest.raises(RuntimeError, match=r'hold less O .* nearest at IW\+39.7'):
+    with pytest.raises(RuntimeError, match='hold less O') as caught:
         equilibrium_atmosphere_authoritative_O({**target, 'O': 1.01 * target['O']}, d, **KW)
+    nearest = float(str(caught.value).split('nearest at IW')[1])
+    assert nearest == pytest.approx(d['fO2_shift_IW'], abs=1e-6)
+    _solve(equilibrium_atmosphere, target, {**d, 'fO2_shift_IW': nearest}, **KW)
 
 
 @pytest.mark.physics_invariant
