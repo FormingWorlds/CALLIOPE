@@ -659,6 +659,7 @@ def test_start_that_misses_a_trace_budget_does_not_replace_the_guess(monkeypatch
     kw = {**KW, 'fO2_model': 'hirschmann', 'p_guess': dict(zip(PRIMARIES, p))}
     out = _solve(equilibrium_atmosphere, _budgets(p, d), d, **kw)
     assert out['N2_bar'] == pytest.approx(1e-3, rel=1e-4)
+    assert abs(out['N_res']) <= max(1e-4 * out['N_kg_total'], 10.0)
 
 
 @pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
