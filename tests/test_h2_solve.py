@@ -257,6 +257,25 @@ def test_a_state_that_breaks_a_check_is_refused(key, factor, message):
 
 
 @pytest.mark.physics_invariant
+def test_the_melt_under_pure_h2_passes_the_check():
+    """The largest H2 mass, that under pure H2, is a valid state, and 1 part in 1e8 more is not."""
+    planet = {**_planet('basalt_gilmore26'), 'T_magma': 2000.0}
+    held = 1e-6 * planet['M_mantle'] * planet['Phi_global'] * h2_ppmw(3e4, 3e4, 2000.0)
+
+    def state(mass):
+        melt = {f'{s}_kg_liquid': 0.0 for s in (*volatile_species, 'O')}
+        moles = mass / molar_mass['H2']
+        melt |= {'H2_kg_liquid': mass, 'H_kg_liquid': 2.0 * moles * molar_mass['H']}
+        return {**melt, 'P_surf': 3e4}
+
+    passed = state(held)
+    calsolve._check_h2_in_melt(passed, planet)
+    assert held > 0.0 and passed['H2_miscible'] == 0
+    with pytest.raises(RuntimeError, match='under pure H2'):
+        calsolve._check_h2_in_melt(state(held * (1.0 + 1e-8)), planet)
+
+
+@pytest.mark.physics_invariant
 def test_both_solves_run_the_check_on_their_result(monkeypatch):
     """With a limit of 0 for the melt under pure H2, neither solve returns a state."""
     planet = _planet('basalt_gilmore26')
