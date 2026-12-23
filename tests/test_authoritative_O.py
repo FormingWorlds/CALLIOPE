@@ -449,8 +449,8 @@ class TestConvergenceFailure:
     @pytest.mark.parametrize(
         ('o_kg', 'message'),
         [
-            (1e30, r'above the O .* nearest is at IW\+1'),
-            (1e12, 'below the O .* nearest is at IW-12'),
+            (1e30, r'hold less O .* nearest at IW\+15'),
+            (1e12, 'hold more O .* nearest at IW-12'),
         ],
     )
     def test_impossible_O_target_stops_at_the_end_of_the_range(
