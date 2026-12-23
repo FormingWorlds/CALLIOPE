@@ -623,6 +623,44 @@ def test_state_of_a_guess_never_goes_to_a_higher_pressure(hint, found):
     assert moved['fO2_shift_derived'] == pytest.approx(found, abs=1e-3)
 
 
+@pytest.mark.physics_invariant
+def test_state_far_above_the_draws_is_found():
+    """The only state has 76,000 bar of CO2 and the draws end at 1000 bar: the solve without C
+    in the melt reaches it, while the solves from the held laws and from the draws do not."""
+    d = _options((), **EARTH, T_magma=1600.0, Phi_global=0.6, fO2_shift_IW=0.92)
+    d.update(metal_mass=1.4e24, _metal_D=dict.fromkeys('HCNS', 650.0), fO2_model='hirschmann')
+    p = (0.0, 7.6e4, 0.0, 0.0)
+    start = calsolve._log_pressure_start(_budgets(p, d), d, 1e3)
+    assert start is not None
+    np.testing.assert_allclose(start, p, rtol=1e-6, atol=0.0)
+
+
+@pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
+def test_cold_start_above_a_maximum_searches_once(monkeypatch, mode):
+    """The state of 55,000 bar of CO2 comes from a cold start, so no second start follows."""
+    d = _options((), **HEAVY, fO2_shift_IW=6.0, fO2_model='hirschmann')
+    solver, name = {
+        'buffered': (equilibrium_atmosphere, '_log_pressure_start'),
+        'o_budget': (equilibrium_atmosphere_authoritative_O, '_warm_start_authoritative_O'),
+    }[mode]
+    real, calls = getattr(calsolve, name), []
+    monkeypatch.setattr(calsolve, name, lambda *args: calls.append(args) or real(*args))
+    kw = {**KW, 'fO2_model': 'hirschmann'} | ({} if mode == 'buffered' else {'fO2_hint': 6.0})
+    out = _solve(solver, _budgets((0.0, 5.5e4, 0.0, 0.0), d), d, **kw)
+    assert out['CO2_bar'] == pytest.approx(5.5e4, rel=1e-3)
+    assert len(calls) == 1
+
+
+def test_start_that_misses_a_trace_budget_does_not_replace_the_guess(monkeypatch):
+    """A start with 0.5 % too much N, below `atol`, passes the mass gate but not the balance."""
+    d = _options((), **HEAVY, fO2_shift_IW=6.0, fO2_model='hirschmann')
+    p, near = (0.0, 5.5e4, 1e-3, 0.0), np.array([0.0, 5.5e4, 1.005e-3, 0.0])
+    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *args: near)
+    kw = {**KW, 'fO2_model': 'hirschmann', 'p_guess': dict(zip(PRIMARIES, p))}
+    out = _solve(equilibrium_atmosphere, _budgets(p, d), d, **kw)
+    assert out['N2_bar'] == pytest.approx(1e-3, rel=1e-4)
+
+
 @pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
 def test_high_root_of_a_guess_stays_if_no_lower_one_is_found(monkeypatch, mode):
     """The search for a lower root fails, or finds that no offset fits: the guess is kept."""
