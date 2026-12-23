@@ -1,0 +1,217 @@
+"""H2 in silicate melt (`src/calliope/h2_melt.py`) against atmodeller.
+
+- The fugacity fit against the H2 equation of state of Chabrier & Debras (2021) in atmodeller,
+  with the dissociation of H2 taken out by the NASA Glenn data of H and H2.
+- 240 planets of H and O with 1 H2 law and 1 H2O law in both codes, 1673-4000 K.
+
+Skipped without atmodeller; the nightly cross-code job runs it. Commands:
+docs/How-to/build_tests.md.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+
+import numpy as np
+import pytest
+
+from calliope import h2_melt as h2
+from calliope.constants import R_gas, const_G, molar_mass, volatile_species
+from calliope.oxygen_fugacity import OxygenFugacity
+from calliope.solubility import SolubilityH2O
+from calliope.solve import equilibrium_atmosphere
+
+atmodeller = pytest.importorskip('atmodeller')
+if not hasattr(atmodeller, 'EquilibriumModel'):
+    pytest.skip('needs the atmodeller 2.x API', allow_module_level=True)
+
+pytest.importorskip('molmass')
+
+import jax  # noqa: E402
+import jax.numpy as jnp  # noqa: E402
+from atmodeller.containers import ReservoirSpecies  # noqa: E402
+from atmodeller.eos import get_eos_models  # noqa: E402
+from atmodeller.solubility.core import Solubility, SolubilityPowerLaw  # noqa: E402
+from molmass import Formula  # noqa: E402
+
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(300)]
+
+
+def _molecular_share(p, temp):
+    """Pressure share of H2 in a gas of H2 and H at ``p`` [bar], ideal, NASA Glenn data."""
+    gas = atmodeller.ChemicalSpecies.create_gas
+    g_h, g_h2 = (float(gas(s).standard_gibbs_over_RT(temp, 1.0)) for s in ('H', 'H2'))
+    k = math.exp(g_h2 - 2.0 * g_h)  # p_H^2 / p_H2 [bar]
+    p_h = (math.sqrt(k * k + 4.0 * k * p) - k) / 2.0
+    return 1.0 - p_h / p
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_fugacity_fit_matches_the_equation_of_state_without_dissociation():
+    """1400-5000 K, 50 bar to 3.2 GPa: the fit is within 5 % of the table of the paper.
+
+    The table starts at 1 bar with f = P, where hot H2 is partly H. The fugacity of molecular
+    H2 is f = P x (coefficient of the table) x (H2 share at 1 bar), per H2 pressure at P.
+    """
+    temps = np.array([1400.0, 1673.15, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0, 5000.0])
+    temps, pressures = (v.ravel() for v in np.meshgrid(temps, np.geomspace(50.0, 3.2e4, 9)))
+    ln_f = jax.vmap(get_eos_models()['H2_chabrier21'].log_fugacity)(temps, pressures)
+    for temp, p, ln_table in zip(temps, pressures, np.asarray(ln_f) - np.log(pressures)):
+        ln_phi = ln_table + math.log(_molecular_share(1.0, temp) / _molecular_share(p, temp))
+        assert h2._ln_phi(p, temp) == pytest.approx(ln_phi, abs=0.05), (temp, p)
+    # the dissociation at 1 bar changes the fugacity 4 times at 4000 K
+    assert 1.0 / _molecular_share(1.0, 4000.0) > 4.0
+    assert 0.0 < 1.0 - _molecular_share(1.0, 1673.15) < 1e-3
+
+
+class _H2Law(Solubility):
+    """The law of ``calliope.h2_melt`` in JAX: bisection, then 1 Newton step for the slope."""
+
+    def concentration(self, fugacity, *, temperature=None, pressure=None, fO2=None):
+        """H2 [ppmw of the melt with its dissolved H2], the mass basis of atmodeller."""
+        x = jnp.exp(jnp.vectorize(self._ln_x)(fugacity, pressure, temperature))
+        mass = x / (1.0 - x) * h2.MASS_RATIO
+        return 1.0e6 * mass / (1.0 + mass)
+
+    @staticmethod
+    def _ln_x(p_h2, p, temp):
+        def ln_phi(at):
+            return sum(c * (at / 1e4) ** m * (1e3 / temp) ** n for m, n, c in h2.LN_PHI)
+
+        held = jnp.clip(p, h2.P_JOIN, h2.P_END)
+        lam = (1.0 - temp / h2.TAU + held / h2.PI) / (R_gas * temp)
+        volume = h2.V_H2_MELT * (h2.P_JOIN - p) * 1e5 / (R_gas * temp)
+        below = jnp.log(p_h2 / h2.P_JOIN) + ln_phi(p) - ln_phi(h2.P_JOIN) + volume
+        ln_r = jnp.minimum(jnp.where(p < h2.P_JOIN, below, jnp.log(p_h2 / p)), 0.0)
+        table = jnp.asarray(h2._activity_table())
+        ln_max = jnp.interp(lam, jnp.linspace(0.0, h2._LAM_TOP, table.size), table)
+        ln_a = ln_r - jnp.log1p(jnp.exp(ln_r) * jnp.expm1(-ln_max))
+
+        def miss(u):
+            x = jnp.exp(u)
+            return u + lam * (1.0 - x) ** 2 * (h2.A + 2.0 * (h2.B - h2.A) * x) - ln_a
+
+        def slope(u):
+            x = jnp.exp(u)
+            return 1.0 + 2.0 * lam * x * (1.0 - x) * (h2.SLOPE_0 - h2.SLOPE_1 * x)
+
+        def halve(_, ends):
+            low, high = ends
+            mid = 0.5 * (low + high)
+            up = (slope(mid) > 0) & (miss(mid) < 0)
+            return jnp.where(up, mid, low), jnp.where(up, high, mid)
+
+        ends = (
+            ln_a - 2e5 * jnp.abs(lam),
+            jnp.where(lam > h2.LAM_CRIT, jnp.log(h2.X_CRIT), 0.0),
+        )
+        ends = jax.lax.fori_loop(0, 50, halve, jax.lax.stop_gradient(ends))
+        root = 0.5 * (ends[0] + ends[1])
+        return root - miss(root) / jax.lax.stop_gradient(jnp.maximum(slope(root), 1e-6))
+
+
+def _states():
+    """Planets of H and O: mass, H content, offset, and temperature with melt fraction."""
+    earth = 5.9722e24
+    melts = ((4000.0, 1.0), (3000.0, 0.9), (2300.0, 0.5), (1673.0, 0.02))
+    for mass, ppmw, offset, (temp, melt) in itertools.product(
+        (0.7, 2.5, 10.0), (10.0, 300.0, 5e3, 4e4), (-6.0, -3.0, 0.0, 3.0, 6.0), melts
+    ):
+        radius = 1.13 * mass ** (1.0 / 3.7) * 6.371e6
+        planet = {s + '_included': 1 for s in volatile_species}
+        planet.update(M_mantle=0.675 * mass * earth, radius=radius, Phi_global=melt)
+        planet.update(T_magma=temp, gravity=const_G * mass * earth / radius**2)
+        planet.update(fO2_shift_IW=offset, solubility_H2='basalt_gilmore26')
+        yield mass * earth, 1e-6 * ppmw * planet['M_mantle'], planet
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
+    """240 planets, 0.7-10 Earth masses, 10-40,000 ppmw H, IW-6 to IW+6 at the solve.
+
+    The codes hold the same H and O. They count the dissolved gas per dry melt (CALLIOPE) and
+    per melt with its gas (atmodeller, H2O law), so they part when the melt holds much gas:
+    the limits are for less than 1 %, for 1 to 10 % and for more dissolved gas.
+    """
+    cases, ours = list(_states()), []
+    for _, hydrogen, planet in cases:
+        budget = {'H': hydrogen, 'C': 1e9, 'N': 1e9, 'S': 1e9}  # traces
+        ours.append(equilibrium_atmosphere(budget, planet, print_result=False))
+
+    gas = tuple(atmodeller.ChemicalSpecies.create_gas(s) for s in ('H2O', 'H2', 'O2'))
+    h2o_law = SolubilityPowerLaw(SolubilityH2O()(1.0), 0.5)
+    melt = tuple(
+        ReservoirSpecies.create_dissolved(s, solubility=law)
+        for s, law in (('H2O', h2o_law), ('H2', _H2Law()))
+    )
+    temps = np.array([planet['T_magma'] for *_, planet in cases])
+    result = atmodeller.EquilibriumModel(
+        atmodeller.Parameters(
+            atmodeller.Planet.from_species(
+                gas,
+                silicate_melt_species=melt,
+                temperature=temps,
+                planet_mass=np.array([mass for mass, *_ in cases]),
+                core_mass_fraction=0.325,
+                mantle_melt_fraction=np.array([p['Phi_global'] for *_, p in cases]),
+                surface_radius=np.array([p['radius'] for *_, p in cases]),
+            ),
+            mass_constraints={
+                # equal moles: the molar masses of the codes differ in the 5th digit
+                e: np.array([out[e + '_kg_total'] for out in ours])
+                * (Formula(e).mass / 1e3 / molar_mass[e])
+                for e in ('H', 'O')
+            },
+            solver_parameters=atmodeller.SolverParameters(
+                atol=1e-6, rtol=1e-6, max_steps=1024, max_starts=10
+            ),
+        )
+    ).solve_with_default()
+    assert np.all(np.asarray(result.checked_solution.success))
+    theirs = result.to_dict()
+    dissolved = {k: np.ravel(v) for k, v in theirs['silicate_melt']['species']['mass'].items()}
+    their_h2 = next(v for k, v in dissolved.items() if k.startswith('H2_'))
+    p_o2 = np.ravel(theirs['gas']['species']['partial_pressure']['O2_g'])
+    buffer = OxygenFugacity()
+    their_offset = np.log10(p_o2) - np.array([buffer(t, 0.0) for t in temps])
+
+    our_h2 = np.array([out['H2_kg_liquid'] for out in ours])
+    melt_mass = np.array([p['M_mantle'] * p['Phi_global'] for *_, p in cases])
+    share = (our_h2 + np.array([out['H2O_kg_liquid'] for out in ours])) / melt_mass
+    d_h2 = np.log10(their_h2 / our_h2)
+    d_offset = their_offset - np.array([p['fO2_shift_IW'] for *_, p in cases])
+    for low, high, h2_dex, offset_dex in (
+        (0.0, 0.01, 0.01, 0.03),
+        (0.01, 0.1, 0.07, 0.10),
+        (0.1, 2.0, 0.55, 0.21),
+    ):
+        part = (share >= low) & (share < high)
+        assert part.sum() > 10
+        assert np.abs(d_h2[part]).max() < h2_dex
+        assert np.abs(d_offset[part]).max() < offset_dex
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        edges = np.geomspace(1e-5, 1.0, 11)
+        groups = [(share >= a) & (share < b) for a, b in zip(edges[:-1], edges[1:])]
+        middles = np.sqrt(edges[:-1] * edges[1:])
+        for values, limits, marker, label in (
+            (d_h2, (0.01, 0.07, 0.55), 'o', 'dissolved H$_2$'),
+            (d_offset, (0.03, 0.10, 0.21), 's', 'IW offset'),
+        ):
+            largest = [np.abs(values[g]).max() if g.any() else np.nan for g in groups]
+            (dots,) = ax.plot(middles, largest, marker, label=label)
+            for ends, limit in zip(((1e-5, 0.01), (0.01, 0.1), (0.1, 1.0)), limits):
+                ax.plot(ends, [limit] * 2, ls='--', color=dots.get_color())
+        ax.set(xscale='log', yscale='log', xlabel='dissolved gas / melt mass')
+        ax.set_ylabel('largest difference [dex]')
+        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.02), ncols=2)
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'h2_melt_atmodeller')

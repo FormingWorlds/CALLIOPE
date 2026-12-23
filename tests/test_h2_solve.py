@@ -1,0 +1,228 @@
+"""Tests for the H2 solubility in `src/calliope/solve.py` (``ddict['solubility_H2']``).
+
+- Without the key, and with 'none', every output number is that of a solve without the law.
+- Conservation: the H of the melt is that of its H2O, CH4 and H2, its O that of H2O, CO2 and
+  CO, and gas plus melt (plus metal) close on the budget.
+- The dissolved H2 is the value of the law at the solved pressures.
+- Error contract: an unknown name stops both solves before the search, and a tally that does
+  not close stops the result.
+- Flag and warnings: ``H2_miscible``, and 1 log line per process for each kind.
+
+Commands: docs/How-to/build_tests.md.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import numpy as np
+import pytest
+
+from calliope import solve as calsolve
+from calliope.constants import molar_mass, volatile_species
+from calliope.h2_melt import h2_ppmw
+from calliope.solubility import H2_LAWS, SolubilityH2
+from calliope.solve import (
+    equilibrium_atmosphere,
+    equilibrium_atmosphere_authoritative_O,
+    get_target_from_pressures,
+)
+
+pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
+
+LAWS = H2_LAWS[1:]
+# Budgets [kg] of a reduced planet with 5000 ppmw H, and one of 1 Earth ocean
+RICH = {'H': 2.0e22, 'C': 1.0e21, 'N': 1.0e19, 'S': 1.0e21}
+OCEAN = {'H': 1.55e20, 'C': 1.55e19, 'N': 8.0e18, 'S': 8.0e20}
+
+
+def _planet(law=None, **options):
+    """Coupler options of an Earth-size magma ocean at IW-2, with ``law`` for H2 if given."""
+    planet = {s + '_included': 1 for s in volatile_species}
+    planet.update(M_mantle=4.0e24, gravity=9.8, radius=6.4e6, T_magma=3000.0, Phi_global=1.0)
+    planet.update(fO2_shift_IW=-2.0, **options)
+    return planet if law is None else {**planet, 'solubility_H2': law}
+
+
+def _solve(target, planet):
+    """Result of the fixed-fO2 solve."""
+    return equilibrium_atmosphere(target, planet, print_result=False)
+
+
+@pytest.fixture(autouse=True)
+def _new_process_warnings(monkeypatch):
+    """Give each test the H2 warnings of a new process."""
+    monkeypatch.setattr(calsolve, '_H2_WARNED', set())
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('budget', [RICH, OCEAN], ids=['hydrogen_rich', 'earth_ocean'])
+def test_none_is_the_solve_without_the_key(budget):
+    """The default and 'none' give equal numbers in every output, with no H2 in the melt."""
+    default, none = _solve(budget, _planet()), _solve(budget, _planet('none'))
+    assert default == none
+    assert none['H2_kg_liquid'] == 0.0 and none['H2_bar'] > 0
+    assert 'H2_miscible' not in none
+    h_melt = none['H2O_kg_liquid'] * 2 / molar_mass['H2O']
+    h_melt += none['CH4_kg_liquid'] * 4 / molar_mass['CH4']
+    assert none['H_kg_liquid'] == h_melt * molar_mass['H']
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('law', LAWS)
+@pytest.mark.parametrize('budget', [RICH, OCEAN], ids=['hydrogen_rich', 'earth_ocean'])
+def test_melt_holds_the_h2_of_the_law_and_every_budget_closes(law, budget):
+    """H2 in the melt is the law at the solved pressures; it brings H and no O."""
+    planet = _planet(law)
+    out = _solve(budget, planet)
+    ppmw = SolubilityH2(law)(out['H2_bar'], out['P_surf'], planet['T_magma'])
+    assert ppmw > 0
+    assert out['H2_kg_liquid'] == pytest.approx(ppmw * 1e-6 * planet['M_mantle'], rel=1e-12)
+    moles = {s: out[s + '_kg_liquid'] / molar_mass[s] for s in volatile_species}
+    h_melt = 2 * moles['H2O'] + 4 * moles['CH4'] + 2 * moles['H2']
+    o_melt = moles['H2O'] + 2 * moles['CO2'] + moles['CO']
+    assert out['H_kg_liquid'] == pytest.approx(h_melt * molar_mass['H'], rel=1e-12)
+    assert out['O_kg_liquid'] == pytest.approx(o_melt * molar_mass['O'], rel=1e-12)
+    for e, kg in budget.items():
+        assert out[e + '_kg_atm'] + out[e + '_kg_liquid'] == pytest.approx(kg, rel=1e-5)
+    assert out['H2_kg_total'] == out['H2_kg_atm'] + out['H2_kg_liquid']
+    # the melt takes H2 out of the gas
+    assert out['H2_bar'] < _solve(budget, _planet())['H2_bar']
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('law', LAWS)
+def test_oxygen_budget_gives_back_the_offset(law):
+    """The solve with an O budget returns the offset and the pressures behind that budget."""
+    planet = _planet(law)
+    fixed = _solve(RICH, planet)
+    target = {**RICH, 'O': fixed['O_kg_total']}
+    out = equilibrium_atmosphere_authoritative_O(
+        target, planet, fO2_hint=0.0, print_result=False
+    )
+    assert out['fO2_shift_derived'] == pytest.approx(-2.0, abs=2e-3)
+    assert out['H2_kg_liquid'] == pytest.approx(fixed['H2_kg_liquid'], rel=5e-3)
+    assert ('H2_miscible' in out) == (law == 'basalt_gilmore26')
+
+
+@pytest.mark.physics_invariant
+def test_budget_from_pressures_counts_the_dissolved_h2():
+    """Pressures turned into budgets with the law come back from the solve with the law."""
+    pressures = {s + '_initial_bar': 0.0 for s in volatile_species}
+    pressures.update(H2O_initial_bar=30.0, CO2_initial_bar=5.0, N2_initial_bar=1.0)
+    pressures.update(S2_initial_bar=1e-3)
+    planet = _planet('basalt_gilmore26', **pressures)
+    target = get_target_from_pressures(planet)
+    assert (
+        target['H'] > 1.2 * get_target_from_pressures({**planet, 'solubility_H2': 'none'})['H']
+    )
+    out = _solve(target, planet)
+    assert out['H2O_bar'] == pytest.approx(30.0, rel=1e-3)
+    assert out['CO2_bar'] == pytest.approx(5.0, rel=1e-3)
+
+
+@pytest.mark.physics_invariant
+def test_metal_shares_the_h_of_the_melt_with_h2():
+    """With metal the core H is D times the H of the melt, H2 included, and H closes."""
+    metal = dict(metal_mass=1.9e24, P_eq=40.0, T_eq=3500.0, dIW_eq=-2.0)
+    out = _solve(RICH, _planet('basalt_gilmore26', **metal))
+    total = out['H_kg_atm'] + out['H_kg_liquid'] + out['H_kg_core']
+    assert total == pytest.approx(RICH['H'], rel=1e-5)
+    assert out['H2_kg_liquid'] > 0
+    core = out['H_D_metal'] * out['H_kg_liquid'] * metal['metal_mass'] / 4.0e24
+    assert out['H_kg_core'] == pytest.approx(core, rel=1e-4)
+    assert out['H2_miscible'] in (0, 1)
+
+
+def test_no_melt_holds_no_h2():
+    """A solid mantle (melt fraction 0) dissolves nothing and the checks accept it."""
+    out = _solve({**OCEAN, 'S': 1e19}, _planet('basalt_gilmore26', Phi_global=0.0))
+    assert out['H2_kg_liquid'] == 0.0
+    assert out['H_kg_atm'] == pytest.approx(OCEAN['H'], rel=1e-5)
+
+
+@pytest.mark.parametrize('name', ['basalt', 'NONE', '', 'power_law', None, True, 1, ['none']])
+def test_unknown_law_stops_before_the_search(name, monkeypatch):
+    """A wrong name or type raises ValueError with the options, and no solve starts."""
+    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *a, **k: pytest.fail('search'))
+    planet = {**_planet(), 'solubility_H2': name}
+    with pytest.raises(ValueError, match='basalt_gilmore26'):
+        _solve(OCEAN, planet)
+    with pytest.raises(ValueError, match='basalt_gilmore26'):
+        equilibrium_atmosphere_authoritative_O({**OCEAN, 'O': 1e21}, planet, fO2_hint=0.0)
+    with pytest.raises(ValueError, match='basalt_gilmore26'):
+        SolubilityH2(name)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('key', 'factor', 'message'),
+    [
+        ('H_kg_liquid', 1.0 + 1e-6, 'H in the melt'),
+        ('O_kg_liquid', 1.0 + 1e-6, 'O in the melt'),
+        ('H2_kg_liquid', 1.5, 'H in the melt'),
+        ('P_surf', 0.5, 'under pure H2'),
+    ],
+    ids=['H_tally', 'O_tally', 'H2_not_in_H', 'more_than_pure_H2'],
+)
+def test_a_state_that_breaks_a_check_is_refused(key, factor, message):
+    """A tally that misses 1 species, or more H2 than under pure H2, raises RuntimeError."""
+    planet = {**_planet('basalt_gilmore26'), 'T_magma': 2000.0, 'fO2_shift_IW': -6.0}
+    out = _solve(RICH, planet)
+    calsolve._add_h2_in_melt(dict(out), planet)  # the solved state passes
+    with pytest.raises(RuntimeError, match=message):
+        calsolve._add_h2_in_melt({**out, key: out[key] * factor}, planet)
+
+
+@pytest.mark.physics_invariant
+def test_flag_and_warnings_of_a_miscible_state(caplog):
+    """A deep hydrogen gas at 4000 K is 1 fluid with the melt: flag 1, and 1 log line each."""
+    deep = {**RICH, 'H': 1.2e24}
+    planet = _planet('basalt_gilmore26')
+    planet.update(T_magma=4000.0, fO2_shift_IW=-4.0, Phi_global=0.1)
+    planet.update(M_mantle=2.0e25, gravity=20.0, radius=1.0e7)  # about 5 Earth masses
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+        out = _solve(deep, planet)
+        _solve(deep, planet)
+    assert out['P_surf'] > 2.0e4 and out['H2_miscible'] == 1
+    assert out['H2_kg_liquid'] <= 0.1 * 2.0e19 * h2_ppmw(out['P_surf'], out['P_surf'], 4000.0)
+    lines = [r.getMessage() for r in caplog.records]
+    assert sum('mix in any proportion' in line for line in lines) == 1
+    assert sum('is extrapolated' in line for line in lines) == 1
+    # below the critical temperature the 2 phases are real
+    cool = _solve(deep, {**planet, 'T_magma': 2300.0})
+    assert cool['P_surf'] > 2.0e4 and cool['H2_miscible'] == 0
+
+
+@pytest.mark.parametrize(
+    ('law', 'pressure', 'temp', 'warned'),
+    [
+        ('basalt_gilmore26', 1.0e4, 1700.0, False),
+        ('basalt_gilmore26', 5.0e4, 3000.0, False),
+        ('basalt_gilmore26', 1.0e4, 3000.0, True),
+        ('basalt_chaudhari25', 1.0e4, 1700.0, False),
+        ('basalt_chaudhari25', 5.0e4, 3000.0, True),
+        ('none', 1.0, 3000.0, False),
+    ],
+)
+def test_range_warning_names_the_state_outside_the_sources(law, pressure, temp, warned, caplog):
+    """The basalt data and the simulations each cover a box in P and T; the rest is warned."""
+    state = {'H2_kg_liquid': 1.0, 'P_surf': pressure}
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+        calsolve._warn_h2_law(state, {'solubility_H2': law, 'T_magma': temp})
+        calsolve._warn_h2_law(
+            {**state, 'H2_kg_liquid': 0.0}, {'solubility_H2': law, 'T_magma': 1.0}
+        )
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == int(warned)
+    assert all(f'at {temp:.0f} K' in line and law in line for line in lines)
+
+
+@pytest.mark.physics_invariant
+def test_basalt_constant_is_515_ppmw_per_gpa():
+    """The linear law: 515 ppmw per GPa of H2, whatever the total pressure and temperature."""
+    law = SolubilityH2('basalt_chaudhari25')
+    assert law(1.0e4, 2.0e4, 1673.0) == pytest.approx(515.0, rel=1e-12)
+    assert law(1.0e4, 9.0e4, 4000.0) == law(1.0e4, 2.0e4, 1673.0)
+    assert np.isclose(law(2.0, 5.0, 2000.0) / law(1.0, 5.0, 2000.0), 2.0, rtol=1e-14)
+    assert SolubilityH2()(1.0e4, 2.0e4, 1673.0) == 0.0
