@@ -54,7 +54,8 @@ def _budgets(p, d):
     """Element budgets [kg] with O of the state with the primary pressures ``p`` [bar]."""
     pin = dict(zip(PRIMARIES, p))
     gas, melt = calsolve.atmosphere_mass(pin, d), calsolve.dissolved_mass(pin, d)
-    return {e: gas[e] + melt[e] for e in 'HCNSO'}
+    core = calsolve._core_masses(melt, d)
+    return {e: gas[e] + melt[e] + core.get(e, 0.0) for e in 'HCNSO'}
 
 
 def _options(noble=noble_gases, **opts):
@@ -456,10 +457,11 @@ def test_start_is_the_root_of_low_co2_pressure(monkeypatch, p_co2, seed):
     assert start[1] == pytest.approx(p_co2, rel=1e-4)
 
 
+# planets with 3 states for 1 C budget [kg], by the law that falls with the pressure
 CARBON_PLANETS = {
-    'co2_law': ({**HEAVY, 'fO2_shift_IW': 6.0}, 5.0e22),
-    'co_law': ({**HEAVY, 'M_mantle': 6e26, 'fO2_shift_IW': -4.0}, 6.32e22),
-    'co_law_and_metal': (
+    'CO$_2$ law': ({**HEAVY, 'fO2_shift_IW': 6.0}, 5.0e22),
+    'CO law': ({**HEAVY, 'M_mantle': 6e26, 'fO2_shift_IW': -4.0}, 6.32e22),
+    'CO law, metal': (
         {**EARTH, 'T_magma': 2000.0, 'Phi_global': 1.0, 'fO2_shift_IW': -4.0}
         | {'metal_mass': 1.9e24, '_metal_D': dict.fromkeys('HCNS', 1000.0)},
         1.4e23,
@@ -467,43 +469,65 @@ CARBON_PLANETS = {
 }
 
 
-def _carbon_roots(d, budget):
-    """All CO2 pressures [bar] at which gas, melt and metal hold ``budget`` kg of C, no other gas."""
-
-    def carbon(ln_p):
-        pin = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': float(np.exp(ln_p))}
-        melt = calsolve.dissolved_mass(pin, d)
-        core = calsolve._core_masses(melt, d).get('C', 0.0)
-        return calsolve.atmosphere_mass(pin, d)['C'] + melt['C'] + core - budget
-
-    grid = np.linspace(np.log(1e-6), np.log(1e6), 2000)
-    values = np.array([carbon(x) for x in grid])
-    cross = np.flatnonzero(np.diff(np.sign(values)))
-    return [np.exp(brentq(carbon, grid[i], grid[i + 1], xtol=1e-12)) for i in cross]
+def _carbon(p_co2, d):
+    """Total pressure [bar] and C mass [kg] of gas, melt and metal for CO2 and CO alone."""
+    pin = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': float(p_co2)}
+    melt = calsolve.dissolved_mass(pin, d)
+    core = calsolve._core_masses(melt, d).get('C', 0.0)
+    total = sum(calsolve.get_partial_pressures(pin, d).values())
+    return total, calsolve.atmosphere_mass(pin, d)['C'] + melt['C'] + core
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('name', CARBON_PLANETS)
-def test_lowest_of_3_carbon_roots_is_returned(name):
-    """A scan of C(p) finds 3 roots: each guess and each range of the draws gives the lowest.
+@pytest.mark.reference_pinned
+def test_lowest_of_3_carbon_roots_is_returned(validation_plot):
+    """Every guess and every range of the draws gives the lowest crossing of C(p) with the budget.
 
-    The melt loses CO2 above 7230 bar of CO2, and CO above 6993 bar of gas. Metal that holds
-    1000 times the C of the melt makes the second effect strong on a planet like Earth.
+    Reference (separate root search): bisection of the C mass of a gas of CO2 and CO, which
+    depends on 1 pressure, between the points of a fine grid. The melt loses CO2 above 7230 bar
+    of CO2 at 2000 K, and CO above 6993 bar of gas.
     """
-    opts, budget = CARBON_PLANETS[name]
-    d = _options((), **opts, fO2_model='hirschmann')
-    roots = _carbon_roots(d, budget)
-    assert len(roots) == 3 and roots[1] > 1.2 * roots[0]
-    target = {**dict.fromkeys('HNS', 0.0), 'C': budget}
-    for p_max in (1e3, 1e4, 1e5, 1e6):
-        start = calsolve._log_pressure_start(target, d, p_max)
-        assert start[1] == pytest.approx(roots[0], rel=1e-6), p_max
-    kw = {**KW, 'fO2_model': 'hirschmann'}
-    for p in roots:
-        guess = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': p}
-        out = _solve(equilibrium_atmosphere, target, d, p_guess=guess, **kw)
-        assert out['CO2_bar'] == pytest.approx(roots[0], rel=1e-4), p
-        assert out['fallback'] is False
+    curves = {}
+    for name, (opts, budget) in CARBON_PLANETS.items():
+        d = _options((), **opts, fO2_model='hirschmann')
+        grid = np.geomspace(1e-1, 1e6, 800)
+        total, mass = np.array([_carbon(p, d) for p in grid]).T
+        cross = np.flatnonzero(np.diff(np.sign(mass - budget)))
+        roots = [
+            np.exp(
+                brentq(lambda y: _carbon(np.exp(y), d)[1] - budget, *np.log(grid[i : i + 2]))
+            )
+            for i in cross
+        ]
+        assert len(roots) == 3 and roots[1] > 1.2 * roots[0], name
+        target = {**dict.fromkeys('HNS', 0.0), 'C': budget}
+        for p_max in (1e3, 1e4, 1e5, 1e6):
+            start = calsolve._log_pressure_start(target, d, p_max)
+            assert start[1] == pytest.approx(roots[0], rel=1e-6), (name, p_max)
+        for p in roots:
+            guess = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': p}
+            kw = {**KW, 'fO2_model': 'hirschmann'}
+            out = _solve(equilibrium_atmosphere, target, d, p_guess=guess, **kw)
+            assert out['CO2_bar'] == pytest.approx(roots[0], rel=1e-4), (name, p)
+            assert out['fallback'] is False
+        curves[name] = total, mass / budget, [_carbon(p, d)[0] for p in roots], out['P_surf']
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        for total, mass, roots, found in curves.values():
+            (line,) = ax.loglog(total, mass)
+            ax.plot(roots, [1.0] * 3, 'o', mfc='none', color=line.get_color())
+            ax.plot(found, 1.0, 'o', color=line.get_color())
+        ax.axhline(1.0, ls=':', color=plt.rcParams['text.color'])
+        ax.set(xlabel='total pressure [bar]', ylabel='C mass / C budget')
+        ax.set(xlim=(1.5e3, 2e5), ylim=(0.4, 3.0))
+        ax.legend(ax.lines[::3], curves, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=3)
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'solve_carbon_roots')
 
 
 @pytest.mark.physics_invariant
@@ -526,6 +550,22 @@ def test_budget_above_the_low_branch_has_the_high_root(p_co2, others):
         out = _solve(equilibrium_atmosphere, target, d, p_guess=guess, **kw)
         found = [out[s + '_bar'] for s in PRIMARIES]
         np.testing.assert_allclose(found, p, rtol=1e-3, atol=0.0)
+
+
+@pytest.mark.physics_invariant
+def test_single_root_beside_a_flat_part_of_the_carbon_curve_is_found():
+    """C(p) of this planet is nearly flat below its only root, at 27,171 bar of gas: the solves
+    from the held laws and from the melt without C both stop there, and the draw reaches it."""
+    d = _options((), M_mantle=1.98434e26, gravity=58.6079, radius=1.83645e7, T_magma=2997.5)
+    d.update(Phi_global=0.133856, fO2_shift_IW=-1.5694, fO2_model='hirschmann')
+    d.update(
+        metal_mass=8.23191e25, _metal_D={'H': 4.36286, 'C': 239.014, 'N': 271.377, 'S': 377.079}
+    )
+    p = np.array([1.93732, 678.773, 2.79396, 6.28629e-11])
+    target = {e: m for e, m in _budgets(p, d).items() if e != 'O'}
+    start = _solve(calsolve._log_pressure_start, target, d)
+    assert start is not None
+    np.testing.assert_allclose(start, p, rtol=1e-6, atol=0.0)
 
 
 @pytest.mark.physics_invariant
