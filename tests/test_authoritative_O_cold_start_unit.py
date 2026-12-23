@@ -310,10 +310,13 @@ def test_hint_beside_1_of_2_roots_gives_that_root(monkeypatch, hint, root):
 
 
 def test_minimum_between_2_equal_samples_is_found(monkeypatch):
-    """g has its minimum halfway between the samples at IW+0 and IW+2, which are equal."""
-    _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.0) ** 2 - 1.0e-3)
+    """g has its minimum halfway between the samples at IW+0 and IW+2, which are equal: the
+    search narrows between them and solves no offset twice."""
+    calls = _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.0) ** 2 - 1.0e-3)
     x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
     assert min(abs(x[4] - 0.9), abs(x[4] - 1.1)) < 1e-5
+    assert {0.0, 2.0} < set(calls)
+    assert len(calls) == len(set(calls)) < 35
 
 
 def test_root_next_to_a_solved_offset_is_solved_by_itself(monkeypatch):
