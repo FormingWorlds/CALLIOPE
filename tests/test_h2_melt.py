@@ -200,12 +200,22 @@ def test_largest_activity_reaches_one_where_the_least_slope_is_at_pure_h2():
         assert reference < 0.0
 
 
-@pytest.mark.parametrize('failure', ['stops_at_its_start', 'equal_phases'])
+@pytest.mark.parametrize(
+    'failure', ['stops_at_its_start', 'equal_phases', 'last_pair_collapsed']
+)
 def test_a_coexistence_line_that_did_not_converge_is_refused(failure, monkeypatch):
-    """A root search that stops early, or finds 2 equal phases, raises and is not kept."""
-    equal = np.log([0.6, 0.4])  # the same fluid twice solves the 2 equations
+    """A root search that stops early, or finds 2 equal phases, raises and is not kept.
 
-    def failed(equations, start, **options):
+    The collapsed pair lies 1e-11 to each side of the critical fraction: it solves the 2
+    equations to rounding, but both fluids are unstable there.
+    """
+    equal = np.log([0.6, 0.4])  # the same fluid twice solves the 2 equations
+    collapsed = np.log([h2.X_CRIT - 1e-11, 1.0 - h2.X_CRIT - 1e-11])
+
+    def failed(equations, start, args, **options):
+        if failure == 'last_pair_collapsed':
+            near = args[0] < 1.0005 * h2.LAM_CRIT
+            return collapsed if near else fsolve(equations, start, args=args, **options)
         return start if failure == 'stops_at_its_start' else equal
 
     lam = 2.0 * h2.LAM_CRIT
