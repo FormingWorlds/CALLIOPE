@@ -86,25 +86,40 @@ This stage draws the pressures at random, solves, and takes the next draw if an 
 
 ### More than one root { #more-than-one-root }
 
-**Can 2 different atmospheres hold the same budgets?** They can on a planet that is very rich in carbon, because the [CO$_2$ solubility law](solubility.md#co2-law) has a maximum. The melt holds more CO$_2$ as $p_\mathrm{CO_2}$ rises to
+**Can 2 different atmospheres hold the same budgets?** They can on a planet that is very rich in carbon, because the laws for [dissolved CO$_2$](solubility.md#co2-law), CO and CH$_4$ have a maximum. The melt holds more CO$_2$ as $p_\mathrm{CO_2}$ rises to
 
 $$
 p_\mathrm{max} = \frac{83.15\, T_\mathrm{magma}}{23}\ \text{bar},
 $$
 
-which is 7230 bar at 2000 K and 14 461 bar at 4000 K. Above $p_\mathrm{max}$ the law gives less dissolved CO$_2$ for more pressure. The same carbon then fits 2 states: much of it in the melt under a lower pressure, or nearly all of it in the gas under a higher one.
+which is 7230 bar at 2000 K. Above it the law gives less dissolved CO$_2$ for more pressure. The CO and CH$_4$ laws fall with the total pressure: for a gas of fixed composition they have their maxima at 6993 and 5181 bar. The same carbon then fits up to 3 states, with much of it in the melt under a low pressure or nearly all of it in the gas under a high one.
 
-Example: a planet with $5 \times 10^{22}$ kg of C as CO$_2$ and $1.5 \times 10^{26}$ kg of melt at 2000 K closes its budget at about 4390, 17 400 and 39 500 bar. With CO$_2$ alone, 3 roots need a melt whose weight per area, $M_\mathrm{melt}\, g / (4 \pi R^2)$, is above $1.6 \times 10^{12}$ Pa at any temperature. A fully molten Earth has $8 \times 10^{10}$ Pa and so has 1 root for each carbon budget.
+Example: 3 fully molten planets at 2000 K that hold C and no H, N or S.
 
-CALLIOPE returns the root with the lowest $p_\mathrm{CO_2}$, the one that a small carbon budget reaches as it grows:
+| Planet | Law that falls | $\Delta\mathrm{IW}$ | C budget \[kg\] | Surface pressure of the 3 states \[bar\] |
+|---|---|---|---|---|
+| $1.5 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO$_2$ | +6 | $5.0 \times 10^{22}$ | 4386, 17 600, 39 300 |
+| $6 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO | -4 | $6.32 \times 10^{22}$ | 10 200, 14 600, 20 500 |
+| $4 \times 10^{24}$ kg of melt, 6400 km, 9.8 m s$^{-2}$, with $1.9 \times 10^{24}$ kg of metal that holds 1000 times the C mass fraction of the melt | CO | -4 | $1.4 \times 10^{23}$ | 3984, 16 300, 48 800 |
 
-- The start in $\ln p$ first solves the balances with the CO$_2$ of the melt held at the maximum of the law wherever $p_\mathrm{CO_2} > p_\mathrm{max}$. The total carbon then rises with $p_\mathrm{CO_2}$ at every pressure, so there is 1 root.
-- If this root lies below $p_\mathrm{max}$, it is the root of the real balances. If it lies above, the solve with the real law starts from there.
-- A `p_guess` with a CO$_2$ pressure above $p_\mathrm{max}$ is not used, because it can belong to another root.
+With the CO$_2$ law alone, 3 states need a melt whose weight per area, $M_\mathrm{melt}\, g / (4 \pi R^2)$, is above $1.6 \times 10^{12}$ Pa at any temperature. A fully molten Earth without metal has $8 \times 10^{10}$ Pa.
 
-If the result has $p_\mathrm{CO_2} > p_\mathrm{max}$ over a melt, CALLIOPE logs a warning. The law is far outside its calibration there ($\le 815$ bar), so the split of carbon between gas and melt is uncertain.
+### Which state CALLIOPE returns { #which-state }
 
-**Where this is checked.** `tests/test_log_pressure_start.py::test_every_solve_returns_the_root_of_low_co2_pressure`.
+At a given $\Delta\mathrm{IW}$, CALLIOPE returns the state of lowest pressure. This is the state that a small carbon budget reaches as it grows. The start in $\ln p$ looks for it in 3 steps and stops at the first that closes the balances:
+
+1. Solve with each of the 3 laws held at its maximum. The melt then holds at least the carbon of the real laws, so this state lies at or below every real one. Go on from there with the real laws.
+2. If this finds no state, the melt cannot keep the budget at a low pressure. Solve without C in the melt, a state above every real one, and go on from there with the real laws.
+3. If this fails too, solve with the real laws from the random draw.
+
+A `p_guess` is used as it is. If its state lies above one of the maxima, CALLIOPE also makes the start in $\ln p$ and returns the state of that start.
+
+Two limits remain:
+
+- With an O budget, 2 values of $\Delta\mathrm{IW}$ can hold the same O, and `fO2_hint` then decides which one the search returns. On the first planet of the table, $8 \times 10^{22}$ kg of C and $1.87 \times 10^{23}$ kg of O fit IW+1.0 at 17 200 bar and IW+2.25 at 60 100 bar.
+- The laws are far outside their calibration there ($\le 815$ bar for CO$_2$), so the split of carbon between gas and melt is uncertain. If the result has $p_\mathrm{CO_2} > p_\mathrm{max}$ over a melt, CALLIOPE logs a warning.
+
+**Where this is checked.** [Lowest of 3 carbon states](../Validation/solve.md#lowest-of-3-carbon-states).
 
 ### The solve and its checks
 
@@ -112,11 +127,11 @@ If the result has $p_\mathrm{CO_2} > p_\mathrm{max}$ over a melt, CALLIOPE logs 
 
 1. **Start**: the `p_guess` of the caller, or else the start in $\ln p$.
 2. **Inner solve**: `scipy.optimize.fsolve`, the MINPACK Powell hybrid method in bar and kg. With `opt_solver=True` the attempts alternate with `scipy.optimize.minimize` (`method='trust-constr'`, bounds $[0, 10^7]$ bar), which is slower. PROTEUS sets `opt_solver=False`.
-3. **Acceptance test**: CALLIOPE computes the residual of the solver's root again and accepts it only if every element closes to its own tolerance, $|r_e| \le \max(r_\text{tol} \cdot m_e^\mathrm{target}, 10\,\mathrm{kg})$, and no gas lies above $10^7$ bar. This refuses a point where `fsolve` reports success without a zero. If the root of the solver fails, the start in $\ln p$ takes the same test.
-4. **Sign check**: `fsolve` has no bounds, so a root can carry a negative pressure. A negative $p_\mathrm{H_2O}$ gives a negative $p_\mathrm{H_2}$ that still forms CH$_4$ and H$_2$S (both use $p_\mathrm{H_2}^2$). CALLIOPE sets the negative pressures to zero, computes the residual again and judges that state by step 3. A negative pressure that holds no mass changes nothing; one that carries mass makes the state fail.
+3. **Acceptance test**: CALLIOPE computes the residual of the solver's root again and accepts it only if every element closes to its own tolerance, $|r_e| \le \max(r_\text{tol} \cdot m_e^\mathrm{target}, 10\,\mathrm{kg})$, and no gas lies above $10^7$ bar (with a margin of $10^{-6}$ of this value for round-off). This refuses a point where `fsolve` reports success without a zero. The start in $\ln p$ takes the same test, and CALLIOPE returns the one of the 2 that closes better.
+4. **Sign check**: `fsolve` has no bounds, so a root can carry a negative pressure. A negative $p_\mathrm{H_2O}$ gives a negative $p_\mathrm{H_2}$ that still forms CH$_4$ and H$_2$S (both use $p_\mathrm{H_2}^2$). CALLIOPE sets the negative pressures, and the pressure of an element without a budget, to zero, computes the residual again and judges that state by step 3. A negative pressure that holds no mass changes nothing; one that carries mass makes the state fail.
 5. **Next attempt**: after a failed `p_guess`, the second attempt uses the start in $\ln p$. Every later attempt starts from random pressures, log-uniform over $[10^{-12}, 10^5]$ bar, up to `nguess` attempts.
 
-A budget that is negative, complex or not finite raises `ValueError` before the solve. A $\Delta\mathrm{IW}$ whose O$_2$ pressure exceeds $10^7$ bar raises `RuntimeError`.
+A budget that is negative or not a finite real number raises `ValueError` before the solve. If all budgets are zero, the result is the O$_2$ of the buffer alone. A $\Delta\mathrm{IW}$ whose O$_2$ pressure exceeds $10^7$ bar raises `RuntimeError`.
 
 ### No accepted root, and the fallback { #no-root-and-fallback }
 
@@ -138,7 +153,7 @@ A fallback or a `RuntimeError` says that the search found no root. It does not p
 
 The `result` dictionary returned by `equilibrium_atmosphere()` includes `H_res`, `C_res`, `N_res`, `S_res` (residuals in kg). Their absolute values bound how well the elemental conservation was satisfied; their relative values $|r_e| / m_e^\mathrm{target}$ should be $\lesssim 10^{-5}$ for an `rtol = 1e-5` solve.
 
-The log at DEBUG level gives the number of the attempt that was accepted, counted from 0, and the reason why each other candidate was refused. A number above 1 means that neither the guess nor the start in $\ln p$ gave a root.
+The log at DEBUG level gives the number of the last attempt, counted from 0, and the check that each refused candidate failed. An attempt in which the solver itself did not converge leaves no message. A number above 1 means that neither the guess nor the start in $\ln p$ gave a root.
 
 ## See also
 

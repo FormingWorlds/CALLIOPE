@@ -6,6 +6,8 @@ The [mass-balance page](../../Explanations/mass_balance.md) and the [authoritati
 
 `_log_pressure_start` solves $\ln(M_e(\mathbf{p}) / m_e^\mathrm{target}) = 0$ for $\ln p_i$ with the MINPACK routine `hybr`.
 
+The unknowns are the pressures of the elements with a budget; the other primaries are 0. Each draw gives up to 3 solves with the real solubility laws. They start from the root with the CO$_2$, CO and CH$_4$ laws held at their maxima, from the root without C in the melt, and from the draw. The first solve that closes the balances ends the search. [More than one root](../../Explanations/mass_balance.md#more-than-one-root) explains this order.
+
 | Item | Value | Constant |
 |---|---|---|
 | Draw of H$_2$O, CO$_2$, N$_2$ and the noble gases | log-uniform, $10^{-12}$ bar to `p_guess_max` ($10^5$ bar) | `P_GUESS_MIN_BAR`, `P_GUESS_MAX_BAR` |
@@ -13,10 +15,10 @@ The [mass-balance page](../../Explanations/mass_balance.md) and the [authoritati
 | Generator of the draws | its own, seed 0 | `LOG_START_SEED` |
 | Largest number of draws | 20 | `LOG_START_DRAWS` |
 | Largest number of residual calls per solve | 600 | `LOG_START_MAXFEV` |
-| The search ends at a draw with every $\lvert\ln(M_e / m_e^\mathrm{target})\rvert$ below | $10^{-8}$ | `LOG_START_TOL` |
-| Without such a draw, the best one is the start if it is below | $10^{-2}$ | `LOG_START_MAX` |
+| The search ends at a solve with every $\lvert\ln(M_e / m_e^\mathrm{target})\rvert$ at most | $10^{-8}$ | `LOG_START_TOL` |
+| Without such a solve, the best one is the start if it is at most | $10^{-2}$ | `LOG_START_MAX` |
 
-The top of the S$_2$ draw matters for an oxygen-rich gas, where nearly all S sits in SO$_2$: at IW+18 and 1500 K, $10^5$ bar of SO$_2$ is in equilibrium with $5 \times 10^{-21}$ bar of S$_2$.
+The top of the S$_2$ draw matters for an oxygen-rich gas, where nearly all S sits in SO$_2$: at IW+18 and 1500 K on the default buffer, $10^5$ bar of SO$_2$ is in equilibrium with $5 \times 10^{-21}$ bar of S$_2$.
 
 ## Search of the buffer offset { #search-of-the-buffer-offset }
 
@@ -24,15 +26,15 @@ The top of the S$_2$ draw matters for an oxygen-rich gas, where nearly all S sit
 
 A buffered solve counts as failed if it stops with a runtime, arithmetic or value error, does not close every element, holds no O, or gives a value that is not finite. A $\Delta\mathrm{IW}$ that failed once is not solved again in that search.
 
-1. **Start.** `fO2_hint`, clipped to $[-6, +8]$. While the buffered solve fails, the search takes the next nearest value of this window, 2 dex apart (`WARM_START_STEP_DEX`), on both sides of the hint.
-2. **Walk.** Steps of 2 dex inside the [range of $\Delta\mathrm{IW}$](../../Explanations/authoritative_oxygen.md#range-of-iw) until $g$ changes sign. If the buffered solve at a new point fails, the search solves at the midpoint between the last good value and the nearest failed one, and repeats this until a midpoint gives a sign change or the gap is 0.25 dex (`WARM_START_MIN_GAP_DEX`). In the second case the walk goes on 2 dex past the failed point. A root between 2 failed points is not tried.
+1. **Start.** `fO2_hint`, clipped to $[-6, +8]$ and to the upper end of the [range of $\Delta\mathrm{IW}$](../../Explanations/authoritative_oxygen.md#range-of-iw). While the buffered solve fails, the search takes the next nearest value of this window, 2 dex apart (`WARM_START_STEP_DEX`), on both sides of the hint.
+2. **Walk.** Steps of 2 dex inside the range until $g$ changes sign: up if $g < 0$ at the start and down if $g > 0$, then to the other side. If the buffered solve at a new point fails, the search solves at the midpoint between the last good value and the nearest failed one, and repeats this until a midpoint gives a sign change or the gap is 0.25 dex (`WARM_START_MIN_GAP_DEX`). In the second case the walk goes on 2 dex past the failed point. A root between 2 failed points is not tried. If neither side gives a sign change and the smallest $|g|$ lies inside the walked range, the bounded Brent method looks for the extremum of $g$ between its 2 neighbours, to 0.01 dex (`WARM_START_EXTREMUM_DEX`).
 3. **Narrow.** The Illinois method, a secant method that keeps the root between 2 values of opposite sign. If the buffered solve at a secant point fails, the midpoint takes its place.
 
 The search ends at the first of these stops:
 
 - $|g| < 10^{-3}$ `rtol` (`WARM_START_LN_O_RTOL`): this buffered solve is the start.
-- The walk reaches an end of the range without a sign change and without a failed solve: `RuntimeError`, which names the O budget and the end of the range. The solve stops there too.
-- The walk reaches an end after a failed solve, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
+- No sign change in the whole range and no failed solve: `RuntimeError`, which names the O budget and the nearest $\Delta\mathrm{IW}$. The solve stops there too.
+- No sign change after a failed solve, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
 
 At each stop after the first one, a buffered solve whose O mass meets the tolerance $\max(r_\mathrm{tol}\, m_\mathrm{O}^\mathrm{target}, 10\ \mathrm{kg})$ is the start instead.
 

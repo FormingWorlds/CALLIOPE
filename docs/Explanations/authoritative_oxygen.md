@@ -83,13 +83,15 @@ $$
 
 A negative $g$ means that gas and melt hold too little O, a positive $g$ too much. The search has 3 parts:
 
-1. **Start** at `fO2_hint` (default $+4.0$). If the buffered solve fails there, the search tries other values on both sides of the hint, the nearest first.
-2. **Walk** in steps of 2 dex, up while $g < 0$ and down while $g > 0$, until $g$ changes sign.
+1. **Start** at `fO2_hint` (default $+4.0$), or at the nearest value between $-6$ and $+8$ that the [range](#range-of-iw) allows. If the buffered solve fails there, the search tries other values on both sides, the nearest first.
+2. **Walk** in steps of 2 dex, up if $g < 0$ and down if $g > 0$, until $g$ changes sign. If it does not, walk to the other side.
 3. **Narrow** the interval between the last 2 values until $g$ is zero to a small part of `rtol`.
 
 The pressures and $\Delta\mathrm{IW}$ of the result form one equilibrium, which random draws rarely give. They are the start of the first attempt of the solve with 5 unknowns.
 
-If the walk reaches an end of the [range of $\Delta\mathrm{IW}$](#range-of-iw) without a sign change, no $\Delta\mathrm{IW}$ of the range holds the O budget. CALLIOPE then raises `RuntimeError` at once and names the end of the range and the O budget. If a buffered solve failed on the way, the search logs a warning instead, and the attempts start from random draws.
+**Why walk to both sides?** Gas and melt normally hold more O at a higher $\Delta\mathrm{IW}$. With a metal reservoir this can turn around: the metal takes up a part of the C that depends on $\Delta\mathrm{IW}$, and the O bound to this C goes with it. The O mass then has a minimum inside the range, with a root on each side of it. If the budget lies near this minimum, the search also looks between the steps of the walk.
+
+If the whole [range of $\Delta\mathrm{IW}$](#range-of-iw) gives no sign change, CALLIOPE raises `RuntimeError` at once. The message gives the O budget and the $\Delta\mathrm{IW}$ that comes nearest to it. If a buffered solve failed on the way, the search logs a warning instead, and the attempts start from random draws. An O budget of zero has no logarithm: the search then goes to the lowest $\Delta\mathrm{IW}$, where at most 10 kg of O can count as zero.
 
 With a `p_guess` the first attempt starts from the guess, and the search gives the second one if the first fails; [the how-to page](../How-to/authoritative_oxygen.md) gives the details. The [solver reference](../Reference/api/calliope.solve.md#search-of-the-buffer-offset) lists the step sizes, the stops and what counts as a failed buffered solve.
 
@@ -97,7 +99,7 @@ With a `p_guess` the first attempt starts from the guess, and the search gives t
 
 ### Range of $\Delta\mathrm{IW}$ { #range-of-iw }
 
-The solver accepts $\Delta\mathrm{IW}$ from $-12$ to the $\Delta\mathrm{IW}$ of $10^7$ bar of O$_2$. $10^7$ bar is the largest pressure that the solver accepts for any gas. The upper limit depends on the temperature: IW+9.6 at 3000 K, IW+14 at 2000 K and IW+40 at 700 K.
+The solver accepts $\Delta\mathrm{IW}$ from $-12$ to the $\Delta\mathrm{IW}$ of $10^7$ bar of O$_2$. $10^7$ bar is the largest pressure that the solver accepts for any gas, with a margin of $10^{-6}$ of this value for round-off. The upper limit depends on the temperature: IW+9.6 at 3000 K, IW+14 at 2000 K and IW+40 at 700 K.
 
 The limit rises as the planet cools, because the $f_{\mathrm{O}_2}$ of the IW buffer falls from $10^{-7}$ bar at 2000 K to about $10^{-33}$ bar at 700 K, while the pressure of free O$_2$ follows from its mass alone. An atmosphere of 100 bar of O$_2$ therefore lies at IW+9 at 2000 K, IW+15 at 1400 K and IW+35 at 700 K.
 
@@ -150,7 +152,7 @@ Limits of the bound:
 - **First order.** At oxidised roots, where $S$ changes fast with $\Delta\mathrm{IW}$, a lower O budget can move $\Delta\mathrm{IW}$ further than the bound says.
 - **No mass floor.** The bound leaves out the 10 kg floor of the per-element test. This matters only for budgets below about $10\,\mathrm{kg} / r_\mathrm{tol}$.
 - **Metal reservoir.** The bound leaves out how the metal composition responds to the budgets, because the derivatives are taken at the metal partition of the last inner solve.
-- **$S$ zero or not computable.** `fO2_shift_uncertainty` is then infinite, and `dlnO_dlog10fO2` is 0 or NaN.
+- **$S$ zero or not computable**, for example with an O budget of zero. `fO2_shift_uncertainty` is then infinite, and `dlnO_dlog10fO2` is 0 or NaN.
 - **Not the error of the root.** The bound is not the error of the returned root for the given budgets; `fsolve` usually takes that error far below the tolerance.
 
 ### Typical values
