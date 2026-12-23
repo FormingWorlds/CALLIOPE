@@ -201,6 +201,27 @@ def test_flag_needs_melt_and_h2(missing, caplog):
     assert not [r for r in caplog.records if 'H2' in r.getMessage()]
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('law', LAWS)
+@pytest.mark.parametrize(('key', 'value'), [('Phi_global', 0.3), ('M_mantle', 4.0e24)])
+def test_single_precision_melt_gives_the_state_of_double_precision(law, key, value):
+    """A melt fraction or mantle mass in float32 passes the 1e-9 checks of the melt in both
+    solves, and the state is that of the same number in float64."""
+    single = {**_planet(law), key: np.float32(value)}
+    double = {**single, key: float(np.float32(value))}
+    fixed = [_solve(RICH, planet) for planet in (single, double)]
+    target = {**RICH, 'O': fixed[1]['O_kg_total']}
+    free = [
+        equilibrium_atmosphere_authoritative_O(target, p, fO2_hint=0.0, print_result=False)
+        for p in (single, double)
+    ]
+    for ours, reference in (fixed, free):
+        for name in ('P_surf', 'H2_bar', 'H2_kg_liquid', 'H_kg_liquid', 'O_kg_liquid'):
+            assert ours[name] == pytest.approx(reference[name], rel=1e-12), name
+        held = ours['H_kg_atm'] + ours['H_kg_liquid']
+        assert held == pytest.approx(RICH['H'], rel=1e-5)
+
+
 @pytest.mark.parametrize('law', H2_LAWS)
 def test_a_solve_builds_no_law(law, monkeypatch):
     """The laws exist once per process: 2 solves and the melt tally build none."""
@@ -307,6 +328,22 @@ def test_oxygen_budget_with_metal_warns_once_about_the_law(caplog):
 
 
 @pytest.mark.physics_invariant
+def test_oxygen_budget_without_metal_warns_about_the_law(caplog):
+    """The solve with an O budget and no metal logs that 3000 K and 3 kbar are extrapolated."""
+    planet = _planet('basalt_gilmore26')
+    target = {**RICH, 'O': _solve(RICH, planet)['O_kg_total']}
+    calsolve._H2_WARNED.clear()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+        out = equilibrium_atmosphere_authoritative_O(
+            target, planet, fO2_hint=-2.0, print_result=False
+        )
+    assert 2.0e3 < out['P_surf'] < 5.0e3 and out['H2_kg_liquid'] > 0.0
+    lines = [r.getMessage() for r in caplog.records if 'is extrapolated' in r.getMessage()]
+    assert len(lines) == 1 and 'at 3000.0 K' in lines[0]
+
+
+@pytest.mark.physics_invariant
 def test_flag_and_warnings_of_a_miscible_state(caplog):
     """A deep hydrogen gas at 4000 K is 1 fluid with the melt: flag 1, and 1 log line each."""
     deep, planet = _deep_planet()
@@ -330,9 +367,15 @@ def test_flag_and_warnings_of_a_miscible_state(caplog):
         ('basalt_gilmore26', 5.0e4, 3000.0, False),
         ('basalt_gilmore26', 1.0e4, 3000.0, True),
         ('basalt_gilmore26', 2.5e4, 1673.15, False),
+        ('basalt_gilmore26', 2.5e4, 2499.9, True),
+        ('basalt_gilmore26', 2.5e4, 2500.0, False),
+        ('basalt_gilmore26', 2.5e4, 3250.0, False),
+        ('basalt_gilmore26', 2.5e4, 3500.0, False),
+        ('basalt_gilmore26', 2.5e4, 3500.1, True),
         ('basalt_chaudhari25', 5.0e3, 1673.0, False),
         ('basalt_chaudhari25', 2.0e4, 1673.15, False),
         ('basalt_chaudhari25', 2.5e4, 1673.15, True),
+        ('basalt_chaudhari25', 1.0e4, 1673.2, True),
         ('basalt_chaudhari25', 1.0e4, 1700.0, True),
         ('basalt_chaudhari25', 5.0e4, 3000.0, True),
         ('none', 1.0, 3000.0, False),
@@ -342,7 +385,8 @@ def test_range_warning_names_the_state_outside_the_sources(law, pressure, temp, 
     """Each law has its own boxes in P and T; a state outside them is warned.
 
     The linear law rests on 3 runs at 1400 C and 0.5-2 GPa, the other one also on the runs of
-    2012 up to 3 GPa and on the simulations.
+    2012 up to 3 GPa and on the simulations. The message gives 1 decimal of T, so that a state
+    just outside a limit does not look like the limit.
     """
     state = {'H2_kg_liquid': 1.0, 'P_surf': pressure}
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
@@ -355,7 +399,7 @@ def test_range_warning_names_the_state_outside_the_sources(law, pressure, temp, 
     sources = (
         '0.5-2 GPa at 1673 K' if law == 'basalt_chaudhari25' else '2-10 GPa at 2500-3500 K'
     )
-    assert all(f'at {temp:.0f} K' in line and law in line for line in lines)
+    assert all(f'at {temp:.1f} K' in line and law in line for line in lines)
     assert all(line.endswith(sources) for line in lines)
 
 

@@ -464,6 +464,21 @@ def test_simulated_phases_lie_on_the_coexistence_curve(validation_plot):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('p', [2.0e4, 5.0e4, 8.1e4, 1.0e5, 3.0e5])
+def test_pure_h2_at_the_critical_point_gives_the_critical_fraction(p):
+    """Under pure H2 at T_C(P) the melt has the critical fraction, 0.716648302 (55 digits).
+
+    ln(a) has no slope there, so a search on ln(a) stops up to 1e-5 beside it. The content is
+    that of the fraction, and it rises through T_C.
+    """
+    t = h2.critical_temperature(p)
+    assert h2.h2_mole_fraction(p, p, t) == pytest.approx(0.716648302, abs=1e-9)
+    assert h2.h2_ppmw(p, p, t) == pytest.approx(101577.4845, rel=1e-8)
+    below, at, above = (h2.h2_ppmw(p, p, t + step) for step in (-1e-3, 0.0, 1e-3))
+    assert below < at < above
+
+
+@pytest.mark.physics_invariant
 def test_no_jump_at_the_critical_temperature_or_at_2_gpa():
     """A relative step of 1e-9 in T or P moves x by less than 1e-5 at every joint of the law.
 
@@ -518,5 +533,7 @@ def test_limits_of_the_gas():
     assert h2.h2_ppmw(0.0, 1e4, 2000.0) == 0.0
     assert h2.h2_ppmw(1.0, math.inf, 2000.0) == 0.0
     assert h2.h2_ppmw(2e4, 1e4, 2000.0) == h2.h2_ppmw(1e4, 1e4, 2000.0) > 0
-    # H2 replaces the melt far above the critical temperature; the mass stays finite
-    assert 1e9 < h2.h2_ppmw(1e6, 1e6, 9000.0) < 1e18
+    # H2 replaces the melt far above T_C: x stops 1e-12 below 1, and the mass stays finite
+    ratio = 2.0 * 2.016 / (24.305 + 28.086 + 3.0 * 15.999)  # H2 over (MgO + SiO2) / 2
+    for state in ((1e5, 1e5, 3500.0), (1e6, 1e6, 9000.0)):
+        assert h2.h2_ppmw(*state) == pytest.approx(1e18 * ratio, rel=1e-3)
