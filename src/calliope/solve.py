@@ -1476,17 +1476,14 @@ def equilibrium_atmosphere(
     return outdict
 
 
-# Cold start of the authoritative-O solve: step of the fO2 bracket search and smallest gap to a
-# failed offset when halving [dex], stop on |ln(O / O_target)| as a fraction of rtol, stop on
-# the bracket width [dex], position of an extremum of the O mass [dex], buffered solves per
-# search, restarts per buffered solve.
-WARM_START_STEP_DEX = 2.0
-WARM_START_MIN_GAP_DEX = 0.25
-WARM_START_LN_O_RTOL = 1.0e-3
-WARM_START_BRACKET_DEX = 1.0e-8
-WARM_START_EXTREMUM_DEX = 1.0e-2
-WARM_START_MAX_SOLVES = 40
-WARM_START_NGUESS = 200
+# Cold start of the authoritative-O solve: a 1-D search on the offset fO2_shift_IW.
+WARM_START_STEP_DEX = 2.0  # step of the walk
+WARM_START_MIN_GAP_DEX = 0.25  # smallest gap to a failed offset when halving
+WARM_START_LN_O_RTOL = 1.0e-3  # stop on |ln(O / O_target)|, as a fraction of rtol
+WARM_START_BRACKET_DEX = 1.0e-8  # stop on the width of the bracket
+WARM_START_EXTREMUM_DEX = 1.0e-2  # position of an extremum of the O mass
+WARM_START_MAX_SOLVES = 40  # buffered solves per search
+WARM_START_NGUESS = 200  # attempts per buffered solve
 
 
 class _FailedBufferedSolve(RuntimeError):
@@ -2121,6 +2118,9 @@ def equilibrium_atmosphere_authoritative_O(
     elements = ('H', 'C', 'N', 'S') + active
     absent = [i for i, e in zip(p_idx, elements) if target_d[e] == 0.0]
 
+    def gases(x):
+        return _get_partial_pressures(dict(zip(primaries, x[p_idx])), x[4], ddict)
+
     def checked(x):
         """State and |residual| [kg] of a candidate that closes every element, or None."""
         if not FO2_HARD_MIN <= x[4] <= ceiling + 1.0e-6:  # fsolve ignores `bounds`
@@ -2132,7 +2132,7 @@ def equilibrium_atmosphere_authoritative_O(
             absent,
             lambda x: func_authoritative_O(x, ddict, target_d),
             lambda r: np.all(r <= elem_tolerance),
-            lambda x: _get_partial_pressures(dict(zip(primaries, x[p_idx])), x[4], ddict),
+            gases,
         )
 
     # `sol` initialised to a sentinel so the post-loop RuntimeError path
@@ -2212,14 +2212,16 @@ def equilibrium_atmosphere_authoritative_O(
                 )
                 solver = 1 - solver if opt_solver else solver
 
-        # A guess can lead to the higher of 2 roots: the search then gives the lower one.
+        # A guess can lead to the higher of 2 roots: the state of the search replaces it if its
+        # pressure is lower, since the search can end at another offset of the same O mass.
         pin = dict(zip(primaries, np.asarray(sol)[p_idx]))
         if success and not searched and _above_carbon_maximum(pin, sol[4], ddict):
             try:
                 low = _best_candidate(checked, elem_tolerance, search())
             except _NoOffsetHoldsO:
                 low = None
-            sol = low[0] if low else sol
+            if low and sum(gases(low[0]).values()) < sum(gases(sol).values()):
+                sol = low[0]
 
     if not success:
         raise RuntimeError(
