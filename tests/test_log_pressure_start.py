@@ -599,6 +599,30 @@ def test_every_solve_returns_the_root_of_low_co2_pressure(mode):
         assert out['P_surf'] == pytest.approx(low['P_surf'], rel=1e-4), p
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('hint', 'found'), [(1.0, 1.0), (4.0, 2.2523)])
+def test_state_of_a_guess_never_goes_to_a_higher_pressure(hint, found):
+    """2 offsets hold the same O budget here: IW+1.0 at 17,166 bar and IW+2.25 at 60,083 bar.
+
+    A search without a guess gives the state on the side of its hint. A guess at the state of
+    low pressure keeps it with both hints; a guess at the other one leaves it only for the
+    lower one.
+    """
+    d = _options((), **HEAVY, fO2_shift_IW=1.0, fO2_model='hirschmann')
+    low = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': 7200.0, 'fO2_shift_IW': 1.0}
+    target = _budgets([low[s] for s in PRIMARIES], d)
+    kw = {**KW, 'fO2_model': 'hirschmann', 'fO2_hint': hint, 'nguess': 2}
+    solver = equilibrium_atmosphere_authoritative_O
+    cold = _solve(solver, target, d, **kw)
+    assert cold['fO2_shift_derived'] == pytest.approx(found, abs=1e-3)
+    kept = _solve(solver, target, d, p_guess=low, **kw)
+    assert kept['fO2_shift_derived'] == pytest.approx(1.0, abs=1e-4)
+    assert kept['P_surf'] == pytest.approx(17166.0, rel=1e-3)
+    high = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': 45264.0, 'fO2_shift_IW': 2.25}
+    moved = _solve(solver, target, d, p_guess=high, **kw)
+    assert moved['fO2_shift_derived'] == pytest.approx(found, abs=1e-3)
+
+
 @pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
 def test_high_root_of_a_guess_stays_if_no_lower_one_is_found(monkeypatch, mode):
     """The search for a lower root fails, or finds that no offset fits: the guess is kept."""
@@ -714,7 +738,7 @@ def test_co2_pressure_above_the_maximum_of_the_law_warns_once(caplog, solver, me
 
 
 def test_arithmetic_error_of_a_draw_goes_to_the_next_draw(monkeypatch):
-    """A draw whose residual raises is passed over; without any good draw there is no start."""
+    """A solve whose residual raises is passed over; without any good solve there is no start."""
     target, d = _low_offset_state()
     real, calls = calsolve.opt.root, []
 
@@ -868,6 +892,8 @@ def test_so2_of_every_draw_stays_below_the_guess_ceiling(monkeypatch, dIW, top):
 
     monkeypatch.setattr(calsolve.opt, 'root', record)
     calsolve._log_pressure_start(dict.fromkeys('HCNS', 1e20), d)
+    assert draws[::3] == draws[1::3] == draws[2::3], 'each draw is tried from 3 starts'
+    draws = draws[::3]
     none = dict.fromkeys(PRIMARIES, 0.0)
     so2 = [calsolve.get_partial_pressures({**none, 'S2': p}, d)['SO2'] for p in draws]
     assert len(so2) == 20 and max(so2 + draws) <= 1e5
