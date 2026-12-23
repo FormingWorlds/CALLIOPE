@@ -291,6 +291,22 @@ def test_minimum_is_found_next_to_a_smaller_value_at_the_end_of_the_range(monkey
     assert len(calls) == len(set(calls)) <= calsolve.WARM_START_MAX_SOLVES
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('hint', 'root'), [(0.0992, 0.1), (2.0008, 2.0)])
+def test_hint_beside_1_of_2_roots_gives_that_root(monkeypatch, hint, root):
+    """g < 0 from IW+0.1 to IW+2.0 alone, inside 1 step, with its minimum at IW+1.3: the search
+    narrows on the side whose solve is closest to the budget, not on the side nearest to the
+    minimum."""
+
+    def g(f):
+        return 0.02 * (((f - 1.3) / (1.2 if f < 1.3 else 0.7)) ** 2 - 1.0)
+
+    calls = _mock_buffered(monkeypatch, g)
+    x = _search_or_fail(TARGET, HOT, hint, {}, None)
+    assert x[4] == pytest.approx(root, abs=1e-5)
+    assert len(calls) == len(set(calls)) < 35
+
+
 def test_with_a_metal_the_search_does_not_say_that_no_offset_fits(monkeypatch):
     """With metal O(f) can turn between 2 samples: the error leaves the random draws open."""
     _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)
