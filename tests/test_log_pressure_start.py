@@ -275,6 +275,26 @@ def test_widest_range_of_the_draws_does_not_overflow():
     assert start is None or np.all(np.isfinite(start))
 
 
+@pytest.mark.physics_invariant
+def test_no_trial_pressure_that_is_not_finite_reaches_the_masses(monkeypatch):
+    """A small, cold planet with 6e21 kg of N: a step of the search passes a finite pressure whose
+    dissolved N2 is infinite, and the next trial is NaN. The start is still the root."""
+    d = _options((), M_mantle=2.4e22, gravity=8.0, radius=3e6, T_magma=1100.0, Phi_global=0.5)
+    d['fO2_shift_IW'] = -5.0
+    target = {'H': 9e12, 'C': 9e16, 'N': 6e21, 'S': 4e10}
+    real, trials = calsolve.atmosphere_mass, []
+    monkeypatch.setattr(
+        calsolve,
+        'atmosphere_mass',
+        lambda pin, d: trials.append([*pin.values()]) or real(pin, d),
+    )
+    start = _solve(calsolve._log_pressure_start, target, d)
+    assert len(trials) > 20 and np.all(np.isfinite(trials))
+    held = _budgets(start, d)
+    for e, budget in target.items():
+        assert held[e] == pytest.approx(budget, rel=1e-7), e
+
+
 @pytest.mark.parametrize('bad', [0.0, -1.0, np.nan, np.inf])
 def test_bad_guess_ceiling_is_refused(bad):
     """The bound of the draws is checked before the first draw."""

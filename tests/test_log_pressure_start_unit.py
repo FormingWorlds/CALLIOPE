@@ -7,6 +7,7 @@ clauses checked here:
 - the start is returned when fsolve stops early or claims a point that closes less well;
 - a state found from a guess is replaced only by one of lower total pressure that closes every
   balance;
+- a trial pressure that is not finite ends the solve before the masses are computed;
 - a start closes every balance to 1 percent, and no draw has SO2 above the ceiling.
 
 The options, budgets and stored states are those of test_log_pressure_start.py, which runs the
@@ -195,6 +196,32 @@ def test_arithmetic_error_of_a_draw_goes_to_the_next_draw(monkeypatch):
 
     monkeypatch.setattr(calsolve.opt, 'root', broken)
     assert calsolve._log_pressure_start(target, d) is None
+
+
+@pytest.mark.parametrize(
+    ('ln_p', 'evaluated'), [(709.0, True), (710.0, False), (np.nan, False)]
+)
+def test_solve_ends_at_a_trial_pressure_that_is_not_finite(monkeypatch, ln_p, evaluated):
+    """exp(709) bar is a float, exp(710) bar is not: the residual raises before the masses of it."""
+    target, d = _low_offset_state()
+    masses, ended = [], []
+    zero = dict.fromkeys(target, 0.0)
+    monkeypatch.setattr(calsolve, 'atmosphere_mass', lambda pin, d: masses.append(pin) or zero)
+    monkeypatch.setattr(calsolve, '_dissolved_mass', lambda *a, **k: dict(zero))
+
+    def root(residual, x, args, **kwargs):
+        x[1] = ln_p
+        try:
+            residual(x, *args)
+        except ArithmeticError as err:
+            ended.append(str(err))
+            raise
+        return SimpleNamespace(x=x, fun=np.ones(x.size))
+
+    monkeypatch.setattr(calsolve.opt, 'root', root)
+    assert calsolve._log_pressure_start(target, d) is None
+    assert bool(masses) == evaluated
+    assert ('not finite' in ' '.join(ended)) != evaluated
 
 
 @pytest.mark.parametrize(('miss', 'found'), [(0.99e-2, True), (1.01e-2, False)])
