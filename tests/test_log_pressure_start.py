@@ -9,15 +9,14 @@ and starts ``fsolve`` from that root. Contract clauses checked here:
 - pressures chosen first and turned into budgets come back from the budgets alone (over the
   whole input space in test_invariants_hypothesis.py);
 - an absent element keeps its primary at zero; the caller's random draws stay untouched;
-- the start and the root of fsolve pass the same rules, and the one that closes better is
-  returned, so a valid start is never lost;
 - at a fixed offset the solve returns the lowest root where the falling CO2, CO and CH4 laws
   give more than 1, for any guess and any range of the draws; where the low branch has ended
   it returns the high root; a CO2 pressure above the maximum of its law is reported;
 - a budget or an offset without an equilibrium in the range stops the solve at once.
 
 The stored states (data/cold_start_states.json) hold budgets and the root of a separate damped
-Newton solve in ln(p). Commands: docs/How-to/build_tests.md.
+Newton solve in ln(p). The cases with the solver mocked are in test_log_pressure_start_unit.py.
+Commands: docs/How-to/build_tests.md.
 """
 
 from __future__ import annotations
@@ -25,7 +24,6 @@ from __future__ import annotations
 import json
 from fractions import Fraction
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -297,31 +295,6 @@ def test_failed_guess_is_followed_by_the_start(monkeypatch):
     _assert_root(out, STATES['buffered']['c04'])
 
 
-@pytest.mark.parametrize('nguess', [1, 4])
-@pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
-def test_start_is_searched_once_and_draws_follow(monkeypatch, mode, nguess):
-    """After a poor p_guess: 1 search if an attempt is left, then a random draw per attempt."""
-    state = STATES[mode][{'buffered': 'c04', 'o_budget': 'c01_free_O2_1000K'}[mode]]
-    poor = dict.fromkeys((*PRIMARIES, *noble_gases), 1e3) | {'fO2_shift_IW': 0.0}
-    names = {
-        'buffered': ('_log_pressure_start', 'get_initial_pressures'),
-        'o_budget': ('_warm_start_authoritative_O', 'get_initial_pressures_with_fO2'),
-    }[mode]
-    solver = equilibrium_atmosphere
-    x0 = [1e3] * (4 + len(noble_gases))
-    if mode == 'o_budget':
-        solver, x0 = equilibrium_atmosphere_authoritative_O, [1e3] * 4 + [0.0] + x0[4:]
-    starts, draws = [], []
-    monkeypatch.setattr(calsolve, names[0], lambda *a, **k: starts.append(a))
-    monkeypatch.setattr(calsolve, names[1], lambda *a, **k: draws.append(a) or list(x0))
-    with pytest.raises(RuntimeError, match=f'max attempts.*{nguess}'):
-        solver(
-            state['target'], _options(**state['opts']), p_guess=poor, **{**KW, 'nguess': nguess}
-        )
-    assert len(starts) == (nguess > 1)
-    assert len(draws) == nguess - 1
-
-
 def test_good_guess_needs_no_search_of_the_offset(monkeypatch):
     """With the O budget, a guess at a root below the carbon maxima needs no offset search."""
     state = next(s for s in STATES['o_budget'].values() if s['P_surf'] < 5e3)
@@ -333,53 +306,6 @@ def test_good_guess_needs_no_search_of_the_offset(monkeypatch):
     out = _solve(solver, state['target'], d, p_guess=guess, **KW)
     _assert_root(out, state)
     assert out['fO2_shift_derived'] == pytest.approx(state['fO2_shift'], abs=2e-3)
-
-
-def test_start_is_the_root_when_fsolve_stops_early(monkeypatch):
-    """fsolve reports no convergence and returns a poor point: the start itself closes and is returned."""
-    target, d = _low_offset_state()
-    calls = []
-
-    def stopped(fun, x0, **kwargs):
-        calls.append(x0)
-        return np.full(len(x0), 1.0), {}, 5, 'stub: slow progress'
-
-    monkeypatch.setattr(calsolve.opt, 'fsolve', stopped)
-    out = _solve(equilibrium_atmosphere, target, d, **KW)
-    assert len(calls) == 1
-    np.testing.assert_allclose(calls[0][:4], [out[s + '_bar'] for s in PRIMARIES])
-    _assert_root(out, STATES['buffered']['c04'], rel=1e-6)
-
-
-@pytest.mark.parametrize('factor', [1.08, 1.00001])
-@pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
-def test_start_is_the_root_when_fsolve_claims_a_worse_point(monkeypatch, mode, factor):
-    """fsolve reports convergence (ier 1) at a point with more S2: the start is returned.
-
-    8 % more S2 misses S by 4 %; 1e-5 more passes the tolerance and closes S less well.
-    """
-    state = STATES[mode]['c04' if mode == 'buffered' else 'c04_4000K']
-    solver = {
-        'buffered': equilibrium_atmosphere,
-        'o_budget': equilibrium_atmosphere_authoritative_O,
-    }[mode]
-    outer = {'buffered': 'func', 'o_budget': 'func_authoritative_O'}[mode]
-    claimed, outer = [], getattr(calsolve, outer)
-
-    def worse(fun, x0, **kwargs):
-        x = np.array(x0, dtype=float)
-        x[3] *= factor
-        if fun is outer:
-            claimed.append((x0[3], x[3]))
-        return x, {}, 1, 'stub: converged'
-
-    monkeypatch.setattr(calsolve.opt, 'fsolve', worse)
-    out = _solve(solver, state['target'], _options(**state['opts']), **KW)
-    _assert_root(out, state)
-    assert claimed, 'the outer solve ran'
-    start, moved = claimed[-1]
-    assert out['S2_bar'] == pytest.approx(start, rel=1e-9, abs=0)
-    assert moved == pytest.approx(factor * start)
 
 
 def test_best_draw_above_the_stop_is_still_a_start(monkeypatch):
@@ -668,32 +594,6 @@ def test_state_far_above_the_draws_is_found():
     np.testing.assert_allclose(start, p, rtol=1e-6, atol=0.0)
 
 
-@pytest.mark.physics_invariant
-def test_state_of_a_guess_is_not_replaced_by_one_of_higher_pressure(monkeypatch):
-    """A guess at the middle one of 3 states keeps it if the start in ln(p) gives the highest one,
-    and leaves it for the lowest one: the total pressures decide."""
-    opts, budget = CARBON_PLANETS['CO$_2$ law']
-    d = _options((), **opts, fO2_model='hirschmann')
-    low, middle, high = (
-        np.exp(brentq(lambda y: _carbon(np.exp(y), d)[1] - budget, *np.log(ends)))
-        for ends in ((1e3, 7e3), (9e3, 2.4e4), (2.4e4, 1e5))
-    )
-    assert low < middle < high
-    target = {**dict.fromkeys('HNS', 0.0), 'C': budget}
-    guess = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': middle}
-    for start, kept in ((high, middle), (low, low)):
-        found = np.array([0.0, start, 0.0, 0.0])
-        monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *args, x=found: x)
-        out = _solve(
-            equilibrium_atmosphere,
-            target,
-            d,
-            p_guess=guess,
-            **{**KW, 'fO2_model': 'hirschmann'},
-        )
-        assert out['CO2_bar'] == pytest.approx(kept, rel=1e-4)
-
-
 # C budget [kg], H budget [kg], metal planet, and the primaries and the total pressure [bar] of
 # its low state, above a carbon maximum; the high state is where the solve without C in the melt ends
 LOW_METAL_STATES = {
@@ -789,17 +689,6 @@ def test_cold_start_above_a_maximum_searches_once(monkeypatch, mode):
     assert len(calls) == 1
 
 
-def test_start_that_misses_a_trace_budget_does_not_replace_the_guess(monkeypatch):
-    """A start with 0.5 % too much N, below `atol`, passes the mass gate but not the balance."""
-    d = _options((), **HEAVY, fO2_shift_IW=6.0, fO2_model='hirschmann')
-    p, near = (0.0, 5.5e4, 1e-3, 0.0), np.array([0.0, 5.5e4, 1.005e-3, 0.0])
-    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *args: near)
-    kw = {**KW, 'fO2_model': 'hirschmann', 'p_guess': dict(zip(PRIMARIES, p))}
-    out = _solve(equilibrium_atmosphere, _budgets(p, d), d, **kw)
-    assert out['N2_bar'] == pytest.approx(1e-3, rel=1e-4)
-    assert abs(out['N_res']) <= max(1e-4 * out['N_kg_total'], 10.0)
-
-
 @pytest.mark.parametrize('bad', [np.nan, np.inf, 1.0 + 1.0e-9j])
 def test_candidate_that_is_not_finite_and_real_is_refused(bad):
     """The check of the numbers comes first: here every balance closes and no gas is too high."""
@@ -812,30 +701,6 @@ def test_candidate_that_is_not_finite_and_real_is_refused(bad):
     state, resid = judge([1.0, 2.0])
     assert state.tolist() == pytest.approx([1.0, 2.0]) and not resid.any()
     assert judge([1.0, bad]) is None
-
-
-@pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
-def test_high_root_of_a_guess_stays_if_no_lower_one_is_found(monkeypatch, mode):
-    """The search for a lower root fails, or finds that no offset fits: the guess is kept."""
-    d = _options((), **HEAVY, fO2_shift_IW=6.0, fO2_model='hirschmann')
-    p, kw = (0.0, 5.5e4, 0.0, 0.0), {**KW, 'fO2_model': 'hirschmann'}
-    guess = {**dict(zip(PRIMARIES, p)), 'fO2_shift_IW': 6.0}
-    searches = []
-    if mode == 'buffered':
-        solver, name, end = equilibrium_atmosphere, '_log_pressure_start', None
-    else:
-        solver, name = equilibrium_atmosphere_authoritative_O, '_warm_start_authoritative_O'
-        end = calsolve._NoOffsetHoldsO('stub')
-
-    def search(*args):
-        searches.append(args)
-        if end:
-            raise end
-
-    monkeypatch.setattr(calsolve, name, search)
-    out = _solve(solver, _budgets(p, d), d, p_guess=guess, **kw)
-    assert out['CO2_bar'] == pytest.approx(5.5e4, rel=1e-6)
-    assert len(searches) == 1
 
 
 @pytest.mark.physics_invariant
@@ -1008,28 +873,6 @@ def test_co2_pressure_above_the_maximum_of_the_law_warns_once(caplog, solver, me
         assert warned(1.0e4, Phi_global=0.0) == (True, 0)
 
 
-def test_arithmetic_error_of_a_draw_goes_to_the_next_draw(monkeypatch):
-    """A solve whose residual raises is passed over; without any good solve there is no start."""
-    target, d = _low_offset_state()
-    real, calls = calsolve.opt.root, []
-
-    def flaky(*args, **kwargs):
-        calls.append(args)
-        if len(calls) == 1:
-            raise OverflowError('stub')
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(calsolve.opt, 'root', flaky)
-    assert _solve(calsolve._log_pressure_start, target, d) is not None
-    assert len(calls) >= 2
-
-    def broken(*args, **kwargs):
-        raise ZeroDivisionError('stub')
-
-    monkeypatch.setattr(calsolve.opt, 'root', broken)
-    assert calsolve._log_pressure_start(target, d) is None
-
-
 @pytest.mark.physics_invariant
 def test_offset_ceiling_is_the_pressure_ceiling_of_o2():
     """The largest offset is that of 1e7 bar of O2: above IW+12 in a cold gas, below in a hot one."""
@@ -1137,38 +980,3 @@ def test_start_that_misses_a_balance_by_more_than_1_percent_is_dropped(monkeypat
     best = calsolve._log_pressure_start(target, d)
     miss = [abs(r) / b for r, b in zip(calsolve.func(list(best), d, target), target.values())]
     assert max(miss) > 0.01
-
-
-@pytest.mark.parametrize(('miss', 'found'), [(0.99e-2, True), (1.01e-2, False)])
-def test_start_closes_every_balance_to_1_percent(monkeypatch, miss, found):
-    """The best draw is a start up to a miss of 1 % in ln(M / M_target), and none above it."""
-    target, d = _low_offset_state()
-    monkeypatch.setattr(
-        calsolve.opt, 'root', lambda f, x, **k: SimpleNamespace(x=x, fun=np.array([0.0, miss]))
-    )
-    start = calsolve._log_pressure_start(target, d)
-    assert (start is not None) == found
-    assert start is None or np.all(start > 0.0)
-
-
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize(('dIW', 'top'), [(0.0, 1e5), (18.0, 4.7e-21)])
-def test_so2_of_every_draw_stays_below_the_guess_ceiling(monkeypatch, dIW, top):
-    """1e5 bar of SO2 at IW+18 and 1500 K hold 5e-21 bar of S2: the draws of S2 end there, and
-    span 17 decades as those of the other gases."""
-    d = _options((), **EARTH, T_magma=1500.0, Phi_global=1.0, fO2_shift_IW=dIW)
-    draws = []
-
-    def record(residual, ln_p, **kwargs):
-        draws.append(np.exp(ln_p[3]))
-        raise ZeroDivisionError('stub')
-
-    monkeypatch.setattr(calsolve.opt, 'root', record)
-    calsolve._log_pressure_start(dict.fromkeys('HCNS', 1e20), d)
-    assert draws[::3] == draws[1::3] == draws[2::3], 'each draw is tried from 3 starts'
-    draws = draws[::3]
-    none = dict.fromkeys(PRIMARIES, 0.0)
-    so2 = [calsolve.get_partial_pressures({**none, 'S2': p}, d)['SO2'] for p in draws]
-    assert len(so2) == 20 and max(so2 + draws) <= 1e5
-    assert max(so2 + draws) > 1e4, 'the draws reach up to the ceiling'
-    assert 0.99e-17 * top < min(draws) < 1e-15 * top and max(draws) > 1e-2 * top
