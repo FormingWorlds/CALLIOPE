@@ -94,7 +94,7 @@ def test_search_at_the_root_returns_the_hint(monkeypatch):
 def test_no_sign_change_in_the_box_raises(monkeypatch):
     """An O budget above the O at every offset raises after the search reaches both box edges."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)  # ln ratio < 0 for f < 50
-    with pytest.raises(calsolve._NoOffsetHoldsO, match=r'above the O .* nearest is at IW\+12'):
+    with pytest.raises(calsolve._NoOffsetHoldsO, match=r'hold less O .* nearest at IW\+12'):
         calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
 
@@ -244,7 +244,9 @@ def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
     """Without O the search walks down to IW-12: it raises there if the gas and melt hold O,
     and returns that solve if they hold less than TRUNC_MASS (10 kg) of it."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f)
-    with pytest.raises(calsolve._NoOffsetHoldsO, match='of 0 kg is below the O .* IW-12 to'):
+    with pytest.raises(
+        calsolve._NoOffsetHoldsO, match='of 0 kg .* hold more O .* nearest at IW-12'
+    ):
         calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
     assert calls[:8] == [2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
     _mock_buffered(monkeypatch, lambda f: np.log(9.0 / O_TARGET) + f + 12.0)  # 9 kg at IW-12
@@ -271,9 +273,74 @@ def test_o_mass_with_a_minimum_in_the_range_is_searched_between_the_steps(monkey
     assert len(calls) <= calsolve.WARM_START_MAX_SOLVES
     _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.3) ** 2 + 1.0e-3)
     with pytest.raises(
-        calsolve._NoOffsetHoldsO, match=r'below the O .* nearest is at IW\+1\.3'
+        calsolve._NoOffsetHoldsO, match=r'hold more O .* nearest at IW\+1\.(30|29)'
     ):
         calsolve._warm_start_authoritative_O(TARGET, HOT, hint, {}, None)
+
+
+@pytest.mark.physics_invariant
+def test_minimum_is_found_next_to_a_smaller_value_at_the_end_of_the_range(monkeypatch):
+    """g is 5e-4 at IW-12 and dips below 0 from IW+1.2 to IW+1.4 alone, where the nearest samples
+    are far from 0: the search takes the turn of g, not its smallest sample, and solves no
+    offset twice."""
+
+    def g(f):
+        return min(5.0e-4 + 0.05 * (f + 12.0), 0.1 * (f - 1.3) ** 2 - 1.0e-3)
+
+    calls = _mock_buffered(monkeypatch, g)
+    x = _search_or_fail(TARGET, HOT, 4.0, {}, None)
+    assert min(abs(x[4] - 1.2), abs(x[4] - 1.4)) < 1e-5
+    assert len(calls) == len(set(calls)) <= calsolve.WARM_START_MAX_SOLVES
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('hint', 'root'), [(0.0992, 0.1), (2.0008, 2.0)])
+def test_hint_beside_1_of_2_roots_gives_that_root(monkeypatch, hint, root):
+    """g < 0 from IW+0.1 to IW+2.0 alone, inside 1 step, with its minimum at IW+1.3: the search
+    narrows on the side whose solve is closest to the budget, not on the side nearest to the
+    minimum."""
+
+    def g(f):
+        return 0.02 * (((f - 1.3) / (1.2 if f < 1.3 else 0.7)) ** 2 - 1.0)
+
+    calls = _mock_buffered(monkeypatch, g)
+    x = _search_or_fail(TARGET, HOT, hint, {}, None)
+    assert x[4] == pytest.approx(root, abs=1e-5)
+    assert len(calls) == len(set(calls)) < 35
+
+
+def test_minimum_between_2_equal_samples_is_found(monkeypatch):
+    """g has its minimum halfway between the samples at IW+0 and IW+2, which are equal."""
+    _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.0) ** 2 - 1.0e-3)
+    x = _search_or_fail(TARGET, HOT, 2.0, {}, None)
+    assert min(abs(x[4] - 0.9), abs(x[4] - 1.1)) < 1e-5
+
+
+def test_root_next_to_a_solved_offset_is_solved_by_itself(monkeypatch):
+    """At rtol 1e-10 a root 3e-10 dex above the hint is another offset than the hint."""
+    calls = _mock_buffered(monkeypatch, lambda f: 2.0 * (f - 4.0 - 3.0e-10))
+    x = _search_or_fail(TARGET, HOT, 4.0, {'rtol': 1e-10}, None)
+    assert abs(2.0 * (x[4] - 4.0 - 3.0e-10)) < 1e-10
+    assert len(calls) == len(set(calls))
+
+
+def test_failed_offset_is_no_proof_that_no_state_exists(monkeypatch):
+    """The only offset that holds the budget, IW-12, fails: the error says that none was found."""
+    _mock_buffered(
+        monkeypatch, lambda f: 0.1 * (f + 12.0), bad=lambda f: 'raise' if f < -11 else 0
+    )
+    with pytest.raises(RuntimeError, match='no state found .* last failed solve') as caught:
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
+    assert caught.type is RuntimeError
+
+
+def test_with_a_metal_the_search_does_not_say_that_no_offset_fits(monkeypatch):
+    """With metal O(f) can turn between 2 samples: the error leaves the random draws open."""
+    _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)
+    metal = {**HOT, '_metal_D': dict.fromkeys('HCNS', 1.0)}
+    with pytest.raises(RuntimeError, match='no state found that holds the O budget') as caught:
+        calsolve._warm_start_authoritative_O(TARGET, metal, 2.0, {}, None)
+    assert caught.type is RuntimeError
 
 
 def test_root_on_the_other_side_of_the_start_is_found(monkeypatch):

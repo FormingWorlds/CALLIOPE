@@ -645,7 +645,7 @@ def test_zero_O_budget_raises_without_warnings():
     target['O'] = 0.0
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        with pytest.raises(RuntimeError, match='^the O budget of 0 kg is below the O that'):
+        with pytest.raises(RuntimeError, match='O budget of 0 kg .* nearest at IW-12'):
             equilibrium_atmosphere_authoritative_O(
                 target,
                 _ddict(T=3000.0, Phi=1.0),

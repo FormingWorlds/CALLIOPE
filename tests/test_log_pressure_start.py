@@ -23,6 +23,7 @@ Newton solve in ln(p). Commands: docs/How-to/build_tests.md.
 from __future__ import annotations
 
 import json
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -162,7 +163,8 @@ def test_cold_start_leaves_the_random_draws_of_the_caller():
 
 
 @pytest.mark.parametrize(
-    'budget', [-1.0, -(10**20), np.nan, np.inf, 1e20 + 1j, None, True, 'x']
+    'budget',
+    [-1.0, -(10**20), Fraction(-1, 10**330), np.nan, np.inf, 1e20 + 1j, None, True, 'x'],
 )
 @pytest.mark.parametrize(
     'solver', [equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O]
@@ -176,8 +178,8 @@ def test_unusable_budget_is_refused(solver, budget):
     assert caught.type is ValueError and "target_d['C']" in str(caught.value)
 
 
-def test_integer_budgets_give_the_result_of_float_budgets():
-    """A Python integer beyond 64 bit is a valid budget [kg] in both solves."""
+def test_integer_inputs_give_the_result_of_float_inputs():
+    """A Python integer beyond 64 bit is a valid budget [kg] or guess [bar] in both solves."""
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=0.5, fO2_shift_IW=1.0)
     whole = {'H': 10**20, 'C': 5 * 10**19, 'N': 0, 'S': 10**18}
     real = {e: float(m) for e, m in whole.items()}
@@ -186,6 +188,23 @@ def test_integer_budgets_give_the_result_of_float_budgets():
     whole['O'] = int(fixed['O_kg_total'])
     free = _solve(equilibrium_atmosphere_authoritative_O, whole, d, **KW)
     assert free['fO2_shift_derived'] == pytest.approx(1.0, abs=1e-3)
+    kw = {**KW, 'nguess': 2}
+    for solver in (equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O):
+        p = [
+            _solve(solver, whole, d, p_guess=dict.fromkeys(PRIMARIES, big), **kw)['P_surf']
+            for big in (10**20, 1e20)
+        ]
+        assert p[0] == p[1] == pytest.approx(fixed['P_surf'], rel=1e-3)
+
+
+@pytest.mark.parametrize('bad', [None, True, '4', 1.0j, np.inf])
+def test_unusable_hint_is_named_with_and_without_a_guess(bad):
+    """A bad `fO2_hint` is named as such, also where it stands for the offset of a guess."""
+    d = _options((), **EARTH, T_magma=2000.0, Phi_global=0.5)
+    target = {'H': 1e20, 'C': 1e20, 'N': 1e19, 'S': 1e18, 'O': 1e21}
+    for guess in (None, dict.fromkeys(PRIMARIES, 1e4)):
+        with pytest.raises(ValueError, match='^fO2_hint must be a finite real number'):
+            equilibrium_atmosphere_authoritative_O(target, d, fO2_hint=bad, p_guess=guess, **KW)
 
 
 @pytest.mark.parametrize('bad', [1.0 + 3.0j, np.nan, np.inf, None])
@@ -202,9 +221,9 @@ def test_unusable_guess_is_refused(solver, name, bad):
     assert caught.type is ValueError and f"p_guess['{name}']" in str(caught.value)
 
 
-@pytest.mark.parametrize('bad', [np.nan, -np.inf])
-def test_offset_that_is_not_finite_is_refused(bad):
-    """The fixed-fO2 solve gives no gas without O2 for an offset of NaN or -inf."""
+@pytest.mark.parametrize('bad', [np.nan, -np.inf, True, 1.0 + 1.0j, None, '4'])
+def test_unusable_offset_is_refused(bad):
+    """An offset that is no finite real number raises ValueError and names the key."""
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=0.5, fO2_shift_IW=bad)
     with pytest.raises(Exception) as caught:
         equilibrium_atmosphere({'H': 1e20, 'C': 1e20, 'N': 1e19, 'S': 1e18}, d, **KW)
@@ -223,6 +242,17 @@ def test_no_budget_at_all_returns_the_empty_state_without_a_draw(monkeypatch, ng
     assert out['P_surf'] == pytest.approx(
         10.0 ** OxygenFugacity('sastre27')(2000.0, 1.0), rel=1e-12, abs=0
     )
+
+
+@pytest.mark.parametrize('guess', [None, dict.fromkeys(PRIMARIES, 1.0)])
+def test_no_budget_at_all_with_an_o_budget_ends_at_the_lowest_offset(guess):
+    """All budgets 0: IW-12 holds less than 10 kg of O at 2000 K, in 1 attempt for any guess."""
+    d = _options((), **EARTH, T_magma=2000.0, Phi_global=0.5)
+    none = dict.fromkeys('HCNSO', 0.0)
+    out = _solve(equilibrium_atmosphere_authoritative_O, none, d, p_guess=guess, **KW)
+    assert out['fO2_shift_derived'] == pytest.approx(-12.0, abs=1e-9)
+    assert [out[s + '_bar'] for s in PRIMARIES] == [0.0] * 4
+    assert 0.0 < out['O_kg_total'] < 10.0
 
 
 @pytest.mark.filterwarnings('error')
@@ -420,8 +450,11 @@ def test_gas_at_the_pressure_limit_of_o2_is_found(excess):
     target['O'] *= 1.0 + excess
     out = _solve(equilibrium_atmosphere_authoritative_O, target, d, **KW)
     assert out['O2_bar'] == pytest.approx(1e7, rel=2e-6)
-    with pytest.raises(RuntimeError, match=r'above the O .* nearest is at IW\+39.7'):
+    with pytest.raises(RuntimeError, match='hold less O') as caught:
         equilibrium_atmosphere_authoritative_O({**target, 'O': 1.01 * target['O']}, d, **KW)
+    nearest = float(str(caught.value).split('nearest at IW')[1])
+    assert nearest == pytest.approx(d['fO2_shift_IW'], abs=1e-6)
+    _solve(equilibrium_atmosphere, target, {**d, 'fO2_shift_IW': nearest}, **KW)
 
 
 @pytest.mark.physics_invariant
@@ -483,7 +516,7 @@ def _carbon(p_co2, d):
 def test_lowest_of_3_carbon_roots_is_returned(validation_plot):
     """Every guess and every range of the draws gives the lowest crossing of C(p) with the budget.
 
-    Reference (separate root search): bisection of the C mass of a gas of CO2 and CO, which
+    Reference (separate root search): Brent's method on the C mass of a gas of CO2 and CO, which
     depends on 1 pressure, between the points of a fine grid. The melt loses CO2 above 7230 bar
     of CO2 at 2000 K, and CO above 6993 bar of gas.
     """
@@ -635,6 +668,111 @@ def test_state_far_above_the_draws_is_found():
     np.testing.assert_allclose(start, p, rtol=1e-6, atol=0.0)
 
 
+@pytest.mark.physics_invariant
+def test_state_of_a_guess_is_not_replaced_by_one_of_higher_pressure(monkeypatch):
+    """A guess at the middle one of 3 states keeps it if the start in ln(p) gives the highest one,
+    and leaves it for the lowest one: the total pressures decide."""
+    opts, budget = CARBON_PLANETS['CO$_2$ law']
+    d = _options((), **opts, fO2_model='hirschmann')
+    low, middle, high = (
+        np.exp(brentq(lambda y: _carbon(np.exp(y), d)[1] - budget, *np.log(ends)))
+        for ends in ((1e3, 7e3), (9e3, 2.4e4), (2.4e4, 1e5))
+    )
+    assert low < middle < high
+    target = {**dict.fromkeys('HNS', 0.0), 'C': budget}
+    guess = {**dict.fromkeys(PRIMARIES, 0.0), 'CO2': middle}
+    for start, kept in ((high, middle), (low, low)):
+        found = np.array([0.0, start, 0.0, 0.0])
+        monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *args, x=found: x)
+        out = _solve(
+            equilibrium_atmosphere,
+            target,
+            d,
+            p_guess=guess,
+            **{**KW, 'fO2_model': 'hirschmann'},
+        )
+        assert out['CO2_bar'] == pytest.approx(kept, rel=1e-4)
+
+
+# C budget [kg], H budget [kg], metal planet, and the primaries and the total pressure [bar] of
+# its low state, above a carbon maximum; the high state is where the solve without C in the melt ends
+LOW_METAL_STATES = {
+    'C': (
+        {'C': 2.67e24, 'H': 0.0},
+        {'M_mantle': 4e25, 'radius': 1.191735767e7, 'gravity': 28.26351, 'T_magma': 1200.0}
+        | {'metal_mass': 1.94e25, 'T_eq': 3500.0, 'P_eq': 7.0, 'dIW_eq': -6.0}
+        | {'fO2_shift_IW': -2.4},
+        {'H2O': 0.0, 'CO2': 1442.11},
+        (58662.0, 839693.0),
+    ),
+    'H and C': (
+        {'C': 1.3901250046267634e23, 'H': 1.5255240257641959e22},
+        {**EARTH, 'T_magma': 1300.0, 'metal_mass': 1.9e24, 'T_eq': 1800.0, 'P_eq': 1.0}
+        | {'dIW_eq': -3.2, 'fO2_shift_IW': -6.0},
+        {'H2O': 0.01, 'CO2': 0.208224},
+        (12013.9, 43507.0),
+    ),
+}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('cold', [False, True])
+@pytest.mark.parametrize('case', LOW_METAL_STATES)
+def test_metal_planet_gives_the_state_of_lower_pressure(monkeypatch, caplog, case, cold):
+    """2 states hold the budgets here; from a guess at the low one and from none the solve gives
+    the low one, and 1 warning says that several states can exist.
+
+    The start from the held laws fails in every draw and the one without C in the melt ends at
+    the high state, so only the raw draws show the low one.
+    """
+    budgets, opts, near, (p_low, p_high) = LOW_METAL_STATES[case]
+    d = _options((), **opts, Phi_global=1.0, fO2_model='hirschmann')
+    target = {**budgets, 'N': 0.0, 'S': 0.0}
+    kw = {**KW, 'fO2_model': 'hirschmann', 'rtol': 1e-5}
+    monkeypatch.setattr(calsolve, '_METAL_WARNED', set())
+    guess = None if cold else {'N2': 0.0, 'S2': 0.0, **near}
+    out = _solve(equilibrium_atmosphere, target, d, p_guess=guess, **kw)
+    assert out['P_surf'] == pytest.approx(p_low, rel=1e-3)
+    assert out['P_surf'] < 0.5 * p_high
+    for s, p in near.items():
+        assert out[s + '_bar'] == pytest.approx(p, rel=1e-3), s
+    for e in 'HC':
+        assert abs(out[e + '_res']) <= 1e-4 * target[e], e
+    assert sum('several states can hold the same budgets' in m for m in caplog.messages) == 1
+
+
+@pytest.mark.parametrize('solver', ['buffered', 'o_budget'])
+def test_metal_below_the_carbon_maxima_gives_no_warning_of_several_states(
+    monkeypatch, caplog, solver
+):
+    """1e22 kg of C and Earth's metal: a state of 0.4 kbar lies below every carbon maximum."""
+    d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
+    d.update(P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0, fO2_shift_IW=4.0)
+    monkeypatch.setattr(calsolve, '_METAL_WARNED', set())
+    target = {'H': 1e20, 'C': 1e22, 'N': 1e19, 'S': 1e18}
+    out = _solve(equilibrium_atmosphere, target, d, **KW)
+    if solver == 'o_budget':
+        target['O'] = out['O_kg_total']
+        out = _solve(equilibrium_atmosphere_authoritative_O, target, d, **KW)
+    assert 10.0 < out['P_surf'] < 1e3
+    assert not any('several states' in m for m in caplog.messages)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('rtol', 'p_surf'), [(1e-5, 8816.4), (1e-10, 49058.0)])
+def test_low_state_counts_only_within_the_tolerance_of_the_call(rtol, p_surf):
+    """1e-9 more C than the melt keeps at a low pressure: at rtol 1e-5 the state at the maximum
+    of C(p) closes the budget, at rtol 1e-10 only the high state does, in 1 attempt."""
+    d = _options((), **HEAVY, fO2_shift_IW=6.0, fO2_model='hirschmann')
+    top = max(_carbon(p, d)[1] for p in np.linspace(8.6e3, 8.9e3, 3001))
+    target = {**dict.fromkeys('HNS', 0.0), 'C': top * (1.0 + 1.0e-9)}
+    kw = {**KW, 'fO2_model': 'hirschmann', 'rtol': rtol}
+    out = _solve(equilibrium_atmosphere, target, d, **kw)
+    assert abs(out['C_res']) <= rtol * target['C']
+    assert out['P_surf'] == pytest.approx(p_surf, rel=1e-3)
+    assert out['fallback'] is False
+
+
 @pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
 def test_cold_start_above_a_maximum_searches_once(monkeypatch, mode):
     """The state of 55,000 bar of CO2 comes from a cold start, so no second start follows."""
@@ -741,11 +879,11 @@ def test_held_law_is_its_maximum_over_all_lower_pressures_of_the_gas():
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('hint', [-6.0, 4.0, 8.0])
 @pytest.mark.parametrize(('share', 'solves'), [(1.0005, True), (0.99, False)])
-def test_metal_gives_the_o_mass_a_minimum(hint, share, solves):
+def test_metal_gives_the_o_mass_a_minimum(caplog, hint, share, solves):
     """Metal takes C from gas and melt, so their O mass has a minimum near IW+6 here.
 
     An O budget 0.05 % above the minimum has a root on each side of it, within 2 dex steps;
-    1 % below it no offset holds the budget.
+    1 % below it the search reports that it found no state, and the draws find none either.
     """
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
     d.update(P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0)
@@ -762,8 +900,68 @@ def test_metal_gives_the_o_mass_a_minimum(hint, share, solves):
         assert abs(out['O_res']) <= 1e-4 * target['O']
         assert 4.0 < out['fO2_shift_derived'] < 8.0
     else:
-        with pytest.raises(RuntimeError, match='is below the O that gas and melt hold'):
+        with pytest.raises(RuntimeError, match='Could not find solution') as caught:
             solver(target, d, fO2_hint=hint, **KW)
+        assert caught.type is RuntimeError, 'with metal the search never says impossible'
+        assert any('no state found that holds the O budget' in m for m in caplog.messages)
+
+
+# metal planets whose O mass has 2 or more offsets for 1 O budget: options, budgets [kg], hints
+O_WITH_METAL = {
+    'Earth': (
+        {**EARTH, 'T_magma': 2000.0, 'metal_mass': 1.94e24},
+        {'H': 2.05e22, 'C': 9.5e22, 'O': 4.21e22},
+        (1.5, 4.0),
+    ),
+    'tenth of Earth': (
+        {'M_mantle': 4e23, 'radius': 3437003.5, 'gravity': 3.398021, 'T_magma': 3000.0}
+        | {'metal_mass': 1.94e23},
+        {'H': 0.0, 'C': 3.2e20, 'O': 2.84e20},
+        (3.5, 4.0),
+    ),
+}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('case', O_WITH_METAL)
+def test_o_budget_with_metal_has_a_state_from_each_hint(case):
+    """With metal O(f) turns between the samples of the search. The state is found all the same:
+    a buffered solve at the derived offset holds the same O mass at the same pressure."""
+    opts, budgets, hints = O_WITH_METAL[case]
+    d = _options((), **opts, Phi_global=1.0, P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0)
+    d.update(fO2_model='hirschmann')
+    target = {**budgets, 'N': 0.0, 'S': 0.0}
+    kw = {**KW, 'fO2_model': 'hirschmann', 'rtol': 1e-5, 'nguess': 50}
+    for hint in hints:
+        out = _solve(
+            equilibrium_atmosphere_authoritative_O,
+            target,
+            d,
+            fO2_hint=hint,
+            random_seed=0,
+            **kw,
+        )
+        assert abs(out['O_res']) <= 1e-5 * target['O'], hint
+        at = {**d, 'fO2_shift_IW': out['fO2_shift_derived']}
+        guess = {s: out[s + '_bar'] for s in PRIMARIES}
+        same = _solve(
+            equilibrium_atmosphere, {e: target[e] for e in 'HCNS'}, at, p_guess=guess, **kw
+        )
+        assert same['O_kg_total'] == pytest.approx(target['O'], rel=1e-4), hint
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('hint', [3.0, 6.036])
+def test_2_offsets_0_002_dex_apart_are_seen_at_a_strict_tolerance(hint):
+    """An O budget 2e-9 above the minimum of O(f) has roots at IW+6.0351 and IW+6.0370."""
+    d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
+    d['_metal_D'] = {'H': 97.0, 'C': 111.0, 'N': 12.0, 'S': 67.0}
+    target = {'H': 1e20, 'C': 1e22, 'N': 1e19, 'S': 1e18, 'O': 1.8728048085856152e21}
+    kw = {**KW, 'fO2_model': 'hirschmann', 'rtol': 1e-10, 'random_seed': 0}
+    out = _solve(equilibrium_atmosphere_authoritative_O, target, d, fO2_hint=hint, **kw)
+    assert abs(out['O_res']) <= 1e-10 * target['O']
+    roots = (6.035080691, 6.036982006)
+    assert min(abs(out['fO2_shift_derived'] - f) for f in roots) < 1e-5
 
 
 @pytest.mark.physics_invariant

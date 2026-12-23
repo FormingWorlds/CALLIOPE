@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 import re
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
@@ -1023,6 +1024,25 @@ def test_polished_fallback_is_kept_only_when_valid_and_better(
     else:
         np.testing.assert_array_equal(out, state)
         np.testing.assert_array_equal(out_resid, resid)
+
+
+def test_complex_re_solve_does_not_replace_the_fallback(monkeypatch):
+    """A re-solve that ends at a complex pS2 with a small imaginary part is refused: numpy would
+    drop that part, and the real part closes S here."""
+    state = np.array([0.0, 6.0, 0.0, 0.5])
+
+    def _residual(x, *a):
+        return [-1.0e12, 0.0, 0.0, (np.real(x[3]) - 0.7) * 1.0e18]
+
+    found = SimpleNamespace(x=np.array([6.0, 0.7 + 1.0e-9j]))
+    monkeypatch.setattr(solve_mod, 'func', _residual)
+    monkeypatch.setattr(solve_mod.opt, 'root', lambda *a, **k: found)
+    resid = np.abs(np.asarray(_residual(state)))
+    out, out_resid = solve_mod._polish_fallback(
+        state, resid, {}, {}, _POLISH_TOL, _polish_check(_residual), 1e-8, 1500
+    )
+    np.testing.assert_array_equal(out, state)
+    np.testing.assert_array_equal(out_resid, resid)
 
 
 @pytest.mark.parametrize(
