@@ -4,7 +4,8 @@ Each planet starts at 2173 K with a given oxygen fugacity, keeps the O budget of
 heats to 4000 K and cools to 1500 K while its mantle freezes, 8 steps in all.
 
 - Every solve ends with the law and without it, and closes H, C, N, S and O to 1e-5.
-- The melt takes H2 out of the gas, so a hydrogen-rich planet has a lower surface pressure.
+- The dissolved H2 is the value of the law, and the H of the melt counts it.
+- The median surface pressure of the hydrogen-rich planets falls when the melt takes up H2.
 
 Commands: docs/How-to/build_tests.md.
 """
@@ -15,7 +16,8 @@ import numpy as np
 import pytest
 from scipy.stats import qmc
 
-from calliope.constants import const_G, volatile_species
+from calliope.constants import const_G, molar_mass, volatile_species
+from calliope.solubility import SolubilityH2
 from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(600)]
@@ -52,7 +54,7 @@ def _planets():
 
 
 def _cool(planet, budget, law):
-    """Surface pressure [bar], H2 pressure [bar], offset and largest closure error per step."""
+    """Surface pressure and H2 pressure [bar] of each step, after the checks of mass."""
     offset, guess, states = planet['fO2_shift_IW'], None, []
     for temp, melt in PATH:
         options = {**planet, 'T_magma': temp, 'Phi_global': melt, 'solubility_H2': law}
@@ -65,11 +67,17 @@ def _cool(planet, budget, law):
             )
             offset = out['fO2_shift_derived']
         guess = {s: out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
-        miss = max(
-            abs(out[e + '_kg_atm'] + out[e + '_kg_liquid'] - budget[e]) / budget[e]
-            for e in budget
-        )
-        states.append((out['P_surf'], out['H2_bar'], offset, miss))
+        for e, kg in budget.items():
+            assert out[e + '_kg_atm'] + out[e + '_kg_liquid'] == pytest.approx(kg, rel=1.05e-5)
+            assert out[e + '_kg_total'] == pytest.approx(kg, rel=1.05e-5), (temp, e)
+        ppmw = SolubilityH2(law)(out['H2_bar'], out['P_surf'], temp)
+        h2_kg = 1e-6 * ppmw * melt * planet['M_mantle']
+        assert out['H2_kg_liquid'] == pytest.approx(h2_kg, rel=1e-9)
+        moles = 2 * h2_kg / molar_mass['H2']
+        moles += 2 * out['H2O_kg_liquid'] / molar_mass['H2O']
+        moles += 4 * out['CH4_kg_liquid'] / molar_mass['CH4']
+        assert out['H_kg_liquid'] == pytest.approx(moles * molar_mass['H'], rel=1e-9)
+        states.append((out['P_surf'], out['H2_bar']))
     return states
 
 
@@ -84,11 +92,10 @@ def test_every_planet_cools_with_the_law_as_without_it(validation_plot):
                 states.append(_cool(planet, budget, law))
             except RuntimeError as err:
                 lost.append((i, law, str(err)))
-                states.append([(np.nan,) * 4] * len(PATH))
     assert not lost
     none, h2 = (np.array(states) for states in runs.values())
-    assert none.shape == h2.shape == (128, len(PATH), 4)
-    assert max(none[..., 3].max(), h2[..., 3].max()) < 1.05e-5
+    assert none.shape == h2.shape == (128, len(PATH), 2)
+    assert np.isfinite([none, h2]).all() and min(none.min(), h2.min()) > 0.0
 
     rich = none[:, :, 1] > 1e3  # more than 1 kbar of H2 without the law
     change = h2[:, :, 0] / none[:, :, 0] - 1.0
@@ -97,6 +104,8 @@ def test_every_planet_cools_with_the_law_as_without_it(validation_plot):
     # hot melt takes up more H2 than cool melt: 39 % less pressure at 4000 K, 13 % at 2173 K
     assert medians[1] == pytest.approx(-0.39, abs=0.03)
     assert medians[0] == pytest.approx(-0.13, abs=0.02)
+    # not on every planet: where O leaves the melt with the lost H2, the total can rise
+    assert 0 < (change[rich[:, 1], 1] > 0).sum() < 10
 
     def figure():
         import matplotlib.pyplot as plt

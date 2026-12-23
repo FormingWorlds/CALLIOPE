@@ -5,7 +5,8 @@
 - Reference pins: 15 basalt measurements, 4 simulated phase pairs, 2 critical temperatures.
 - Limits: Henry's law at low pressure, continuity at 2 GPa and at the critical temperature.
 - Bounds and monotonicity over the whole input space, and the error contract.
-- The root against a separate search with scipy, to 1e-6.
+- The root against a separate search with scipy, to 1e-6 in the fraction and in the mass, also
+  beside the critical point and beside the end of the continuation, where x reaches 1.
 
 Commands: docs/How-to/build_tests.md.
 """
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.optimize import brentq, fsolve, minimize_scalar
+from scipy.optimize import brentq, fsolve
 
 from calliope import h2_melt as h2
 from calliope.constants import R_gas
@@ -38,10 +39,13 @@ SIMULATED = (
 )
 
 
-def _gibbs(x, lam):
-    """Gibbs energy of mixing over R T per mole, Eq. 8 of Gilmore & Stixrude (2026)."""
-    excess = lam * (h2.A * (1.0 - x) + h2.B * x) * x * (1.0 - x)
-    return excess + x * math.log(x) + (1.0 - x) * math.log1p(-x)
+def _gibbs(x, lam, w=None):
+    """Gibbs energy of mixing over R T per mole, Eq. 8 of Gilmore & Stixrude (2026).
+
+    ``w`` is 1 - x, given where the difference would lose digits.
+    """
+    w = 1.0 - x if w is None else w
+    return lam * (h2.A * w + h2.B * x) * x * w + x * math.log(x) + w * math.log(w)
 
 
 def _common_tangent(lam):
@@ -59,17 +63,22 @@ def _common_tangent(lam):
         hull.append(i)
     k = np.argmax(np.diff(x[hull]))
 
-    def slope(v):
-        return math.log(v / (1.0 - v)) + lam * (
-            h2.A * (1.0 - v) * (1.0 - 3.0 * v) + h2.B * v * (2.0 - 3.0 * v)
-        )
+    def phase(logit):
+        """x, 1 - x, Gibbs energy and its slope."""
+        v, w = 1.0 / (1.0 + math.exp(-logit)), 1.0 / (1.0 + math.exp(logit))
+        slope = logit + lam * (h2.A * w * (w - 2.0 * v) + h2.B * v * (2.0 * w - v))
+        return v, w, _gibbs(v, lam, w), slope
 
     def tangent(state):
-        a, b = 1.0 / (1.0 + np.exp(-state))
-        return slope(a) - slope(b), _gibbs(b, lam) - _gibbs(a, lam) - slope(a) * (b - a)
+        (_, w_a, g_a, slope_a), (_, w_b, g_b, slope_b) = map(phase, state)
+        return slope_a - slope_b, g_b - g_a - slope_a * (w_a - w_b)
 
     ends = x[hull][k : k + 2]
-    return 1.0 / (1.0 + np.exp(-fsolve(tangent, np.log(ends / (1.0 - ends)), xtol=1e-10)))
+    state, info, *_ = fsolve(tangent, np.log(ends / (1.0 - ends)), xtol=1e-13, full_output=True)
+    assert np.abs(info['fvec']).max() < 1e-11, (lam, info['fvec'])
+    x_melt, x_fluid = (phase(logit)[0] for logit in state)
+    assert x_melt < h2.X_CRIT < x_fluid
+    return x_melt, x_fluid
 
 
 def _ln_activity(x, lam):
@@ -83,6 +92,16 @@ def _activity_slope(x, lam):
     return 1.0 / x + (1.0 - x) * curvature
 
 
+def _least_slope(lam):
+    """x of the smallest ``_activity_slope``, the root of its derivative or the end x = 1."""
+
+    def bend(x):
+        curvature = lam * (h2.A * (6.0 * x - 4.0) + h2.B * (2.0 - 6.0 * x))
+        return -1.0 / x**2 - curvature - (1.0 - x) * 6.0 * lam * (h2.B - h2.A)
+
+    return 1.0 if bend(1.0) <= 0.0 else brentq(bend, 0.3, 1.0, xtol=1e-15)
+
+
 def _reference_fraction(p_h2, p_total, temp):
     """The mole fraction from the equations of the docs page with scipy root searches."""
     lam = h2.interaction(p_total, temp)
@@ -92,14 +111,7 @@ def _reference_fraction(p_h2, p_total, temp):
         ln_max = _ln_activity(x_melt, lam)
         top = brentq(_activity_slope, x_melt, h2.X_CRIT, args=(lam,), xtol=1e-14)
     elif lam > 0:
-        least = minimize_scalar(
-            _activity_slope,
-            bounds=(0.3, 1.0),
-            args=(lam,),
-            method='bounded',
-            options={'xatol': 1e-10},
-        )
-        ln_max = _ln_activity(least.x, lam)
+        ln_max = _ln_activity(_least_slope(lam), lam)
     ratio = p_h2 / p_total
     if p_total < h2.P_JOIN:
         volume = h2.V_H2_MELT * (h2.P_JOIN - p_total) * 1e5 / (R_gas * temp)
@@ -165,21 +177,50 @@ def test_critical_point_is_an_inflection_of_the_activity():
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    'ratio', [1.0005, 1.02, 1.3, 2.5, 6.0, 9.5], ids='lam_{}_critical'.format
+    'ratio', [1.0001234, 1.00075, 1.02, 1.3, 2.5, 6.0, 9.5], ids='lam_{}_critical'.format
 )
 def test_largest_activity_is_that_of_the_common_tangent(ratio):
-    """Below the critical temperature the table holds the activity of 2 coexisting phases."""
+    """Below the critical temperature the largest activity is that of 2 coexisting phases."""
     lam = ratio * h2.LAM_CRIT
     x_melt, x_fluid = _common_tangent(lam)
-    table = h2.ln_activity_max(lam)
-    assert table == pytest.approx(_ln_activity(x_melt, lam), abs=1e-7)
-    assert table == pytest.approx(_ln_activity(x_fluid, lam), abs=1e-7)
-    assert x_melt < h2.X_CRIT < x_fluid
+    code = h2.ln_activity_max(lam)
+    assert code == pytest.approx(_ln_activity(x_melt, lam), abs=1e-9)
+    assert code == pytest.approx(_ln_activity(x_fluid, lam), abs=1e-9)
+
+
+@pytest.mark.physics_invariant
+def test_largest_activity_reaches_one_where_the_least_slope_is_at_pure_h2():
+    """The continuation ends at lam = 1 / (2 (2 B - A)): exactly 1 below it, less above it."""
+    end = 0.5 / (2.0 * h2.B - h2.A)
+    assert end / h2.LAM_CRIT == pytest.approx(0.1266, abs=1e-3)
+    assert [h2.ln_activity_max(k * end) for k in (1e-6, 0.5, 1.0 - 1e-9)] == [0.0] * 3
+    for k in (1.0 + 1e-3, 1.01, 2.0, 7.0):
+        reference = _ln_activity(_least_slope(k * end), k * end)
+        assert h2.ln_activity_max(k * end) == pytest.approx(reference, rel=1e-6)
+        assert reference < 0.0
+
+
+@pytest.mark.parametrize('failure', ['stops_at_its_start', 'equal_phases'])
+def test_a_coexistence_line_that_did_not_converge_is_refused(failure, monkeypatch):
+    """A root search that stops early, or finds 2 equal phases, raises and is not kept."""
+    equal = np.log([0.6, 0.4])  # the same fluid twice solves the 2 equations
+
+    def failed(equations, start, **options):
+        return start if failure == 'stops_at_its_start' else equal
+
+    lam = 2.0 * h2.LAM_CRIT
+    good = h2.ln_activity_max(lam)
+    h2._coexistence_line.cache_clear()
+    with monkeypatch.context() as patch:
+        patch.setattr(h2, 'fsolve', failed)
+        with pytest.raises(RuntimeError, match='coexistence'):
+            h2.ln_activity_max(lam)
+    assert h2.ln_activity_max(lam) == good < 0.0
 
 
 @pytest.mark.physics_invariant
 def test_largest_activity_joins_at_the_critical_point_and_ends_at_one():
-    """The table is continuous with 1 slope at LAM_CRIT, stays in (0, 1], and is 1 at its ends."""
+    """It is continuous with 1 slope at LAM_CRIT, stays in (0, 1], and is 1 at both ends."""
     step = 1e-4 * h2.LAM_CRIT
     low, mid, high = (h2.ln_activity_max(h2.LAM_CRIT + k * step) for k in (-1, 0, 1))
     assert mid == pytest.approx(_ln_activity(h2.X_CRIT, h2.LAM_CRIT), abs=1e-8)
@@ -199,11 +240,40 @@ def test_fraction_equals_a_separate_root_search():
         code = h2.h2_mole_fraction(p_h2, p_total, temp)
         reference = _reference_fraction(p_h2, p_total, temp)
         assert code == pytest.approx(reference, rel=1e-6, abs=0), (p_h2, p_total, temp)
-    # the critical region, where the root is steepest
-    code = h2.h2_mole_fraction(2.1e4, 2.1e4, h2.critical_temperature(2.1e4) - 5.0)
-    assert code == pytest.approx(
-        _reference_fraction(2.1e4, 2.1e4, h2.critical_temperature(2.1e4) - 5.0), rel=1e-6
-    )
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('p', [2.0e4, 2.1e4, 1.0e5], ids='{:.3g}_bar'.format)
+def test_mass_beside_the_critical_point_and_beside_the_end_of_the_continuation(p):
+    """The dissolved mass, x/(1 - x), equals the separate search where x is steepest.
+
+    The temperatures lie just below the critical one and on both sides of the one where the
+    largest activity reaches 1, about 0.127 LAM_CRIT.
+    """
+    end = 0.5 / (2.0 * h2.B - h2.A)
+    at_end = (1.0 + p / h2.PI) / (1.0 / h2.TAU + end * R_gas)
+    critical = h2.critical_temperature(p)
+    for temp in (critical - 5.0, critical - 0.41, at_end - 1.0, at_end - 0.01, at_end + 0.01):
+        for share in (0.9, 0.999, 0.9999):
+            x = _reference_fraction(share * p, p, temp)
+            assert h2.h2_mole_fraction(share * p, p, temp) == pytest.approx(x, rel=1e-8)
+            ppmw = 1e6 * h2.MASS_RATIO * x / (1.0 - x)
+            assert h2.h2_ppmw(share * p, p, temp) == pytest.approx(ppmw, rel=1e-6)
+        pure = _reference_fraction(p, p, temp)
+        assert h2.h2_mole_fraction(p, p, temp) == pytest.approx(pure, rel=1e-6)
+    # 99.9 % H2 at the end of the continuation: an activity 1e-4 too low loses 12 % of the mass
+    assert h2.h2_ppmw(0.999 * p, p, at_end + 0.01) == pytest.approx(4.0102e7, rel=1e-3)
+
+
+@pytest.mark.physics_invariant
+def test_miscible_starts_above_the_critical_temperature_and_at_2_gpa():
+    """At T_C the flag is still False, 1 rounding step above it True, and never below 2 GPa."""
+    for p in (2.0e4, 2.1e4, 3.0e4, 4.0e4, 5.0e4, 7.0e4, 1.0e5, 3.0e5):
+        t = h2.critical_temperature(p)
+        assert not h2.is_miscible(p, math.nextafter(t, 0.0)) and not h2.is_miscible(p, t)
+        assert h2.is_miscible(p, math.nextafter(t, math.inf))
+    assert not h2.is_miscible(math.nextafter(2.0e4, 0.0), 4000.0)
+    assert not h2.is_miscible(1948.0, 4000.0)
 
 
 @pytest.mark.physics_invariant

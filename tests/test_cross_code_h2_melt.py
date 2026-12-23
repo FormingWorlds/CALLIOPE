@@ -2,7 +2,8 @@
 
 - The fugacity fit against the H2 equation of state of Chabrier & Debras (2021) in atmodeller,
   with the dissociation of H2 taken out by the NASA Glenn data of H and H2.
-- 240 planets of H and O with 1 H2 law and 1 H2O law in both codes, 1673-4000 K.
+- 240 planets of H and O with 1 H2 law and 1 H2O law in both codes, 1673-4000 K, both on
+  the mass basis of the dry melt.
 
 Skipped without atmodeller; the nightly cross-code job runs it. Commands:
 docs/How-to/build_tests.md.
@@ -36,6 +37,9 @@ from atmodeller.solubility.core import Solubility, SolubilityPowerLaw  # noqa: E
 from molmass import Formula  # noqa: E402
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(300)]
+
+# Largest difference between the codes that the planets of H and O can have [dex]
+H2_DEX, OFFSET_DEX = 0.006, 0.012
 
 
 def _molecular_share(p, temp):
@@ -78,7 +82,7 @@ def test_fugacity_fit_matches_the_equation_of_state_without_dissociation(validat
         for k, row in enumerate((0, 2, 4, 7)):
             t = temps[row]
             ax.plot(fine, np.exp([h2._ln_phi(p, t) for p in fine]), label=f'code, {t:.0f} K')
-            points = np.exp(table.reshape(8, 9)[row])
+            points = np.exp(table.reshape(temps.size, pressures.size)[row])
             ax.plot(pressures, points, 'o', color=f'C{k}', label=None if k else 'table')
         ax.set(xscale='log', yscale='log', xlabel='pressure [bar]')
         ax.set_ylabel('fugacity / pressure of H$_2$')
@@ -94,13 +98,28 @@ class _H2Law(Solubility):
     """The law of ``calliope.h2_melt`` in JAX: bisection, then 1 Newton step for the slope."""
 
     def concentration(self, fugacity, *, temperature=None, pressure=None, fO2=None):
-        """H2 [ppmw of the melt with its dissolved H2], the mass basis of atmodeller."""
+        """H2 [ppmw of the dry melt], the mass basis of CALLIOPE."""
         x = jnp.exp(jnp.vectorize(self._ln_x)(fugacity, pressure, temperature))
-        mass = x / (1.0 - x) * h2.MASS_RATIO
-        return 1.0e6 * mass / (1.0 + mass)
+        x = jnp.minimum(x, h2.X_MAX)
+        return 1.0e6 * h2.MASS_RATIO * x / (1.0 - x)
 
     @staticmethod
-    def _ln_x(p_h2, p, temp):
+    def _ln_a_max(lam):
+        """ln of the largest activity: the coexistence line, or the least slope d ln(a)/dx."""
+        line = h2._coexistence_line()
+        i = jnp.clip(jnp.searchsorted(line.x, lam) - 1, 0, line.x.size - 2)
+        two_phases = jnp.polyval(jnp.asarray(line.c)[:, i], lam - jnp.asarray(line.x)[i])
+        # d ln(a)/dx falls up to its least value, at x = 1 for a small lam
+        low, high = 0.3, 1.0
+        for _ in range(50):
+            x = 0.5 * (low + high)
+            falls = 1.0 / x**2 > 2.0 * lam * (2.0 * h2.SLOPE_1 * x - h2.SLOPE_0 - h2.SLOPE_1)
+            low, high = jnp.where(falls, x, low), jnp.where(falls, high, x)
+        one_phase = jnp.log(x) + lam * (1.0 - x) ** 2 * (h2.A + 2.0 * (h2.B - h2.A) * x)
+        return jnp.where(lam > h2.LAM_CRIT, two_phases, jnp.where(lam > 0, one_phase, 0.0))
+
+    @classmethod
+    def _ln_x(cls, p_h2, p, temp):
         def ln_phi(at):
             return sum(c * (at / 1e4) ** m * (1e3 / temp) ** n for m, n, c in h2.LN_PHI)
 
@@ -109,9 +128,7 @@ class _H2Law(Solubility):
         volume = h2.V_H2_MELT * (h2.P_JOIN - p) * 1e5 / (R_gas * temp)
         below = jnp.log(p_h2 / h2.P_JOIN) + ln_phi(p) - ln_phi(h2.P_JOIN) + volume
         ln_r = jnp.minimum(jnp.where(p < h2.P_JOIN, below, jnp.log(p_h2 / p)), 0.0)
-        table = jnp.asarray(h2._activity_table())
-        ln_max = jnp.interp(lam, jnp.linspace(0.0, h2._LAM_TOP, table.size), table)
-        ln_a = ln_r - jnp.log1p(jnp.exp(ln_r) * jnp.expm1(-ln_max))
+        ln_a = ln_r - jnp.log1p(jnp.exp(ln_r) * jnp.expm1(-cls._ln_a_max(lam)))
 
         def miss(u):
             x = jnp.exp(u)
@@ -156,9 +173,9 @@ def _states():
 def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
     """240 planets, 0.7-10 Earth masses, 10-40,000 ppmw H, IW-6 to IW+6 at the solve.
 
-    The codes hold the same H and O. They count the dissolved gas per dry melt (CALLIOPE) and
-    per melt with its gas (atmodeller, H2O law), so they part when the melt holds much gas:
-    the limits are for less than 1 %, for 1 to 10 % and for more dissolved gas.
+    The codes hold the same H and O, and both count the dissolved gas per dry melt: atmodeller
+    leaves H2O and H2 out of the mass of the melt phase. Every planet is compared. What is left
+    is the difference of the thermodynamic data of H2O and H2.
     """
     cases, ours = list(_states()), []
     for _, hydrogen, planet in cases:
@@ -168,7 +185,7 @@ def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
     gas = tuple(atmodeller.ChemicalSpecies.create_gas(s) for s in ('H2O', 'H2', 'O2'))
     h2o_law = SolubilityPowerLaw(SolubilityH2O()(1.0), 0.5)
     melt = tuple(
-        ReservoirSpecies.create_dissolved(s, solubility=law)
+        ReservoirSpecies.create_dissolved(s, solubility=law, include_in_phase_mass=False)
         for s, law in (('H2O', h2o_law), ('H2', _H2Law()))
     )
     temps = np.array([planet['T_magma'] for *_, planet in cases])
@@ -207,15 +224,13 @@ def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
     share = (our_h2 + np.array([out['H2O_kg_liquid'] for out in ours])) / melt_mass
     d_h2 = np.log10(their_h2 / our_h2)
     d_offset = their_offset - np.array([p['fO2_shift_IW'] for *_, p in cases])
-    for low, high, h2_dex, offset_dex in (
-        (0.0, 0.01, 0.01, 0.03),
-        (0.01, 0.1, 0.07, 0.10),
-        (0.1, 2.0, 0.55, 0.21),
-    ):
-        part = (share >= low) & (share < high)
-        assert part.sum() > 10
-        assert np.abs(d_h2[part]).max() < h2_dex
-        assert np.abs(d_offset[part]).max() < offset_dex
+    assert share.shape == d_h2.shape == d_offset.shape == (240,)
+    assert 0.0 < share.min() < 1e-4 and 0.5 < share.max() < 1.0  # trace to more than half
+    for e in 'HO':  # each code closes on the budget of the comparison
+        held = np.array([out[e + '_kg_atm'] + out[e + '_kg_liquid'] for out in ours])
+        assert held == pytest.approx([out[e + '_kg_total'] for out in ours], rel=1e-9)
+    assert np.abs(d_h2).max() < H2_DEX
+    assert np.abs(d_offset).max() < OFFSET_DEX
 
     def figure():
         import matplotlib.pyplot as plt
@@ -224,14 +239,13 @@ def test_h_and_o_planets_agree_with_atmodeller(validation_plot):
         edges = np.geomspace(1e-5, 1.0, 11)
         groups = [(share >= a) & (share < b) for a, b in zip(edges[:-1], edges[1:])]
         middles = np.sqrt(edges[:-1] * edges[1:])
-        for values, limits, marker, label in (
-            (d_h2, (0.01, 0.07, 0.55), 'o', 'dissolved H$_2$'),
-            (d_offset, (0.03, 0.10, 0.21), 's', 'IW offset'),
+        for values, limit, marker, label in (
+            (d_h2, H2_DEX, 'o', 'dissolved H$_2$'),
+            (d_offset, OFFSET_DEX, 's', 'IW offset'),
         ):
             largest = [np.abs(values[g]).max() if g.any() else np.nan for g in groups]
             (dots,) = ax.plot(middles, largest, marker, label=label)
-            for ends, limit in zip(((1e-5, 0.01), (0.01, 0.1), (0.1, 1.0)), limits):
-                ax.plot(ends, [limit] * 2, ls='--', color=dots.get_color())
+            ax.axhline(limit, ls='--', color=dots.get_color())
         ax.set(xscale='log', yscale='log', xlabel='dissolved gas / melt mass')
         ax.set_ylabel('largest difference [dex]')
         ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.02), ncols=2)

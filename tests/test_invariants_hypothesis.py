@@ -325,6 +325,7 @@ H2_BAR = st.just(0.0) | st.floats(min_value=1e-300, max_value=1e7)
 H2_KELVIN = st.floats(min_value=1000.0, max_value=10000.0)
 
 
+@pytest.mark.physics_invariant
 @given(p_low=H2_BAR, p_high=H2_BAR, p_rest=H2_BAR, T=H2_KELVIN)
 @settings(deadline=None, max_examples=500)
 def test_h2_in_melt_is_bounded_and_rises_with_its_pressure(p_low, p_high, p_rest, T):
