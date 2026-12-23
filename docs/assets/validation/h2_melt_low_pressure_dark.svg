@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_h2_melt.py::test_low_pressure_is_henrys_law; command: pytest tests/test_h2_melt.py::test_low_pressure_is_henrys_law --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "log"], "categories": [null, null], "lines": [[37, 1400.0, 5000.0, 3200.0000000000014, 633.3333333333333, -1.8086003962356816, 0.5351470189564904, -0.181643694388267, 0.357381285242209], [37, 1400.0, 5000.0, 3200.0000000000014, 633.3333333333333, -1.8042073684873858, 0.6566728448485964, -0.17744065454061086, 0.37529441349859977], [3, 1673.15, 4000.0, 2891.0499999999997, 775.6166666666667, -1.2814983111327258, 0.3049211619008917, -0.35128389707952473, 0.5288064910112058], [1, 4000.0, 4000.0, 4000.0, 0.0, -0.3279021420642826, -0.3279021420642826, -0.3279021420642826, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_h2_melt.py::test_low_pressure_is_henrys_law; command: pytest tests/test_h2_melt.py::test_low_pressure_is_henrys_law --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "log"], "categories": [null, null], "lines": [[37, 1400.0, 5000.0, 3200.0000000000014, 633.3333333333333, -1.8086003962356816, 0.5351470189564904, -0.18164369438851133, 0.3573812852421059], [37, 1400.0, 5000.0, 3200.0000000000014, 633.3333333333333, -1.8042073684873858, 0.6566728448485964, -0.17744065478829651, 0.3752944133940346], [3, 1673.15, 4000.0, 2891.0499999999997, 775.6166666666667, -1.2814983111327258, 0.3049211619008917, -0.35128389707952473, 0.5288064910112058], [1, 4000.0, 4000.0, 4000.0, 0.0, -0.3279021420642826, -0.3279021420642826, -0.3279021420642826, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1175,8 +1175,8 @@ L 342.118452 76.934092
 L 354.460928 72.700087 
 L 366.803404 68.577056 
 L 379.14588 64.531681 
-L 391.488356 60.516704 
-L 403.830832 56.442036 
+L 391.488356 60.516705 
+L 403.830832 56.442037 
 L 416.173308 52.415163 
 L 428.515784 48.682469 
 L 440.85826 45.007572 

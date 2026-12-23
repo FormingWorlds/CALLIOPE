@@ -363,7 +363,8 @@ def test_simulated_phases_lie_on_the_coexistence_curve(validation_plot):
     """4 phase pairs and 2 critical temperatures of Gilmore & Stixrude (2026).
 
     Extended Data Table 1 and p. 61. The curve is flat near its top, so the first test is on
-    temperature: the melt under pure H2 reaches the simulated x within 150 K.
+    temperature: at the pressure of each pair the melt under pure H2 reaches the simulated x
+    within 150 K. The pair at 1.65 GPa tests the extension below 2 GPa, above T_C.
     """
     shifts = []
     for p, temp, x in SIMULATED:
@@ -386,34 +387,29 @@ def test_simulated_phases_lie_on_the_coexistence_curve(validation_plot):
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6.4, 5.2))
-        for k, (p, marker) in enumerate(((2.0e4, 'o'), (5.0e4, 's'), (1.0e5, '^'))):
-            top = h2.critical_temperature(p)
-            temps = np.append(np.linspace(1500.0, top - 5.0, 40), top)
-            melt = [h2.h2_mole_fraction(p, p, t) for t in temps[:-1]] + [h2.X_CRIT]
-            ax.plot(melt, temps, color=f'C{k}', label=f'code, {p / 1e4:g} GPa')
-            ax.plot(h2.X_CRIT, top, marker, mfc='none', color=f'C{k}', ms=9)
-            near = [q for q in SIMULATED if abs(q[0] / p - 1.0) < 0.2]
+        for k, (p, temp, x) in enumerate(SIMULATED):
+            # from 2 GPa up the curve ends at the critical point; below, the law goes on
+            top = h2.critical_temperature(p) if p >= h2.P_JOIN else 3750.0
+            temps = np.append(np.linspace(1500.0, top - 40.0, 24), top - np.arange(30, -1, -10))
+            melt = [h2.h2_mole_fraction(p, p, t) for t in temps]
+            ax.plot(melt, temps, color=f'C{k}', label=f'{p / 1e4:.2f} GPa')
             ax.errorbar(
-                [q[2] for q in near],
-                [q[1] for q in near],
-                xerr=0.05,
-                fmt=marker,
+                x,
+                temp,
+                xerr=0.05 if k in (0, 3) else None,
+                yerr=150.0,
+                fmt='o',
                 color=f'C{k}',
                 capsize=3,
-                label=None if k else 'simulated pairs',
+                label=None if k else 'simulated, test limits',
             )
         for k, (p, temp) in enumerate(published.items()):
-            ax.plot(
-                [0.78, 0.98],
-                [temp] * 2,
-                ls=':',
-                color=f'C{2 * k}',
-                label=None if k else 'published critical T',
-            )
-        ax.set(xlim=(0, 1), ylim=(1400, 3800), ylabel='temperature [K]')
-        ax.set_yticks([1500, 2000, 2500, 3000, 3500])
+            color, first = f'C{3 * k}', None if k else 'critical T, published'
+            ax.plot([0.78, 0.98], [temp] * 2, ls=':', color=color, label=first)
+        ax.set(xlim=(0, 1), ylim=(1400, 3850), ylabel='temperature [K]')
+        ax.set_yticks([1500, 2500, 3500])
         ax.set_xlabel('H$_2$ mole fraction of the melt')
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.02), ncols=2, fontsize='small')
+        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.02), ncols=3, fontsize='small')
         fig.tight_layout()
         return fig
 
