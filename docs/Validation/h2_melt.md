@@ -60,7 +60,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** Hot, deep melt and H$_2$ become 1 fluid. A wrong sign in the pressure term, or 2 exchanged constants, moves this boundary by hundreds of kelvin, and the melt then holds far too much or too little H$_2$.
 
-**What it tests.** Under pure H$_2$ the melt must reach the H$_2$ fraction of 4 simulated phase pairs at most 150 K from the simulated temperature. For the pairs at 2.05 and 9.58 GPa the fraction itself must agree to 0.05. The critical temperature must be 3500 K at 2 GPa and 2600 K at 10 GPa, to 50 K.
+**What it tests.** Under pure H$_2$ the melt must reach the H$_2$ fraction of 4 simulated phase pairs at most 150 K from the simulated temperature. For the pairs at 2.05 and 9.58 GPa the fraction itself must agree to 0.05. The pair at 1.65 GPa lies below 2 GPa, so it tests the extension of the law and not the coexistence of 2 fluids. The critical temperature must be 3500 K at 2 GPa and 2600 K at 10 GPa, to 50 K.
 
 **How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] simulated both fluids from first principles (Extended Data Table 1) and give the 2 critical temperatures in the text (p. 61).
 
@@ -125,7 +125,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** CALLIOPE adds the dissolved H$_2$ to its own mass balance. A slip there, for example H$_2$ counted per mole in place of per mass, can still give a closed balance with wrong pressures.
 
-**What it tests.** 240 planets that hold only H and O are solved by CALLIOPE and by atmodeller, with the same H$_2$ and H$_2$O laws. They cover 0.7 to 10 Earth masses, 10 to 40 000 ppmw of H, IW-6 to IW+6 and 1673 to 4000 K. In both codes the contents count per mass of dry melt. No planet is left out, and dissolved H$_2$ and the IW offset must agree on each.
+**What it tests.** 240 planets that hold only H and O are solved by CALLIOPE and by atmodeller, with the same H$_2$ and H$_2$O laws. They cover 0.7 to 10 Earth masses, 10 to 40 000 ppmw of H, IW-6 to IW+6 and 1673 to 4000 K. In both codes the contents count per mass of dry melt, and gas and melt together hold the given H and O. No planet is left out, and dissolved H$_2$ and the IW offset must agree on each.
 
 **How we know the right answer.** atmodeller has its own thermodynamic data, mass balance and solver. The test gives it the H$_2$ law in a second form that finds the root and its slope in another way.
 
