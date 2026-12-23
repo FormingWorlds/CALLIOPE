@@ -203,10 +203,19 @@ def test_flag_needs_melt_and_h2(missing, caplog):
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('law', LAWS)
-@pytest.mark.parametrize(('key', 'value'), [('Phi_global', 0.3), ('M_mantle', 4.0e24)])
-def test_single_precision_melt_gives_the_state_of_double_precision(law, key, value):
-    """A melt fraction or mantle mass in float32 passes the 1e-9 checks of the melt in both
-    solves, and the state is that of the same number in float64."""
+@pytest.mark.parametrize(
+    ('key', 'value'),
+    [
+        ('Phi_global', 0.3),
+        ('M_mantle', 4.0e24),
+        ('T_magma', 2900.7),
+        ('gravity', 9.7),
+        ('radius', 6.3e6),
+    ],
+)
+def test_single_precision_planet_gives_the_state_of_double_precision(law, key, value):
+    """A property of the planet in float32 passes the 1e-9 checks of the melt in both solves,
+    and the state is that of the same number in float64. The input stays as it is."""
     single = {**_planet(law), key: np.float32(value)}
     double = {**single, key: float(np.float32(value))}
     fixed = [_solve(RICH, planet) for planet in (single, double)]
@@ -215,11 +224,28 @@ def test_single_precision_melt_gives_the_state_of_double_precision(law, key, val
         equilibrium_atmosphere_authoritative_O(target, p, fO2_hint=0.0, print_result=False)
         for p in (single, double)
     ]
+    assert type(single[key]) is np.float32
     for ours, reference in (fixed, free):
         for name in ('P_surf', 'H2_bar', 'H2_kg_liquid', 'H_kg_liquid', 'O_kg_liquid'):
             assert ours[name] == pytest.approx(reference[name], rel=1e-12), name
         held = ours['H_kg_atm'] + ours['H_kg_liquid']
         assert held == pytest.approx(RICH['H'], rel=1e-5)
+
+
+@pytest.mark.parametrize('law', LAWS)
+@pytest.mark.parametrize(
+    ('key', 'value'),
+    [('Phi_global', np.complex64(0.3 + 0.2j)), ('M_mantle', 4e24 + 1e24j), ('T_magma', '3000')],
+)
+def test_a_planet_property_that_is_no_real_number_is_refused(law, key, value):
+    """Both solves name the key; the imaginary part of a number is never dropped."""
+    planet = {**_planet(law), key: value}
+    with pytest.raises(ValueError, match=f'{key} must be a finite real number'):
+        _solve(RICH, planet)
+    with pytest.raises(ValueError, match=f'{key} must be a finite real number'):
+        equilibrium_atmosphere_authoritative_O(
+            {**RICH, 'O': 1.0e22}, planet, fO2_hint=0.0, print_result=False
+        )
 
 
 @pytest.mark.parametrize('law', H2_LAWS)
@@ -372,6 +398,8 @@ def test_flag_and_warnings_of_a_miscible_state(caplog):
         ('basalt_gilmore26', 2.5e4, 3250.0, False),
         ('basalt_gilmore26', 2.5e4, 3500.0, False),
         ('basalt_gilmore26', 2.5e4, 3500.1, True),
+        ('basalt_gilmore26', 9.9e4, 3000.0, False),
+        ('basalt_gilmore26', 1.01e5, 3000.0, True),
         ('basalt_chaudhari25', 5.0e3, 1673.0, False),
         ('basalt_chaudhari25', 2.0e4, 1673.15, False),
         ('basalt_chaudhari25', 2.5e4, 1673.15, True),
@@ -400,6 +428,8 @@ def test_range_warning_names_the_state_outside_the_sources(law, pressure, temp, 
         '0.5-2 GPa at 1673 K' if law == 'basalt_chaudhari25' else '2-10 GPa at 2500-3500 K'
     )
     assert all(f'at {temp:.1f} K' in line and law in line for line in lines)
+    written = [float(line.split(' bar')[0].split()[-1]) for line in lines]
+    assert written == pytest.approx([pressure] * int(warned), rel=5e-3)
     assert all(line.endswith(sources) for line in lines)
 
 

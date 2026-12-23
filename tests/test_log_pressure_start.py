@@ -336,6 +336,17 @@ def test_warnings_of_the_search_follow_hide_warnings(solver):
     assert bits[0] == bits[1] and len(bits[0]) > 0
 
 
+def test_search_without_so2_gives_no_warning():
+    """Without SO2 the draws of S2 have no bound from it: no log of 0, the same bits."""
+    target, d = _low_offset_state()
+    d = {**d, 'SO2_included': 0}
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', RuntimeWarning)
+        shown = calsolve._log_pressure_start(target, d, hide_warnings=False)
+    assert shown is not None and np.all(shown >= 0.0) and shown[3] > 0.0
+    assert shown.tolist() == calsolve._log_pressure_start(target, d).tolist()
+
+
 @pytest.mark.parametrize('bad', [0.0, -1.0, np.nan, np.inf])
 def test_bad_guess_ceiling_is_refused(bad):
     """The bound of the draws is checked before the first draw."""
