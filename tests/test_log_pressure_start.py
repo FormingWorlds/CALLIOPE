@@ -666,6 +666,26 @@ def test_held_carbon_laws_rise_with_the_pressure():
 
 
 @pytest.mark.physics_invariant
+def test_held_law_is_its_maximum_over_all_lower_pressures_of_the_gas():
+    """Above its maximum a held law gives the largest melt content that the same gas has at any
+    lower total pressure, found on a grid of pressures."""
+    d = _options((), **HEAVY, fO2_shift_IW=2.0, fO2_model='hirschmann')
+    pin = {'H2O': 300.0, 'CO2': 20000.0, 'N2': 5.0, 'S2': 1e-3}
+    p = calsolve.get_partial_pressures(pin, d)
+    total = sum(p.values())
+    held = calsolve._dissolved_mass(pin, 2.0, d, hold_carbon=True)
+    scale = np.linspace(1e-3, 1.0, 5000)
+    ppmw = {
+        'CO2': [calsolve.SolubilityCO2()(p['CO2'] * f, d['T_magma']) for f in scale],
+        'CO': [calsolve.SolubilityCO()(p['CO'] * f, total * f) for f in scale],
+        'CH4': [calsolve.SolubilityCH4()(p['CH4'] * f, total * f) for f in scale],
+    }
+    for s, grid in ppmw.items():
+        assert max(grid) > 1.2 * grid[-1], f'{s} is above its maximum'
+        assert held[s] == pytest.approx(1e-6 * d['M_mantle'] * max(grid), rel=1e-5), s
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('hint', [-6.0, 4.0, 8.0])
 @pytest.mark.parametrize(('share', 'solves'), [(1.0005, True), (0.99, False)])
 def test_metal_gives_the_o_mass_a_minimum(hint, share, solves):
