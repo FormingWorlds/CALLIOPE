@@ -111,7 +111,7 @@ Add the pressure of each included noble gas, for example `'Ar': result['Ar_bar']
 
 If you omit the `'fO2_shift_IW'` key in `p_guess`, the solver falls back to `fO2_hint` for the fifth unknown. Supply the key from the `fO2_shift_derived` of the previous call when the inputs change slowly between calls (small time step, small budget perturbation): convergence then needs ${\sim}1$ to ${\sim}3$ `fsolve` iterations.
 
-If the first attempt fails, the second attempt starts from the [cold-start search](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve) if `nguess` is at least 2, with or without the `'fO2_shift_IW'` key. If the guess leads to a state above the [maximum of a carbon law](../Explanations/mass_balance.md#more-than-one-root), the solver runs the search as well and returns its state, because a second state of lower pressure can exist.
+If the first attempt fails, the second attempt starts from the [cold-start search](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve) if `nguess` is at least 2, with or without the `'fO2_shift_IW'` key. If the guess leads to a state above the [maximum of a carbon law](../Explanations/mass_balance.md#more-than-one-root), the solver runs the search as well, and returns the state of the search if its surface pressure is lower.
 
 ## Recipe 4 - reproducibility for regression tests
 

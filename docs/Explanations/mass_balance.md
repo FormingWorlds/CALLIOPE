@@ -112,11 +112,11 @@ At a given $\Delta\mathrm{IW}$, CALLIOPE returns the state of lowest pressure. T
 2. If this finds no state, the melt cannot keep the budget at a low pressure. Solve without C in the melt, a state above every real one, and go on from there with the real laws.
 3. If this fails too, solve with the real laws from the random draw.
 
-A `p_guess` is used as it is. If its state lies above one of the maxima, CALLIOPE also makes the start in $\ln p$ and returns the state of that start.
+A `p_guess` is used as it is. If its state lies above one of the maxima, CALLIOPE also makes the start in $\ln p$ and returns the state of that start. With an O budget it makes the [search in $\Delta\mathrm{IW}$](authoritative_oxygen.md#cold-start-from-the-buffered-solve) instead, and returns the state of the search only if its surface pressure is lower than that of the guess.
 
 Two limits remain:
 
-- With an O budget, 2 values of $\Delta\mathrm{IW}$ can hold the same O, and `fO2_hint` then decides which one the search returns. On the first planet of the table, $8 \times 10^{22}$ kg of C and $1.87 \times 10^{23}$ kg of O fit IW+1.0 at 17 200 bar and IW+2.25 at 60 100 bar.
+- With an O budget, 2 values of $\Delta\mathrm{IW}$ can hold the same O. Without a `p_guess`, `fO2_hint` then decides which one the search returns. On the first planet of the table, $8 \times 10^{22}$ kg of C and $1.87 \times 10^{23}$ kg of O fit IW+1.0 at 17 200 bar and IW+2.25 at 60 100 bar.
 - The laws are far outside their calibration there ($\le 815$ bar for CO$_2$), so the split of carbon between gas and melt is uncertain. If the result has $p_\mathrm{CO_2} > p_\mathrm{max}$ over a melt, CALLIOPE logs a warning.
 
 **Where this is checked.** [Lowest of 3 carbon states](../Validation/solve.md#lowest-of-3-carbon-states).
