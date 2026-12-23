@@ -1,4 +1,4 @@
-# H$_2$ in the melt
+# Hydrogen in the melt
 
 How much molecular hydrogen can a magma ocean hold, and what does that change in the atmosphere above it?
 

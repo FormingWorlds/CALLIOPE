@@ -1,4 +1,4 @@
-# Validation: H$_2$ in the melt
+# Validation: hydrogen in the melt
 
 ## What this page checks
 
@@ -16,7 +16,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## H$_2$ in basalt melt
 
-**Why this check exists.** Laboratory runs are the only direct measure of H$_2$ in melt. The 2012 contents used without their correction are 8 times too high, and the constant of the simulations alone gives half as much H$_2$ again as measured.
+**Why this check exists.** Laboratory runs are the only direct measure of H$_2$ in melt. The 2012 contents used without their correction are 8 times too high, and the repulsion constant of the simulations gives 1.5 times the measured content.
 
 **What it tests.** The code computes the H$_2$ content at the pressure, temperature and H$_2$ pressure of 15 runs with basalt melt at 0.5 to 3 GPa and 1673 to 1723 K. The mean ratio of measured to computed content must be 1, and no run may be off by more than a factor of 1.7.
 
