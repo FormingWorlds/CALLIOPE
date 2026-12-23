@@ -49,7 +49,6 @@ X_CRIT = (_SUM + math.sqrt(_SUM**2 - 3.0 * SLOPE_0 * SLOPE_1)) / (3.0 * SLOPE_1)
 LAM_CRIT = 0.5 / (X_CRIT * (1.0 - X_CRIT) * (SLOPE_1 * X_CRIT - SLOPE_0))  # mol/J
 
 _LAM_TOP = 10.0 * LAM_CRIT  # above it the largest activity is 1 to 1e-9
-_N_TABLE = 20000
 N_BISECT = 52  # halves a range of 700 in ln x to rounding error
 X_MAX = 1.0 - 1.0e-12  # keeps the mass per dry melt finite where H2 replaces the melt
 
@@ -85,58 +84,66 @@ def critical_temperature(p_total):
 
 def is_miscible(p_total, temp):
     """True where the gas and the melt are 1 fluid: P >= 2 GPa and T above the critical one."""
-    return p_total >= P_JOIN and interaction(p_total, temp) < LAM_CRIT
+    return p_total >= P_JOIN and temp > critical_temperature(p_total)
 
 
 @lru_cache(maxsize=1)
-def _activity_table():
-    """ln of the largest H2 activity on ``_N_TABLE + 1`` equal steps of lam, 0 to ``_LAM_TOP``.
+def _coexistence_line():
+    """Spline of ln of the H2 activity at which melt and H2 fluid coexist, against lam.
 
-    Above ``LAM_CRIT`` this is the activity at which the melt and the H2 fluid coexist (equal
-    activity of H2 and of silicate). Below it no 2 phases exist, and the table continues with
-    the activity where d ln(a)/dx is smallest, which joins the coexistence line at the critical
-    point with the same slope. That least slope lies at x = 1 for small lam, where a = 1.
+    Both fluids have equal activities of H2 and of silicate there. The line runs from the
+    critical point to ``_LAM_TOP``.
+
+    Raises
+    ------
+    RuntimeError
+        A point of the line does not solve the 2 equations with 2 different fluids.
     """
-    lam = np.linspace(0.0, _LAM_TOP, _N_TABLE + 1)
-    # t = 1/x of the least slope: t^3 + p t - q = 0 with p, q > 0 has 1 real root
-    p, q = 2.0 * lam[1:] * _SUM, 4.0 * lam[1:] * SLOPE_1
-    t = 2.0 * np.sqrt(p / 3.0) * np.sinh(np.arcsinh(1.5 * q / p * np.sqrt(3.0 / p)) / 3.0)
-    x = np.minimum(1.0 / t, 1.0)
-    ln_a = np.concatenate([[0.0], np.log(x) + _excess(x, lam[1:])])
 
-    # Coexistence at lam = LAM_CRIT (1 + s^2): near s = 0 both fractions are linear in s.
     def unequal(state, lam_s):
         x, y = np.exp(state[0]), -np.expm1(state[1])  # H2 fractions of the melt and the fluid
         h2 = state[0] + _excess(x, lam_s) - np.log(y) - _excess(y, lam_s)
         silicate = np.log1p(-x) + _excess_silicate(x, lam_s)
         return h2, silicate - state[1] - _excess_silicate(y, lam_s)
 
-    steps = np.linspace(3.0, 0.02, 299)
-    lam_s = LAM_CRIT * (1.0 + steps**2)
+    # At lam = LAM_CRIT (1 + s^2) both fractions are linear in s near s = 0.
+    lam_s = LAM_CRIT * (1.0 + np.linspace(3.0, 0.02, 299) ** 2)
     states = [np.array([-lam_s[0] * A, -lam_s[0] * B])] * 2
     for value in lam_s:
         start = 2.0 * states[-1] - states[-2]
         states.append(fsolve(unequal, start, args=(value,), xtol=1.0e-10))
-    x, y = np.exp(np.array(states[2:])[:, 0]), -np.expm1(np.array(states[2:])[:, 1])
-    ln_a_s = np.log(x) + _excess(x, lam_s)
+    states = np.array(states[2:]).T
+    x, y = np.exp(states[0]), -np.expm1(states[1])
+    if not (np.abs(unequal(states, lam_s)).max() < 1e-9 and x.max() < X_CRIT < y.min()):
+        raise RuntimeError('H2 in melt: no convergence on the coexistence line')
     # Gibbs-Duhem along the coexistence line gives d ln(a) / d lam
     g_x, g_y = (z * (1.0 - z) * (A * (1.0 - z) + B * z) for z in (x, y))
     slope = ((1.0 - y) * g_x - (1.0 - x) * g_y) / (x - y)
     knots = np.append(lam_s, LAM_CRIT)[::-1]
-    values = np.append(ln_a_s, math.log(X_CRIT) + _excess(X_CRIT, LAM_CRIT))[::-1]
+    values = np.append(
+        states[0] + _excess(x, lam_s), math.log(X_CRIT) + _excess(X_CRIT, LAM_CRIT)
+    )[::-1]
     slopes = np.append(slope, _excess(X_CRIT, 1.0))[::-1]
-    two_phases = lam > LAM_CRIT
-    ln_a[two_phases] = CubicHermiteSpline(knots, values, slopes)(lam[two_phases])
-    return ln_a.tolist()
+    return CubicHermiteSpline(knots, values, slopes)
 
 
 def ln_activity_max(lam):
-    """ln of the H2 activity of melt under pure H2 gas, see ``_activity_table``."""
-    step = lam / _LAM_TOP * _N_TABLE
-    if not 0.0 < step < _N_TABLE:
+    """ln of the largest H2 activity of the melt, that under pure H2 gas from 2 GPa up.
+
+    Above ``LAM_CRIT`` the melt coexists with an H2 fluid at this activity. Below it no 2
+    phases exist, and the line continues with the activity at the fraction where d ln(a)/dx is
+    smallest; the 2 parts join at the critical point with the same slope. For a small lam that
+    fraction is 1, and so is the activity.
+    """
+    if not 0.0 < lam < _LAM_TOP:
         return 0.0
-    table, i = _activity_table(), int(step)
-    return table[i] + (step - i) * (table[i + 1] - table[i])
+    if lam > LAM_CRIT:
+        return float(_coexistence_line()(lam))
+    # t = 1/x of the least slope: t^3 + p t - q = 0 with p, q > 0 has 1 real root
+    p, q = 2.0 * lam * _SUM, 4.0 * lam * SLOPE_1
+    root = math.asinh(1.5 * q / p * math.sqrt(3.0 / p)) / 3.0
+    x = min(0.5 / (math.sqrt(p / 3.0) * math.sinh(root)), 1.0)
+    return math.log(x) + _excess(x, lam)
 
 
 def _ln_phi(p, temp):
