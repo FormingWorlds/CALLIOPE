@@ -134,50 +134,56 @@ def _fallback_rank(resid_abs, elem_tol):
     return int(np.count_nonzero(ratio > 1.0)), float(np.amax(ratio))
 
 
-def _check_budgets(target_d, elements):
-    """Raise ValueError unless every element budget [kg] is a finite real number >= 0."""
+def _checked_budgets(target_d, elements):
+    """Budgets [kg] as floats; ValueError unless each is a finite real number >= 0."""
     for e in elements:
         v = target_d[e]
-        if np.iscomplexobj(v) or not np.isfinite(v):
+        if not _finite_number(v):
             raise ValueError('target_d[%r] must be a finite real number [kg], got %r.' % (e, v))
         if v < 0:
             raise ValueError('target_d[%r] must be non-negative [kg], got %r.' % (e, v))
+    return {**target_d, **{e: float(target_d[e]) for e in elements}}
 
 
-def _guess_vector(p_guess, names):
-    """Values of ``p_guess`` in the order of ``names``.
+def _guess_vector(p_guess, names, **defaults):
+    """Values of ``p_guess`` in the order of ``names``; None (a cold start) stays None.
 
-    Raises TypeError if ``p_guess`` is not a dict, and ValueError if a name is missing or its
-    value is not finite: a NaN would pass through the solver without an error.
+    Raises TypeError if ``p_guess`` is not a dict, and ValueError if a name is missing without
+    a default or its value is not a finite real number, which the solver would not report.
     """
+    if p_guess is None:
+        return None
     if not isinstance(p_guess, dict):
         raise TypeError(f'p_guess must be a dict or None, got {type(p_guess).__name__}.')
+    p_guess = {**defaults, **p_guess}
     missing = [k for k in names if k not in p_guess]
     if missing:
         raise ValueError(
             f'p_guess is missing required keys: {missing}. Expected all of {list(names)}.'
         )
     for k in names:
-        if not np.isfinite(p_guess[k]):
+        if not _finite_number(p_guess[k]):
             raise ValueError(
                 f'p_guess[{k!r}] must be a finite real number, got {p_guess[k]!r}.'
             )
     return tuple(p_guess[k] for k in names)
 
 
-def _checked_state(x, idx, residual, closes, gases):
+def _checked_state(x, idx, absent, residual, closes, gases):
     """Judge a candidate root: its state with every pressure >= 0, or None if it is refused.
 
-    The residual must close for the candidate and again once its negative pressures are set
-    to 0, because the secondary gases form from a negative pH2O as well (docs/Explanations/
+    The primary of an element without a budget is set to 0, its exact value. The residual must
+    then close for the candidate and again once its negative pressures are set to 0, because the secondary gases form from a negative pH2O as well (docs/Explanations/
     mass_balance.md, sign check). No gas may lie above ``P_CEILING_BAR``.
 
     Parameters
     ----------
     x : array_like
         Candidate: primary pressures [bar], and the IW offset in the authoritative-O solve.
-    idx : list of int
+    idx : list of int or slice
         Positions of the pressures in ``x``.
+    absent : list of int
+        Positions of the primaries whose element has no budget.
     residual, closes, gases : callable
         Element residuals of a state [kg]; whether these absolute residuals pass; partial
         pressures [bar] of all gases of a state.
@@ -187,13 +193,18 @@ def _checked_state(x, idx, residual, closes, gases):
     tuple of numpy.ndarray or None
         State and its absolute element residuals [kg].
     """
-    x = np.array(x, dtype=float)
+    x = np.array(x)
+    if not (np.isrealobj(x) and np.all(np.isfinite(x))):
+        return None
+    x[absent] = 0.0
     try:
-        resid = np.abs(np.asarray(residual(x)))
-        if closes(resid) and np.any(x[idx] < 0.0):
+        resid = np.abs(residual(x))
+        closed = closes(resid)
+        if closed and np.any(x[idx] < 0.0):
             x[idx] = np.maximum(x[idx], 0.0)
-            resid = np.abs(np.asarray(residual(x)))
-        if not closes(resid):
+            resid = np.abs(residual(x))
+            closed = closes(resid)
+        if not closed:
             log.debug('Candidate %s refused: |residual| %s kg', x, resid)
             return None
         if not max(gases(x).values()) <= P_CEILING_BAR * (1.0 + 1.0e-6):
@@ -203,6 +214,18 @@ def _checked_state(x, idx, residual, closes, gases):
         log.debug('Candidate %s refused: %s: %s', x, type(exc).__name__, exc)
         return None
     return x, resid
+
+
+def _best_candidate(checked, elem_tol, *candidates):
+    """The ``checked`` candidate of the lowest ``_fallback_rank``, or None if none passes."""
+    passed = [c for x in candidates if x is not None and (c := checked(x)) is not None]
+    return min(passed, key=lambda c: _fallback_rank(c[1], elem_tol), default=None)
+
+
+def _above_carbon_maximum(pin, fO2_shift, ddict):
+    """Whether a carbon law is above its maximum at ``pin`` [bar], so a lower root can exist."""
+    held = _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=True)
+    return held['C'] > _dissolved_mass(pin, fO2_shift, ddict)['C'] * (1.0 + 1.0e-9)
 
 
 def _warn_above_co2_maximum(p_co2, ddict):
@@ -219,12 +242,12 @@ def _warn_above_co2_maximum(p_co2, ddict):
         )
 
 
-def _polish_fallback(state, resid, ddict, target_d, elem_tol, tolerance, xtol, nsolve):
+def _polish_fallback(state, resid, ddict, target_d, elem_tol, checked, xtol, nsolve):
     """Re-solve the positive primaries of a fallback state with its zero ones held at 0.
 
     A clipped root misses what its phantom species carried (the S of the H2S formed by a
-    negative pH2O). The polished state is kept only if it is non-negative, passes the mass
-    gates and ranks better; otherwise the fallback is returned as it is.
+    negative pH2O). The polished state is kept only if ``checked`` accepts it and it ranks
+    better; otherwise the fallback is returned as it is.
     """
     free = np.flatnonzero(state > 0.0)
     if free.size in (0, state.size):
@@ -241,14 +264,9 @@ def _polish_fallback(state, resid, ddict, target_d, elem_tol, tolerance, xtol, n
     )
     polished = state.copy()
     polished[free] = result.x
-    if np.any(polished < 0.0):
-        return state, resid
-    polished_resid = np.abs(np.asarray(func(polished, ddict, target_d)))
-    in_gate = np.amax(polished_resid[:4]) <= tolerance and np.all(
-        polished_resid[4:] <= elem_tol[4:]
-    )
-    if in_gate and _fallback_rank(polished_resid, elem_tol) < _fallback_rank(resid, elem_tol):
-        return polished, polished_resid
+    better = _best_candidate(checked, elem_tol, polished)
+    if better and _fallback_rank(better[1], elem_tol) < _fallback_rank(resid, elem_tol):
+        return better
     return state, resid
 
 
@@ -540,7 +558,7 @@ def atmosphere_mass(pin, ddict):
     return _atmosphere_mass(pin, ddict['fO2_shift_IW'], ddict)
 
 
-def _dissolved_mass(pin, fO2_shift, ddict):
+def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
     """Volatile masses in the (molten) mantle.
 
     Internal helper that takes ``fO2_shift`` as an explicit argument
@@ -548,6 +566,10 @@ def _dissolved_mass(pin, fO2_shift, ddict):
     (``SolubilityN2('dasgupta')`` and ``SolubilityS2()``) consume fO2_shift
     directly, so the shift must flow through to them too. The user-facing
     ``dissolved_mass`` is a thin wrapper that reads fO2_shift from ddict.
+
+    The CO2, CO and CH4 laws fall above a pressure (``pressure_of_maximum``). With
+    ``hold_carbon`` each stays at its maximum there: it is evaluated at the pressures scaled
+    down to that pressure, so the carbon in the melt rises with that of the gas everywhere.
     """
 
     mass_int_d = {}
@@ -563,20 +585,26 @@ def _dissolved_mass(pin, fO2_shift, ddict):
     ppmw_H2O = sol_H2O(p_d['H2O'])
     mass_int_d['H2O'] = prefactor * ppmw_H2O
 
+    def scale(p, maximum):
+        return maximum / p if hold_carbon and p > maximum else 1.0
+
     sol_CO2 = SolubilityCO2()
-    ppmw_CO2 = sol_CO2(p_d['CO2'], ddict['T_magma'])
+    f = scale(p_d['CO2'], sol_CO2.pressure_of_maximum(ddict['T_magma']))
+    ppmw_CO2 = sol_CO2(p_d['CO2'] * f, ddict['T_magma'])
     mass_int_d['CO2'] = prefactor * ppmw_CO2
 
     if is_included('CO', ddict):
         sol_CO = SolubilityCO()
-        ppmw_CO = sol_CO(p_d['CO'], ptot)
+        f = scale(ptot, sol_CO.pressure_of_maximum())
+        ppmw_CO = sol_CO(p_d['CO'] * f, ptot * f)
         mass_int_d['CO'] = prefactor * ppmw_CO
     else:
         mass_int_d['CO'] = 0.0
 
     if is_included('CH4', ddict):
         sol_CH4 = SolubilityCH4()
-        ppmw_CH4 = sol_CH4(p_d['CH4'], ptot)
+        f = scale(ptot, sol_CH4.pressure_of_maximum())
+        ppmw_CH4 = sol_CH4(p_d['CH4'] * f, ptot * f)
         mass_int_d['CH4'] = prefactor * ppmw_CH4
     else:
         mass_int_d['CH4'] = 0.0
@@ -886,10 +914,12 @@ def _log_pressure_start(target_d, ddict, p_guess_max=P_GUESS_MAX_BAR):
     element has the same weight, so roots whose pressures span 25 decades are in reach. The
     primary of an element without a budget is 0.
 
-    The CO2 law falls above ``SolubilityCO2.pressure_of_maximum``, so more than 1 root can
-    exist. Each draw first solves the balances with the melt held at that maximum, which have
-    1 root; below the maximum it is the root of the solve, and above it the solve starts from
-    there. The start is then the root that a small C budget reaches as it grows.
+    The CO2, CO and CH4 laws fall above a pressure, so more than 1 root can exist. Each draw
+    first solves the balances with these laws held at their maxima (``_dissolved_mass``),
+    where C rises with the pressure and the melt holds at least the C of the real laws: this
+    root lies at or below every real one, and the solve with the real laws starts from it.
+    If that solve finds no root, the C budget is above what the melt can keep at a low
+    pressure, and the solve starts from above: from the root without C in the melt.
 
     The draws are log-uniform and come from a generator of their own, so the start depends on
     the inputs alone. They span ``P_GUESS_MIN_BAR`` to ``p_guess_max``, and for S2 the same
@@ -925,37 +955,40 @@ def _log_pressure_start(target_d, ddict, p_guess_max=P_GUESS_MAX_BAR):
         p[held] = np.exp(ln_p)
         return p
 
-    def residual(ln_p, melt_co2_max):
+    def residual(ln_p, melt_carbon):
         pin = dict(zip(primaries, pressures(ln_p)))
         gas = atmosphere_mass(pin, ddict)
-        melt = dissolved_mass({**pin, 'CO2': min(pin['CO2'], melt_co2_max)}, ddict)
+        shift = ddict['fO2_shift_IW']
+        melt = _dissolved_mass(pin, shift, ddict, hold_carbon=melt_carbon == 'held')
+        if melt_carbon == 'none':
+            melt['C'] = 0.0
         core = _core_masses(melt, ddict)
         mass = np.array([gas[e] + melt[e] + core.get(e, 0.0) for e in elements])
         return np.log(np.maximum(mass[held], np.finfo(float).tiny) / target[held])
 
-    def solve(ln_p, melt_co2_max):
+    def solve(ln_p, melt_carbon):
         # opt.root (MINPACK hybrd, as fsolve) stays out of the restart loop's count
-        return opt.root(residual, ln_p, args=(melt_co2_max,), method='hybr', options=options)
+        found = opt.root(residual, ln_p, args=(melt_carbon,), method='hybr', options=options)
+        return found.x, np.max(np.abs(found.fun))
 
     options = {'xtol': 1.0e-10, 'maxfev': LOG_START_MAXFEV, 'factor': LOG_START_FACTOR}
-    co2_max = SolubilityCO2().pressure_of_maximum(ddict['T_magma'])
     rng, best, best_miss = np.random.default_rng(LOG_START_SEED), None, LOG_START_MAX
     with np.errstate(all='ignore'):
         top = np.full(target.size, np.log(p_guess_max))
         so2 = get_partial_pressures({**dict.fromkeys(primaries, 0.0), 'S2': 1.0}, ddict)['SO2']
         top[3] = min(top[3], 2.0 * (top[3] - np.log(so2)))  # p_SO2 = so2 * p_S2^0.5
-        bottom = top - np.log(p_guess_max / P_GUESS_MIN_BAR)
+        bottom = top - (np.log(p_guess_max) - np.log(P_GUESS_MIN_BAR))
         for _ in range(LOG_START_DRAWS):
             draw = rng.uniform(bottom, top)[held]
             try:
-                result = solve(draw, co2_max)
-                if pressures(result.x)[1] > co2_max:
-                    result = solve(result.x, np.inf)
+                below, held_miss = solve(draw, 'held')
+                ln_p, miss = solve(below, 'law')
+                if held_miss <= LOG_START_TOL < miss:
+                    ln_p, miss = solve(solve(below, 'none')[0], 'law')
             except (ArithmeticError, ValueError):
                 continue
-            miss = np.max(np.abs(result.fun))
             if miss <= best_miss:
-                best, best_miss = pressures(result.x), miss
+                best, best_miss = pressures(ln_p), miss
             if miss <= LOG_START_TOL:
                 break
     return best
@@ -999,33 +1032,10 @@ def get_target_from_pressures(ddict):
     if p_tot < 1.0e-3:
         raise Exception('Initial surface pressure too low! (%.2e bar)' % p_tot)
 
-    # An element whose initial gases sum to less than 1e-20 bar gets no budget.
-    ptot_S = pin_dict['S2']
-    if is_included('SO2', ddict):
-        ptot_S += pin_dict['SO2']
-    if is_included('H2S', ddict):
-        ptot_S += pin_dict['H2S']
-    if ptot_S < 1.0e-20:
-        target_d['S'] = 0.0
-
-    ptot_C = pin_dict['CO2']
-    if is_included('CO', ddict):
-        ptot_C += pin_dict['CO']
-    if ptot_C < 1.0e-20:
-        target_d['C'] = 0.0
-
-    ptot_N = pin_dict['N2']
-    if is_included('NH3', ddict):
-        ptot_N += pin_dict['NH3']
-    if ptot_N < 1.0e-20:
-        target_d['N'] = 0.0
-
     mass_atm_d = atmosphere_mass(pin_dict, ddict)
     mass_int_d = dissolved_mass(pin_dict, ddict)
 
     for vol in ['H', 'C', 'N', 'S'] + list(_active_noble(ddict)):
-        if vol in target_d.keys():
-            continue
         target_d[vol] = mass_atm_d[vol] + mass_int_d[vol]
 
     return target_d
@@ -1153,16 +1163,14 @@ def equilibrium_atmosphere(
         log.info('Solving for equilibrium partial pressures at surface')
     log.debug('    target masses: %s' % str(target_d))
 
-    if ddict['fO2_shift_IW'] > _fO2_shift_ceiling(ddict) + 1.0e-6:
+    if not np.isfinite(ddict['fO2_shift_IW']):
+        raise ValueError('fO2_shift_IW must be finite, got %r.' % ddict['fO2_shift_IW'])
+    ceiling = _fO2_shift_ceiling(ddict)
+    if ddict['fO2_shift_IW'] > ceiling + 1.0e-6:
         raise RuntimeError(
             'IW%+.1f at %.0f K is an O2 pressure above the limit of %.0e bar; the largest '
             'offset is IW%+.1f'
-            % (
-                ddict['fO2_shift_IW'],
-                ddict['T_magma'],
-                P_CEILING_BAR,
-                _fO2_shift_ceiling(ddict),
-            )
+            % (ddict['fO2_shift_IW'], ddict['T_magma'], P_CEILING_BAR, ceiling)
         )
 
     # Active noble gases become extra primary unknowns appended after the
@@ -1179,8 +1187,10 @@ def equilibrium_atmosphere(
     n_unknown = 4 + len(active)
     elements = ('H', 'C', 'N', 'S') + active
     primaries = ('H2O', 'CO2', 'N2', 'S2') + active
-    _check_budgets(target_d, elements)
-    guess = None if p_guess is None else _guess_vector(p_guess, primaries)
+    target_d = _checked_budgets(target_d, elements)
+    guess = _guess_vector(p_guess, primaries)
+    if not any(target_d[e] for e in elements):
+        guess = None  # nothing to solve: the start is the empty state
 
     # Hard ub = P_CEILING_BAR is well above any realistic magma-ocean
     # surface pressure; it prevents trust-constr from exploring
@@ -1189,8 +1199,7 @@ def equilibrium_atmosphere(
     ub = [P_CEILING_BAR] * n_unknown
 
     # A cold start searches in ln(p) first; a given guess does so once its first attempt fails.
-    co2_max = SolubilityCO2().pressure_of_maximum(ddict['T_magma'])
-    searched = guess is None or guess[1] > co2_max
+    searched = guess is None
     x_log = _log_pressure_start(target_d, ddict, p_guess_max) if searched else None
 
     # Without that start, a solve with noble gases runs in 2 stages: the CHNOS core alone, then
@@ -1247,11 +1256,14 @@ def equilibrium_atmosphere(
     elem_tol = np.maximum(np.array([target_d[e] for e in elements]) * rtol, TRUNC_MASS)
     log.debug('Required tolerance: %g' % tolerance)
 
+    absent = [i for i, e in enumerate(elements) if target_d[e] == 0.0]
+
     def checked(x):
         """State and |residual| [kg] of a candidate that passes the mass gates, or None."""
         return _checked_state(
             x,
-            list(range(n_unknown)),
+            slice(None),
+            absent,
             lambda x: func(x, ddict, target_d),
             lambda r: np.amax(r[:4]) <= tolerance and np.all(r[4:] <= elem_tol[4:]),
             lambda x: get_partial_pressures(dict(zip(primaries, x)), ddict),
@@ -1288,16 +1300,15 @@ def equilibrium_atmosphere(
             # The solver's root and the ln(p) start it came from pass the same rules. The mass
             # gate does not bound a budget below it, so each element must close to its own
             # tolerance as well; the best state that misses one is kept as the fallback.
-            candidates = ([sol] if success else []) + ([] if x_log is None else [x_log])
-            success = False
-            for state, state_resid in filter(None, map(checked, candidates)):
-                if np.all(state_resid <= elem_tol):
-                    sol, success = state, True
-                    break
-                rank = _fallback_rank(state_resid, elem_tol)
-                log.debug('Root refused: %d element(s) over tolerance, %s', rank[0], state)
+            found = _best_candidate(checked, elem_tol, sol if success else None, x_log)
+            success = found is not None and bool(np.all(found[1] <= elem_tol))
+            if success:
+                sol = found[0]
+            elif found:
+                rank = _fallback_rank(found[1], elem_tol)
+                log.debug('Root refused: %d element(s) over tolerance, %s', rank[0], found[0])
                 if fallback is None or rank < fallback_rank:
-                    fallback, fallback_rank = (state, state_resid), rank
+                    fallback, fallback_rank = found, rank
                     fallback_count = count if fallback_count is None else fallback_count
 
             if success or count == nguess - 1:
@@ -1320,13 +1331,24 @@ def equilibrium_atmosphere(
             if opt_solver:
                 solver = 1 - solver
 
+        # A guess can lead to the higher of 2 roots: the start then gives the lower one.
+        pin = dict(zip(primaries, sol))
+        if (
+            success
+            and not searched
+            and _above_carbon_maximum(pin, ddict['fO2_shift_IW'], ddict)
+        ):
+            x_log = _log_pressure_start(target_d, ddict, p_guess_max)
+            low = _best_candidate(checked, elem_tol, x_log)
+            sol = low[0] if low and np.all(low[1] <= elem_tol) else sol
+
     # Out of attempts: return the best refused state that passes the mass gates, polished
     # with its emptied primaries held at zero; it is a fallback, warned, unless the polish
     # closes every element.
     fell_back = False
     if not success and fallback is not None:
         sol, fallback_resid = _polish_fallback(
-            *fallback, ddict, target_d, elem_tol, tolerance, xtol, nsolve
+            *fallback, ddict, target_d, elem_tol, checked, xtol, nsolve
         )
         fell_back, success = not np.all(fallback_resid <= elem_tol), True
     if fell_back:
@@ -1456,11 +1478,13 @@ def equilibrium_atmosphere(
 
 # Cold start of the authoritative-O solve: step of the fO2 bracket search and smallest gap to a
 # failed offset when halving [dex], stop on |ln(O / O_target)| as a fraction of rtol, stop on
-# the bracket width [dex], buffered solves per search, restarts per buffered solve.
+# the bracket width [dex], position of an extremum of the O mass [dex], buffered solves per
+# search, restarts per buffered solve.
 WARM_START_STEP_DEX = 2.0
 WARM_START_MIN_GAP_DEX = 0.25
 WARM_START_LN_O_RTOL = 1.0e-3
 WARM_START_BRACKET_DEX = 1.0e-8
+WARM_START_EXTREMUM_DEX = 1.0e-2
 WARM_START_MAX_SOLVES = 40
 WARM_START_NGUESS = 200
 
@@ -1481,11 +1505,13 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ``g(f) = ln(O_kg_total(f) / O_target) = 0``, and returns the pressures of that solve with
     ``f``: one consistent state.
 
-    The search starts at ``fO2_hint`` clipped to ``[FO2_GUESS_MIN, FO2_GUESS_MAX]``; while the
-    solve fails it takes the next nearest start of the window, ``WARM_START_STEP_DEX`` apart, on
-    both sides. It steps by ``WARM_START_STEP_DEX`` inside ``[FO2_HARD_MIN,
-    _fO2_shift_ceiling]`` until ``g`` changes sign.
-    At a failed step it halves toward the last good offset, down to ``WARM_START_MIN_GAP_DEX``;
+    The search starts at ``fO2_hint`` clipped to ``[FO2_GUESS_MIN, FO2_GUESS_MAX]`` and the
+    ceiling; while the solve fails it takes the next nearest start of the window,
+    ``WARM_START_STEP_DEX`` apart, on both sides. It steps by ``WARM_START_STEP_DEX`` inside
+    ``[FO2_HARD_MIN, _fO2_shift_ceiling]`` until ``g`` changes sign, first to the side where
+    the O mass normally approaches the budget, then to the other one: with a metal, the O mass
+    can have a minimum in the range, and a budget near it is looked for between 2 steps. At a
+    failed step it halves toward the last good offset, down to ``WARM_START_MIN_GAP_DEX``;
     a root between 2 failed steps is not tried. The Illinois method then narrows the bracket
     until ``|g| < WARM_START_LN_O_RTOL * rtol``. At every other stop (no sign change in the
     box, ``WARM_START_MAX_SOLVES`` solves, a bracket ``WARM_START_BRACKET_DEX`` wide, a failed
@@ -1514,7 +1540,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     Raises
     ------
     _NoOffsetHoldsO
-        If every solve up to an end of the offset range holds more O than the budget, or less.
+        If every solve from end to end of the offset range holds more O than the budget, or less.
     RuntimeError
         If no start in the window gives a solve, or the search stops (see above) with the O
         mass of every solve outside the tolerance of the budget.
@@ -1525,14 +1551,15 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     rtol = solve_kw.get('rtol', 1.0e-5)
     ln_tol = WARM_START_LN_O_RTOL * rtol
     o_tol = max(rtol * target_d['O'], TRUNC_MASS)
-    failed, solves, best = {}, [0], [np.inf, None]
+    failed, solved, best = {}, {}, [np.inf, None]
 
     def ln_ratio(f):
         key = round(f, 9)  # a walk back to an offset can differ from it in the last bits
         if key not in failed:
-            if solves[0] >= WARM_START_MAX_SOLVES:
-                raise RuntimeError('fO2_shift search stopped at %d buffered solves' % solves[0])
-            solves[0] += 1
+            if len(solved) + len(failed) >= WARM_START_MAX_SOLVES:
+                raise RuntimeError(
+                    'fO2_shift search stopped at %d buffered solves' % WARM_START_MAX_SOLVES
+                )
             try:
                 o_kg, x = buffered(f)
             except (RuntimeError, ArithmeticError, ValueError) as exc:
@@ -1541,7 +1568,9 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 miss = abs(o_kg - target_d['O'])
                 if miss < best[0]:
                     best[:] = miss, x
-                return float(np.log(np.divide(o_kg, target_d['O']))), x  # inf without O
+                g = np.log(o_kg / target_d['O']) if target_d['O'] > 0.0 else np.inf
+                solved[key] = float(g)
+                return solved[key], x
         raise _FailedBufferedSolve(
             'fixed-fO2 solve failed at %.3f: %s' % (f, failed[key])
         ) from failed[key]
@@ -1563,10 +1592,71 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             raise RuntimeError('fixed-fO2 solve gives a non-finite result at %.3f' % f)
         return out['O_kg_total'], x
 
+    def closes(g):
+        return abs(g) < ln_tol
+
+    def walk(a, va, step):
+        """Bracket ``(a, g(a), b, g(b), x(b))`` of a root on the side of ``step``, or None."""
+        b, near = a, None
+        while (nb := float(np.clip(b + step, FO2_HARD_MIN, ceiling))) != b:
+            b = nb
+            try:
+                vb, xb = ln_ratio(b)
+            except _FailedBufferedSolve:
+                near = b if near is None else near
+                # Halve between the last good offset a and the nearest failed one.
+                while abs(near - a) > WARM_START_MIN_GAP_DEX:
+                    c = 0.5 * (a + near)
+                    try:
+                        vc, xc = ln_ratio(c)
+                    except _FailedBufferedSolve:
+                        near = c
+                        continue
+                    if closes(vc) or va * vc < 0.0:
+                        return a, va, c, vc, xc
+                    a, va = c, vc
+                continue
+            if closes(vb) or va * vb < 0.0:
+                return a, va, b, vb, xb
+            a, va, near = b, vb, None
+        return None
+
+    def around_extremum():
+        """Bracket of a root beside the extremum of ``g`` between 3 steps, or None."""
+        f = sorted(solved)
+        i = min(range(len(f)), key=lambda i: abs(solved[f[i]]))
+        if not (0 < i < len(f) - 1 and np.isfinite(solved[f[i]])):
+            return None
+        a, va = f[i - 1], solved[f[i - 1]]
+        found = opt.minimize_scalar(
+            lambda c: np.sign(va) * ln_ratio(c)[0],
+            bounds=(a, f[i + 1]),
+            method='bounded',
+            options={'xatol': WARM_START_EXTREMUM_DEX},
+        )
+        vb, xb = ln_ratio(found.x)
+        return (a, va, found.x, vb, xb) if closes(vb) or va * vb < 0.0 else None
+
+    def no_offset():
+        """The error of a range without a sign change of ``g``."""
+        span = 'IW%+.0f to IW%+.1f' % (FO2_HARD_MIN, ceiling)
+        if failed:
+            last = list(failed.values())[-1]
+            return RuntimeError(
+                'no fO2_shift from %s holds the O budget (last failed solve: %s)' % (span, last)
+            )
+        f = min(solved, key=lambda f: abs(solved[f]))
+        side = 'below' if solved[f] > 0.0 else 'above'
+        return _NoOffsetHoldsO(
+            'the O budget of %.3g kg is %s the O that gas and melt hold at every offset from '
+            '%s; the nearest is at IW%+.1f' % (target_d['O'], side, span, f)
+        )
+
     def search():
         window = FO2_GUESS_MIN, min(FO2_GUESS_MAX, ceiling)
         hint = float(np.clip(fO2_hint, *window))
-        steps = WARM_START_STEP_DEX * np.arange(-10, 11)
+        n = math.ceil((FO2_GUESS_MAX - FO2_GUESS_MIN) / WARM_START_STEP_DEX)
+        steps = WARM_START_STEP_DEX * np.arange(-n, n + 1)
         starts = sorted(np.unique(np.clip(hint + steps, *window)), key=lambda f: abs(f - hint))
         for a in map(float, starts):
             try:
@@ -1579,56 +1669,15 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 'no fixed-fO2 solve at the start offsets %.0f to %.0f (last: %s)'
                 % (*window, last)
             )
-        step = WARM_START_STEP_DEX if va < 0.0 else -WARM_START_STEP_DEX
-        b, near, last = a, None, 'none failed'
-        while abs(va) >= ln_tol:
-            nb = float(np.clip(b + step, FO2_HARD_MIN, ceiling))
-            if nb == b and not failed:
-                raise _NoOffsetHoldsO(
-                    'the O budget of %.3g kg is %s the O that gas and melt hold at the %s '
-                    'offset of the range, IW%+.1f: no equilibrium in [IW%+.0f, IW%+.1f]'
-                    % (
-                        target_d['O'],
-                        *(('below', 'lowest') if va > 0.0 else ('above', 'highest')),
-                        b,
-                        FO2_HARD_MIN,
-                        ceiling,
-                    )
-                )
-            if nb == b:
-                raise RuntimeError(
-                    'no fO2_shift in [%.0f, %.0f] holds the O budget (last failed solve: %s)'
-                    % (FO2_HARD_MIN, ceiling, last)
-                )
-            b = nb
-            try:
-                vb, xb = ln_ratio(b)
-            except _FailedBufferedSolve as exc:
-                last, near = exc, b if near is None else near
-                # Halve between the last good offset a and the nearest failed one.
-                while abs(near - a) > WARM_START_MIN_GAP_DEX:
-                    c = 0.5 * (a + near)
-                    try:
-                        vc, xc = ln_ratio(c)
-                    except _FailedBufferedSolve as exc:
-                        last, near = exc, c
-                        continue
-                    if abs(vc) < ln_tol:
-                        return xc
-                    if va * vc < 0.0:
-                        break
-                    a, va, xa = c, vc, xc
-                else:
-                    continue
-                b, vb, xb = c, vc, xc
-                break
-            if abs(vb) < ln_tol:
-                return xb
-            if va * vb <= 0.0:
-                break
-            a, va, xa, near = b, vb, xb, None
-        else:
+        if closes(va):
             return xa
+        up = WARM_START_STEP_DEX if va < 0.0 else -WARM_START_STEP_DEX
+        bracket = walk(a, va, up) or walk(a, va, -up) or around_extremum()
+        if bracket is None:
+            raise no_offset()
+        a, va, b, vb, xb = bracket
+        if closes(vb):
+            return xb
         side = 0
         while abs(b - a) > WARM_START_BRACKET_DEX:
             c = (a * vb - b * va) / (vb - va)
@@ -1637,7 +1686,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             except _FailedBufferedSolve:
                 c = 0.5 * (a + b)
                 vc, xc = ln_ratio(c)
-            if abs(vc) < ln_tol:
+            if closes(vc):
                 return xc
             if vc * va > 0.0:
                 a, va = c, vc
@@ -1684,8 +1733,10 @@ def _o_budget_conditioning(sol, ddict, target_d):
     -------
     tuple of float
         ``d ln O / d log10 fO2`` and ``sum_e |d ln O / d ln M_e|`` over the other budgets
-        [dimensionless]; NaN if ``dG/dp`` is singular.
+        [dimensionless]; NaN if ``dG/dp`` is singular or the O budget is 0.
     """
+    if not target_d['O'] > 0.0:
+        return float('nan'), float('nan')
     x = np.asarray(sol, dtype=float)
     n = len(x)
     keep = [i for i in range(n) if i != 4 and x[i] != 0.0]
@@ -1935,14 +1986,14 @@ def equilibrium_atmosphere_authoritative_O(
             'Authoritative-O mode requires all of %s. Got keys: %s'
             % (missing, list(required_elements), sorted(target_d.keys()))
         )
-    _check_budgets(target_d, required_elements)
+    target_d = _checked_budgets(target_d, required_elements)
 
     # Validate fO2_hint and the planet/state parameters consumed from
     # ddict by the residual chain. The solver evaluates the residual at
     # arbitrarily wild trial points, so it cannot recover from a bad
     # entry value; failing fast here gives a useful error rather than
     # a ZeroDivisionError from deep inside the chemistry path.
-    if not np.isfinite(fO2_hint):
+    if not _finite_number(fO2_hint):
         raise ValueError(
             'fO2_hint must be a finite real number (log10 IW offset), got %r.' % fO2_hint
         )
@@ -1998,7 +2049,8 @@ def equilibrium_atmosphere_authoritative_O(
     # equilibrium_atmosphere, fO2_shift (index 4) in log10 units and wider than its draws.
     noble_pressure_idx = list(range(5, 5 + len(active)))
     lb = [0.0, 0.0, 0.0, 0.0, FO2_HARD_MIN] + [0.0] * len(active)
-    ub = [P_CEILING_BAR] * 4 + [_fO2_shift_ceiling(ddict)] + [P_CEILING_BAR] * len(active)
+    ceiling = _fO2_shift_ceiling(ddict)
+    ub = [P_CEILING_BAR] * 4 + [ceiling] + [P_CEILING_BAR] * len(active)
 
     solve_kw = dict(
         hide_warnings=hide_warnings,
@@ -2026,17 +2078,12 @@ def equilibrium_atmosphere_authoritative_O(
                 log.warning('fO2 search for a consistent start failed (%s); random draws', exc)
                 return None
 
-    guess = None
-    if p_guess is not None:
-        # fO2_shift_IW in p_guess overrides fO2_hint; absent means use fO2_hint.
-        guess = _guess_vector(
-            {'fO2_shift_IW': fO2_hint, **p_guess} if isinstance(p_guess, dict) else p_guess,
-            ('H2O', 'CO2', 'N2', 'S2', 'fO2_shift_IW') + active,
-        )
+    guess = _guess_vector(
+        p_guess, ('H2O', 'CO2', 'N2', 'S2', 'fO2_shift_IW') + active, fO2_shift_IW=fO2_hint
+    )
 
     # A cold start searches first; a given guess searches once its first attempt fails.
-    co2_max = SolubilityCO2().pressure_of_maximum(ddict['T_magma'])
-    searched = guess is None or guess[1] > co2_max
+    searched = guess is None
     x_warm = search() if searched else None
     if x_warm is not None:
         x0 = x_warm
@@ -2071,12 +2118,18 @@ def equilibrium_atmosphere_authoritative_O(
     log.debug('Per-element tolerance: %s kg', elem_tolerance.tolist())
     p_idx = [0, 1, 2, 3] + noble_pressure_idx
     primaries = ('H2O', 'CO2', 'N2', 'S2') + active
+    elements = ('H', 'C', 'N', 'S') + active
+    absent = [i for i, e in zip(p_idx, elements) if target_d[e] == 0.0]
 
     def checked(x):
         """State and |residual| [kg] of a candidate that closes every element, or None."""
+        if not FO2_HARD_MIN <= x[4] <= ceiling + 1.0e-6:  # fsolve ignores `bounds`
+            log.debug('Root refused: fO2_shift %.3f is outside the range', x[4])
+            return None
         return _checked_state(
             x,
             p_idx,
+            absent,
             lambda x: func_authoritative_O(x, ddict, target_d),
             lambda r: np.all(r <= elem_tolerance),
             lambda x: _get_partial_pressures(dict(zip(primaries, x[p_idx])), x[4], ddict),
@@ -2133,16 +2186,11 @@ def equilibrium_atmosphere_authoritative_O(
                 )
                 success = False
 
-            # The solver's root and the search start it came from pass the same rules. fsolve
-            # ignores `bounds`, so the lowest offset is checked here; the pressure ceiling
-            # of O2 in `checked` is the highest one.
-            candidates = ([sol] if success else []) + ([] if x_warm is None else [x_warm])
-            success = False
-            for state, _ in filter(None, map(checked, candidates)):
-                if state[4] >= FO2_HARD_MIN:
-                    sol, success = state, True
-                    break
-                log.debug('Root refused: fO2_shift %.3f is below the range', state[4])
+            # The solver's root and the search start it came from pass the same rules.
+            found = _best_candidate(checked, elem_tolerance, sol if success else None, x_warm)
+            success = found is not None
+            if success:
+                sol = found[0]
 
             if success or count == nguess - 1:
                 break
@@ -2163,6 +2211,15 @@ def equilibrium_atmosphere_authoritative_O(
                     n_extra=len(active),
                 )
                 solver = 1 - solver if opt_solver else solver
+
+        # A guess can lead to the higher of 2 roots: the search then gives the lower one.
+        pin = dict(zip(primaries, np.asarray(sol)[p_idx]))
+        if success and not searched and _above_carbon_maximum(pin, sol[4], ddict):
+            try:
+                low = _best_candidate(checked, elem_tolerance, search())
+            except _NoOffsetHoldsO:
+                low = None
+            sol = low[0] if low else sol
 
     if not success:
         raise RuntimeError(
