@@ -67,7 +67,7 @@ In a real atmosphere, H is more than 1 % of a pure hydrogen gas below these pres
 
 | Temperature \[K\] | 2000 | 2500 | 3000 | 3500 | 4000 |
 |---|---:|---:|---:|---:|---:|
-| Pressure \[bar\] | 0.04 | 6 | 240 | 3400 | 24 000 |
+| Pressure \[bar\] | 0.03 | 6 | 240 | 3400 | 24 000 |
 
 CALLIOPE leaves these atoms out.
 
