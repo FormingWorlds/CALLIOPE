@@ -70,8 +70,11 @@ def _deep_planet(temp=4000.0, melt=0.1, **options):
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('law', [None, 'none'], ids=['no_key', 'none'])
-def test_without_a_law_every_output_is_that_of_the_code_without_it(law):
-    """Keys, their order and numbers of 4 solves and of ``dissolved_mass``, without dissolved H2."""
+def test_without_a_law_every_output_is_that_of_version_26_12_12(law):
+    """Keys, their order and numbers of 4 solves and of ``dissolved_mass``, without dissolved H2.
+
+    The reference is version 26.12.12, which has no H2 law, with its CO law in ppmw CO.
+    """
     stored = json.loads(NO_LAW.read_text())
     planet = _planet(law)
     melt = dissolved_mass({'H2O': 300.0, 'CO2': 40.0, 'N2': 2.0, 'S2': 0.1}, planet)

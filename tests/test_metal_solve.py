@@ -309,7 +309,7 @@ def test_authoritative_o_budget_excludes_the_metal_o():
     for el in ELEMS:
         closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + out[el + '_kg_core']
         assert abs(closure - target[el]) <= target[el] * 1e-10 + 10.0, el
-    # metal O (1.9e21 kg) is 22 times gas and melt O (8.76e19 kg): charged to the budget it
+    # metal O (1.9e21 kg) is 22 times gas and melt O (8.62e19 kg): charged to the budget it
     # would move fO2 far from IW+2
     assert out['O_kg_core'] > 10 * buffered['O_kg_total']
     assert out['H_kg_core'] > 0.5 * TARGET['H']

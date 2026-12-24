@@ -1,3 +1,5 @@
+# Carbon in quenched mafic glasses at 1.2 GPa and 1673 K, Armstrong, Hirschmann, Stanley, Falksen & Jacobsen (2015), Geochim. Cosmochim. Acta 171, 283-302, https://doi.org/10.1016/j.gca.2015.07.007.
+# log10_fCO_bar: Table 2 (p. 288). total_C (SIMS, with its error) and C_in_CO2 (FTIR): Table 6 (p. 292). An empty value was not analysed.
 name,log10_fCO_bar,total_C_ppm,total_C_error_ppm,C_in_CO2_ppm,exclusion
 B547,4.35,864,151,,CO2 unavailable
 B530,4.15,299,3,80,

@@ -197,7 +197,8 @@ class TestEquilibriumAtmosphereIntegration:
 
 @pytest.mark.physics_invariant
 def test_carbon_and_oxygen_in_a_co_rich_atmosphere():
-    """Count C and O in the gas and melt at fixed element budgets near IW-2."""
+    """C and O of the gas and melt species add up to the budgets near IW-2, and the melt holds
+    the CO of Eq. 10 in ppmw CO, which is 2.33 times its ppmw C."""
     from calliope.constants import M_core_earth, M_earth, R_earth, const_G, molar_mass
     from calliope.solve import equilibrium_atmosphere_authoritative_O
 
@@ -212,10 +213,10 @@ def test_carbon_and_oxygen_in_a_co_rich_atmosphere():
         fO2_shift_IW=-2.0,
     )
     target = {e: mantle * 1e-6 * ppm for e, ppm in dict(H=100, C=500, N=100, S=100).items()}
-    buffered = equilibrium_atmosphere(target.copy(), options.copy(), print_result=False)
+    buffered = equilibrium_atmosphere(target, options, print_result=False)
     target['O'] = buffered['O_kg_total']
     result = equilibrium_atmosphere_authoritative_O(
-        target.copy(), options, fO2_hint=-2.0, print_result=False
+        target, options, fO2_hint=-2.0, print_result=False
     )
     assert result['CO_bar'] > result['P_surf'] / 2
     for element, species in (
@@ -232,5 +233,7 @@ def test_carbon_and_oxygen_in_a_co_rich_atmosphere():
             assert mass == pytest.approx(result[f'{element}_kg_{phase}'], rel=1e-12)
             total += mass
         assert total == pytest.approx(target[element], rel=1e-5)
-        in_co = result['CO_kg_liquid'] * molar_mass[element] / molar_mass['CO']
-        assert total - in_co < target[element] * (1 - 1e-5)
+    # Armstrong et al. (2015), Eq. 10 [ppmw C], and the factor from C to CO
+    carbon = 10 ** (-0.738 + 0.876 * math.log10(result['CO_bar']) - 5.44e-5 * result['P_surf'])
+    dissolved = mantle * 1e-6 * carbon * 28.010 / 12.011
+    assert result['CO_kg_liquid'] == pytest.approx(dissolved, rel=1e-9)

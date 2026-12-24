@@ -22,8 +22,10 @@ S2 (Gaillard et al. 2022), and N2 (Dasgupta et al. 2022, Libourel et al. 2003).
 
 from __future__ import annotations
 
+import csv
 import math
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -43,6 +45,8 @@ from calliope.solubility import (
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
+VALIDATION_DATA = Path(__file__).parent / 'validation' / 'data'
 
 
 # ---------------------------------------------------------------------------
@@ -882,6 +886,16 @@ class TestSolubilityNobleGas:
         assert SolubilityNobleGas('He')(1.0) > 0.0
 
 
+@pytest.mark.parametrize(
+    ('p', 'p_total', 'carbon', 'co'),
+    [(1000.0, 1000.0, 68.48571591, 159.7106738), (100.0, 5000.0, 5.520774393, 12.87460602)],
+)
+def test_co_law_returns_the_co_mass_of_eq_10(p, p_total, carbon, co):
+    """10^(-0.738 + 0.876 log10(p) - 5.44e-5 p_total) ppmw C, times 28.010/12.011 for ppmw CO."""
+    assert SolubilityCO()(p, p_total) == pytest.approx(co, rel=1e-8)
+    assert co / carbon == pytest.approx(28.010 / 12.011, rel=1e-8)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_co_mass_in_armstrong_glasses(validation_plot, legend_clear):
@@ -890,11 +904,8 @@ def test_co_mass_in_armstrong_glasses(validation_plot, legend_clear):
     The fit uses non-carbonate carbon. Each glass has equal weight in log space.
     The standard error of the mean log ratio corresponds to about 12 percent.
     """
-    import csv
-    from pathlib import Path
-
-    with (Path(__file__).parent / 'data/glasses.csv').open() as stream:
-        samples = list(csv.DictReader(stream))
+    with (VALIDATION_DATA / 'armstrong2015_glasses.csv').open() as stream:
+        samples = list(csv.DictReader(line for line in stream if not line.startswith('#')))
     assert {s['name'] for s in samples if s['exclusion']} == {'B547', 'B548', 'A1229', 'A1100'}
     glasses = [s for s in samples if not s['exclusion']]
     assert len(glasses) == 23
