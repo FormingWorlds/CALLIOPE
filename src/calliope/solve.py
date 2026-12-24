@@ -861,8 +861,8 @@ def dissolved_mass(pin, ddict):
 def func(pin_arr, ddict, mass_target_d):
     """Mass-balance residual [kg per element] for the primary partial pressures [bar].
 
-    With ``gas_model`` 'real' the unknowns are the fugacities [bar] of the primaries. The unknown vector is the four CHNOS primaries (H2O, CO2, N2, S2)
-    followed by one partial pressure per active noble gas, in the
+    The unknown vector is the four CHNOS primaries (H2O, CO2, N2, S2), as fugacities [bar]
+    with ``gas_model`` 'real', followed by one unknown per active noble gas, in the
     `_active_noble` order. The residual carries one entry per element:
     H, C, N, S, then each active noble gas (whose element and species are
     the same entity).
@@ -2690,7 +2690,9 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     w = {**fixed, 'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 0.0}
     w_melt = {'H': 0.0, 'C': 0.0}
     tol = ddict.get('tol_w_core', 1e-6)
-    active = _active_noble(ddict)
+    # phi of a real gas needs the pressure of every gas
+    guessed = tuple(volatile_species) if _is_real(ddict) else ('H2O', 'CO2', 'N2', 'S2')
+    guessed += _active_noble(ddict)
     out, last, resid, x_sum = None, {}, {}, math.inf
     for _ in range(30):
         d_iw = _metal_diw(ddict, w, oxides)
@@ -2725,7 +2727,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         }
         inner = {**ddict, '_metal_D': d_mass}
         out = solve(target_d, inner, **kwargs)
-        kwargs['p_guess'] = {s: out[s + '_bar'] for s in (*volatile_species, *active)}
+        kwargs['p_guess'] = {s: out[s + '_bar'] for s in guessed}
         if o_budget:
             kwargs['p_guess']['fO2_shift_IW'] = out['fO2_shift_derived']
         new = {**fixed, **{el: out[el + '_kg_core'] / m_metal for el in ('H', 'C', 'N', 'S')}}

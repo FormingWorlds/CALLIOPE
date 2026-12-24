@@ -137,7 +137,7 @@ def _light_splines():
     """ln phi of H2 and He on the grid ``_X``, as cubic splines in ln T."""
     with np.load(_DATA) as data:
         ln_t, ln_p = data['ln_T'], data['ln_P']
-        density = {gas: np.exp(data['ln_rho_' + gas]) for gas in ('H2', 'He')}
+        density = {gas: np.exp(data['ln_rho_' + gas].astype(float)) for gas in ('H2', 'He')}
     splines = {}
     for gas, rho in density.items():
         z = 0.1 * np.exp(ln_p) * molar_mass[gas] * 1.0e3 / (R_gas * np.exp(ln_t)[:, None] * rho)
