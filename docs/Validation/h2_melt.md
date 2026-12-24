@@ -85,7 +85,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** The fit is compared at 72 states, 1400 to 5000 K and 50 to 32 000 bar, with the published equation of state, after the split molecules are taken out of it.
 
-**How we know the right answer.** The table of Chabrier & Debras (2021)[^cite-chabrier2021] comes from atmodeller. The share of split molecules follows from the thermodynamic data of H and H$_2$ in atmodeller. CALLIOPE uses neither at run time.
+**How we know the right answer.** The table of Chabrier et al. (2019)[^cite-chabrier2019] comes from atmodeller, which names it `H2_chabrier21`. The share of split molecules follows from the thermodynamic data of H and H$_2$ in atmodeller. CALLIOPE uses neither at run time.
 
 **Why it matters.** At 1673 K and 2 GPa the fugacity is about 5 times the pressure.
 
@@ -95,7 +95,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 **How to read the plot.** The height is the fugacity over the pressure, so 1 is an ideal gas. Lines are the fit of the code and dots the corrected table, for 4 of the 8 temperatures of the test. A pass means that the dots lie on the lines to 5 %, about the size of a dot.
 
 ??? info "Test details"
-    - Reference: Chabrier & Debras (2021) as `H2_chabrier21` in atmodeller, times the H$_2$ share from the NASA Glenn data (cross-code check).
+    - Reference: Chabrier et al. (2019) as `H2_chabrier21` in atmodeller, times the H$_2$ share from the NASA Glenn data (cross-code check).
     - Tolerance: 0.05 in ln(fugacity/pressure).
     - Test id: `tests/test_cross_code_h2_melt.py::test_fugacity_fit_matches_the_equation_of_state_without_dissociation`
     - Command: `pytest tests/test_cross_code_h2_melt.py -k fugacity` (needs atmodeller)
@@ -154,7 +154,7 @@ These tests have no outside source and so no plot. They run in the unit and smok
 - `tests/test_h2_melt.py::test_no_jump_at_the_critical_temperature_or_at_2_gpa`: the H$_2$ fraction has no jump where 2 parts of the law meet.
 - `tests/test_h2_solve.py::test_without_a_law_every_output_is_that_of_the_code_without_h2_laws`: with `'none'` or no key, both solves reproduce the stored cases of version 26.12.12, which has no H$_2$ law. The stored cases use the current [CO law](../Explanations/solubility.md#co-law).
 
-[^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
+[^cite-chabrier2019]: G. Chabrier, S. Mazevet, F. Soubiran, *[A new equation of state for dense hydrogen-helium mixtures](https://doi.org/10.3847/1538-4357/aaf99f)*, The Astrophysical Journal, 872, 51, 2019. [SciX](https://scixplorer.org/abs/2019ApJ...872...51C/abstract).
 [^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026.
 [^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).

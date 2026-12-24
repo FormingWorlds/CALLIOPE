@@ -1,6 +1,6 @@
 """H2 in silicate melt (`src/calliope/h2_melt.py`) against atmodeller.
 
-- The fugacity fit against the H2 equation of state of Chabrier & Debras (2021) in atmodeller,
+- The fugacity fit against the H2 equation of state of Chabrier et al. (2019) in atmodeller,
   with the dissociation of H2 taken out by the NASA Glenn data of H and H2.
 - 240 planets of H and O with 1 H2 law and 1 H2O law in both codes, 1673-4000 K, both on
   the mass basis of the dry melt.

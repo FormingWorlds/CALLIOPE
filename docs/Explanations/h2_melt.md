@@ -45,7 +45,7 @@ $$
 \ln r = \ln\frac{p_\mathrm{H_2}}{P_0} + \ln\frac{\varphi(P)}{\varphi(P_0)} + \frac{V\,(P_0 - P)}{R\,T}.
 $$
 
-- $\varphi$ is the fugacity coefficient of molecular H$_2$: how much more strongly the dense gas pushes into the melt than an ideal gas. It is a fit to the equation of state of Chabrier & Debras (2021)[^cite-chabrier2021]. Their table starts at 1 bar, where hot H$_2$ is partly split into atoms. The fit takes this share out, because $p_\mathrm{H_2}$ means the molecule only. If it stayed in, the melt at 4000 K and 1 bar would hold 4 times less.
+- $\varphi$ is the fugacity coefficient of molecular H$_2$: how much more strongly the dense gas pushes into the melt than an ideal gas. It is a fit to the equation of state of Chabrier et al. (2019)[^cite-chabrier2019]. Their table starts at 1 bar, where hot H$_2$ is partly split into atoms. The fit takes this share out, because $p_\mathrm{H_2}$ means the molecule only. If it stayed in, the melt at 4000 K and 1 bar would hold 4 times less.
 - $V$ = 10.6 cm$^3$/mol is the volume of H$_2$ in basalt melt from Hirschmann et al. (2012).
 
 Even under pure H$_2$ at 2 GPa or more, where $r = 1$, the activity is below 1, because some silicate evaporates into the gas. Let $a_\mathrm{max}$ be this largest activity, the one at which the 2 fluids coexist. CALLIOPE uses
@@ -102,7 +102,7 @@ The pressure effect fades as the planet cools: the median change is -20 % at 280
 **Where this is checked.** [H$_2$ in the melt](../Validation/h2_melt.md) on the Validation tab.
 
 [^cite-bower2022]: D. J. Bower, K. Hakim, P. A. Sossi, P. Sanan, *[Retention of water in terrestrial magma oceans and carbon-rich early atmospheres](https://doi.org/10.3847/PSJ/ac5fb1)*, The Planetary Science Journal, 3, 93, 2022. [SciX](https://scixplorer.org/abs/2022PSJ.....3...93B/abstract).
-[^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
+[^cite-chabrier2019]: G. Chabrier, S. Mazevet, F. Soubiran, *[A new equation of state for dense hydrogen-helium mixtures](https://doi.org/10.3847/1538-4357/aaf99f)*, The Astrophysical Journal, 872, 51, 2019. [SciX](https://scixplorer.org/abs/2019ApJ...872...51C/abstract).
 [^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026.
 [^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).

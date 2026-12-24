@@ -30,7 +30,7 @@ P_END = 1.0e5  # bar: end of the simulations, held above
 V_H2_MELT = 1.06e-5  # m3/mol, H2 in basalt, Hirschmann et al. (2012)
 
 # ln(f/p) of molecular H2 = sum c_i P^m (1000 K / T)^n with P in GPa, fitted to the equation
-# of state of Chabrier & Debras (2021) without its dissociation, 1400-5000 K, 50 bar-3.2 GPa.
+# of state of Chabrier et al. (2019) without its dissociation, 1400-5000 K, 50 bar-3.2 GPa.
 LN_PHI = ((1, 0, -0.14474), (1, 1, 1.66607), (1, 2, 0.14289), (2, 1, 0.01431), (2, 2, -0.1261))
 
 # kg of H2 per kg of dry melt at 1 mol H2 per mol of (MgO + SiO2)
