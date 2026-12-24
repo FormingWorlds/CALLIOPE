@@ -192,8 +192,8 @@ def test_fugacity_matches_the_reference_equation(group, validation_plot):
 
     References: Span & Wagner (1996), Wagner & Pruss (2002), Leachman et al. (2009),
     Ortiz-Vega et al. (2023), Span et al. (2000), Lemmon & Span (2006), Setzmann & Wagner
-    (1991), Gao et al. (2016, 2023), Tegeler et al. (1999), Thol et al. (2019) and Schmidt &
-    Wagner (1985).
+    (1991), Gao et al. (2016, 2023), Tegeler et al. (1999), Schmidt & Wagner (1985) and, for
+    Ne, the equation in CoolProp 8.1.0.
     """
     for gas, temps, top, tolerance, wrong in CASES[group]:
         miss = _largest_miss(gas, temps, top, _model)
