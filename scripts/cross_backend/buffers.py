@@ -38,7 +38,7 @@ def oneill(T: np.ndarray) -> np.ndarray:
 def fischer(T: np.ndarray) -> np.ndarray:
     """Fischer et al. (2011) IW buffer, 1-bar reference."""
     T = np.asarray(T, dtype=float)
-    return 6.94059 - 28.1808e3 / T
+    return 6.44059 - 28.1808e3 / T
 
 
 def hirschmann_composite(T: np.ndarray, P_bar: float = 1.0) -> np.ndarray:
