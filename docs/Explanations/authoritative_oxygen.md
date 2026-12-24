@@ -69,7 +69,7 @@ A cold start is a call without `p_guess`. At an oxidised root the five unknowns 
 - H, C and S masses of one tenth of the H in an Earth ocean each, and N half of this mass;
 - the O to turn all H, C and S into H$_2$O, CO$_2$ and SO$_2$.
 
-Its root lies at $\Delta\mathrm{IW} \approx +9.0$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar. If `fsolve` reaches it from a random draw at all, the outcome depends on that one draw. A change of the surface gravity in its last binary digit can then change whether the solve converges.
+Its root lies at $\Delta\mathrm{IW} \approx +9.5$ with $p_{\mathrm{S}_2} \approx 8 \times 10^{-12}$ bar. If `fsolve` reaches it from a random draw at all, the outcome depends on that one draw. A change of the surface gravity in its last binary digit can then change whether the solve converges.
 
 **Where this is checked.** `tests/test_authoritative_O_cold_start.py::test_derived_offset_independent_of_last_bit_of_gravity` checks that, with the search below, the derived $\Delta\mathrm{IW}$ of this case does not depend on that digit.
 
@@ -157,7 +157,7 @@ Limits of the bound:
 
 ### Typical values
 
-For the 1500 K cases of the test grid (Fischer buffer), with and without melt, the roots lie between $\Delta\mathrm{IW} = +8.5$ and $+10.5$, $S$ lies between $10^{-5}$ and $2 \times 10^{-4}$, and the bound is about twice the O part, so at `rtol` $= 10^{-4}$ it is about 1 to 20 dex. For O budgets that a buffered solve sets at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.02 and 1.2, and the bound at `rtol` $= 10^{-4}$ is at most 0.01 dex.
+For the 1500 K cases of the test grid (Fischer buffer), with and without melt, the roots lie between $\Delta\mathrm{IW} = +9.3$ and $+10.9$, $S$ lies between $10^{-5}$ and $2 \times 10^{-4}$, and the bound is about twice the O part, so at `rtol` $= 10^{-4}$ it is about 1 to 20 dex. For O budgets that a buffered solve sets at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.02 and 1.2, and the bound at `rtol` $= 10^{-4}$ is at most 0.01 dex.
 
 **Where this is checked.** Tests: `test_authoritative_O_cold_start_grid.py` (finite-difference $S$ in 24 cases, the 1500 K values, the round trip, perturbations near $\Delta\mathrm{IW} = -4$), `test_authoritative_O_cold_start.py` (perturbations at an oxidised root) and `test_authoritative_O_cold_start_unit.py` (a linear system with a noble gas).
 
@@ -166,7 +166,7 @@ For the 1500 K cases of the test grid (Fischer buffer), with and without melt, t
 Like the buffered mode, the authoritative-O mode references $f_{\mathrm{O}_2}$ to the iron-wüstite buffer of Hirschmann (2021)[^cite-hirschmann2021] by default, with the Fischer et al. (2011)[^cite-fischer2011] and O'Neill & Eggins (2002)[^cite-oneilleggins2002] alternatives selectable through the `fO2_model` argument (or `ddict['fO2_model']`). The name `'sastre27'` is accepted too; the solve evaluates the buffer at 1 bar, where it equals `'hirschmann'` ([sastre27](oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27)). The returned `fO2_shift_derived` is the $\Delta\mathrm{IW}$ relative to whichever buffer was chosen.
 
 !!! note "Cross-backend buffer divergence"
-    PROTEUS supports a second outgassing backend, [atmodeller](https://atmodeller.readthedocs.io/), whose authoritative-O implementation uses the Hirschmann combined IW buffer. With the default Hirschmann (2021) buffer of CALLIOPE, both codes use the same IW reference at magma-ocean temperatures. With the Fischer buffer, the two parameterisations differ by $0.11$ dex at $T = 3000$ K ($0.95$ dex with the O'Neill & Eggins form). PROTEUS records the derived offset of either code under the helpfile column `fO2_shift_IW_derived`. With a buffer other than the default, the offsets of the two codes differ by the buffer difference above. Both codes use the same chemistry of FeO-O$_2$ equilibrium; only the buffer curve differs. Compare runs of one code only, unless both use the same buffer.
+    PROTEUS supports a second outgassing backend, [atmodeller](https://atmodeller.readthedocs.io/), whose authoritative-O implementation uses the Hirschmann combined IW buffer. With the default Hirschmann (2021) buffer of CALLIOPE, both codes use the same IW reference at magma-ocean temperatures. With the Fischer buffer, the two parameterisations differ by $0.39$ dex at $T = 3000$ K ($0.95$ dex with the O'Neill & Eggins form). PROTEUS records the derived offset of either code under the helpfile column `fO2_shift_IW_derived`. With a buffer other than the default, the offsets of the two codes differ by the buffer difference above. Both codes use the same chemistry of FeO-O$_2$ equilibrium; only the buffer curve differs. Compare runs of one code only, unless both use the same buffer.
 
 ## When to use this mode
 

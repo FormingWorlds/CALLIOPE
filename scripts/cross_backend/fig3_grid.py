@@ -10,9 +10,9 @@ O'Neill for the legacy buffer).
 
 CALLIOPE is run twice at every grid point: once with the
 Fischer 2011 buffer and once with the legacy O'Neill 2002
-buffer. The Fischer trace is much closer to atmodeller because
-Fischer 2011 is closer to Hirschmann than O'Neill 2002 is across the
-magma-ocean range (~0.1 dex residual at 2000 K vs ~0.95 dex).
+buffer. Hirschmann lies 0.64 to 0.39 dex above Fischer from 1800 to
+3000 K, and 0.16 to 0.95 dex above O'Neill, so neither trace shares the
+IW reference of atmodeller.
 
 A 2D (T, O-budget) heatmap was attempted first and abandoned: the
 authoritative-O entry point has a known non-monotonic regime at
@@ -272,7 +272,7 @@ def make_figure(data: dict | None = None) -> dict:
     )
     ax_bot.set_ylim(y_bot_min, y_bot_max)
     ax_bot.legend(
-        loc='lower left', fontsize=8.5, framealpha=0.92, facecolor='white', edgecolor='none'
+        loc='upper center', bbox_to_anchor=(0.5, -0.32), ncols=3, fontsize=8.5, edgecolor='none'
     )
     panel_label(ax_bot, '(b)')
 

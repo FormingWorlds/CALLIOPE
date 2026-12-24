@@ -412,8 +412,8 @@ class TestEquilibriumChemistry:
         # Values computed at the default IW buffer (Hirschmann 2021).
         assert g_h2 == pytest.approx(0.97534, rel=1e-3)
         assert g_co == pytest.approx(4.3771, rel=1e-3)
-        # Wrong-buffer guard: the Fischer 2011 buffer gives 1.0896.
-        assert abs(g_h2 - 1.0896) > 0.05
+        # Wrong-buffer guard: the Fischer 2011 buffer gives 1.9375.
+        assert abs(g_h2 - 1.9375) > 0.05
 
     def test_get_partial_pressures_end_to_end(self):
         """End-to-end test: get_partial_pressures should produce positive,

@@ -77,7 +77,8 @@ def test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar(valid
         ax.plot(T, 0.0 * T, 'o', mfc='none', label='Table S2, 0 GPa')
         ax.axhspan(-tol, tol, color='0.5', alpha=0.25, lw=0, label='tolerance')
         ax.set(xlabel='T [K]', ylabel=r'$\Delta\log_{10} f\mathrm{O_2}$ to Table S2 [dex]')
-        fig.legend(loc='outside upper center', ncols=3)
+        ax.legend(fontsize='small', loc='upper left', bbox_to_anchor=(1.02, 1.0))
+        fig.tight_layout()
         return fig
 
     validation_plot(figure, 'oxygen_fugacity_fischer_table_s2')

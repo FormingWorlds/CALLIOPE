@@ -49,7 +49,7 @@ Each case below says why the check exists, what it tests, how we know the right 
 
 **Why this check exists.** The S$_2$ law depends on the temperature, the FeO content of the melt and the oxygen fugacity, which comes from the IW buffer. A wrong coefficient, an FeO content in the wrong unit, or a buffer other than the default changes the dissolved sulfur.
 
-**What it tests.** `SolubilityS2()` with its defaults, at $p_\mathrm{S_2}$ = 1 bar, $T$ = 2500 K and $\Delta\mathrm{IW}$ = 0, must give 13248.67 ppmw to a relative 1e-5. The default FeO content is $x_\mathrm{FeO}$ = 10 wt%, and the default buffer is that of Hirschmann (2021)[^cite-hirschmann2021]. The test also requires that the result differs by more than 100 ppmw from the value with the Fischer et al. (2011)[^cite-fischer2011] buffer (13085.87 ppmw), and that it lies between 1e3 and 1e5 ppmw.
+**What it tests.** `SolubilityS2()` with its defaults, at $p_\mathrm{S_2}$ = 1 bar, $T$ = 2500 K and $\Delta\mathrm{IW}$ = 0, must give 13248.67 ppmw to a relative 1e-5. The default FeO content is $x_\mathrm{FeO}$ = 10 wt%, and the default buffer is that of Hirschmann (2021)[^cite-hirschmann2021]. The test also requires that the result differs by more than 100 ppmw from the value with the Fischer et al. (2011)[^cite-fischer2011] buffer (23270.34 ppmw), and that it lies between 1e3 and 1e5 ppmw.
 
 **How we know the right answer.** The value 13248.67 is the output of the code, so this case is a regression check. The value agrees with a hand evaluation of the law. Gaillard et al. (2022)[^cite-gaillard2022] give the closed form $\ln X_\mathrm{S} = 13.8426 - 26476/T + 0.124\,x_\mathrm{FeO} + 0.5 \ln(p_\mathrm{S_2}/f\mathrm{O_2})$, where $X_\mathrm{S}$ is the sulfur content of the melt in ppmw. With the Hirschmann buffer at 2500 K and 1 bar, $\log_{10} f\mathrm{O_2}$ = -4.34247, and the closed form gives 13249 ppmw.
 
@@ -58,7 +58,7 @@ Each case below says why the check exists, what it tests, how we know the right 
 ![Dissolved sulfur against temperature with the Hirschmann and the Fischer buffer, with the pinned value at 2500 K](../assets/validation/solubility_s2_2500k.svg#only-light){ width="80%" }
 ![Dissolved sulfur against temperature with the Hirschmann and the Fischer buffer, with the pinned value at 2500 K](../assets/validation/solubility_s2_2500k_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The lines are the code law with the Hirschmann buffer (solid) and with the Fischer buffer (dashed) and give context. The test asserts the marks at 2500 K: the code value (circle), the pinned value 13248.67 ppmw (square) and the Fischer value 13085.87 ppmw (cross). A pass means that the circle agrees with the square to a relative 1e-5, too small to see, and the cross lies more than 100 ppmw below.
+**How to read the plot.** The lines are the code law with the Hirschmann buffer (solid) and with the Fischer buffer (dashed) and give context. The test asserts the marks at 2500 K: the code value (circle), the pinned value 13248.67 ppmw (square) and the Fischer value 23270.34 ppmw (cross). A pass means that the circle agrees with the square to a relative 1e-5, too small to see, and the cross lies more than 100 ppmw away.
 
 **Known limit.** As a regression check, the case fails when a coefficient, the FeO unit or the buffer changes. It does not test the published law itself.
 
@@ -82,7 +82,7 @@ Each case below says why the check exists, what it tests, how we know the right 
     ppmw = exp(9.4917) ~ 13249
     ```
 
-    The test value 13248.67 matches this closed form. The Fischer et al. (2011) buffer (log10(fO2) = -4.3317 at 2500 K) gives 13085.87, 1.2 % lower.
+    The test value 13248.67 matches this closed form. The Fischer et al. (2011) buffer (log10(fO2) = -4.8317 at 2500 K) gives 23270.34, 76 % higher.
 
 ## Noble gas Henry constants
 

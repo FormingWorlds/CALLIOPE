@@ -36,7 +36,7 @@ def oneill(T: np.ndarray) -> np.ndarray:
 
 
 def fischer(T: np.ndarray) -> np.ndarray:
-    """Fischer et al. (2011) IW buffer, 1-bar reference."""
+    """Fischer et al. (2011) IW buffer, 1-bar part of the polynomial in their Table S2."""
     T = np.asarray(T, dtype=float)
     return 6.44059 - 28.1808e3 / T
 
@@ -69,8 +69,7 @@ def hirschmann_minus_fischer_offset(T: np.ndarray, P_bar: float = 1.0) -> np.nda
     """log10(fO2_Hirschmann) - log10(fO2_Fischer) at the buffer (no shift).
 
     The analogue of `hirschmann_minus_oneill_offset` for the Fischer 2011
-    buffer the comparison figures run CALLIOPE on. Fischer is much closer to
-    Hirschmann than O'Neill across the magma-ocean range, so this
-    offset is sub-0.2 dex everywhere on the figure-3 sweep.
+    buffer the comparison figures run CALLIOPE on. The offset is 0.64 dex at
+    1800 K and 0.39 dex at 3000 K, the ends of the figure-3 sweep.
     """
     return hirschmann_composite(T, P_bar) - fischer(T)

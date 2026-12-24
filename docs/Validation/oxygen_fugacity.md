@@ -22,56 +22,36 @@ Each case says why the check exists, what it tests, how we know the right answer
 - **fcc/bcc and hcp**: crystal structures of iron. fcc and bcc are the cubic phases at low pressure; hcp is the hexagonal phase at high pressure. The Hirschmann fit has one set of coefficients for each.
 - **Ramp compression**: a laser experiment that compresses a sample in steps, so that it stays far below the temperature of a single shock.
 
-## Fischer buffer at 2000 K
+## Fischer buffer against Table S2
 
-**Why this check exists.** A typo in the coded Fischer expression, a dropped log10, a slip in the temperature unit, or a call that takes the O'Neill & Eggins fit in place of the Fischer fit gives a wrong buffer without an error message.
+**Why this check exists.** The `fischer` buffer is 2 numbers copied from a table. A wrong digit moves every $f\mathrm{O_2}$ that a run sets with this buffer, and no error message appears. For example, a constant of 6.94 in place of 6.44 is the buffer IW + 0.5.
 
-**What it tests.** At $T$ = 2000 K and 1 bar the code gives $\log_{10} f\mathrm{O_2}$ = -7.14981 for the Fischer fit. The test requires the coded form $6.94059 - 28180.8/T$ to a relative 1e-4. It also requires that the Fischer value lies 0.258 dex above the O'Neill & Eggins value (-7.4078) to 0.02 dex, that it is more than 0.2 dex from that value, and that it lies between -10 and -3.
+**What it tests.** The test compares the code at 1 bar with the 0 GPa column of the table, at 16 temperatures from 1000 to 2500 K. Each value must agree to 0.15 dex. The difference between code and table must also be the same at all temperatures to 0.03 dex, which checks the slope in $1/T$.
 
-**How we know the right answer.** This case is a regression check and a cross-check between 2 published fits, not a pin to independent data. Fischer et al. (2011) compute the 1 bar Fe-FeO curve from the JANAF tables of Chase (1998)[^cite-chase1998] (their Fig. 6) and add the pressure integral of their Eq. 2; their supplement (Table S2) gives a P-T polynomial. The paper does not state the source of the 2-term form in the code. Neither the supplement of Fischer et al. nor the JANAF Fe, FeO and O$_2$ tables are in the test data, so the test pins the coded form and its 0.258 dex offset from O'Neill & Eggins (2002).
+**How we know the right answer.** Supplementary Table S2 of Fischer et al. (2011)[^cite-fischer2011] gives $\log_{10} f\mathrm{O_2}$ of the Fe-FeO buffer from 1000 to 2500 K and 0 to 200 GPa. The authors calculate the 1 bar curve from the JANAF tables of Chase (1998)[^cite-chase1998] and add the pressure integral of their Eq. 2.
+The same table gives a polynomial, and the code uses its terms without pressure: $6.44059 - 28180.8/T$. The authors fitted the polynomial from 5 to 200 GPa, so it does not pass exactly through the 0 GPa column: the code lies 0.12 to 0.13 dex below it. The tolerance of 0.15 dex allows this known difference.
 
-**Why it matters.** CALLIOPE uses the Fischer fit when the input dictionary sets `fO2_model = 'fischer'`, and the comparison of CALLIOPE with atmodeller uses it ([cross-code comparison](../Explanations/cross_backend_comparison.md)).
+**Why it matters.** CALLIOPE uses this buffer when the input dictionary sets `fO2_model = 'fischer'`. The comparison of CALLIOPE with atmodeller uses it too ([cross-code comparison](../Explanations/cross_backend_comparison.md)).
 
-![Log10 fO2 of the 3 IW buffers against temperature near 2000 K, with the values at 2000 K](../assets/validation/oxygen_fugacity_fischer_2000k.svg#only-light){ width="80%" }
-![Log10 fO2 of the 3 IW buffers against temperature near 2000 K, with the values at 2000 K](../assets/validation/oxygen_fugacity_fischer_2000k_dark.svg#only-dark){ width="80%" }
+![Difference of the 3 IW buffers from Table S2 of Fischer et al. against temperature, with the tolerance band](../assets/validation/oxygen_fugacity_fischer_table_s2.svg#only-light){ width="80%" }
+![Difference of the 3 IW buffers from Table S2 of Fischer et al. against temperature, with the tolerance band](../assets/validation/oxygen_fugacity_fischer_table_s2_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The lines are the 3 buffers from `OxygenFugacity` at 1 bar and give context; the y-axis is $\log_{10} f\mathrm{O_2}$ in bar. The test asserts the 3 marks at 2000 K: the Fischer code value (circle), the coded form (square) and the O'Neill & Eggins value (cross). A pass means that the circle agrees with the square to a relative 1e-4, too small to see. The circle must also lie 0.258 dex above the cross, to within 0.02 dex.
+**How to read the plot.** The y-axis is $\log_{10} f\mathrm{O_2}$ of the code minus the table value, so the table itself is the row of circles at 0. The grey band is the tolerance. A pass means that the solid line (`fischer`) lies inside the band at every temperature and is almost flat. The other 2 buffers leave the band, so the test also catches a call that takes the wrong buffer.
 
-**Known limit.** This case is a regression check of the coded form and of its offset from O'Neill & Eggins; it does not compare the Fischer fit with independent data.
+**Known limit.** The case shows that the code repeats the published law. It does not show which of the 3 buffers is closest to nature.
 
 ??? info "Test details"
-    - Reference: Fischer et al. (2011)[^cite-fischer2011]; cross-checked against O'Neill & Eggins (2002)[^cite-oneilleggins2002].
-    - Tolerance: relative 1e-4 on the coded form; offset 0.258 dex to 0.02 dex; more than 0.2 dex from O'Neill & Eggins; $-10 < \log_{10} f\mathrm{O_2} < -3$.
-    - Test id: `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_value_at_2000K_cross_check_and_regression`
-    - Command: `pytest tests/test_oxygen_fugacity.py -k fischer_value_at_2000K`
-
-??? note "Worked numbers"
-    `OxygenFugacity('fischer')` evaluates:
-
-    ```
-    log10(fO2)_IW(T) = 6.94059 - 28.1808e3 / T
-    ```
-
-    At T = 2000 K:
-
-    ```
-    log10(fO2) = 6.94059 - 14.0904 = -7.14981
-    ```
-
-    O'Neill & Eggins (2002) at the same T:
-
-    ```
-    log10(fO2) = 2 * (-244118 + 115.559*T - 8.474*T*ln(T)) / (ln(10) * 8.31441 * T)
-               ≈ -7.4078 at T = 2000 K
-    ```
-
-    A call that silently takes the wrong buffer lands 0.26 dex away from the expected value.
+    - Reference: Fischer et al. (2011)[^cite-fischer2011], supplementary Table S2, column at 0 GPa.
+    - Tolerance: 0.15 dex at each temperature; spread of the difference below 0.03 dex. A constant 0.5 dex larger, the O'Neill & Eggins buffer and the Hirschmann buffer must each leave the tolerance.
+    - Test id: `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar`
+    - Command: `pytest tests/test_oxygen_fugacity.py -k fischer_matches_table_s2`
+    - Companion test: `test_oxygen_fugacity_oneill_value_at_2000K_matches_published_fit` checks the O'Neill & Eggins (2002)[^cite-oneilleggins2002] buffer at 2000 K (-7.4078) against the free energy in their Table 6.
 
 ## Hirschmann buffer at 1473 K
 
 **Why this check exists.** The Hirschmann fit is the default buffer of CALLIOPE. A change of its Table 1 coefficients that moves the value at 1473 K by more than 0.05 dex, a call at the wrong pressure, or a call that takes another fit gives the wrong default buffer, and this case catches each of them.
 
-**What it tests.** At $T$ = 1473 K and 1 bar the code gives $\log_{10} f\mathrm{O_2}$ = -11.957. The test requires -11.94, with a tolerance of 0.05 dex. It also requires that the value differs by more than 0.2 dex from the Fischer value (-12.191) and from the O'Neill & Eggins value (-11.699). A call at 1 kbar must differ by more than 0.03 dex, so the test catches a call at the wrong pressure. The value must lie between -14 and -10.
+**What it tests.** At $T$ = 1473 K and 1 bar the code gives $\log_{10} f\mathrm{O_2}$ = -11.957. The test requires -11.94, with a tolerance of 0.05 dex. It also requires that the value differs by more than 0.2 dex from the Fischer value (-12.691) and from the O'Neill & Eggins value (-11.699). A call at 1 kbar must differ by more than 0.03 dex, so the test catches a call at the wrong pressure. The value must lie between -14 and -10.
 
 **How we know the right answer.** Fig. 5 of Hirschmann (2021) shows the IW value at 1473 K and 1 bar at about -11.94. The value is read off the figure, so the tolerance is 0.05 dex.
 
@@ -349,14 +329,14 @@ The widths of the blends are a smoothing choice. The table gives the change of $
 
 ## Default buffer
 
-The default IW buffer of CALLIOPE is Hirschmann (2021), `DEFAULT_FO2_MODEL` in `src/calliope/oxygen_fugacity.py`. A test that pins an IW value must check it against the other buffers, so that a change of the default, or a config that silently selects another buffer, does not move the reference of the test. The Fischer case checks against O'Neill & Eggins, and the Hirschmann case at 1473 K against both other buffers.
+The default IW buffer of CALLIOPE is Hirschmann (2021), `DEFAULT_FO2_MODEL` in `src/calliope/oxygen_fugacity.py`. A test that pins an IW value must check it against the other buffers, so that a change of the default, or a config that silently selects another buffer, does not move the reference of the test. The Fischer case and the Hirschmann case at 1473 K check against both other buffers.
 
 ## Related code and pages
 
 - `src/calliope/oxygen_fugacity.py` (`OxygenFugacity.hirschmann`, `OxygenFugacity.fischer`, `OxygenFugacity.oneill`): the 3 buffers at 1 bar; `OxygenFugacity.sastre27` is `hirschmann` at 1 bar and the high-pressure buffer below with a pressure. An inline comment in `OxygenFugacity.oneill` keeps the coded gas constant `8.31441` J mol$^{-1}$ K$^{-1}$; a change, for example to `constants.R_gas`, moves every IW value of this buffer.
 - `src/calliope/iw_pressure.py` (`sastre27`, `sastre27_flags`) and `src/calliope/data/paleos_fe_volumes.npz`: the high-pressure buffer and its iron table.
 - [Oxygen fugacity](../Explanations/oxygen_fugacity.md): the explanation page, with the observed values (Earth about IW+3.5, Mars about IW, Mercury IW-2.8 to IW-5.4) for the buffers.
-- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer (passed as `fO2_model='fischer'` by the comparison script) against atmodeller with the Hirschmann buffer, with a residual of 0.16 dex at the Earth case.
+- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer (passed as `fO2_model='fischer'` by the comparison script) against atmodeller with the Hirschmann buffer, with a difference of 0.66 dex at the Earth case, of which 0.60 dex is the buffer.
 
 ## References
 

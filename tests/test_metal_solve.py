@@ -158,7 +158,7 @@ def test_fo2_model_argument_reaches_every_metal_pass(authoritative):
     assert default['fO2_model'] == 'hirschmann'
     for k in (key, 'H2_bar', 'O_kg_total', 'H_kg_core', 'C_kg_core'):
         assert by_arg[k] == pytest.approx(by_ddict[k], rel=1e-9), k
-    # Hirschmann is 0.144 dex above Fischer at 1800 K: the shift moves by that, H2 by 15 %
+    # Hirschmann is 0.644 dex above Fischer at 1800 K: the shift moves by that, H2 by 52 %
     gap = 0.1 if authoritative else 0.1 * by_ddict[key]
     assert abs(default[key] - by_ddict[key]) > gap
     # a contradicting argument is refused before the metal branch, by name
@@ -246,7 +246,7 @@ def test_buffer_reaches_the_metal_through_the_solved_composition():
     target = dict(TARGET, H=1e22)
     h, f = (_solve(dict(ddict, fO2_model=b), target=target) for b in ('hirschmann', 'fischer'))
     assert not (h['fallback'] or f['fallback'])
-    # measured: dIW_eq -0.052 dex and D_C +83 % from Fischer to Hirschmann
+    # measured: dIW_eq -0.22 dex and D_C 13.5 times higher from Fischer to Hirschmann
     assert h['dIW_eq'] - f['dIW_eq'] < -0.02
     assert h['C_D_metal'] / f['C_D_metal'] > 1.3
     assert -3.0 < h['dIW_eq'] < -1.0

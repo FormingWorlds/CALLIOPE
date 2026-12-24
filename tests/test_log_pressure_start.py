@@ -957,7 +957,7 @@ def test_offset_ceiling_is_the_pressure_ceiling_of_o2():
     assert log10_p_o2 == pytest.approx(np.log10(calsolve.P_CEILING_BAR), abs=1e-9)
     # the bound follows the buffer of the solve
     fischer = calsolve._fO2_shift_ceiling({'T_magma': 700.0, 'fO2_model': 'fischer'})
-    assert fischer == pytest.approx(40.3, abs=0.05)
+    assert fischer == pytest.approx(40.8, abs=0.05)
 
 
 @pytest.mark.physics_invariant

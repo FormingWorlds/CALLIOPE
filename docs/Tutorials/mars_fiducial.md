@@ -68,7 +68,7 @@ Earth: P_surf = 1448.5 bar, M_atm = 7.53e+21 kg
 Mars : P_surf =  225.7 bar, M_atm = 8.79e+20 kg
 ```
 
-With `'fO2_model': 'fischer'` added to `ddict` you get $1449.4$ and $225.9$ bar instead; at $T = 2500$ K the two buffers differ by only $0.01$ dex.
+With `'fO2_model': 'fischer'` added to `ddict` you get $1410.4$ and $216.6$ bar instead, because at $T = 2500$ K the Fischer buffer is $0.49$ dex more reducing.
 
 Two things are worth noticing:
 

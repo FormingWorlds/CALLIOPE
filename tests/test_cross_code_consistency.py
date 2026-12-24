@@ -17,11 +17,7 @@ Verifies:
    primary pins to within 2e-6 dex (rounding of the 6-decimal pins), and the
    CH4 and NH3 K offsets are the two largest in K_OFFSET_EXPECTED_DEX. In the
    60 buffered cases both codes receive CALLIOPE's
-   OxygenFugacity('fischer') fO2 (Fischer et al. (2011) calculate the 1-bar
-   Fe-FeO curve from Chase (1998) (Fig. 6) and add the pressure integral of
-   their Eq. 2; their supplement (Table S2) gives a P-T polynomial. The source
-   of this 2-term form is not stated in the paper body, and no independent
-   numerical pin of the Fischer 1-bar fit exists in the repository test data).
+   OxygenFugacity('fischer') fO2 (Fischer et al. (2011), supplementary Table S2).
    Buffered CALLIOPE solves draw initial guesses from a local default_rng(42)
    copy of get_initial_pressures so multi-start draws do not mutate global NumPy
    RNG state while keeping the pinned roots unchanged. Elemental

@@ -13,7 +13,7 @@ disagreement at the canonical Earth fiducial:
 4. After also disabling H2 / CO / CH4 solubility in atmodeller
    (matching CALLIOPE's Bower 2022 §2.2.3 convention).
 
-The drop from bar 1 to bar 2 is the buffer choice alone;
+The change from bar 1 to bar 2 is the buffer choice alone;
 bars 2-4 are the residuals after successive alignment moves. A
 horizontal line marks 0.1 dex, the per-element solver tolerance.
 
