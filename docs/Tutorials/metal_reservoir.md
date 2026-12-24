@@ -92,11 +92,11 @@ print('budget: ' + ', '.join(f'{el} {target[el]:.3e}' for el in ('H', 'C', 'N', 
 The output:
 
 ```text
-P_surf: 8.7 bar without metal, 7.67 bar with metal
+P_surf: 8.02 bar without metal, 6.95 bar with metal
 el  D_metal  w_core     kg_core    kg_total   bulk       metal share
 H   22.14    7.304e-05  1.417e+20  1.330e+19  1.550e+20  0.9142
-C   0.08284  4.384e-08  8.505e+16  1.541e+19  1.550e+19  0.0055
-N   39       1.733e-06  3.362e+18  4.698e+18  8.060e+18  0.4172
+C   0.08284  7.169e-08  1.391e+17  1.536e+19  1.550e+19  0.0090
+N   39       1.731e-06  3.359e+18  4.701e+18  8.060e+18  0.4167
 S   173      4.105e-04  7.964e+20  9.565e+18  8.060e+20  0.9881
 budget: H 1.550e+20, C 1.550e+19, N 8.060e+18, S 8.060e+20
 ```
@@ -109,7 +109,7 @@ How to read the columns:
 - The bulk inventory of an element is `<e>_kg_total + <e>_kg_core`. It equals the budget in `target` (the last line): no mass is lost or made.
 - The metal share is the bulk inventory in the metal, `<e>_kg_core` over the bulk. The keys say `core` for the metal reservoir.
 
-Most of the H and S goes into the metal, and almost no C. The atmosphere of this planet is mostly CO and CO$_2$, so the surface pressure falls only from 8.7 to 7.67 bar.
+Most of the H and S goes into the metal, and almost no C. The atmosphere of this planet is mostly CO and CO$_2$, so the surface pressure falls only from 8.02 to 6.95 bar.
 
 A solve with `metal_mass` = 0 is the solve without metal. Its result holds `<e>_kg_core` = 0 for H, C, N and S and none of the other metal keys:
 
@@ -194,7 +194,7 @@ The same case with `O_mode_core` and `Si_mode_core` set to `'partition'` gives 1
 
 The net exchange (O minus 2 Si) takes $1.62 \times 10^{25}$ mol of FeO, 3.56 times the $4.54 \times 10^{24}$ mol of FeO in the melt, so `FeO_exchange_out_of_range` is 1 as well: there is not enough FeO in the melt for this exchange.
 
-The O also enters the C law through its composition term, and $D_\mathrm{C}$ rises from 0.0828 to 430; 97 % of the C then goes into the metal, and the surface pressure falls to 1.1 bar. This case shows why the flags matter: one flagged input (the metal O) changes a law that is in range (C) by a factor of about 5000.
+The O also enters the C law through its composition term, and $D_\mathrm{C}$ rises from 0.0828 to 430; 98 % of the C then goes into the metal, and the surface pressure falls to 1.0 bar. This case shows why the flags matter: one flagged input (the metal O) changes a law that is in range (C) by a factor of about 5000.
 
 ## Step 5: read the warnings and the flags
 
@@ -255,13 +255,13 @@ for i in (0, 4, 8, 12):
 ```
 
 ```text
-dIW_eq -3.00: H 0.971, C 0.0162, N 0.057, S 0.926
-dIW_eq -2.00: H 0.95, C 0.00942, N 0.171, S 0.97
-dIW_eq -1.00: H 0.914, C 0.00549, N 0.417, S 0.988
-dIW_eq +0.00: H 0.857, C 0.0032, N 0.718, S 0.995
+dIW_eq -3.00: H 0.971, C 0.0263, N 0.0569, S 0.926
+dIW_eq -2.00: H 0.95, C 0.0154, N 0.171, S 0.97
+dIW_eq -1.00: H 0.914, C 0.00897, N 0.417, S 0.988
+dIW_eq +0.00: H 0.857, C 0.00523, N 0.718, S 0.995
 ```
 
-![Log plot of the metal share of H, C, N and S against dIW_eq from -3 to 0: H and S near 1, N rising from 0.06 to 0.7, C falling from 0.016 to 0.003](../assets/figures/tutorials/metal_core_share.png)
+![Log plot of the metal share of H, C, N and S against dIW_eq from -3 to 0: H and S near 1, N rising from 0.06 to 0.7, C falling from 0.026 to 0.005](../assets/figures/tutorials/metal_core_share.png)
 
 *Metal share of the bulk H, C, N and S inventory against `dIW_eq`, for the whole Earth core at 50 GPa and 3500 K. The y axis is logarithmic. The grey band is the $\Delta\mathrm{IW}$ range of the placeholder H law; outside it, the H law is out of range. The C law is out of range above $-0.53$. The N and S laws (dashed) are out of range at every point, because each is in range only at one other pressure and temperature. A solid line does not mean that the law is in range.*
 
@@ -292,7 +292,7 @@ print(f"O_kg_core {auth['O_kg_core']:.3e} kg")
 
 ```text
 fO2_shift_derived +0.500000 (buffered input +0.5)
-O budget 1.3129e+20 kg, gas + melt O 1.3129e+20 kg
+O budget 1.3062e+20 kg, gas + melt O 1.3062e+20 kg
 O_kg_core 1.940e+21 kg
 ```
 

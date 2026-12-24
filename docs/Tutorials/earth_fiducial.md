@@ -31,7 +31,7 @@ earth_hcns = {'H': 5.6e20, 'C': 3.1e21, 'N': 3.7e19, 'S': 1.0e21}
 
 ## Step 2: derive the volatile-O reference via buffered mode
 
-At high $\Delta\mathrm{IW}$, this carbon-rich inventory gives an atmosphere of CO$_2$ at $P_\mathrm{surf} \approx 1755$ bar with only $p_\mathrm{H_2O} \approx 5.6$ bar. A solve in bar and kg from a random start can miss the small H$_2$O pressure. CALLIOPE [starts in $\ln p$](../Explanations/mass_balance.md#start-in-ln-p) instead, where each element has the same weight. The call therefore needs no `p_guess`:
+At high $\Delta\mathrm{IW}$, this carbon-rich inventory gives an atmosphere of CO$_2$ at $P_\mathrm{surf} \approx 1741$ bar with only $p_\mathrm{H_2O} \approx 5.6$ bar. A solve in bar and kg from a random start can miss the small H$_2$O pressure. CALLIOPE [starts in $\ln p$](../Explanations/mass_balance.md#start-in-ln-p) instead, where each element has the same weight. The call therefore needs no `p_guess`:
 
 ```python
 # The backend-comparison page is anchored on the Fischer 2011 buffer, so
@@ -55,16 +55,16 @@ print(f'CO2               = {buf["CO2_bar"]:.0f} bar')
 Expected output:
 
 ```
-derived O_kg_total = 1.260e+22 kg
-P_surf            = 1755 bar
+derived O_kg_total = 1.257e+22 kg
+P_surf            = 1741 bar
 H2O               = 5.59 bar
-CO2               = 1557 bar
+CO2               = 1544 bar
 ```
 
-This is the canonical Earth volatile-O reference under the Fischer et al. (2011) buffer and matches the value used on the backend-comparison page.
+This is the canonical Earth volatile-O reference under the Fischer et al. (2011) buffer. It rounds to the $1.26 \times 10^{22}$ kg of the backend-comparison page.
 
 !!! note "Running with the default buffer"
-    The library default IW buffer is Hirschmann (2021)[^cite-hirschmann2021]; dropping `'fO2_model': 'fischer'` from `ddict` does not reproduce the backend-comparison numbers. At $T = 2000$ K Hirschmann sits $0.10$ dex above Fischer, so the same $\Delta\mathrm{IW} = +3.5$ is slightly more oxidising and Step 2 prints `O_kg_total = 1.268e+22 kg`, `P_surf = 1777 bar`, `H2O = 5.59 bar`, `CO2 = 1577 bar`. Step 3 still closes the round trip, because the buffered and authoritative-O calls share the same `ddict` and therefore the same buffer. Never mix buffers between the two steps: the derived O budget is only meaningful on the buffer that produced it. See [Oxygen fugacity](../Explanations/oxygen_fugacity.md) for how the three buffers compare.
+    The library default IW buffer is Hirschmann (2021)[^cite-hirschmann2021]; dropping `'fO2_model': 'fischer'` from `ddict` does not reproduce the backend-comparison numbers. At $T = 2000$ K Hirschmann sits $0.10$ dex above Fischer, so the same $\Delta\mathrm{IW} = +3.5$ is slightly more oxidising and Step 2 prints `O_kg_total = 1.265e+22 kg`, `P_surf = 1764 bar`, `H2O = 5.59 bar`, `CO2 = 1565 bar`. Step 3 still closes the round trip, because the buffered and authoritative-O calls share the same `ddict` and therefore the same buffer. Never mix buffers between the two steps: the derived O budget is only meaningful on the buffer that produced it. See [Oxygen fugacity](../Explanations/oxygen_fugacity.md) for how the three buffers compare.
 
 !!! note "Why a CO$_2$-dominated atmosphere here, not steam?"
     The cause is melt solubility, not bulk inventory. Earth's BSE inventory contains $\sim 5.6 \times 10^{23}$ mol H and $\sim 2.6 \times 10^{23}$ mol C, so hydrogen atoms outnumber carbon atoms by a factor of two. But at $\Phi = 1$ most of the H stays *dissolved* in the silicate melt because H$_2$O is roughly two orders of magnitude more soluble in basalt than CO$_2$ is; most of the C outgases. The atmosphere therefore looks CO$_2$-dominated even though the bulk volatile budget is H-rich. See [Speciation phase diagram](phase_diagram.md) for the same regime mapped across $(T, \Delta\mathrm{IW})$.

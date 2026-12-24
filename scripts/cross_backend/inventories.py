@@ -10,8 +10,8 @@ following the Evans (2006) convention (mass of O required to move the
 silicate Earth to Fe(II)O reference state), which is dominated by the
 mantle FeO / Fe2O3 redox imbalance, not by volatile O. The
 authoritative-O entry point treats O as the volatile budget (the O
-atoms residing in atmospheric H2O / CO2 / SO2 / O2 and dissolved as
-the same species). The two definitions are inequivalent and not
+atoms residing in atmospheric H2O / CO2 / CO / SO2 / O2 and dissolved
+as H2O / CO2 / CO). The two definitions are inequivalent and not
 interconvertible without a chemistry calculation.
 
 We therefore derive the canonical Earth volatile-O reference from the
@@ -60,14 +60,9 @@ EARTH_HCNS_KRIJT23 = {
 }
 
 
-# Earth's volatile O at the Sossi 2020 Delta-IW = +3.5, T = 2000 K state.
-# Computed by `derive_earth_volatile_O()` from CALLIOPE's buffered-mode
-# solver with EARTH_HCNS_KRIJT23 as the H/C/N/S target and the Fischer
-# 2011 IW buffer. Hard-coded here so the harness does
-# not have to recompute it on every invocation; the provenance script
-# `derive_earth_volatile_O()` re-derives it on demand to confirm the
-# constant has not drifted. The legacy O'Neill 2002 buffer gives a
-# slightly different value (~1.241e22 kg).
+# O of gas and melt at IW+3.5 and 2000 K with the Fischer 2011 buffer (1.241e22 kg with O'Neill
+# 2002), from `derive_earth_volatile_O()` with the CO law in ppmw C. The stored comparison uses
+# this value; `derive_earth_volatile_O()` gives 1.257e22 kg with the CO law in ppmw CO.
 EARTH_VOLATILE_O_REF_KG = 1.260e22
 
 
@@ -80,8 +75,8 @@ EARTH_BSE_KRIJT23 = Inventory(
     S=EARTH_HCNS_KRIJT23['S'],
     citation='H/C/N/S: Krijt et al. (2023) PPVII Tables 1+2; O: derived at Sossi 2020 IW+3.5',
     notes=(
-        'O is volatile O (atmospheric + dissolved in H2O / CO2 / SO2 / '
-        'O2 only), NOT the Krijt et al. Table 2 redox-active O. The '
+        'O is volatile O (atmospheric + dissolved, in H2O / CO2 / CO / '
+        'SO2 / O2), NOT the Krijt et al. Table 2 redox-active O. The '
         'two are inequivalent; see module docstring.'
     ),
 )

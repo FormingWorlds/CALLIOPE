@@ -30,6 +30,11 @@ This file is the **primary per-source test file** required by the
 1:1 mirroring rule. It contains the reference-pinned anchor (round-
 trip self-consistency at the Earth fiducial) plus a small set of
 physics_invariant smoke tests that exercise both entry points.
+
+The Earth pressure and dissolved nitrogen references use a separate least-squares
+solve on log mass ratios. The unknowns are the logs of the absolute primary
+pressures, with the sign of water chosen for each root, and the IW offset for a
+fixed O budget. A clipped reference omits the element that the fallback loses.
 """
 
 from __future__ import annotations
@@ -82,7 +87,7 @@ def _earth_target_HCNS() -> dict:
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_round_trip_self_consistency_at_earth_fiducial(validation_plot):
+def test_round_trip_self_consistency_at_earth_fiducial(validation_plot, legend_clear):
     """Forward solve at `fO2 = IW + 2` and inverse solve from the
     resulting O budget recover the original `fO2_shift_IW_derived`
     within 0.05 dex.
@@ -159,6 +164,7 @@ def test_round_trip_self_consistency_at_earth_fiducial(validation_plot):
         fig.tight_layout()
         return fig
 
+    legend_clear(figure())
     validation_plot(figure, 'solve_round_trip')
 
 
@@ -353,9 +359,9 @@ def test_authoritative_o_dissolved_n_follows_the_shift_on_each_buffer():
     gives nearly the same absolute fO2 (within 0.03 dex) on all three buffers,
     but a shift lower by about the offset. The Dasgupta N2 law takes that shift
     as its Delta-IW, so its reduced-N term grows and the melt holds 3.6x
-    (Hirschmann) and 4.1x (Fischer) the N it holds on O'Neill: 2.50e18 and
-    2.85e18 kg against 7.02e17 kg of the 8e18 kg budget, with P_surf 2.9 and
-    3.5 % lower. Every element still closes on every buffer.
+    (Hirschmann) and 4.1x (Fischer) the N it holds on O'Neill: 2.47e18 and
+    2.81e18 kg against 6.91e17 kg of the 8e18 kg budget, with P_surf 2.9 and
+    3.4 % lower. Every element still closes on every buffer.
     """
     from calliope.oxygen_fugacity import OxygenFugacity
 
@@ -382,8 +388,8 @@ def test_authoritative_o_dissolved_n_follows_the_shift_on_each_buffer():
 
     ref = runs['oneill']
     assert ref['fO2_shift_derived'] == pytest.approx(dIW, abs=1e-4)
-    assert ref['N2_kg_liquid'] == pytest.approx(7.02e17, rel=1e-2)
-    expected = {'hirschmann': (2.50e18, 0.971), 'fischer': (2.85e18, 0.965)}
+    assert ref['N2_kg_liquid'] == pytest.approx(6.91e17, rel=1e-2)
+    expected = {'hirschmann': (2.47e18, 0.971), 'fischer': (2.81e18, 0.966)}
     for m, r in runs.items():
         for e in 'HCNS':
             assert abs(r[e + '_res']) <= 1e-5 * target[e] + 1e10, (m, e)
@@ -461,7 +467,7 @@ def test_equilibrium_atmosphere_returns_positive_O_kg_total(dIW):
 
 
 # Low-H, C-rich inventory [kg]: besides the physical root the CHNOS residual
-# has a root with pH2O near -1.7e4 bar that closes H through CH4 and H2S.
+# has a root with pH2O near -2.8e4 bar that closes H through CH4 and H2S.
 _LOW_H = {'H': 1.0e19, 'C': 5.0e19, 'N': 1.0e17, 'S': 1.0e18}
 _NO_N = {'H': 1.0e20, 'C': 5.0e19, 'N': 0.0, 'S': 1.0e18}
 _COLD = dict(
@@ -540,8 +546,8 @@ def test_low_h_cold_start_rejects_the_negative_water_root(monkeypatch, caplog):
     A cold start from _NEG_H2O_GUESS converges first on the root with negative
     pH2O (near -2.8e4 bar), which closes the mass balance with no H2O or H2 in
     the atmosphere. It is rejected, and whichever seeded restarts follow, the
-    solver goes on to the physical root at 25.05 bar with the Hirschmann (2021)
-    IW buffer (25.23 bar with the O'Neill 2002 buffer).
+    solver goes on to the physical root at 24.05 bar with the Hirschmann (2021)
+    IW buffer (24.37 bar with the O'Neill 2002 buffer).
     """
     roots, converged = _spy_roots(monkeypatch)
     for seed in (4, 6, 7):
@@ -554,8 +560,8 @@ def test_low_h_cold_start_rejects_the_negative_water_root(monkeypatch, caplog):
         assert converged[0] and roots[0][0] < -1.0e3, seed
         assert roots[-1][0] > 0.0, seed
         assert r['H2O_bar'] > 0.0, seed
-        assert r['P_surf'] == pytest.approx(25.0485, rel=1e-4), seed
-        assert abs(r['P_surf'] - 25.233) > 0.05, seed  # O'Neill 2002 buffer
+        assert r['P_surf'] == pytest.approx(24.0485, rel=1e-4), seed
+        assert abs(r['P_surf'] - 24.374) > 0.05, seed  # O'Neill 2002 buffer
         assert r['H_kg_total'] == pytest.approx(_LOW_H['H'], rel=1e-3), seed
     assert 'No root closes' not in caplog.text
 
@@ -613,14 +619,14 @@ def test_sub_gate_hydrogen_reports_no_phantom_species(monkeypatch, target, guess
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    ('fO2_model', 'seed', 'p_h2o'), [('hirschmann', 8, -111.8), ('oneill', 8, -139.8)]
+    ('fO2_model', 'seed', 'p_h2o'), [('hirschmann', 8, -113.0), ('oneill', 8, -140.7)]
 )
 def test_root_that_empties_hydrogen_is_refused_and_h_is_kept(
     monkeypatch, caplog, fO2_model, seed, p_h2o
 ):
     """A 1e15 kg H budget lies below the scalar gate (1.5e16 kg), so the gate does
     not see a root that loses it. From _NEG_H2O_GUESS the first attempt converges
-    on a root with pH2O near -112 bar (Hirschmann) or -140 bar (O'Neill), which
+    on a root with pH2O near -113 bar (Hirschmann) or -141 bar (O'Neill), which
     loses the whole H budget once clipped. It is refused, and the seeded
     restarts go on to a root that keeps H, within FALLBACK_ATTEMPTS, with no
     fallback and no phantom CH4, H2S or NH3. H, C and S close on their own
@@ -639,7 +645,7 @@ def test_root_that_empties_hydrogen_is_refused_and_h_is_kept(
     )
     assert converged[0] and roots[0][0] == pytest.approx(p_h2o, abs=0.1)
     # The other buffer's root lies 28 bar away.
-    assert abs(roots[0][0] - (-139.8 if p_h2o > -120.0 else -111.8)) > 20.0
+    assert abs(roots[0][0] - (-140.7 if p_h2o > -120.0 else -113.0)) > 20.0
     assert roots[-1][0] > 0.0
     assert 'No root closes' not in caplog.text
     assert r['fallback'] is False
@@ -696,9 +702,8 @@ def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, 
     them the best returns through the fallback, well before the 1000 attempts
     run out, and its warning names S. The returned state holds no S (pS2 and
     S_kg_total 0), pN2 is zero and H, C close.
-    Which refused state ranks best depends on the seed, and the states differ
-    within rtol (1e-4): over seeds 0 to 7, P_surf spans 25.1335 to 25.1352 bar,
-    so it is pinned to rel 1e-4."""
+    The reference pressure is the H and C equilibrium with S and N absent.
+    Each seed must reach it within the relative tolerance of the solver."""
     np.random.seed(seed)
     target = {'H': 1.0e20, 'C': 5.0e19, 'N': 0.0, 'S': 1.0e14}
     r = equilibrium_atmosphere(target, _earth_ddict(T=1500.0, dIW=2.0), p_guess=None, **_COLD)
@@ -709,8 +714,8 @@ def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, 
     assert r['S2_bar'] == 0.0
     assert r['S_kg_total'] == 0.0
     assert r['fallback'] is True
-    assert r['P_surf'] == pytest.approx(25.1349, rel=1e-4)
-    assert abs(r['P_surf'] - 25.318) > 0.05  # O'Neill 2002 buffer
+    assert r['P_surf'] == pytest.approx(24.1379, rel=1e-4)
+    assert abs(r['P_surf'] - 24.461) > 0.05  # O'Neill 2002 buffer
     for e in 'HC':
         assert abs(r[e + '_res']) <= target[e] * _COLD['rtol'], e
 
@@ -719,8 +724,8 @@ def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, 
 @pytest.mark.usefixtures('random_starts')
 def test_polished_fallback_that_closes_every_element_is_a_success(monkeypatch, caplog):
     """No H and no N: the 3 attempts end on a refused root, and the polish of
-    its positive primaries closes every element (C 8.2e3 kg, S 7.7e5 kg against
-    tolerances of 5e15 and 1e14 kg). That state is returned as a success, with
+    its positive primaries closes every element, C and S far inside their
+    tolerances of 5e15 and 1e14 kg. That state is returned as a success, with
     no fallback flag and no warning, not as a fallback that names no element."""
     polished, real_polish = [], solve_mod._polish_fallback
 
@@ -749,11 +754,8 @@ def test_polished_fallback_that_closes_every_element_is_a_success(monkeypatch, c
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize(
-    ('seed', 'p_surf', 'h2o'),
-    [(0, 9.397713354566907, 0.4022191760949055), (7, 9.397713513933748, 0.4022193071737796)],
-)
-def test_all_positive_root_is_unchanged(monkeypatch, caplog, seed, p_surf, h2o):
+@pytest.mark.parametrize('seed', [0, 7])
+def test_all_positive_root_is_unchanged(monkeypatch, caplog, seed):
     """At the Earth fiducial every accepted root has positive primaries, so
     the clip changes nothing and the result is the root fsolve returned. The
     pins hold to rel 1e-5, the solver's xtol noise across platforms."""
@@ -764,9 +766,9 @@ def test_all_positive_root_is_unchanged(monkeypatch, caplog, seed, p_surf, h2o):
     np.testing.assert_array_equal(
         [r[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')], roots[-1]
     )
-    assert r['P_surf'] == pytest.approx(p_surf, rel=1e-5)
-    assert abs(r['P_surf'] - 9.272) > 0.05  # O'Neill 2002 buffer
-    assert r['H2O_bar'] == pytest.approx(h2o, rel=1e-5)
+    assert r['P_surf'] == pytest.approx(9.03744748, rel=1e-5)
+    assert abs(r['P_surf'] - 8.877) > 0.05  # O'Neill 2002 buffer
+    assert r['H2O_bar'] == pytest.approx(0.40221690, rel=1e-5)
     assert 'No root closes' not in caplog.text
     assert r['fallback'] is False
 
@@ -823,14 +825,16 @@ def test_clip_that_closes_an_element_is_accepted(monkeypatch, caplog):
     assert r['CO2_bar'] == pytest.approx(5.0, rel=1e-12)
 
 
+@pytest.mark.usefixtures('random_starts')
 @pytest.mark.parametrize('nguess', [2, 5])
-def test_fallback_never_returns_a_state_outside_the_mass_gate(caplog, nguess):
-    """With few attempts the low-H cold start can end on the negative-water
-    root only. Clipped, that root loses its H and most of its C and S, so it
-    fails the scalar gate and is no fallback: the solve raises or finds the
-    physical root, never the 6.9 bar state."""
+def test_fallback_never_returns_a_state_outside_the_mass_gate(monkeypatch, caplog, nguess):
+    """With few random draws the low-H cold start can end on the negative-water
+    root only (seeds 3 and 7). Clipped, that root loses its H and most of its C
+    and S, so it fails the scalar gate and is no fallback: the solve raises or
+    finds the physical root (seed 14), never the clipped state."""
+    roots, converged = _spy_roots(monkeypatch)
     outcomes = []
-    for seed in (3, 6, 7):
+    for seed in (3, 7, 14):
         np.random.seed(seed)
         try:
             r = equilibrium_atmosphere(
@@ -842,7 +846,10 @@ def test_fallback_never_returns_a_state_outside_the_mass_gate(caplog, nguess):
             outcomes.append(r['P_surf'])
         except RuntimeError:
             outcomes.append(None)
-    assert all(p is None or p == pytest.approx(25.0485, rel=1e-4) for p in outcomes)
+    assert any(ok and root[0] < -1.0e3 for ok, root in zip(converged, roots))
+    assert None in outcomes
+    # The clipped state is at 24.0474 bar, 5e-5 below the physical root.
+    assert all(p is None or p == pytest.approx(24.04847, rel=1e-5) for p in outcomes)
     assert 'No root closes' not in caplog.text
     # From _NEG_H2O_GUESS the single attempt is that root, so the solve raises.
     with pytest.raises(RuntimeError, match='Could not find solution'):
@@ -1384,8 +1391,8 @@ def test_trace_hydrogen_falls_back_to_the_clipped_root(caplog, target, seed):
     np.testing.assert_array_equal(
         [r[s + '_bar'] for s in ('H2O', 'H2', 'CH4', 'H2S', 'NH3')], 0.0
     )
-    assert r['P_surf'] == pytest.approx(25.0274, rel=1e-4)
-    assert abs(r['P_surf'] - 25.212) > 0.05  # O'Neill 2002 buffer
+    assert r['P_surf'] == pytest.approx(24.0271, rel=1e-4)
+    assert abs(r['P_surf'] - 24.352) > 0.05  # O'Neill 2002 buffer
     # The returned clipped state still passes the scalar mass gate.
     gate = max(target.values()) * _LIBRARY['rtol'] + _LIBRARY['atol'] + solve_mod.TRUNC_MASS
     assert max(abs(r[e + '_res']) for e in 'HCNS') <= gate
@@ -1466,8 +1473,8 @@ def test_authoritative_o_low_h_returns_the_physical_root():
     """
     r, tgt = _authoritative_o(_LOW_H, seed=42)
     assert r['H2O_bar'] > 0.0
-    assert r['P_surf'] == pytest.approx(25.0485, rel=1e-4)
-    assert abs(r['P_surf'] - 25.233) > 0.05  # O'Neill 2002 buffer
+    assert r['P_surf'] == pytest.approx(24.0485, rel=1e-4)
+    assert abs(r['P_surf'] - 24.374) > 0.05  # O'Neill 2002 buffer
     assert r['fO2_shift_derived'] == pytest.approx(2.0, abs=1e-4)
 
 

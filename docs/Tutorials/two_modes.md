@@ -49,7 +49,7 @@ O_kg = buffered['O_kg_total']
 print(f'Buffered mode: dIW input = {ddict["fO2_shift_IW"]:+.2f}, O_kg_total = {O_kg:.3e} kg')
 ```
 
-You should see something like `Buffered mode: dIW input = +1.00, O_kg_total = 1.036e+22 kg`. The total O is what the chemistry needed at $\Delta\mathrm{IW} = +1$ to balance the H, C, N, S budget against the buffer; it is a derived output, not a free parameter.
+You should see something like `Buffered mode: dIW input = +1.00, O_kg_total = 1.039e+22 kg`. The total O is what the chemistry needed at $\Delta\mathrm{IW} = +1$ to balance the H, C, N, S budget against the buffer; it is a derived output, not a free parameter.
 
 ## Step 2: pass that O back through the authoritative-O entry point
 
@@ -113,13 +113,13 @@ residuals = recovered - diw_grid
 print('worst-case residual:', np.max(np.abs(residuals)))
 ```
 
-A warm-started sweep prints something like `worst-case residual: 2.3e-11`. Closure holds at solver precision because both entry points solve the same underlying system; the residual reflects fsolve's `xtol`, not any chemistry difference. If you remove the `p_guess` threading, expect occasional grid points where the buffered call lands in a spurious basin and the closure residual jumps by several orders of magnitude.
+A warm-started sweep prints something like `worst-case residual: 2.4e-12`. Closure holds at solver precision because both entry points solve the same underlying system; the residual reflects fsolve's `xtol`, not any chemistry difference. If you remove the `p_guess` threading, expect occasional grid points where the buffered call lands in a spurious basin and the closure residual jumps by several orders of magnitude.
 
 ## The goal of this tutorial
 
 ![Two-mode round-trip closure](../assets/figures/tutorials/two_modes_round_trip.png)
 
-*Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. Worst-case absolute residual ($\sim 2 \times 10^{-11}$ dex on this warm-started sweep) reflects the solver's mass-balance tolerance, not a calibration mismatch.*
+*Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. Worst-case absolute residual ($\sim 2 \times 10^{-12}$ dex on this warm-started sweep) reflects the solver's mass-balance tolerance, not a calibration mismatch.*
 
 If your version of this plot does not land on the diagonal, the most likely cause is a missing or mis-typed `'O'` key in the authoritative-O target dict, or reading `auth['fO2_shift_IW']` (which is the unused input slot) instead of `auth['fO2_shift_derived']`.
 

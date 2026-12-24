@@ -22,8 +22,10 @@ S2 (Gaillard et al. 2022), and N2 (Dasgupta et al. 2022, Libourel et al. 2003).
 
 from __future__ import annotations
 
+import csv
 import math
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -43,6 +45,8 @@ from calliope.solubility import (
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+
+VALIDATION_DATA = Path(__file__).parent / 'validation' / 'data'
 
 
 # ---------------------------------------------------------------------------
@@ -880,3 +884,57 @@ class TestSolubilityNobleGas:
             SolubilityNobleGas('CO2')
         # A valid gas must still build and evaluate.
         assert SolubilityNobleGas('He')(1.0) > 0.0
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('p', 'p_total', 'carbon', 'co'),
+    [(1000.0, 1000.0, 68.48571591, 159.7106738), (100.0, 5000.0, 5.520774393, 12.87460584)],
+)
+def test_co_law_returns_the_co_mass_of_eq_10(p, p_total, carbon, co):
+    """10^(-0.738 + 0.876 log10(p) - 5.44e-5 p_total) ppmw C, times 28.010/12.011 for ppmw CO."""
+    dissolved = SolubilityCO()(p, p_total)
+    assert dissolved == pytest.approx(co, rel=1e-8)
+    assert dissolved / carbon == pytest.approx(28.010 / 12.011, rel=1e-8)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_co_mass_in_armstrong_glasses(validation_plot, legend_clear):
+    """Check the mass unit of Eq. 10 against Armstrong et al. (2015), Tables 2 and 6.
+
+    The fit uses non-carbonate carbon. Each glass has equal weight in log space.
+    The standard error of the mean log ratio corresponds to about 12 percent.
+    """
+    with (VALIDATION_DATA / 'armstrong2015_glasses.csv').open() as stream:
+        samples = list(csv.DictReader(line for line in stream if not line.startswith('#')))
+    assert {s['name'] for s in samples if s['exclusion']} == {'B547', 'B548', 'A1229', 'A1100'}
+    glasses = [s for s in samples if not s['exclusion']]
+    assert len(glasses) == 23
+    log_f = np.array([float(s['log10_fCO_bar']) for s in glasses])
+    measured = np.array([float(s['total_C_ppm']) - float(s['C_in_CO2_ppm']) for s in glasses])
+    carbon_fraction = molar_mass['C'] / molar_mass['CO']
+    predicted = SolubilityCO()(10**log_f, 12000.0) * carbon_fraction
+    ratio = np.exp(np.mean(np.log(measured / predicted)))
+    assert abs(ratio - 1) <= 0.15
+    assert abs(ratio / carbon_fraction - 1) > 0.15
+
+    def figure():
+        """Compare carbon in the glasses with both mass conventions."""
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.6, 4.4))
+        ax.plot(log_f, measured, 'o', mfc='none', label='Glasses')
+        ax.plot(log_f, predicted, label='CALLIOPE')
+        ax.plot(log_f, predicted * carbon_fraction, '--', label='Treat ppm C as ppm CO')
+        ax.set(
+            xlabel=r'$\log_{10}(f_{\rm CO}/\mathrm{bar})$',
+            ylabel='Non-carbonate C [ppmw]',
+            yscale='log',
+        )
+        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=3, fontsize=9)
+        fig.tight_layout()
+        return fig
+
+    legend_clear(figure())
+    validation_plot(figure, 'solubility_co_glasses')

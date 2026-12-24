@@ -309,7 +309,7 @@ def test_authoritative_o_budget_excludes_the_metal_o():
     for el in ELEMS:
         closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + out[el + '_kg_core']
         assert abs(closure - target[el]) <= target[el] * 1e-10 + 10.0, el
-    # metal O (1.9e21 kg) is 22 times gas and melt O (8.76e19 kg): charged to the budget it
+    # metal O (1.9e21 kg) is 22 times gas and melt O (8.62e19 kg): charged to the budget it
     # would move fO2 far from IW+2
     assert out['O_kg_core'] > 10 * buffered['O_kg_total']
     assert out['H_kg_core'] > 0.5 * TARGET['H']
@@ -885,7 +885,7 @@ def test_exchange_beyond_the_iron_of_pure_fe_metal_settles(t_eq, both):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_equal_d_identity_plot(validation_plot):
+def test_equal_d_identity_plot(validation_plot, legend_clear):
     """Equal D: partial pressures with metal against a melt larger by D M_metal, both solves.
 
     Buffered at D = 1 and 30 and authoritative-O at D = 30 (its O budget raised by the O of
@@ -928,6 +928,7 @@ def test_equal_d_identity_plot(validation_plot):
         fig.tight_layout()
         return fig
 
+    legend_clear(figure())
     validation_plot(figure, 'metal_equal_d_larger_melt')
 
 

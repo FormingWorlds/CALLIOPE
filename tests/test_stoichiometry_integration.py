@@ -151,8 +151,8 @@ class TestEquilibriumAtmosphereIntegration:
         target = {'H': 1e20, 'C': 1e17, 'N': 1e17, 'S': 3e17}
         result = self._run_equilibrium(target, T=2500.0, Phi=1.0, dIW=0.0)
         assert not result['fallback']
-        # Hirschmann buffer; the same solve on Fischer gives 0.35939 bar, on O'Neill 0.5503
-        assert result['P_surf'] == pytest.approx(0.361194, rel=1e-4)
+        # Both pressure references use least squares on the log mass balances at IW+0.
+        assert result['P_surf'] == pytest.approx(0.359374, rel=1e-4)
         for e, target_kg in target.items():
             assert abs(result[f'{e}_res']) <= max(target_kg * RTOL, TRUNC_MASS), e
             total = result[f'{e}_kg_atm'] + result[f'{e}_kg_liquid']
@@ -167,7 +167,7 @@ class TestEquilibriumAtmosphereIntegration:
         assert not caplog.records
         assert abs(result['S_res']) <= RTOL * target['S']
         assert result['S2_bar'] == pytest.approx(3.507e-16, rel=1e-3)
-        assert result['P_surf'] == pytest.approx(0.361192, rel=1e-4)
+        assert result['P_surf'] == pytest.approx(0.359372, rel=1e-4)
 
     def test_trace_sulfur_over_a_reduced_melt_closes(self, caplog):
         """S 1e14 kg at IW-4 and 1500 K sits in the melt, under 2.5e-23 bar of S2."""
@@ -193,3 +193,47 @@ class TestEquilibriumAtmosphereIntegration:
         assert not namespace['result']['fallback']
         assert namespace['result']['fO2_model'] == 'hirschmann'  # Fischer also prints 0.36
         assert not caplog.records  # at_level('WARNING') keeps warnings and above only
+
+
+@pytest.mark.physics_invariant
+def test_carbon_and_oxygen_in_a_co_rich_atmosphere():
+    """C and O of the gas and melt species add up to the budgets near IW-2, and the melt holds
+    the CO of Eq. 10 in ppmw CO, which is 2.33 times its ppmw C."""
+    from calliope.constants import M_core_earth, M_earth, R_earth, const_G, molar_mass
+    from calliope.solve import equilibrium_atmosphere_authoritative_O
+
+    mantle = M_earth - M_core_earth
+    options = {f'{gas}_included': 1 for gas in volatile_species}
+    options.update(
+        M_mantle=mantle,
+        gravity=const_G * M_earth / R_earth**2,
+        radius=R_earth,
+        T_magma=2173.0,
+        Phi_global=1.0,
+        fO2_shift_IW=-2.0,
+    )
+    target = {e: mantle * 1e-6 * ppm for e, ppm in dict(H=100, C=500, N=100, S=100).items()}
+    buffered = equilibrium_atmosphere(target, options, print_result=False)
+    target['O'] = buffered['O_kg_total']
+    result = equilibrium_atmosphere_authoritative_O(
+        target, options, fO2_hint=-2.0, print_result=False
+    )
+    assert result['CO_bar'] > result['P_surf'] / 2
+    for element, species in (
+        ('C', {'CO': 1, 'CO2': 1, 'CH4': 1}),
+        ('O', {'H2O': 1, 'CO2': 2, 'CO': 1, 'O2': 2, 'SO2': 2}),
+    ):
+        total = 0.0
+        for phase in ('atm', 'liquid'):
+            atoms = sum(
+                count * result[f'{gas}_kg_{phase}'] / molar_mass[gas]
+                for gas, count in species.items()
+            )
+            mass = atoms * molar_mass[element]
+            assert mass == pytest.approx(result[f'{element}_kg_{phase}'], rel=1e-12)
+            total += mass
+        assert total == pytest.approx(target[element], rel=1e-5)
+    # Armstrong et al. (2015), Eq. 10 [ppmw C], and the factor from C to CO
+    carbon = 10 ** (-0.738 + 0.876 * math.log10(result['CO_bar']) - 5.44e-5 * result['P_surf'])
+    dissolved = mantle * 1e-6 * carbon * 28.010 / 12.011
+    assert result['CO_kg_liquid'] == pytest.approx(dissolved, rel=1e-9)

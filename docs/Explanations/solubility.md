@@ -45,15 +45,23 @@ The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{ma
 
 The H$_2$O, CO and CH$_4$ laws have no temperature term. For H$_2$O, Bower et al. (2022)[^cite-bower2022] §2.2.1 discuss how weakly the experiments constrain it.
 
-### CO - `SolubilityCO(composition='mafic_armstrong')`
+### CO - `SolubilityCO(composition='mafic_armstrong')` { #co-law }
 
-Armstrong et al. (2015)[^cite-armstrong2015] mafic-melt fit:
+**How much CO does the melt hold?** CALLIOPE takes the carbon content from a fit to experiments and converts it to the mass of CO.
+
+Armstrong et al. (2015)[^cite-armstrong2015], Eq. 10, give $X_\mathrm{C}$, the carbon in the melt that is not in carbonate, in ppmw C. It depends on the CO fugacity $f_\mathrm{CO}$ and the total pressure $P$, both in bar:
 
 $$
-\log_{10} X_\mathrm{CO}^\mathrm{melt}\,[\text{ppmw}] = -0.738 + 0.876\, \log_{10} p_\mathrm{CO} - 5.44 \times 10^{-5} \cdot p_\mathrm{tot}
+\log_{10} X_\mathrm{C} = -0.738 + 0.876\, \log_{10} f_\mathrm{CO} - 5.44 \times 10^{-5} P.
 $$
 
-The $-5.44 \times 10^{-5} \cdot p_\mathrm{tot}$ term is a total-pressure (Poynting) correction that reduces solubility at high pressures. CO solubility is generally an order of magnitude or more lower than CO$_2$, consistent with the experimental constraints summarised in Yoshioka et al. (2019)[^cite-yoshioka2019].
+CALLIOPE treats the gas as ideal, so $f_\mathrm{CO}$ is the partial pressure of CO. At fixed fugacity, a higher total pressure lowers the solubility.
+
+Each CO molecule holds 1 carbon atom. The dissolved CO in ppmw is therefore $X_\mathrm{C} M_\mathrm{CO}/M_\mathrm{C}$, with $M$ the molar mass. This factor is 2.332.
+
+**Limit.** The fit uses experiments at 1 to 1.2 GPa. At lower pressures the result depends strongly on the choice of law. Yoshioka et al. (2019)[^cite-yoshioka2019], Eq. 6, give $X_\mathrm{C}=10^4\,10^{-5.20+0.80\log_{10} f_\mathrm{CO}}$ in ppmw C for mid-ocean ridge basalt. For pure ideal CO ($f_\mathrm{CO}=P$) from 500 to 5000 bar, the Armstrong fit gives about 3 to 4.4 times as much carbon. This ratio is an estimate of the uncertainty at these pressures.
+
+**Where this is checked.** [Carbon in mafic glasses](../Validation/solubility.md#carbon-in-mafic-glasses).
 
 ### CH$_4$ - `SolubilityCH4(composition='basalt_ardia')`
 

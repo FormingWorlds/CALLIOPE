@@ -98,9 +98,9 @@ Example: 3 fully molten planets at 2000 K that hold C and no H, N or S.
 
 | Planet | Law that falls | $\Delta\mathrm{IW}$ | C budget \[kg\] | Surface pressure of the 3 states \[bar\] |
 |---|---|---|---|---|
-| $1.5 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO$_2$ | +6 | $5.0 \times 10^{22}$ | 4386, 17 600, 39 300 |
-| $6 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO | -4 | $6.32 \times 10^{22}$ | 10 200, 14 600, 20 500 |
-| $4 \times 10^{24}$ kg of melt, 6400 km, 9.8 m s$^{-2}$, with $1.9 \times 10^{24}$ kg of metal that holds 1000 times the C mass fraction of the melt | CO | -4 | $1.4 \times 10^{23}$ | 3984, 16 300, 48 800 |
+| $1.5 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO$_2$ | +6 | $5.0 \times 10^{22}$ | 4363, 17 707, 39 282 |
+| $6 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO | -4 | $1.15 \times 10^{23}$ | 5484, 12 203, 55 934 |
+| $4 \times 10^{24}$ kg of melt, 6400 km, 9.8 m s$^{-2}$, with $1.9 \times 10^{24}$ kg of metal that holds 1000 times the C mass fraction of the melt | CO | -4 | $1.9 \times 10^{23}$ | 1642, 23 367, 67 939 |
 
 With the CO$_2$ law alone, 3 states need a melt whose weight per area, $M_\mathrm{melt}\, g / (4 \pi R^2)$, is above $1.6 \times 10^{12}$ Pa at any temperature. A fully molten Earth without metal has $8 \times 10^{10}$ Pa.
 
@@ -116,11 +116,13 @@ A state from step 2 or 3 can be a high one. CALLIOPE then repeats step 3 with th
 
 A `p_guess` is used as it is. If its state lies above one of the maxima, CALLIOPE also makes the start in $\ln p$, or with an O budget the [search in $\Delta\mathrm{IW}$](authoritative_oxygen.md#cold-start-from-the-buffered-solve). It returns the state of that search only if its surface pressure is lower than that of the guess.
 
-Five limits remain:
+### Limits of this choice { #limits-of-this-choice }
+
+The rules above have 5 limits:
 
 - The start in $\ln p$ is a sample, so it does not prove that no state of lower pressure exists. This matters most with C in a [metal](metal.md): step 1 then often finds no state, and one of the random draws must reach the low one. If the state of a solve with metal lies above one of the maxima, and this changes the C of the melt by more than 1 part in $10^9$, CALLIOPE logs a warning, once per process.
-- A state counts if each element closes to `rtol`. On the first planet of the table, a budget that is $10^{-9}$ above the largest C mass of the low states gives this largest state, 8816 bar, at `rtol` $10^{-5}$. At `rtol` $10^{-10}$ it gives the high state, 49 100 bar.
-- With an O budget, 2 values of $\Delta\mathrm{IW}$ can hold the same O. Without a `p_guess`, `fO2_hint` then decides which one the search returns. On the first planet of the table, $7.99996 \times 10^{22}$ kg of C and $1.87343 \times 10^{23}$ kg of O fit IW+1.0 at 17 200 bar and IW+2.25 at 60 100 bar.
+- A state counts if each element closes to `rtol`. On the first planet of the table, a budget that is $10^{-9}$ above the largest C mass of the low states gives this largest state, 8811 bar, at `rtol` $10^{-5}$. At `rtol` $10^{-10}$ it gives the high state, 49 200 bar.
+- With an O budget, 2 values of $\Delta\mathrm{IW}$ can hold the same O. Without a `p_guess`, `fO2_hint` then decides which one the search returns. On the first planet of the table, $8.58038 \times 10^{22}$ kg of C and $1.95075 \times 10^{23}$ kg of O fit IW+1.0 at 17 200 bar and IW+2.02 at 63 000 bar.
 - The O mass of the lowest state can jump between 2 neighbouring values of $\Delta\mathrm{IW}$, where the lowest state changes from one branch to another. A search that ends at such a jump logs a warning, and the attempts start from random draws.
 - The laws are far outside their calibration there ($\le 815$ bar for CO$_2$), so the split of carbon between gas and melt is uncertain. If the result has $p_\mathrm{CO_2} > p_\mathrm{max}$ over a melt, CALLIOPE logs a warning.
 

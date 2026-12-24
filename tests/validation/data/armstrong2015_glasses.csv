@@ -1,0 +1,30 @@
+# Carbon in quenched mafic glasses at 1.2 GPa and 1673 K, Armstrong, Hirschmann, Stanley, Falksen & Jacobsen (2015), Geochim. Cosmochim. Acta 171, 283-302, https://doi.org/10.1016/j.gca.2015.07.007.
+# log10_fCO_bar: Table 2 (p. 288). total_C (SIMS, with its error) and C_in_CO2 (FTIR): Table 6 (p. 292). An empty value was not analysed.
+name,log10_fCO_bar,total_C_ppm,total_C_error_ppm,C_in_CO2_ppm,exclusion
+B547,4.35,864,151,,CO2 unavailable
+B530,4.15,299,3,80,
+B533,4.14,317,1,152,
+A1100,4.13,490,20,0,too thin for CO2 detection (Table 6 note b)
+A1090,4.12,221,6,103,
+B529,4.11,241,17,82,
+B528,4.08,286,11,120,
+A1085,4.06,286,2,135,
+B540,4.01,357,15,188,
+A1143,4.01,194,12,40,
+A1086,3.99,171,15,97,
+A1082,3.54,92,3,11,
+B585,3.35,57,6,9,
+B548,3.32,,,9,total C unavailable
+A1124,3.31,83,3,7,
+B597,3.29,26,6,3,
+B527,3.27,60,2,13,
+B595,3.27,26,1,3,
+B639,3.25,8,1,0,
+B619,3.24,34,1,1,
+A1174,3.12,69,1,7,
+A1211,2.97,21,11,0,
+A1216,2.80,16,3,0,
+A1229,2.71,,,0,total C unavailable
+A1212,2.30,3,2,0,
+A1213,2.16,1,0.8,0,
+A1217,1.80,2,0.5,0,

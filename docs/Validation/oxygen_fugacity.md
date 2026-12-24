@@ -356,7 +356,7 @@ The default IW buffer of CALLIOPE is Hirschmann (2021), `DEFAULT_FO2_MODEL` in `
 - `src/calliope/oxygen_fugacity.py` (`OxygenFugacity.hirschmann`, `OxygenFugacity.fischer`, `OxygenFugacity.oneill`): the 3 buffers at 1 bar; `OxygenFugacity.sastre27` is `hirschmann` at 1 bar and the high-pressure buffer below with a pressure. An inline comment in `OxygenFugacity.oneill` keeps the coded gas constant `8.31441` J mol$^{-1}$ K$^{-1}$; a change, for example to `constants.R_gas`, moves every IW value of this buffer.
 - `src/calliope/iw_pressure.py` (`sastre27`, `sastre27_flags`) and `src/calliope/data/paleos_fe_volumes.npz`: the high-pressure buffer and its iron table.
 - [Oxygen fugacity](../Explanations/oxygen_fugacity.md): the explanation page, with the observed values (Earth about IW+3.5, Mars about IW, Mercury IW-2.8 to IW-5.4) for the buffers.
-- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer (passed as `fO2_model='fischer'` by the comparison script) against atmodeller with the Hirschmann buffer, with a residual of 0.16 dex at the Earth case.
+- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer (passed as `fO2_model='fischer'` by the comparison script) against atmodeller with the Hirschmann buffer at the Earth case. The figures of that page show a residual of 0.16 dex; they come from an earlier version of CALLIOPE.
 
 ## References
 

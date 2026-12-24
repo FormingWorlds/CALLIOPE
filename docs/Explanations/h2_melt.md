@@ -70,21 +70,21 @@ The split into gas and melt is a **convention** there, not a prediction. The out
 
 ## Effect on a planet { #effect-on-a-planet }
 
-Take a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H. It starts at 2173 K and 2 log units below the iron-wüstite buffer (IW-2) and heats to 4000 K. Each run keeps the total mass of oxygen of its own start. The surface pressure at 4000 K is then 5203 bar without H$_2$ in the melt and 1947 bar with `'basalt_gilmore26'`.
+Take a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H. It starts at 2173 K and 2 log units below the iron-wüstite buffer (IW-2) and heats to 4000 K. Each run keeps the total mass of oxygen of its own start. The surface pressure at 4000 K is then 5202 bar without H$_2$ in the melt and 1945 bar with `'basalt_gilmore26'`.
 
 The gas also becomes more oxidised, from IW-2.1 to IW-1.0. H$_2$ leaves the gas, the water stays, and the ratio of water to H$_2$ sets the oxygen fugacity.
 
-The second run starts with less gas and so with 10 % less oxygen. With the oxygen of the first run it ends at 2028 bar and IW-0.8, so the dissolved H$_2$ causes most of the change.
+The second run starts with less gas and so with 10 % less oxygen. With the oxygen of the first run it ends at 2026 bar and IW-0.8, so the dissolved H$_2$ causes most of the change.
 
 A set of [128 random planets](../Validation/h2_melt.md#cooling-of-128-planets) shows the range. "Hydrogen-rich" means more than 1 kbar of H$_2$ without the law.
 
 | At 4000 K, extension from | 1.5 GPa | 2 GPa (CALLIOPE) | 3 GPa |
 |---|---:|---:|---:|
 | Surface pressure of hydrogen-rich planets, median change | -40 % | -39 % | -37 % |
-| Planets with a buffer offset changed by more than 0.5 | 73 | 72 | 70 |
+| Planets with a buffer offset changed by more than 0.5 | 72 | 72 | 70 |
 | Median offset change of planets below IW | +1.3 | +1.1 | +0.9 |
 
-**The pressure does not fall on every planet.** At 4000 K it rises on 5 of the 44 hydrogen-rich planets, by at most 9 %, and on 76 of the 84 others, on 9 of them by more than 10 %. The loss of H$_2$ changes the oxygen fugacity, and with it the N and S that the melt holds and the O$_2$, CO and CO$_2$ of the gas. In the extreme case S from the melt nearly doubles the pressure.
+**The pressure does not fall on every planet.** At 4000 K it rises on 5 of the 44 hydrogen-rich planets, by at most 9 %, and on 75 of the 84 others, on 9 of them by more than 10 %. The loss of H$_2$ changes the oxygen fugacity, and with it the N and S that the melt holds and the O$_2$, CO and CO$_2$ of the gas. In the extreme case S from the melt nearly doubles the pressure.
 
 The pressure effect fades as the planet cools: the median change is -20 % at 2800 K and -5 % at 2000 K. At 1500 K, 18 of the 128 planets are more reduced by over 0.5: they started with less gas and so with less oxygen, and the H$_2$ returned when the melt froze.
 
