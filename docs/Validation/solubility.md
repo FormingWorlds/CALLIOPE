@@ -17,9 +17,9 @@ Each case below says why the check exists, what it tests, how we know the right 
 
 ## Carbon in mafic glasses
 
-**Why this check exists.** To count carbon and oxygen in the melt, CALLIOPE needs the mass of CO, including the oxygen in each molecule.
+**Why this check exists.** The published fit gives the mass of carbon, but CALLIOPE needs the mass of CO, including the oxygen in each molecule. Without the conversion, the melt holds 2.332 times too little CO.
 
-**What it tests.** We compare the [CO law](../Explanations/solubility.md#co-law) with 23 glasses at 12 kbar and 1673 K. We use the measured total carbon minus the carbon in CO$_2$. For each glass, we convert the CO mass that CALLIOPE returns to carbon mass before we compare the two.
+**What it tests.** We compare the [CO law](../Explanations/solubility.md#co-law) with 23 glasses made at 12 kbar and 1673 K. The measured value is the total carbon minus the carbon in CO$_2$. We convert the CO mass from CALLIOPE to carbon mass and divide the measured value by it. The geometric mean of this ratio over all glasses must be 1 to within 15 %.
 
 **How we know the right answer.** Armstrong et al. (2015)[^cite-armstrong2015] give the CO fugacities in Table 2 and the carbon concentrations in Table 6. These glasses contribute to the fit of Eq. 10. They test the unit of the fit and give no independent measure of its accuracy. We use the tabulated fugacities, including the 5 above the total pressure. Fugacity can exceed pressure in a non-ideal gas.
 
@@ -28,10 +28,10 @@ Each case below says why the check exists, what it tests, how we know the right 
 ![Carbon in the glasses and the two predictions against log CO fugacity](../assets/validation/solubility_co_glasses.svg#only-light){ width="80%" }
 ![Carbon in the glasses and the two predictions against log CO fugacity](../assets/validation/solubility_co_glasses_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Circles mark measurements. The solid line gives the carbon in dissolved CO. For comparison, the dashed line omits the conversion to CO mass. The geometric mean of measured over predicted carbon is 1.03 for the solid line and 2.39 for the dashed line.
+**How to read the plot.** The x-axis is $\log_{10}$ of the CO fugacity in bar. The y-axis is the carbon that is not in CO$_2$, in ppmw, on a log scale. Circles are the measured glasses. The solid line is the carbon in the dissolved CO of CALLIOPE. The dashed line is the wrong result without the conversion. Single glasses scatter around the solid line by up to a factor of 3.6, so the test uses their geometric mean. The mean of measured over predicted carbon is 1.03 for the solid line, a pass, and 2.39 for the dashed line, a failure.
 
 ??? info "Test details"
-    - Reference: Armstrong et al. (2015)[^cite-armstrong2015], Tables 2 and 6, Fig. 7 and Eq. 10. The file `tests/data/glasses.csv` lists all 27 runs. B547 lacks a CO$_2$ measurement, B548 and A1229 lack total carbon, and A1100 was too thin for CO$_2$ detection (Table 6, note b).
+    - Reference: Armstrong et al. (2015)[^cite-armstrong2015], Tables 2 and 6, Fig. 7 and Eq. 10. The file `tests/validation/data/armstrong2015_glasses.csv` lists all 27 runs. B547 lacks a CO$_2$ measurement, B548 and A1229 lack total carbon, and A1100 was too thin for CO$_2$ detection (Table 6, note b).
     - Tolerance: the geometric mean must lie between 0.85 and 1.15. The standard error of the mean log ratio corresponds to about 12% in the ratio.
     - Test id: `tests/test_solubility.py::test_co_mass_in_armstrong_glasses`
     - Command: `pytest tests/test_solubility.py -k armstrong --validation-plots`

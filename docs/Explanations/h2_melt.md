@@ -70,11 +70,11 @@ The split into gas and melt is a **convention** there, not a prediction. The out
 
 ## Effect on a planet { #effect-on-a-planet }
 
-Take a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H. It starts at 2173 K and 2 log units below the iron-wüstite buffer (IW-2) and heats to 4000 K. Each run keeps the total mass of oxygen of its own start. The surface pressure at 4000 K is then 5203 bar without H$_2$ in the melt and 1947 bar with `'basalt_gilmore26'`.
+Take a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H. It starts at 2173 K and 2 log units below the iron-wüstite buffer (IW-2) and heats to 4000 K. Each run keeps the total mass of oxygen of its own start. The surface pressure at 4000 K is then 5202 bar without H$_2$ in the melt and 1945 bar with `'basalt_gilmore26'`.
 
 The gas also becomes more oxidised, from IW-2.1 to IW-1.0. H$_2$ leaves the gas, the water stays, and the ratio of water to H$_2$ sets the oxygen fugacity.
 
-The second run starts with less gas and so with 10 % less oxygen. With the oxygen of the first run it ends at 2028 bar and IW-0.8, so the dissolved H$_2$ causes most of the change.
+The second run starts with less gas and so with 10 % less oxygen. With the oxygen of the first run it ends at 2027 bar and IW-0.8, so the dissolved H$_2$ causes most of the change.
 
 A set of [128 random planets](../Validation/h2_melt.md#cooling-of-128-planets) shows the range. "Hydrogen-rich" means more than 1 kbar of H$_2$ without the law.
 

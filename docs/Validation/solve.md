@@ -30,7 +30,7 @@ The [metal reservoir page](metal.md) uses the same 2 names, and the [authoritati
 
 **Why this check exists.** The 2 solves share one chemistry. The buffered solve computes the O budget from the gas and melt that it finds; the authoritative-O solve must reach a given O budget. An error in how either solve counts O, or in the search for $\Delta\mathrm{IW}$, makes the 2 solves disagree on the same planet.
 
-**What it tests.** An Earth-like planet: $T$ = 1800 K, a fully molten mantle of 4.03e24 kg, budgets of 1.5e20 kg H, 1.5e19 kg C, 8.0e18 kg N and 8.0e20 kg S, every volatile species included, and the default IW buffer. The buffered solve with $\Delta\mathrm{IW}$ = 2 gives an O budget of 1.2254e21 kg; the test requires it between 1e18 and 1e22 kg. The authoritative-O solve with that O budget must then find $\Delta\mathrm{IW}$ = 2 to 0.05 dex. With the random seeds of the test it finds 2.0000. With 5 other random starts of the buffered solve, the found $\Delta\mathrm{IW}$ moved by at most 1.4e-4.
+**What it tests.** An Earth-like planet: $T$ = 1800 K, a fully molten mantle of 4.03e24 kg, budgets of 1.5e20 kg H, 1.5e19 kg C, 8.0e18 kg N and 8.0e20 kg S, every volatile species included, and the default IW buffer. The buffered solve with $\Delta\mathrm{IW}$ = 2 gives an O budget of 1.2247e21 kg; the test requires it between 1e18 and 1e22 kg. The authoritative-O solve with that O budget must then find $\Delta\mathrm{IW}$ = 2 to 0.05 dex. It finds 2.0000, and 5 other seeds of the random draws give the same value.
 
 **How we know the right answer.** The authoritative-O solve starts from the O budget of the buffered solve, so the exact answer is the $\Delta\mathrm{IW}$ of the buffered solve (a check of one code against itself).
 
@@ -102,7 +102,7 @@ Both must return the state of lowest pressure every time.
 
 **How we know the right answer.** With C alone, 1 pressure sets the whole state. The test computes the C mass of gas, melt and metal on a fine grid of this pressure and finds each crossing with the budget with Brent's method in $\ln p$. This gives all 3 states without the solver.
 
-**Why it matters.** In a coupled run the solve starts from the pressures of the step before. The surface pressures of the 3 states differ by a factor of up to 41.4, so a jump between them would change the climate of the planet from one step to the next.
+**Why it matters.** In a coupled run the solve starts from the pressures of the step before. The surface pressures of the 3 states differ by a factor of up to about 41, so a jump between them would change the climate of the planet from one step to the next.
 
 ![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots.svg#only-light){ width="80%" }
 ![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots_dark.svg#only-dark){ width="80%" }

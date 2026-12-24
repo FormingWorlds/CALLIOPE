@@ -72,22 +72,7 @@ for sp in sorted(volatile_species, key=lambda s: -result[f'{s}_bar']):
         print(f'  {sp:5s}: {p:9.3e} bar  (VMR {x:.3e})')
 ```
 
-For the inputs above (1 ocean H, $\Delta\mathrm{IW} = +0.5$, $T = 2500$ K, $\Phi = 1$) you should see roughly a 10 bar atmosphere with CO dominant, then CO$_2$, N$_2$, and H$_2$O at the bar level, and H$_2$ plus the S and N trace species below. The exact values depend on the solubility-law defaults; see [Solubility laws](../Explanations/solubility.md) for what each species uses.
-
-## Carbon in dissolved CO
-
-The melt contains several carbon species. To compare dissolved CO with a measurement of carbon, count only the carbon in each CO molecule. Try the [CO law](../Explanations/solubility.md#co-law) for pure ideal CO at 1000 bar. Both arguments are in bar, first the partial pressure and then the total pressure.
-
-```python
-from calliope.constants import molar_mass
-from calliope.solubility import SolubilityCO
-
-co = SolubilityCO()(1000.0, 1000.0)
-carbon = co * molar_mass['C'] / molar_mass['CO']
-print(f'{co:.2f} ppmw CO contains {carbon:.2f} ppmw C')
-```
-
-This gives 159.71 ppmw CO and 68.49 ppmw C. The difference is the mass of oxygen. The [glass comparison](../Validation/solubility.md#carbon-in-mafic-glasses) uses the same conversion at the experimental pressure of 12000 bar.
+For the inputs above (1 ocean H, $\Delta\mathrm{IW} = +0.5$, $T = 2500$ K, $\Phi = 1$) you should see an atmosphere of about 8 bar with CO dominant, then CO$_2$, N$_2$, and H$_2$O at the bar level, and H$_2$ plus the S and N trace species below. The exact values depend on the solubility-law defaults; see [Solubility laws](../Explanations/solubility.md) for what each species uses.
 
 ## Step 4: verify mass balance
 
@@ -134,7 +119,7 @@ The figure below is the same Earth-like inputs run through `equilibrium_atmosphe
 
 *Reference output for the first-run inputs. Species ordered top-to-bottom by partial pressure. The summary box top-right shows the three aggregate diagnostics from Step 3 ($P_\mathrm{surf}$, $M_\mathrm{atm}$, mean molar mass).*
 
-The five large reservoirs (CO, N$_2$, CO$_2$, H$_2$, H$_2$O all between $\sim 0.2$ and $\sim 5$ bar) account for essentially the entire $\sim 9$ bar atmosphere; the four trace species (SO$_2$, H$_2$S, S$_2$, NH$_3$) sit two to seven orders of magnitude lower; CH$_4$ is effectively absent at this temperature. If your output disagrees by more than a factor of $\sim 2$ on a major species or by orders of magnitude on the speciation ordering, recheck the `ddict` keys against the snippet above. The script that produces this reference figure is checked in at [`scripts/tutorials/fig_firstrun_reference.py`](https://github.com/FormingWorlds/CALLIOPE/blob/main/scripts/tutorials/fig_firstrun_reference.py) and can be re-run with `python -m scripts.tutorials.fig_firstrun_reference` from the repository root.
+The five large reservoirs (CO, N$_2$, CO$_2$, H$_2$, H$_2$O all between $\sim 0.2$ and $\sim 5$ bar) account for essentially the entire $\sim 8$ bar atmosphere; the four trace species (SO$_2$, H$_2$S, S$_2$, NH$_3$) sit two to seven orders of magnitude lower; CH$_4$ is effectively absent at this temperature. If your output disagrees by more than a factor of $\sim 2$ on a major species or by orders of magnitude on the speciation ordering, recheck the `ddict` keys against the snippet above. The script that produces this reference figure is checked in at [`scripts/tutorials/fig_firstrun_reference.py`](https://github.com/FormingWorlds/CALLIOPE/blob/main/scripts/tutorials/fig_firstrun_reference.py) and can be re-run with `python -m scripts.tutorials.fig_firstrun_reference` from the repository root.
 
 ## Step 6: sweep one parameter
 
@@ -175,6 +160,23 @@ The expected qualitative behaviour, consistent with Bower et al. (2022)[^cite-bo
 - At $\Delta\mathrm{IW} \ge +2$ (oxidising), H$_2$O and CO$_2$ dominate; H$_2$ and CO are sub-percent.
 
 S$_2$ stays roughly constant (inventory-controlled), while SO$_2$ rises and H$_2$S falls with increasing $\Delta\mathrm{IW}$.
+
+## Carbon in dissolved CO
+
+**How much carbon does the dissolved CO hold?** CALLIOPE gives dissolved CO as the mass of the whole molecule, carbon and oxygen together. Laboratory papers often give the mass of carbon alone. To compare the two, multiply by the molar mass of C over that of CO.
+
+This example uses the [CO law](../Explanations/solubility.md#co-law) for pure ideal CO at 1000 bar. Both arguments are in bar: first the partial pressure, then the total pressure.
+
+```python
+from calliope.constants import molar_mass
+from calliope.solubility import SolubilityCO
+
+co = SolubilityCO()(1000.0, 1000.0)
+carbon = co * molar_mass['C'] / molar_mass['CO']
+print(f'{co:.2f} ppmw CO contains {carbon:.2f} ppmw C')
+```
+
+This gives 159.71 ppmw CO and 68.49 ppmw C. The difference is the mass of oxygen. The [glass comparison](../Validation/solubility.md#carbon-in-mafic-glasses) uses the same conversion at the experimental pressure of 12000 bar.
 
 ## Where to go next
 

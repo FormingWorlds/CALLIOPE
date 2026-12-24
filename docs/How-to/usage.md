@@ -140,7 +140,7 @@ Choose the H$_2$ law with the key [`solubility_H2`](configuration.md#optional-h2
 
 Alternative compositions (e.g. `SolubilityH2O('basalt_dixon')`, `SolubilityH2O('lunar_glass')`) are documented in the [API reference](../Reference/api/calliope.solubility.md) and discussed in [Solubility laws](../Explanations/solubility.md).
 
-For CO, `SolubilityCO()(1000.0, 1000.0)` gives 159.71 ppmw CO for pure ideal CO at 1000 bar. This corresponds to 68.49 ppmw C. See the [worked example](../Tutorials/firstrun.md#carbon-in-dissolved-co) and the [pressure range of the fit](../Explanations/solubility.md#co-law).
+The CO law returns the mass of dissolved CO, not of its carbon. For pure ideal CO at 1000 bar, `SolubilityCO()(1000.0, 1000.0)` gives 159.71 ppmw CO, which holds 68.49 ppmw C. The [worked example](../Tutorials/firstrun.md#carbon-in-dissolved-co) shows the conversion. Below about 1 GPa the law is an extrapolation ([limits of the fit](../Explanations/solubility.md#co-law)).
 
 ## Next step
 

@@ -116,11 +116,13 @@ A state from step 2 or 3 can be a high one. CALLIOPE then repeats step 3 with th
 
 A `p_guess` is used as it is. If its state lies above one of the maxima, CALLIOPE also makes the start in $\ln p$, or with an O budget the [search in $\Delta\mathrm{IW}$](authoritative_oxygen.md#cold-start-from-the-buffered-solve). It returns the state of that search only if its surface pressure is lower than that of the guess.
 
-Five limits remain:
+### Limits of this choice { #limits-of-this-choice }
+
+The rules above have 5 limits:
 
 - The start in $\ln p$ is a sample, so it does not prove that no state of lower pressure exists. This matters most with C in a [metal](metal.md): step 1 then often finds no state, and one of the random draws must reach the low one. If the state of a solve with metal lies above one of the maxima, and this changes the C of the melt by more than 1 part in $10^9$, CALLIOPE logs a warning, once per process.
-- A state counts if each element closes to `rtol`. On the first planet of the table, a budget that is $10^{-9}$ above the largest C mass of the low states gives this largest state, 8816 bar, at `rtol` $10^{-5}$. At `rtol` $10^{-10}$ it gives the high state, 49 100 bar.
-- With an O budget, 2 values of $\Delta\mathrm{IW}$ can hold the same O. Without a `p_guess`, `fO2_hint` then decides which one the search returns. On the first planet of the table, $7.99996 \times 10^{22}$ kg of C and $1.87343 \times 10^{23}$ kg of O fit IW+1.0 at 17 200 bar and IW+2.25 at 60 100 bar.
+- A state counts if each element closes to `rtol`. On the first planet of the table, a budget that is $10^{-9}$ above the largest C mass of the low states gives this largest state, 8811 bar, at `rtol` $10^{-5}$. At `rtol` $10^{-10}$ it gives the high state, 49 200 bar.
+- With an O budget, 2 values of $\Delta\mathrm{IW}$ can hold the same O. Without a `p_guess`, `fO2_hint` then decides which one the search returns. On the first planet of the table, $8.58038 \times 10^{22}$ kg of C and $1.95075 \times 10^{23}$ kg of O fit IW+1.0 at 17 200 bar and IW+2.02 at 63 000 bar.
 - The O mass of the lowest state can jump between 2 neighbouring values of $\Delta\mathrm{IW}$, where the lowest state changes from one branch to another. A search that ends at such a jump logs a warning, and the attempts start from random draws.
 - The laws are far outside their calibration there ($\le 815$ bar for CO$_2$), so the split of carbon between gas and melt is uncertain. If the result has $p_\mathrm{CO_2} > p_\mathrm{max}$ over a melt, CALLIOPE logs a warning.
 

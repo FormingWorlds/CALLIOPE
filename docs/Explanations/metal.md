@@ -120,11 +120,11 @@ The result is below (with `np.random.seed(0)`, which sets the random start guess
 | Element | $D$ (mass basis) | Metal share | Out of range flag |
 |---|---|---|---|
 | H | 22.14 | 91.4 % | 0 |
-| C | 0.0828 | 0.55 % | 0 |
+| C | 0.0828 | 0.90 % | 0 |
 | N | 39 | 41.7 % | 1 |
 | S | 173 | 98.8 % | 1 |
 
-The surface pressure falls from 8.7 bar without metal to 7.67 bar with metal. The atmosphere here is mostly C species, and almost no C goes into the metal at these conditions, so the pressure changes little. The H in the gas falls by a factor of about 140, from $2.26 \times 10^{17}$ kg to $1.58 \times 10^{15}$ kg.
+The surface pressure falls from 8.02 bar without metal to 6.95 bar with metal. The atmosphere here is mostly C species, and almost no C goes into the metal at these conditions, so the pressure changes little. The H in the gas falls by a factor of about 140, from $2.27 \times 10^{17}$ kg to $1.58 \times 10^{15}$ kg.
 
 Steps 1, 2 and 4 of the [metal reservoir tutorial](../Tutorials/metal_reservoir.md) run this case and print these numbers. Its step 1 says why this metal mass and these conditions, step 4 shows the case with O and Si in `'partition'` mode, and step 5 explains the flags of N and S.
 
