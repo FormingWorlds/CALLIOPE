@@ -193,3 +193,44 @@ class TestEquilibriumAtmosphereIntegration:
         assert not namespace['result']['fallback']
         assert namespace['result']['fO2_model'] == 'hirschmann'  # Fischer also prints 0.36
         assert not caplog.records  # at_level('WARNING') keeps warnings and above only
+
+
+@pytest.mark.physics_invariant
+def test_carbon_and_oxygen_in_a_co_rich_atmosphere():
+    """Count C and O in the gas and melt at fixed element budgets near IW-2."""
+    from calliope.constants import M_core_earth, M_earth, R_earth, const_G, molar_mass
+    from calliope.solve import equilibrium_atmosphere_authoritative_O
+
+    mantle = M_earth - M_core_earth
+    options = {f'{gas}_included': 1 for gas in volatile_species}
+    options.update(
+        M_mantle=mantle,
+        gravity=const_G * M_earth / R_earth**2,
+        radius=R_earth,
+        T_magma=2173.0,
+        Phi_global=1.0,
+        fO2_shift_IW=-2.0,
+    )
+    target = {e: mantle * 1e-6 * ppm for e, ppm in dict(H=100, C=500, N=100, S=100).items()}
+    buffered = equilibrium_atmosphere(target.copy(), options.copy(), print_result=False)
+    target['O'] = buffered['O_kg_total']
+    result = equilibrium_atmosphere_authoritative_O(
+        target.copy(), options, fO2_hint=-2.0, print_result=False
+    )
+    assert result['CO_bar'] > result['P_surf'] / 2
+    for element, species in (
+        ('C', {'CO': 1, 'CO2': 1, 'CH4': 1}),
+        ('O', {'H2O': 1, 'CO2': 2, 'CO': 1, 'O2': 2, 'SO2': 2}),
+    ):
+        total = 0.0
+        for phase in ('atm', 'liquid'):
+            atoms = sum(
+                count * result[f'{gas}_kg_{phase}'] / molar_mass[gas]
+                for gas, count in species.items()
+            )
+            mass = atoms * molar_mass[element]
+            assert mass == pytest.approx(result[f'{element}_kg_{phase}'], rel=1e-12)
+            total += mass
+        assert total == pytest.approx(target[element], rel=1e-5)
+        in_co = result['CO_kg_liquid'] * molar_mass[element] / molar_mass['CO']
+        assert total - in_co < target[element] * (1 - 1e-5)

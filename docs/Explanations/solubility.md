@@ -45,15 +45,17 @@ The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{ma
 
 The H$_2$O, CO and CH$_4$ laws have no temperature term. For H$_2$O, Bower et al. (2022)[^cite-bower2022] §2.2.1 discuss how weakly the experiments constrain it.
 
-### CO - `SolubilityCO(composition='mafic_armstrong')`
+### CO - `SolubilityCO(composition='mafic_armstrong')` { #co-law }
 
-Armstrong et al. (2015)[^cite-armstrong2015] mafic-melt fit:
+Armstrong et al. (2015)[^cite-armstrong2015] give the non-carbonate carbon concentration $X_\mathrm{C}$ in ppmw C in Eq. 10. With CO fugacity $f_\mathrm{CO}$ and total pressure $P$ in bar,
 
 $$
-\log_{10} X_\mathrm{CO}^\mathrm{melt}\,[\text{ppmw}] = -0.738 + 0.876\, \log_{10} p_\mathrm{CO} - 5.44 \times 10^{-5} \cdot p_\mathrm{tot}
+\log_{10} X_\mathrm{C} = -0.738 + 0.876\, \log_{10} f_\mathrm{CO} - 5.44 \times 10^{-5} P.
 $$
 
-The $-5.44 \times 10^{-5} \cdot p_\mathrm{tot}$ term is a total-pressure (Poynting) correction that reduces solubility at high pressures. CO solubility is generally an order of magnitude or more lower than CO$_2$, consistent with the experimental constraints summarised in Yoshioka et al. (2019)[^cite-yoshioka2019].
+CALLIOPE uses the partial pressure of CO for the fugacity of the ideal gas. The pressure correction reduces solubility at fixed fugacity. Each CO molecule contains one carbon atom, so the mass of dissolved CO in ppmw is $X_\mathrm{C} M_\mathrm{CO}/M_\mathrm{C}$, where $M$ denotes molar mass. The factor is 2.332. The [glass data](../Validation/solubility.md#carbon-in-mafic-glasses) check this conversion.
+
+The fit uses experiments at 1 to 1.2 GPa. At lower pressures, the choice of law introduces substantial uncertainty. For example, take pure ideal CO with $f_\mathrm{CO}=P$. For mid-ocean ridge basalt, Eq. 6 of Yoshioka et al. (2019)[^cite-yoshioka2019] gives $X_\mathrm{C}=10^4\,10^{-5.20+0.80\log_{10} f_\mathrm{CO}}$ in ppmw C. From 500 to 5000 bar, the Armstrong fit gives about 3 to 4.4 times as much carbon. This spread between fits is an estimate of the uncertainty in the law, outside the pressure range of the Armstrong data.
 
 ### CH$_4$ - `SolubilityCH4(composition='basalt_ardia')`
 

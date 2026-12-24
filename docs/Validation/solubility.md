@@ -15,6 +15,27 @@ Each case below says why the check exists, what it tests, how we know the right 
 - **Cross-code check**: a test that compares CALLIOPE with a second, independent code.
 - **atmodeller**: an outgassing code that PROTEUS can use in place of CALLIOPE.
 
+## Carbon in mafic glasses
+
+**Why this check exists.** To count carbon and oxygen in the melt, CALLIOPE needs the mass of CO, including the oxygen in each molecule.
+
+**What it tests.** We compare the [CO law](../Explanations/solubility.md#co-law) with 23 glasses at 12 kbar and 1673 K. We use the measured total carbon minus the carbon in CO$_2$. For each glass, we convert the CO mass that CALLIOPE returns to carbon mass before we compare the two.
+
+**How we know the right answer.** Armstrong et al. (2015)[^cite-armstrong2015] give the CO fugacities in Table 2 and the carbon concentrations in Table 6. These glasses contribute to the fit of Eq. 10. They test the unit of the fit and give no independent measure of its accuracy. We use the tabulated fugacities, including the 5 above the total pressure. Fugacity can exceed pressure in a non-ideal gas.
+
+**Why it matters.** If the code reads ppmw C as ppmw CO, the melt holds too little carbon at a given fugacity. More carbon can then enter the atmosphere.
+
+![Carbon in the glasses and the two predictions against log CO fugacity](../assets/validation/solubility_co_glasses.svg#only-light){ width="80%" }
+![Carbon in the glasses and the two predictions against log CO fugacity](../assets/validation/solubility_co_glasses_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Circles mark measurements. The solid line gives the carbon in dissolved CO. For comparison, the dashed line omits the conversion to CO mass. The geometric mean of measured over predicted carbon is 1.03 for the solid line and 2.39 for the dashed line.
+
+??? info "Test details"
+    - Reference: Armstrong et al. (2015)[^cite-armstrong2015], Tables 2 and 6, Fig. 7 and Eq. 10. The file `tests/data/glasses.csv` lists all 27 runs. B547 lacks a CO$_2$ measurement, B548 and A1229 lack total carbon, and A1100 was too thin for CO$_2$ detection (Table 6, note b).
+    - Tolerance: the geometric mean must lie between 0.85 and 1.15. The standard error of the mean log ratio corresponds to about 12% in the ratio.
+    - Test id: `tests/test_solubility.py::test_co_mass_in_armstrong_glasses`
+    - Command: `pytest tests/test_solubility.py -k armstrong --validation-plots`
+
 ## Water in peridotite melt
 
 **Why this check exists.** `SolubilityH2O()` with no argument uses the peridotite law, the default of the package. A wrong constant, the constant of another melt composition, or a wrong exponent changes the dissolved water at every pressure.
@@ -146,3 +167,4 @@ Each case below says why the check exists, what it tests, how we know the right 
 [^cite-jambon1986]: A. Jambon, H. Weber, O. Braun, *[Solubility of He, Ne, Ar, Kr and Xe in a basalt melt in the range 1250-1600 °C. Geochemical implications](https://doi.org/10.1016/0016-7037(86)90193-6)*, Geochimica et Cosmochimica Acta, 50, 401-408, 1986. [SciX](https://scixplorer.org/abs/1986GeCoA..50..401J/abstract).
 [^cite-libourel2003]: G. Libourel, B. Marty, F. Humbert, *[Nitrogen solubility in basaltic melt. Part I. Effect of oxygen fugacity](https://doi.org/10.1016/S0016-7037(03)00259-X)*, Geochimica et Cosmochimica Acta, 67, 4123-4135, 2003. [SciX](https://scixplorer.org/abs/2003GeCoA..67.4123L/abstract).
 [^cite-sossi2023]: P. A. Sossi, P. M. E. Tollan, J. Badro, D. J. Bower, *[Solubility of water in peridotite liquids and the prevalence of steam atmospheres on rocky planets](https://doi.org/10.1016/j.epsl.2022.117894)*, Earth and Planetary Science Letters, 601, 117894, 2023. [SciX](https://scixplorer.org/abs/2023E%26PSL.60117894S/abstract).
+[^cite-armstrong2015]: L. S. Armstrong, M. M. Hirschmann, B. D. Stanley, E. G. Falksen, S. D. Jacobsen, *[Speciation and solubility of reduced C-O-H-N volatiles in mafic melt: implications for volcanism, atmospheric evolution, and deep volatile cycles in the terrestrial planets](https://doi.org/10.1016/j.gca.2015.07.007)*, Geochimica et Cosmochimica Acta, 171, 283-302, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.171..283A/abstract).
