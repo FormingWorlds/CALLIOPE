@@ -24,7 +24,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from calliope import h2_melt, real_gas
-from calliope.constants import R_gas
+from calliope.constants import R_gas, molar_mass
 from calliope.real_gas import GASES, PAIR, fugacity_coefficients, partial_pressures
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -301,6 +301,25 @@ def test_hydrogen_is_the_molecule():
     share = real_gas._molecule_share(0.5, 1.0)  # p_H^2 / p_H2 = 0.5 bar at 1 bar
     assert (1.0 - share) ** 2 / share == pytest.approx(0.5, rel=1e-12)
     assert real_gas._molecule_share(0.5, 1.0e6) > 0.999 > 0.6 > share
+
+
+@pytest.mark.physics_invariant
+def test_h2_and_he_are_computed_in_double_precision():
+    """The densities are stored in single precision; ln phi has no rounding of that size.
+
+    A single-precision step rounds differently on each processor, by about 1e-7 in ln phi.
+    """
+    with np.load(real_gas._DATA) as data:
+        ln_t, ln_p = data['ln_T'], data['ln_P']
+        for gas in ('H2', 'He'):
+            rho = np.exp(data['ln_rho_' + gas].astype(float))
+            for i in (0, 10, 20):
+                rt = R_gas * math.exp(ln_t[i])
+                z = 100.0 * molar_mass[gas] * np.exp(ln_p) / (rt * rho[i])
+                expected = real_gas._light_ln_phi(z, ln_p, gas == 'H2')
+                found = real_gas._light_splines()[gas](ln_t[i])
+                assert np.abs(found - expected).max() < 1e-11, (gas, i)
+                assert np.abs(expected).max() > 0.1  # the comparison has a signal
 
 
 @pytest.mark.physics_invariant
