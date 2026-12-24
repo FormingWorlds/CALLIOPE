@@ -880,3 +880,48 @@ class TestSolubilityNobleGas:
             SolubilityNobleGas('CO2')
         # A valid gas must still build and evaluate.
         assert SolubilityNobleGas('He')(1.0) > 0.0
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_co_mass_in_armstrong_glasses(validation_plot, legend_clear):
+    """Check the mass unit of Eq. 10 against Armstrong et al. (2015), Tables 2 and 6.
+
+    The fit uses non-carbonate carbon. Each glass has equal weight in log space.
+    The standard error of the mean log ratio corresponds to about 12 percent.
+    """
+    import csv
+    from pathlib import Path
+
+    with (Path(__file__).parent / 'data/glasses.csv').open() as stream:
+        samples = list(csv.DictReader(stream))
+    assert {s['name'] for s in samples if s['exclusion']} == {'B547', 'B548', 'A1229', 'A1100'}
+    glasses = [s for s in samples if not s['exclusion']]
+    assert len(glasses) == 23
+    log_f = np.array([float(s['log10_fCO_bar']) for s in glasses])
+    measured = np.array([float(s['total_C_ppm']) - float(s['C_in_CO2_ppm']) for s in glasses])
+    carbon_fraction = molar_mass['C'] / molar_mass['CO']
+    predicted = SolubilityCO()(10**log_f, 12000.0) * carbon_fraction
+    ratio = np.exp(np.mean(np.log(measured / predicted)))
+    assert abs(ratio - 1) <= 0.15
+    assert abs(ratio / carbon_fraction - 1) > 0.15
+
+    def figure():
+        """Compare carbon in the glasses with both mass conventions."""
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.6, 4.4))
+        ax.plot(log_f, measured, 'o', mfc='none', label='Glasses')
+        ax.plot(log_f, predicted, label='CALLIOPE')
+        ax.plot(log_f, predicted * carbon_fraction, '--', label='Treat ppm C as ppm CO')
+        ax.set(
+            xlabel=r'$\log_{10}(f_{\rm CO}/\mathrm{bar})$',
+            ylabel='Non-carbonate C [ppmw]',
+            yscale='log',
+        )
+        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=3, fontsize=9)
+        fig.tight_layout()
+        return fig
+
+    legend_clear(figure())
+    validation_plot(figure, 'solubility_co_glasses')
