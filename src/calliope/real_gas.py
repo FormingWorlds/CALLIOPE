@@ -212,7 +212,8 @@ def fugacity_coefficients(temp, pressure):
 def _ln_total_pressure(temp, ln_f):
     """ln P [bar] at which ``sum f_i / (phi_i(T, P) P) = 1``.
 
-    Each term falls when P rises, since ``d ln(phi P) / d ln P = Z > 0``, so there is 1 root.
+    Each term falls when P rises, since ``d ln(phi P) / d ln P > 0``, so there is 1 root. This
+    slope is Z of the gas; for H2 it is Z of the table less the share of split molecules.
     Newton steps on the logarithm of the sum, kept inside the bracket found so far.
     """
     ln_p = min(math.log(np.exp(np.minimum(ln_f, 600.0)).sum()), _X_TOP)
