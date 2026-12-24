@@ -19,6 +19,8 @@ import math
 
 import numpy as np
 import pytest
+
+pytest.importorskip('hypothesis')
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -170,11 +172,14 @@ def test_thin_real_gas_is_the_ideal_one():
     planet = _planet(Phi_global=0.0)
     column = 4.0 * math.pi * planet['radius'] ** 2 / planet['gravity'] * 1e5  # kg per bar
     thin = {'H': 0.02 * column, 'C': 0.1 * column, 'N': 0.1 * column, 'S': 0.1 * column}
-    for scale, bound in ((1.0, 1e-3), (3.0e4, None)):
+
+    def miss(scale):
         target = {e: scale * m for e, m in thin.items()}
         real, ideal = (_solve(target, {**planet, 'gas_model': g}) for g in ('real', 'ideal'))
-        miss = max(abs(_pressures(real)[s] / p - 1.0) for s, p in _pressures(ideal).items())
-        assert miss < bound if bound else miss > 0.05
+        return max(abs(_pressures(real)[s] / p - 1.0) for s, p in _pressures(ideal).items())
+
+    assert miss(1.0) < 1e-3
+    assert miss(3.0e4) > 0.05
 
 
 @pytest.mark.physics_invariant

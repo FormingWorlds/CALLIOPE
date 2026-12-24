@@ -8,6 +8,7 @@ import warnings
 import numpy as np
 import scipy.optimize as opt
 
+from . import real_gas
 from .chemistry import ModifiedKeq
 from .constants import (
     element_list_chnos,
@@ -75,6 +76,49 @@ def _with_h2_law(ddict):
     return ddict | {k: _as_float(ddict[k], k) for k in keys}
 
 
+GAS_MODELS = ('ideal', 'real')
+
+
+def _is_real(ddict):
+    """Whether ``gas_model`` is 'real'; it is 'ideal' without the key, else ValueError."""
+    model = ddict.get('gas_model', 'ideal')
+    if not (isinstance(model, str) and model in GAS_MODELS):
+        raise ValueError(f'gas_model must be one of {GAS_MODELS}, got {model!r}.')
+    return model == 'real'
+
+
+def _with_gas_model(ddict):
+    """``ddict`` of one solve, after the check of ``gas_model`` and of its temperature range."""
+    if not _is_real(ddict):
+        return ddict
+    temp = _as_float(ddict['T_magma'], 'T_magma')
+    real_gas.check_temperature(temp)
+    return {**ddict, 'T_magma': temp}
+
+
+def _solver_unknowns(outdict, ddict):
+    """Unknowns of a solved state by gas [bar]: pressures, or the fugacities of a real gas."""
+    kind = '_fugacity_bar' if _is_real(ddict) else '_bar'
+    return {s: outdict[s + kind] for s in ('H2O', 'CO2', 'N2', 'S2') + _active_noble(ddict)}
+
+
+def _guess_as_unknowns(guess, names, p_guess, ddict):
+    """Start values ``guess`` [bar] of the unknowns ``names``, as fugacities for a real gas.
+
+    phi is that at the sum of all gas pressures in ``p_guess``, so a guess with every gas of
+    the previous state gives its fugacities, and one with the primaries alone lower ones.
+    """
+    if guess is None or not _is_real(ddict):
+        return guess
+    total = sum(
+        max(_as_float(p_guess[s], f'p_guess[{s!r}]'), 0.0)
+        for s in real_gas.GASES
+        if s in p_guess
+    )
+    phi = real_gas.fugacity_coefficients(ddict['T_magma'], total)
+    return tuple(v * phi.get(name, 1.0) for name, v in zip(names, guess))
+
+
 def _active_noble(ddict):
     """Ordered tuple of noble gases included in this solve.
 
@@ -106,6 +150,8 @@ H2_RANGES = {
 }
 # (law, kind) of the H2 solubility warnings given in this process
 _H2_WARNED = set()
+# kinds of the real gas warnings given in this process
+_GAS_WARNED = set()
 
 # Attempts allowed after the first fallback is stored, before the best one is returned. A
 # solvable trace budget (H 1e15 kg) reaches its root within 100 of them for ~85% of seeds.
@@ -310,10 +356,15 @@ def _fO2_shift_ceiling(ddict):
 
     The offset at which the O2 pressure is ``P_CEILING_BAR``. The IW buffer falls by 25 dex
     from 2000 to 700 K, so an atmosphere of free O2 lies far above IW+12 once it cools:
-    100 bar of O2 is IW+15 at 1400 K and IW+35 at 700 K.
+    100 bar of O2 is IW+15 at 1400 K and IW+35 at 700 K. For a real gas it is the offset of
+    pure O2 at ``real_gas.P_LIMIT``.
     """
     log10_iw = OxygenFugacity(_fO2_model(ddict))(ddict['T_magma'], 0.0)
-    return float(np.log10(P_CEILING_BAR) - log10_iw)
+    f_max = P_CEILING_BAR
+    if _is_real(ddict):
+        phi = real_gas.fugacity_coefficients(ddict['T_magma'], real_gas.P_LIMIT)
+        f_max = real_gas.P_LIMIT * phi['O2']
+    return float(np.log10(f_max) - log10_iw)
 
 
 # Surface pressure below which volatile mixing ratios are reported as zero,
@@ -375,6 +426,16 @@ def _get_partial_pressures(pin, fO2_shift, ddict):
     from ddict. Both share the same physics; the explicit form supports
     the authoritative-O solver where fO2_shift is an unknown rather
     than a config input.
+
+    With ``gas_model = 'real'``, ``pin`` holds fugacities [bar]: the gas reactions relate
+    fugacities, and ``real_gas.partial_pressures`` turns them into partial pressures.
+    """
+    p_d = _gas_reactions(pin, fO2_shift, ddict)
+    return real_gas.partial_pressures(p_d, ddict['T_magma']) if _is_real(ddict) else p_d
+
+
+def _gas_reactions(pin, fO2_shift, ddict):
+    """Fugacities [bar] of all species from the primaries; in an ideal gas the pressures.
 
     `pin` provides H2O, CO2, N2, S2; the other 7 species are derived
     via equilibrium constants and the fO2 buffer ``ddict['fO2_model']``
@@ -450,6 +511,9 @@ def _get_partial_pressures(pin, fO2_shift, ddict):
 
 def get_partial_pressures(pin, ddict):
     """Partial pressures [bar] of all 11 species from the 4 primaries.
+
+    ``pin`` holds partial pressures [bar], or fugacities [bar] with ``gas_model`` 'real'; so
+    does the ``pin`` of ``atmosphere_mass`` and ``dissolved_mass``.
 
     Thin wrapper around ``_get_partial_pressures`` that reads fO2_shift
     from ``ddict['fO2_shift_IW']``. Preserved bit-for-bit identical to
@@ -735,6 +799,55 @@ def _warn_h2_law(outdict, ddict):
         log.warning(found[kind])
 
 
+def _add_fugacities(outdict, pin, fO2_shift, ddict):
+    """Add ``<gas>_fugacity_bar`` [bar] and ``P_mark`` to the state of a real gas.
+
+    Raises
+    ------
+    RuntimeError
+        A gas breaks ``f = phi(T, P_surf) p`` by more than 1e-9, or its phi is not a finite
+        number above 0.
+    """
+    if not _is_real(ddict):
+        return
+    phi = real_gas.fugacity_coefficients(ddict['T_magma'], outdict['P_surf'])
+    for s, f in _gas_reactions(pin, fO2_shift, ddict).items():
+        p = outdict[s + '_bar']
+        same = math.isclose(f, phi[s] * p, rel_tol=1e-9, abs_tol=1e-300)
+        if not (same and 0.0 < phi[s] < math.inf):
+            raise RuntimeError(f'{s} has f {f!r} bar, p {p!r} bar and phi {phi[s]!r}')
+        outdict[s + '_fugacity_bar'] = f
+    outdict['P_mark'] = real_gas.pressure_mark(outdict['P_surf'])
+
+
+def _check_real_gas(outdict, ddict):
+    """Refuse a real gas above ``real_gas.P_LIMIT``; log once per process what is uncertain.
+
+    Raises
+    ------
+    RuntimeError
+        ``P_surf`` is above the limit.
+    """
+    if not _is_real(ddict):
+        return
+    p, temp = outdict['P_surf'], ddict['T_magma']
+    if p > real_gas.P_LIMIT * (1.0 + 1.0e-6):
+        raise RuntimeError(
+            f'the total pressure of {p:.4g} bar at {temp:.0f} K is above the limit of '
+            f"{real_gas.P_LIMIT:.0e} bar of gas_model 'real'"
+        )
+    found = {
+        1: f'above {real_gas.P_DATA:.0e} bar the fugacity coefficients are extrapolated',
+        2: f'above {real_gas.P_TOP:.0e} bar each gas has a constant volume',
+    }
+    found = {k: text for k, text in found.items() if k <= outdict['P_mark']}
+    if temp < real_gas.T_MIN_S2 and outdict['S2_bar'] > 0.0:
+        found['S2'] = f'phi of S2 is that at {real_gas.T_MIN_S2:.0f} K at lower temperatures'
+    for kind in found.keys() - _GAS_WARNED:
+        _GAS_WARNED.add(kind)
+        log.warning("gas_model 'real' at %.0f K and %.3g bar: %s", temp, p, found[kind])
+
+
 def dissolved_mass(pin, ddict):
     """Volatile masses in the (molten) mantle.
 
@@ -748,7 +861,7 @@ def dissolved_mass(pin, ddict):
 def func(pin_arr, ddict, mass_target_d):
     """Mass-balance residual [kg per element] for the primary partial pressures [bar].
 
-    The unknown vector is the four CHNOS primaries (H2O, CO2, N2, S2)
+    With ``gas_model`` 'real' the unknowns are the fugacities [bar] of the primaries. The unknown vector is the four CHNOS primaries (H2O, CO2, N2, S2)
     followed by one partial pressure per active noble gas, in the
     `_active_noble` order. The residual carries one entry per element:
     H, C, N, S, then each active noble gas (whose element and species are
@@ -1065,7 +1178,8 @@ def _log_pressure_start(
     rng, best, best_rank = np.random.default_rng(LOG_START_SEED), None, (True, LOG_START_MAX)
     with np.errstate(**({'all': 'ignore'} if hide_warnings else {})):
         top = np.full(target.size, np.log(p_guess_max))
-        so2 = get_partial_pressures({**dict.fromkeys(primaries, 0.0), 'S2': 1.0}, ddict)['SO2']
+        pin = {**dict.fromkeys(primaries, 0.0), 'S2': 1.0}
+        so2 = _gas_reactions(pin, ddict['fO2_shift_IW'], ddict)['SO2']
         if so2 > 0.0:  # p_SO2 = so2 * p_S2^0.5; 0 without SO2
             top[3] = min(top[3], 2.0 * (top[3] - np.log(so2)))
         bottom = top - (np.log(p_guess_max) - np.log(P_GUESS_MIN_BAR))
@@ -1112,8 +1226,38 @@ def get_target_from_params(ddict):
     return target_d
 
 
+def _fugacities_at(pressures, ddict):
+    """Fugacities [bar] of the primaries whose partial pressures [bar] are ``pressures``.
+
+    The total pressure P includes the gases that the reactions form, so it is the root of
+    ``sum p_i(P) = P``, the first one above the sum of the primaries.
+    """
+    temp, shift = ddict['T_magma'], ddict['fO2_shift_IW']
+
+    def fugacities(ln_p):
+        phi = real_gas.fugacity_coefficients(temp, math.exp(ln_p))
+        return {s: p * phi[s] for s, p in pressures.items()}, phi
+
+    def excess(ln_p):
+        f, phi = fugacities(ln_p)
+        gases = _gas_reactions(f, shift, ddict)
+        return math.log(sum(gases[s] / phi[s] for s in gases)) - ln_p
+
+    low, end = math.log(sum(pressures.values())), math.log(real_gas.P_LIMIT)
+    while low < end:
+        high = min(low + 0.1, end)
+        if excess(high) <= 0.0:
+            return fugacities(opt.brentq(excess, low, high, xtol=1e-14))[0]
+        low = high
+    raise RuntimeError(
+        'the initial pressures and the gases that form from them have no total pressure up to '
+        f"the limit of {real_gas.P_LIMIT:.0e} bar of gas_model 'real'"
+    )
+
+
 def get_target_from_pressures(ddict):
 
+    ddict = _with_gas_model(ddict)
     target_d = {}
 
     pin_dict = {}
@@ -1126,6 +1270,9 @@ def get_target_from_pressures(ddict):
     p_tot = np.sum(list(pin_dict.values()))
     if p_tot < 1.0e-3:
         raise Exception('Initial surface pressure too low! (%.2e bar)' % p_tot)
+    if _is_real(ddict):
+        primaries = ('H2O', 'CO2', 'N2', 'S2') + _active_noble(ddict)
+        pin_dict = _fugacities_at({s: pin_dict[s] for s in primaries}, ddict)
 
     mass_atm_d = atmosphere_mass(pin_dict, ddict)
     mass_int_d = dissolved_mass(pin_dict, ddict)
@@ -1163,7 +1310,7 @@ def equilibrium_atmosphere(
         With ``metal_mass`` > 0 [kg] the solve adds a metal reservoir in equilibrium with
         the melt; its keys are listed on the docs page 'Metal reservoir and partition file'.
         ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
-        'none').
+        'none'). ``gas_model`` is 'ideal' (default) or 'real' (``calliope.real_gas``).
     hide_warnings : bool, default True
         Hide floating point runtime warnings of `scipy` and `numpy` for poor guesses.
     rtol : float, default 1e-5
@@ -1181,8 +1328,10 @@ def equilibrium_atmosphere(
         finite real number. If this is None, or if the solve from it fails, the start
         is that in ln(p) (``_log_pressure_start``). If the state found from it lies above
         the maximum of a carbon solubility law, the state of that start replaces it when
-        its total pressure is lower. A non-dict value raises TypeError; missing keys or
-        non-finite values raise ValueError.
+        its total pressure is lower. With ``gas_model`` 'real' the values are partial
+        pressures too; give those of all gases, since their sum sets the fugacity
+        coefficients. A non-dict value raises TypeError; missing keys or non-finite values
+        raise ValueError.
     nsolve : int, default 1500
         Maximum number of inner-solver iterations per attempt.
     nguess : int, default 7500
@@ -1223,20 +1372,24 @@ def equilibrium_atmosphere(
         returned with ``fallback`` False. ``fO2_model`` names the IW buffer of the
         solve; 'sastre27' records the name of a solve with the 1 bar buffer of
         'hirschmann'. With ``solubility_H2`` 'basalt_gilmore26', ``H2_miscible`` is 1
-        where gas and melt are 1 fluid, else 0.
+        where gas and melt are 1 fluid, else 0. With ``gas_model`` 'real',
+        ``<species>_fugacity_bar`` is the fugacity [bar] of each gas and ``P_mark`` is 1 above
+        ``real_gas.P_DATA``, 2 above ``real_gas.P_TOP``, else 0.
 
     Raises
     ------
     ValueError
-        If a budget is negative, complex or not finite, ``p_guess`` is incomplete, or
-        ``solubility_H2`` is not one of ``H2_LAWS``.
+        If a budget is negative, complex or not finite, ``p_guess`` is incomplete,
+        ``solubility_H2`` is not one of ``H2_LAWS``, ``gas_model`` not one of ``GAS_MODELS``,
+        or ``T_magma`` is outside 700 to 6000 K with ``gas_model`` 'real'.
     RuntimeError
         If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, no attempt gives a root or a
-        fallback, or the H2 of the melt fails a check of ``_check_h2_in_melt``.
+        fallback, or the H2 of the melt fails a check of ``_check_h2_in_melt``. With
+        ``gas_model`` 'real' also if ``P_surf`` is above ``real_gas.P_LIMIT``.
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
-    ddict = _with_h2_law(ddict)
+    ddict = _with_gas_model(_with_h2_law(ddict))
     # a call without a generator draws exactly as before: rng is passed only when given
     draw_kw = {} if rng is None else {'rng': rng}
 
@@ -1259,6 +1412,7 @@ def equilibrium_atmosphere(
         out = _with_metal(equilibrium_atmosphere, target_d, ddict, kwargs)
         _warn_above_co2_maximum(out['CO2_bar'], ddict)
         _warn_h2_law(out, ddict)
+        _check_real_gas(out, ddict)
         return out
 
     if print_result:
@@ -1267,11 +1421,11 @@ def equilibrium_atmosphere(
 
     ddict = {**ddict, 'fO2_shift_IW': _as_float(ddict['fO2_shift_IW'], 'fO2_shift_IW')}
     ceiling = _fO2_shift_ceiling(ddict)
+    limit = real_gas.P_LIMIT if _is_real(ddict) else P_CEILING_BAR
     if ddict['fO2_shift_IW'] > ceiling + 1.0e-6:
         raise RuntimeError(
             'IW%+.1f at %.0f K is an O2 pressure above the limit of %.0e bar; the largest '
-            'offset is IW%+.6f'
-            % (ddict['fO2_shift_IW'], ddict['T_magma'], P_CEILING_BAR, ceiling)
+            'offset is IW%+.6f' % (ddict['fO2_shift_IW'], ddict['T_magma'], limit, ceiling)
         )
 
     # Active noble gases become extra primary unknowns appended after the
@@ -1289,12 +1443,13 @@ def equilibrium_atmosphere(
     elements = ('H', 'C', 'N', 'S') + active
     primaries = ('H2O', 'CO2', 'N2', 'S2') + active
     target_d, guess = _checked_inputs(target_d, elements, p_guess, primaries)
+    guess = _guess_as_unknowns(guess, primaries, p_guess, ddict)
 
     # Hard ub = P_CEILING_BAR is well above any realistic magma-ocean
     # surface pressure; it prevents trust-constr from exploring
-    # non-physical regions during a poor cold start.
+    # non-physical regions during a poor cold start. A fugacity has no such bound.
     lb = [0.0] * n_unknown
-    ub = [P_CEILING_BAR] * n_unknown
+    ub = [np.inf if _is_real(ddict) else P_CEILING_BAR] * n_unknown
 
     # A cold start searches in ln(p) first; a given guess does so once its first attempt fails.
     searched = guess is None
@@ -1538,6 +1693,7 @@ def equilibrium_atmosphere(
         outdict[gas + '_res'] = res_l[4 + i]
     outdict['fallback'] = fell_back
     _check_h2_in_melt(outdict, ddict)
+    _add_fugacities(outdict, sol_dict, ddict['fO2_shift_IW'], ddict)
     outdict['fO2_model'] = ddict['fO2_model']
     if 'metal_mass' in ddict:
         for el in ('H', 'C', 'N', 'S'):
@@ -1545,6 +1701,7 @@ def equilibrium_atmosphere(
     if not ddict.keys() & {'_metal_D', '_fO2_search'}:  # else the outer solve warns once
         _warn_above_co2_maximum(outdict['CO2_bar'], ddict)
         _warn_h2_law(outdict, ddict)
+        _check_real_gas(outdict, ddict)
 
     return outdict
 
@@ -1661,8 +1818,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             raise RuntimeError('fixed-fO2 solve does not close every element at %.3f' % f)
         if not out['O_kg_total'] > 0.0:
             raise RuntimeError('fixed-fO2 solve holds no O at fO2_shift = %.3f' % f)
-        x = (out['H2O_bar'], out['CO2_bar'], out['N2_bar'], out['S2_bar'], f)
-        x += tuple(out[gas + '_bar'] for gas in active)
+        x = tuple(_solver_unknowns(out, ddict).values())
+        x = x[:4] + (f,) + x[4:]
         if not np.all(np.isfinite(x + (out['O_kg_total'],))):
             raise RuntimeError('fixed-fO2 solve gives a non-finite result at %.3f' % f)
         return out['O_kg_total'], x
@@ -1728,10 +1885,11 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         last = '; last failed solve: %s' % list(failed.values())[-1] if failed else ''
         # the C share of a metal changes with the offset, so O(f) can turn between 2 samples
         error = RuntimeError if failed or '_metal_D' in ddict else _NoOffsetHoldsO
+        top = f' (O2 at the limit of {real_gas.P_LIMIT:.0e} bar)' if _is_real(ddict) else ''
         return error(
-            'no state found that holds the O budget of %.3g kg between IW%+.0f and IW%+.1f: gas '
+            'no state found that holds the O budget of %.3g kg between IW%+.0f and IW%+.1f%s: gas '
             'and melt hold %s O at each of the %d solved offsets, the nearest at IW%+.6f%s'
-            % (target_d['O'], FO2_HARD_MIN, ceiling, held, len(solved), f, last)
+            % (target_d['O'], FO2_HARD_MIN, ceiling, top, held, len(solved), f, last)
         )
 
     def search():
@@ -1890,7 +2048,7 @@ def equilibrium_atmosphere_authoritative_O(
         metal reservoir; its O comes from the silicate FeO and stays out of
         the O budget (docs page 'Metal reservoir and partition file').
         ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
-        'none').
+        'none'). ``gas_model`` is 'ideal' (default) or 'real' (``calliope.real_gas``).
     fO2_hint : float, default 4.0
         Initial guess for the IW-buffer offset (log10 units). The fO2 search of a
         cold start begins at the hint clipped to [-6, +8]; a random first attempt
@@ -1911,7 +2069,8 @@ def equilibrium_atmosphere_authoritative_O(
         starting guess. The fO2 search (see Notes) gives the second attempt if the
         first fails. If the state found from the guess lies above the maximum of a
         carbon solubility law, the state of the search replaces it when its total
-        pressure is lower. Non-dict raises TypeError; missing
+        pressure is lower. With ``gas_model`` 'real', give the partial pressures of all
+        gases, as for ``equilibrium_atmosphere``. Non-dict raises TypeError; missing
         required keys or non-finite values raise ValueError.
     nsolve : int, default 1500
         Maximum number of inner-solver iterations per attempt.
@@ -1983,21 +2142,23 @@ def equilibrium_atmosphere_authoritative_O(
             Infinite if the sensitivity is 0 or NaN, or the sum is NaN.
 
         As in ``equilibrium_atmosphere``, ``fO2_model`` names the IW buffer
-        that ``fO2_shift_derived`` is referenced to, at 1 bar.
+        that ``fO2_shift_derived`` is referenced to, at 1 bar, and ``gas_model`` 'real' adds
+        the fugacities and ``P_mark``.
 
     Raises
     ------
     KeyError
         If ``target_d`` is missing the ``'O'`` key.
     TypeError, ValueError
-        If ``p_guess`` or ``solubility_H2`` fails validation (same contract as
+        If ``p_guess``, ``solubility_H2`` or ``gas_model`` fails validation (same contract as
         ``equilibrium_atmosphere``).
     RuntimeError
         If the search finds no state that holds the O budget from ``FO2_HARD_MIN`` to the
         offset of ``P_CEILING_BAR`` of O2, or if no attempt of ``nguess`` converges, as with
         a metal, where the draws follow a search without a state; the message then
         includes the final pressures and fO2_shift attempt for diagnosis. Also if the H2 of
-        the melt fails a check of ``_check_h2_in_melt``.
+        the melt fails a check of ``_check_h2_in_melt``, or if ``P_surf`` is above
+        ``real_gas.P_LIMIT`` with ``gas_model`` 'real'.
 
     Notes
     -----
@@ -2033,7 +2194,7 @@ def equilibrium_atmosphere_authoritative_O(
     True
     """
     ddict = _with_fO2_model(ddict, fO2_model)
-    ddict = _with_h2_law(ddict)
+    ddict = _with_gas_model(_with_h2_law(ddict))
 
     if 'metal_mass' in ddict and '_metal_D' not in ddict:
         check_metal_fields(ddict)
@@ -2057,6 +2218,7 @@ def equilibrium_atmosphere_authoritative_O(
         )
         _warn_above_co2_maximum(out['CO2_bar'], ddict)
         _warn_h2_law(out, ddict)
+        _check_real_gas(out, ddict)
         return out
 
     # Active noble gases are appended after the O residual, so the residual
@@ -2080,6 +2242,7 @@ def equilibrium_atmosphere_authoritative_O(
     target_d, guess = _checked_inputs(
         target_d, required_elements, p_guess, names, fO2_shift_IW=fO2_hint
     )
+    guess = _guess_as_unknowns(guess, names, p_guess, ddict)
 
     # Validate fO2_hint and the planet/state parameters consumed from
     # ddict by the residual chain. The solver evaluates the residual at
@@ -2139,7 +2302,8 @@ def equilibrium_atmosphere_authoritative_O(
     noble_pressure_idx = list(range(5, 5 + len(active)))
     lb = [0.0, 0.0, 0.0, 0.0, FO2_HARD_MIN] + [0.0] * len(active)
     ceiling = _fO2_shift_ceiling(ddict)
-    ub = [P_CEILING_BAR] * 4 + [ceiling] + [P_CEILING_BAR] * len(active)
+    p_max = np.inf if _is_real(ddict) else P_CEILING_BAR
+    ub = [p_max] * 4 + [ceiling] + [p_max] * len(active)
 
     solve_kw = dict(
         hide_warnings=hide_warnings,
@@ -2418,6 +2582,7 @@ def equilibrium_atmosphere_authoritative_O(
         outdict[gas + '_res'] = res_l[5 + i]
     outdict['fO2_shift_derived'] = fO2_derived
     _check_h2_in_melt(outdict, ddict)
+    _add_fugacities(outdict, sol_dict, fO2_derived, ddict)
     with warnings.catch_warnings():
         if hide_warnings:
             warnings.filterwarnings('ignore', category=RuntimeWarning)
@@ -2441,6 +2606,7 @@ def equilibrium_atmosphere_authoritative_O(
     if '_metal_D' not in ddict:  # else the outer solve warns once
         _warn_above_co2_maximum(outdict['CO2_bar'], ddict)
         _warn_h2_law(outdict, ddict)
+        _check_real_gas(outdict, ddict)
 
     return outdict
 
@@ -2559,7 +2725,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         }
         inner = {**ddict, '_metal_D': d_mass}
         out = solve(target_d, inner, **kwargs)
-        kwargs['p_guess'] = {s: out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2') + active}
+        kwargs['p_guess'] = {s: out[s + '_bar'] for s in (*volatile_species, *active)}
         if o_budget:
             kwargs['p_guess']['fO2_shift_IW'] = out['fO2_shift_derived']
         new = {**fixed, **{el: out[el + '_kg_core'] / m_metal for el in ('H', 'C', 'N', 'S')}}
@@ -2587,7 +2753,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         out['w_' + el + '_core'] = fixed[el]
         out[el + '_kg_core'] = fixed[el] * m_metal
     shift = out['fO2_shift_derived'] if o_budget else ddict['fO2_shift_IW']
-    if _above_carbon_maximum(kwargs['p_guess'], shift, inner):
+    if _above_carbon_maximum(_solver_unknowns(out, ddict), shift, inner):
         _warn_metal_once(
             'C',
             'states',

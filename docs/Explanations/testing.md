@@ -77,7 +77,7 @@ A unit test on any physics source must assert at least one of four invariant fam
 Tests that meet one or more of these are tagged `@pytest.mark.physics_invariant`.
 The marker is per-function, not module-level: structural tests in the same file (for example, an ordering or pass-through-assignment check) should not carry it.
 
-Physics sources in CALLIOPE are the nine files `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`.
+Physics sources in CALLIOPE are the ten files `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `real_gas.py`, `solubility.py`, `solve.py`, `structure.py`.
 Utility sources (`__init__.py`, `_version.py`, `constants.py`) are exempt from the invariant requirement but remain subject to the anti-happy-path rules below.
 
 ## Reference-pinned validation
