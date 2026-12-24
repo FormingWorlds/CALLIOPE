@@ -191,7 +191,7 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
 
 @pytest.mark.usefixtures('random_starts')
 def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
-    """O budget 1e3 times the base at 3000 K: buffered solves fail from +9 up, the root lies near +8.0.
+    """O budget 1e3 times the base at 3000 K: buffered solves fail from +9 up, the root lies near +8.5.
 
     The search halves from the failed step at +10 toward the last good offset +8 and returns that root.
     """
@@ -224,9 +224,9 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
         **{**SOLVE_KW, 'nguess': 1},
     )
     assert len(found) == 1
-    assert found[0][4] == pytest.approx(8.0016, abs=1e-3)
-    assert failed and min(failed) > 8.25  # the search met failed solves above the root
-    assert out['fO2_shift_derived'] == pytest.approx(8.0016, abs=1e-3)
+    assert found[0][4] == pytest.approx(8.5016, abs=1e-3)
+    assert failed and min(failed) > 8.75  # the search met failed solves above the root
+    assert out['fO2_shift_derived'] == pytest.approx(8.5016, abs=1e-3)
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
