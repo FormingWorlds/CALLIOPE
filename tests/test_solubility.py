@@ -888,7 +888,7 @@ class TestSolubilityNobleGas:
 
 @pytest.mark.parametrize(
     ('p', 'p_total', 'carbon', 'co'),
-    [(1000.0, 1000.0, 68.48571591, 159.7106738), (100.0, 5000.0, 5.520774393, 12.87460602)],
+    [(1000.0, 1000.0, 68.48571591, 159.7106738), (100.0, 5000.0, 5.520774393, 12.87460584)],
 )
 def test_co_law_returns_the_co_mass_of_eq_10(p, p_total, carbon, co):
     """10^(-0.738 + 0.876 log10(p) - 5.44e-5 p_total) ppmw C, times 28.010/12.011 for ppmw CO."""

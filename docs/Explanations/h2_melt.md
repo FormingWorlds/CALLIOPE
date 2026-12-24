@@ -81,10 +81,10 @@ A set of [128 random planets](../Validation/h2_melt.md#cooling-of-128-planets) s
 | At 4000 K, extension from | 1.5 GPa | 2 GPa (CALLIOPE) | 3 GPa |
 |---|---:|---:|---:|
 | Surface pressure of hydrogen-rich planets, median change | -40 % | -39 % | -37 % |
-| Planets with a buffer offset changed by more than 0.5 | 73 | 72 | 70 |
+| Planets with a buffer offset changed by more than 0.5 | 72 | 72 | 70 |
 | Median offset change of planets below IW | +1.3 | +1.1 | +0.9 |
 
-**The pressure does not fall on every planet.** At 4000 K it rises on 5 of the 44 hydrogen-rich planets, by at most 9 %, and on 76 of the 84 others, on 9 of them by more than 10 %. The loss of H$_2$ changes the oxygen fugacity, and with it the N and S that the melt holds and the O$_2$, CO and CO$_2$ of the gas. In the extreme case S from the melt nearly doubles the pressure.
+**The pressure does not fall on every planet.** At 4000 K it rises on 5 of the 44 hydrogen-rich planets, by at most 9 %, and on 75 of the 84 others, on 9 of them by more than 10 %. The loss of H$_2$ changes the oxygen fugacity, and with it the N and S that the melt holds and the O$_2$, CO and CO$_2$ of the gas. In the extreme case S from the melt nearly doubles the pressure.
 
 The pressure effect fades as the planet cools: the median change is -20 % at 2800 K and -5 % at 2000 K. At 1500 K, 18 of the 128 planets are more reduced by over 0.5: they started with less gas and so with less oxygen, and the H$_2$ returned when the melt froze.
 
