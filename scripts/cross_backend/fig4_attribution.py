@@ -10,11 +10,11 @@ disagreement at the canonical Earth fiducial:
    default.
 3. After analytical buffer correction (Hirschmann - Fischer
    subtracted), residual chemistry gap with default solubility maps.
-4. After also disabling H2 / CO / CH4 solubility in atmodeller
-   (matching CALLIOPE's Bower 2022 §2.2.3 convention).
+4. After also disabling H2 / CO / CH4 solubility in atmodeller. This
+   matches CALLIOPE for H2 only, which dissolves CO and CH4.
 
 The change from bar 1 to bar 2 is the buffer choice alone;
-bars 2-4 are the residuals after successive alignment moves. A
+bars 3 and 4 follow the 2 steps above. A
 horizontal line marks 0.1 dex, the per-element solver tolerance.
 
 Reusable: pass `T_magma` and inventory factor to reuse the script for a
@@ -59,7 +59,7 @@ def collect(T_magma: float = 2000.0) -> dict:
     # raw_gap - (-buf_offset) = raw_gap + buf_offset.
     after_buffer_fis = raw_gap_fis + buf_offset_fis
 
-    log.info('Step 2: align atmodeller solubility to CALLIOPE convention')
+    log.info('Step 2: atmodeller without H2, CO and CH4 solubility')
     atm_align = run_atmodeller(
         inv,
         T_magma=T_magma,
@@ -100,7 +100,7 @@ def make_figure(data: dict | None = None) -> dict:
         "Raw, O'Neill\n(legacy buffer)",
         'Raw, Fischer\nbuffer',
         'After buffer\ncorrection',
-        'After also matching\nsolubility selection',
+        'atmodeller without\nH$_2$, CO, CH$_4$ in melt',
     ]
     values = [
         abs(data['raw_gap_oneill']),
@@ -125,18 +125,15 @@ def make_figure(data: dict | None = None) -> dict:
             y = val + 0.018
         ax.text(x, y, f'{val:.2f} dex', ha='center', va='bottom', fontsize=10, color='#1a1a1a')
 
-    ax.axhline(tol, color='k', alpha=0.4, linestyle='--', linewidth=0.8)
-    # Tolerance annotation parked in the gap between bars 1 and 2,
-    # well clear of every bar label and the dashed line itself.
-    ax.text(
-        0.5,
-        tol + 0.005,
-        'per-element solver tolerance',
-        fontsize=8.5,
-        va='bottom',
-        ha='center',
-        alpha=0.6,
+    ax.axhline(
+        tol,
+        color='k',
+        alpha=0.4,
+        linestyle='--',
+        linewidth=0.8,
+        label='per-element solver tolerance',
     )
+    ax.legend(loc='upper right', frameon=False)
 
     ax.set_ylabel(
         r'$|\Delta\mathrm{IW}_{\mathrm{atm}}-\Delta\mathrm{IW}_{\mathrm{cal}}|$ [dex]'

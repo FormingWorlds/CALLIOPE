@@ -64,16 +64,16 @@ print(f'Mars : P_surf = {mars_out["P_surf"]:6.1f} bar, M_atm = {mars_out["M_atm"
 You should see (default Hirschmann (2021)[^cite-hirschmann2021] IW buffer):
 
 ```
-Earth: P_surf = 1448.5 bar, M_atm = 7.53e+21 kg
-Mars : P_surf =  225.7 bar, M_atm = 8.79e+20 kg
+Earth: P_surf = 1376.3 bar, M_atm = 7.16e+21 kg
+Mars : P_surf =  222.7 bar, M_atm = 8.67e+20 kg
 ```
 
-With `'fO2_model': 'fischer'` added to `ddict` you get $1410.4$ and $216.6$ bar instead, because at $T = 2500$ K the Fischer buffer is $0.49$ dex more reducing.
+With `'fO2_model': 'fischer'` added to `ddict` you get $1334.7$ and $213.6$ bar instead, because at $T = 2500$ K the Fischer buffer is $0.49$ dex more reducing.
 
 Two things are worth noticing:
 
-- The Mars atmosphere has about $1/9$ the mass of Earth's, in line with the $0.107$ inventory scaling. The chemistry is roughly mass-linear at this regime.
-- The Mars surface pressure is only $\sim 1/6$ of Earth's, not $1/9$, because the smaller gravity ($3.71$ m s$^{-2}$ vs $9.81$ m s$^{-2}$) trades against the smaller atmospheric mass: $P_\mathrm{surf} = g M_\mathrm{atm} / (4\pi R^2)$, so the gravity ratio ($0.38$) partly compensates the mass ratio ($0.11$).
+- The Mars atmosphere has about $1/8$ the mass of Earth's, close to the $0.107$ inventory scaling. The chemistry is roughly mass-linear at this regime.
+- The Mars surface pressure is $\sim 1/6$ of Earth's, not $1/8$, because $P_\mathrm{surf} = g M_\mathrm{atm} / (4\pi R^2)$. The mass ratio ($0.12$) and the gravity ratio ($0.38$; $3.71$ m s$^{-2}$ against $9.81$ m s$^{-2}$) both lower the pressure, and the smaller surface area (ratio $0.28$) raises it by a factor of $3.5$.
 
 ## Step 3: plot the comparison
 

@@ -140,6 +140,8 @@ Choose the H$_2$ law with the key [`solubility_H2`](configuration.md#optional-h2
 
 Alternative compositions (e.g. `SolubilityH2O('basalt_dixon')`, `SolubilityH2O('lunar_glass')`) are documented in the [API reference](../Reference/api/calliope.solubility.md) and discussed in [Solubility laws](../Explanations/solubility.md).
 
+The CO law returns the mass of dissolved CO, not of its carbon. For pure ideal CO at 1000 bar, `SolubilityCO()(1000.0, 1000.0)` gives 159.71 ppmw CO, which holds 68.49 ppmw C. The [worked example](../Tutorials/firstrun.md#carbon-in-dissolved-co) shows the conversion. Below about 1 GPa the law is an extrapolation ([limits of the fit](../Explanations/solubility.md#co-law)).
+
 ## Next step
 
 For the science behind these laws and the equilibrium constants, head to [Equilibrium chemistry](../Explanations/equilibrium_chemistry.md) and [Solubility laws](../Explanations/solubility.md). For the PROTEUS-side TOML recipe, head to [Coupling to PROTEUS](proteus_coupling.md). If you have an oxygen budget to enforce rather than a buffer offset to apply, switch to the [authoritative-O recipe](authoritative_oxygen.md).

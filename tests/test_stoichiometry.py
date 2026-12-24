@@ -541,20 +541,14 @@ class TestCH4Solubility:
 
 
 class TestCOSolubility:
-    """Verify CO solubility is unaffected."""
+    """Check the pressure term of Armstrong et al. (2015), Eq. 10."""
 
+    @pytest.mark.physics_invariant
     def test_co_pressure_correction_direction(self):
-        """Higher total pressure should reduce CO solubility."""
+        """At fixed fugacity the log slope is -5.44e-5 per bar."""
         sol = SolubilityCO('mafic_armstrong')
         c_low = sol(1.0, 100.0)
         c_high = sol(1.0, 10000.0)
-        assert c_low > c_high
-
-        # Discrimination guard: the gap must be larger than floating-point
-        # noise. A wrong-sign correction (V_bar with the wrong sign) would
-        # give c_high > c_low; the test would catch the sign, but a near-zero
-        # gap would be consistent with a missing pressure dependence.
-        assert c_low > c_high * 1.05, (
-            f'Pressure correction is too weak: c_low={c_low:.4e}, '
-            f'c_high={c_high:.4e}, ratio={c_low / c_high:.4f}'
-        )
+        assert c_high < c_low
+        slope = math.log10(c_high / c_low) / (10000.0 - 100.0)
+        assert slope == pytest.approx(-5.44e-5, rel=1e-12)

@@ -195,10 +195,8 @@ _DEFAULT_ATM_SOL = {
 
 
 _CALLIOPE_ALIGNED_ATM_SOL = {
-    # CALLIOPE has explicit solubility for H2O / CO2 / N2 / S2 only; the
-    # other species inherit zero dissolved mass via Bower 2022 §2.2.3.
-    # Matching that selection at the atmodeller side isolates the
-    # remaining sources of disagreement.
+    # No H2, CO and CH4 in the melt. By default this matches CALLIOPE for
+    # H2 only: CALLIOPE also dissolves CO and CH4.
     'H2O': 'H2O_peridotite_sossi23',
     'CO2': 'CO2_basalt_dixon95',
     'H2': None,

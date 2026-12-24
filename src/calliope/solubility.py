@@ -229,9 +229,22 @@ class SolubilityCO(Solubility):
         super().__init__(composition)
 
     def mafic_armstrong(self, p, p_total):
-        """Armstrong 2015"""
-        ppmw = 10 ** (-0.738 + 0.876 * np.log10(p) - 5.44e-5 * p_total)
-        return ppmw
+        """Return dissolved CO in mafic melt from Armstrong et al. (2015), Eq. 10.
+
+        Parameters
+        ----------
+        p : float or ndarray
+            CO fugacity [bar], positive. The ideal gas solver uses partial pressure.
+        p_total : float or ndarray
+            Total pressure [bar]. The fit uses data at 10000 to 12000 bar.
+
+        Returns
+        -------
+        float or ndarray
+            Dissolved CO [ppmw CO]. Eq. 10 gives non-carbonate carbon [ppmw C].
+        """
+        carbon_ppmw = 10 ** (-0.738 + 0.876 * np.log10(p) - 5.44e-5 * p_total)
+        return carbon_ppmw * molar_mass['CO'] / molar_mass['C']
 
     def pressure_of_maximum(self):
         """Total pressure [bar] above which a gas of fixed composition loses dissolved CO."""

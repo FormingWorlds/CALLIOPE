@@ -457,10 +457,10 @@ def test_conditioning_of_a_singular_system_is_nan(monkeypatch):
 
 @pytest.mark.parametrize('rtol', [1e-5, 1e-8])
 def test_search_stop_follows_the_solver_tolerance(monkeypatch, rtol):
-    """A flat, curved g = 1.35e-5 x (1 + tanh(x) / 2), x = f - 10.1617, as at 1500 K with melt:
-    the start holds O to 1e-3 rtol, so it lies within 1e-3 rtol / 1.35e-5 dex of the root
-    (a fixed stop of 1e-6 in g leaves 0.058 dex here)."""
-    slope, root = 1.35e-5, 10.1617
+    """A flat, curved g = 1.64e-5 x (1 + tanh(x) / 2), x = f - 10.24, as at 1500 K with melt:
+    the start holds O to 1e-3 rtol, so it lies within 1e-3 rtol / 1.64e-5 dex of the root
+    (a fixed stop of 1e-6 in g allows 0.06 dex here)."""
+    slope, root = 1.64e-5, 10.24
     calls = _mock_buffered(
         monkeypatch, lambda f: slope * (f - root) * (1.0 + 0.5 * np.tanh(f - root))
     )

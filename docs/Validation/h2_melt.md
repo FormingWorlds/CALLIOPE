@@ -152,7 +152,7 @@ These tests have no outside source and so no plot. They run in the unit and smok
 - `tests/test_h2_melt.py::test_content_equals_a_40_digit_solution_of_the_equations`: the content at 5 states equals, to a relative 1e-6, a solution of the equations with 40 digits that shares no code with CALLIOPE.
 - `tests/test_h2_melt.py::test_mass_beside_the_critical_point_and_beside_the_end_of_the_continuation`: the dissolved mass, which reacts to the largest activity far more than the fraction does, equals the slow search too.
 - `tests/test_h2_melt.py::test_no_jump_at_the_critical_temperature_or_at_2_gpa`: the H$_2$ fraction has no jump where 2 parts of the law meet.
-- `tests/test_h2_solve.py::test_without_a_law_every_output_is_that_of_the_code_without_it`: with `'none'` every output equals the stored output of CALLIOPE 26.12.12, which has no H$_2$ law.
+- `tests/test_h2_solve.py::test_without_a_law_every_output_is_that_of_the_code_without_h2_laws`: with `'none'` or no key, both solves reproduce the stored cases of version 26.12.12, which has no H$_2$ law. The stored cases use the current [CO law](../Explanations/solubility.md#co-law).
 
 [^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
 [^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
