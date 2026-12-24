@@ -82,7 +82,7 @@ def _earth_target_HCNS() -> dict:
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_round_trip_self_consistency_at_earth_fiducial(validation_plot):
+def test_round_trip_self_consistency_at_earth_fiducial(validation_plot, legend_clear):
     """Forward solve at `fO2 = IW + 2` and inverse solve from the
     resulting O budget recover the original `fO2_shift_IW_derived`
     within 0.05 dex.
@@ -159,6 +159,7 @@ def test_round_trip_self_consistency_at_earth_fiducial(validation_plot):
         fig.tight_layout()
         return fig
 
+    legend_clear(figure())
     validation_plot(figure, 'solve_round_trip')
 
 

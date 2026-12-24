@@ -83,7 +83,7 @@ def _cool(planet, budget, law):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_every_planet_cools_with_the_law_as_without_it(validation_plot):
+def test_every_planet_cools_with_the_law_as_without_it(validation_plot, legend_clear):
     """128 planets, 0.7-10 Earth masses, 10-40,000 ppmw H, IW-6 to IW+6 at the start."""
     lost, runs = [], {law: [] for law in ('none', 'basalt_gilmore26')}
     for i, (planet, budget) in enumerate(_planets()):
@@ -133,4 +133,5 @@ def test_every_planet_cools_with_the_law_as_without_it(validation_plot):
         fig.tight_layout()
         return fig
 
+    legend_clear(figure())
     validation_plot(figure, 'h2_melt_planets')

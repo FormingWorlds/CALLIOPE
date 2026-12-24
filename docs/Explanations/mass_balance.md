@@ -98,9 +98,9 @@ Example: 3 fully molten planets at 2000 K that hold C and no H, N or S.
 
 | Planet | Law that falls | $\Delta\mathrm{IW}$ | C budget \[kg\] | Surface pressure of the 3 states \[bar\] |
 |---|---|---|---|---|
-| $1.5 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO$_2$ | +6 | $5.0 \times 10^{22}$ | 4386, 17 600, 39 300 |
-| $6 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO | -4 | $6.32 \times 10^{22}$ | 10 200, 14 600, 20 500 |
-| $4 \times 10^{24}$ kg of melt, 6400 km, 9.8 m s$^{-2}$, with $1.9 \times 10^{24}$ kg of metal that holds 1000 times the C mass fraction of the melt | CO | -4 | $1.4 \times 10^{23}$ | 3984, 16 300, 48 800 |
+| $1.5 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO$_2$ | +6 | $5.0 \times 10^{22}$ | 4363, 17 707, 39 282 |
+| $6 \times 10^{26}$ kg of melt, 15 000 km, 65 m s$^{-2}$ | CO | -4 | $1.15 \times 10^{23}$ | 5484, 12 203, 55 934 |
+| $4 \times 10^{24}$ kg of melt, 6400 km, 9.8 m s$^{-2}$, with $1.9 \times 10^{24}$ kg of metal that holds 1000 times the C mass fraction of the melt | CO | -4 | $1.9 \times 10^{23}$ | 1642, 23 367, 67 939 |
 
 With the CO$_2$ law alone, 3 states need a melt whose weight per area, $M_\mathrm{melt}\, g / (4 \pi R^2)$, is above $1.6 \times 10^{12}$ Pa at any temperature. A fully molten Earth without metal has $8 \times 10^{10}$ Pa.
 

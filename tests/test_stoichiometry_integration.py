@@ -151,8 +151,8 @@ class TestEquilibriumAtmosphereIntegration:
         target = {'H': 1e20, 'C': 1e17, 'N': 1e17, 'S': 3e17}
         result = self._run_equilibrium(target, T=2500.0, Phi=1.0, dIW=0.0)
         assert not result['fallback']
-        # Hirschmann buffer; the same solve on Fischer gives 0.35939 bar, on O'Neill 0.5503
-        assert result['P_surf'] == pytest.approx(0.361194, rel=1e-4)
+        # Both pressure references use least squares on the log mass balances at IW+0.
+        assert result['P_surf'] == pytest.approx(0.359374, rel=1e-4)
         for e, target_kg in target.items():
             assert abs(result[f'{e}_res']) <= max(target_kg * RTOL, TRUNC_MASS), e
             total = result[f'{e}_kg_atm'] + result[f'{e}_kg_liquid']
@@ -167,7 +167,7 @@ class TestEquilibriumAtmosphereIntegration:
         assert not caplog.records
         assert abs(result['S_res']) <= RTOL * target['S']
         assert result['S2_bar'] == pytest.approx(3.507e-16, rel=1e-3)
-        assert result['P_surf'] == pytest.approx(0.361192, rel=1e-4)
+        assert result['P_surf'] == pytest.approx(0.359372, rel=1e-4)
 
     def test_trace_sulfur_over_a_reduced_melt_closes(self, caplog):
         """S 1e14 kg at IW-4 and 1500 K sits in the melt, under 2.5e-23 bar of S2."""

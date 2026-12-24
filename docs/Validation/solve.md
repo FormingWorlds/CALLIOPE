@@ -102,7 +102,7 @@ Both must return the state of lowest pressure every time.
 
 **How we know the right answer.** With C alone, 1 pressure sets the whole state. The test computes the C mass of gas, melt and metal on a fine grid of this pressure and finds each crossing with the budget with Brent's method in $\ln p$. This gives all 3 states without the solver.
 
-**Why it matters.** In a coupled run the solve starts from the pressures of the step before. The surface pressures of the 3 states differ by a factor of up to 12, so a jump between them would change the climate of the planet from one step to the next.
+**Why it matters.** In a coupled run the solve starts from the pressures of the step before. The surface pressures of the 3 states differ by a factor of up to 41.4, so a jump between them would change the climate of the planet from one step to the next.
 
 ![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots.svg#only-light){ width="80%" }
 ![C mass in gas, melt and metal over the C budget against the total pressure for 3 planets, with the 3 crossings of each](../assets/validation/solve_carbon_roots_dark.svg#only-dark){ width="80%" }
