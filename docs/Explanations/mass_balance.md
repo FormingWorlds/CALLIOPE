@@ -167,6 +167,7 @@ The log at DEBUG level gives the number of the last attempt, counted from 0, and
 - [Authoritative-oxygen mode](authoritative_oxygen.md) for the dual five-residual formulation where O is an input budget and $\Delta\mathrm{IW}$ is the additional unknown.
 - [Equilibrium chemistry](equilibrium_chemistry.md) for the speciation tree that maps $\mathbf{p}$ to all eleven partial pressures.
 - [H$_2$ in the melt](h2_melt.md) for the optional H$_2$ laws.
+- [Real gas](real_gas.md) for a solve whose unknowns are fugacities.
 - [Solubility laws](solubility.md) for the form of $X_i^\mathrm{melt}(p_i)$ in `dissolved_mass()`.
 - [Coupling to PROTEUS (theory)](proteus_coupling.md) for how the wrapper builds `target` and `ddict` from `hf_row`.
 - [API reference for `calliope.solve`](../Reference/api/calliope.solve.md).

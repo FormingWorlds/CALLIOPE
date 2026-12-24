@@ -59,6 +59,21 @@ With a law, `H2_kg_liquid` in the result is the mass of dissolved H$_2$ \[kg\], 
 
 The solve checks each accepted state and raises `RuntimeError` if the H or O of the melt is not the sum over its species, or if `'basalt_gilmore26'` gives more H$_2$ than the melt holds under pure H$_2$. A state with dissolved H$_2$ outside the [data of its law](../Explanations/h2_melt.md#limits) logs 1 warning per law and Python process, and so does a state with `H2_miscible` 1.
 
+### Optional: real gas { #optional-real-gas }
+
+| Key | Type | Units | Meaning |
+|---|---|---|---|
+| `gas_model` | str | n/a | `'ideal'` (default) or `'real'`. Any other value raises `ValueError` before the solve. [Real gas](../Explanations/real_gas.md) explains the model and its limits. |
+
+With `'real'`, `T_magma` must lie between 700 and 6000 K (else `ValueError`), and a solve that ends above 1e6 bar of total pressure raises `RuntimeError`. The result has 2 more kinds of output:
+
+| Output | Units | Meaning |
+|---|---|---|
+| `<species>_fugacity_bar` | bar | Fugacity of the gas; `<species>_bar` stays its partial pressure. |
+| `P_mark` | n/a | 0 up to 5e4 bar, 1 above it, where the fugacities are extrapolated, 2 above 4e5 bar, where the volume of each gas is constant. |
+
+A `p_guess` holds partial pressures with both models; with `'real'`, give those of all gases. The first state with `P_mark` 1, the first with 2 and the first with S$_2$ below 1100 K log 1 line each per Python process.
+
 ### Optional: metal reservoir
 
 These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). What the solve checks depends on `metal_mass`:

@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 10 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 11 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`), an iron volume table (`paleos_fe_volumes.npz`) and the densities of H$_2$ and He (`h_he_densities.npz`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 
@@ -13,12 +13,13 @@ src/calliope/
 ├── chemistry.py             # ModifiedKeq class, six redox couples
 ├── solubility.py            # solubility classes of the reactive and noble gases
 ├── h2_melt.py               # H2 in silicate melt, activity model
+├── real_gas.py              # fugacity of each gas, total pressure from fugacities
 ├── solve.py                 # speciation, mass balance, outer solver
 ├── metal.py                 # partition file reader, partition laws, named laws, metal reservoir masses
 ├── core_split.py            # core and mantle split of a bulk inventory
 ├── iw_pressure.py           # pressure dependence of the IW buffer up to core pressures
 ├── structure.py             # simple core/mantle mass split
-└── data/                    # partition_coefficients_placeholder.toml, partition_laws_core.toml
+└── data/                    # 2 partition files, paleos_fe_volumes.npz, h_he_densities.npz
 ```
 
 Plus the test suite:
@@ -65,6 +66,10 @@ See [Solubility laws](solubility.md) for the equations.
 ### `h2_melt.py`
 
 The H$_2$ law `'basalt_gilmore26'`: `h2_mole_fraction` and `h2_ppmw` give the H$_2$ content of the melt, `critical_temperature` and `is_miscible` say where gas and melt are 1 fluid. `SolubilityH2` calls `h2_ppmw`. See [H$_2$ in the melt](h2_melt.md).
+
+### `real_gas.py`
+
+The gas of `gas_model = 'real'`: `fugacity_coefficients` gives $\varphi$ of every gas at a temperature and total pressure, and `partial_pressures` turns the fugacities of a solve into partial pressures. See [Real gas](real_gas.md).
 
 ### `solve.py`
 

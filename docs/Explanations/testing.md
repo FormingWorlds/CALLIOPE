@@ -100,6 +100,7 @@ The current anchors:
 | `iw_pressure.py` | Komabayashi (2014)[^cite-komabayashi2014] Table 3: the FeO volumes of the `sastre27` buffer | `tests/test_iw_pressure.py::test_feo_volumes_match_komabayashi_2014_table_3` |
 | `metal.py` | Tagawa et al. (2021)[^cite-tagawa2021]: the H law of their Eq. 2 against the 6 runs of their SI Table 1 | `tests/test_metal.py::test_tagawa_runs_lie_within_one_sigma_of_eq2` |
 | `oxygen_fugacity.py` | Cross-implementation check of the coded Fischer et al. (2011)[^cite-fischer2011] (EPSL 304, 496) IW expression against the O'Neill & Eggins (2002)[^cite-oneilleggins2002] buffer at 2000 K; no independent pin of the Fischer 1-bar fit exists | `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_value_at_2000K_cross_check_and_regression` |
+| `real_gas.py` | Reference equations of 15 gases, for example Span & Wagner (1996)[^cite-spanwagner1996] for CO$_2$; Zhang & Duan (2009)[^cite-zhangduan2009] Table 6 | `tests/test_real_gas.py::test_fugacity_matches_the_reference_equation` and `::test_water_volumes_match_the_table_of_the_equation` |
 | `solubility.py` | Sossi et al. (2023)[^cite-sossi2023] peridotite H$_2$O fit; Gaillard et al. (2022)[^cite-gaillard2022] (EPSL 117255) S$_2$ fit | `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_matches_sossi_2023_fit` and `TestSolubilityS2_xFeO::test_default_call_matches_gaillard_2022_earth_mantle_value` |
 | `solve.py` | Self-consistency between `equilibrium_atmosphere` (buffered) and `equilibrium_atmosphere_authoritative_O` (the authoritative-O entry point) at the Earth fiducial | `tests/test_solve.py::test_round_trip_self_consistency_at_earth_fiducial` |
 | `structure.py` | Wang et al. (2018)[^cite-wang2018] (arxiv:1708.08718) Earth core mass fraction 0.325 | `tests/test_structure.py::test_calculate_mantle_mass_recovers_wang_2018_earth_core_fraction` |
@@ -118,6 +119,7 @@ Each source file in `src/calliope/` has a same-named companion in `tests/`:
 | `src/calliope/iw_pressure.py` | `tests/test_iw_pressure.py` |
 | `src/calliope/metal.py` | `tests/test_metal.py` |
 | `src/calliope/oxygen_fugacity.py` | `tests/test_oxygen_fugacity.py` |
+| `src/calliope/real_gas.py` | `tests/test_real_gas.py` |
 | `src/calliope/solubility.py` | `tests/test_solubility.py` |
 | `src/calliope/solve.py` | `tests/test_solve.py` |
 | `src/calliope/structure.py` | `tests/test_structure.py` |
@@ -249,3 +251,5 @@ The repository-wide rules that every PROTEUS-ecosystem submodule follows are at 
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026.
 [^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).
 [^cite-wang2018]: H. S. Wang, C. H. Lineweaver, T. R. Ireland, *[The elemental abundances (with uncertainties) of the most Earth-like planet](https://doi.org/10.1016/j.icarus.2017.08.024)*, Icarus, 299, 460-474, 2018. [SciX](https://scixplorer.org/abs/2018Icar..299..460W/abstract).
+[^cite-spanwagner1996]: R. Span, W. Wagner, *[A new equation of state for carbon dioxide covering the fluid region from the triple-point temperature to 1100 K at pressures up to 800 MPa](https://doi.org/10.1063/1.555991)*, Journal of Physical and Chemical Reference Data, 25, 1509-1596, 1996. [SciX](https://scixplorer.org/abs/1996JPCRD..25.1509S/abstract).
+[^cite-zhangduan2009]: C. Zhang, Z. Duan, *[A model for C-O-H fluid in the Earth's mantle](https://doi.org/10.1016/j.gca.2009.01.021)*, Geochimica et Cosmochimica Acta, 73, 2089-2102, 2009. [SciX](https://scixplorer.org/abs/2009GeCoA..73.2089Z/abstract).

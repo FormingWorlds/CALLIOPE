@@ -27,6 +27,7 @@ nav:
       - Speciation phase diagram: Tutorials/phase_diagram.md
       - Coupled-loop driver: Tutorials/coupled_loop.md
       - Hydrogen in a hot magma ocean: Tutorials/h2_melt.md
+      - A thick atmosphere as a real gas: Tutorials/real_gas.md
       - Metal reservoir: Tutorials/metal_reservoir.md
       - Add a new partition law: Tutorials/partition_law.md
       - Core and mantle split: Tutorials/core_split.md
@@ -39,6 +40,7 @@ nav:
       - Equilibrium chemistry: Explanations/equilibrium_chemistry.md
       - Solubility laws: Explanations/solubility.md
       - Hydrogen in the melt: Explanations/h2_melt.md
+      - Real gas: Explanations/real_gas.md
       - Noble gases: Explanations/noble_gases.md
       - Oxygen fugacity: Explanations/oxygen_fugacity.md
       - Mass balance & solver: Explanations/mass_balance.md
@@ -57,6 +59,7 @@ nav:
       - Oxygen fugacity: Validation/oxygen_fugacity.md
       - Solubility: Validation/solubility.md
       - Hydrogen in the melt: Validation/h2_melt.md
+      - Real gas: Validation/real_gas.md
       - Solve: Validation/solve.md
       - Metal reservoir: Validation/metal.md
       - O and Si exchange: Validation/core_split_exchange.md
@@ -71,6 +74,7 @@ nav:
           - Chemistry: Reference/api/calliope.chemistry.md
           - Solubility: Reference/api/calliope.solubility.md
           - Hydrogen in the melt: Reference/api/calliope.h2_melt.md
+          - Real gas: Reference/api/calliope.real_gas.md
           - Oxygen fugacity: Reference/api/calliope.oxygen_fugacity.md
           - IW buffer above 100 GPa: Reference/api/calliope.iw_pressure.md
           - Structure: Reference/api/calliope.structure.md

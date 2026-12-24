@@ -1,0 +1,111 @@
+# Real gas
+
+With the setting `gas_model = 'real'`, CALLIOPE takes H$_2$ and He from the density tables of Chabrier et al. (2019)[^cite-chabrier2019] and the other 14 gases from the equation of state of Zhang & Duan (2009)[^cite-zhangduan2009]; with the default, `'ideal'`, nothing changes for you.
+
+An ideal gas has molecules without size. Below a surface pressure of about 1 kbar this is a good picture. In a thicker atmosphere the molecules get in each other's way, and that changes which gases form. For example, a planet with 2 % of H in its mantle at 3000 K has 43 700 bar in place of 47 100 bar, and 1.6 times as much H$_2$ in the gas. The [tutorial](../Tutorials/real_gas.md) runs this planet.
+
+## Pressure and fugacity { #pressure-and-fugacity }
+
+A chemical reaction, and a melt that dissolves a gas, respond to the **fugacity** $f_i$ of a gas. It is the pressure that an ideal gas would need to push as hard. For a thin gas it equals the partial pressure $p_i$. In a dense gas the 2 differ by the **fugacity coefficient** $\varphi_i$:
+
+$$
+f_i = \varphi_i(T, P)\, p_i, \qquad p_i = x_i P,
+$$
+
+with $x_i$ the mole fraction, $P$ the total pressure \[bar\] and $T$ the temperature \[K\]. These are the values at 2000 K:
+
+| $P$ \[bar\] | H$_2$ | H$_2$O | CO$_2$ | SO$_2$ |
+|---:|---:|---:|---:|---:|
+| 1 | 1.00 | 1.00 | 1.00 | 1.00 |
+| 1000 | 1.08 | 1.04 | 1.19 | 1.22 |
+| 10 000 | 2.00 | 1.82 | 6.56 | 10.1 |
+| 50 000 | 20.2 | 41.5 | 4600 | 35 000 |
+
+A large molecule such as SO$_2$ has the largest $\varphi$, because it needs the most room.
+
+**What this does to the chemistry.** A reaction at a fixed oxygen fugacity fixes the ratio of 2 fugacities, for example $f_{\mathrm{H}_2}/f_{\mathrm{H_2O}}$. At 50 000 bar and 2000 K, H$_2$O has a $\varphi$ twice as large as H$_2$. The same ratio of fugacities then needs twice as much H$_2$ for each H$_2$O. High pressure therefore favours the small molecules.
+
+## What the solve does { #what-the-solve-does }
+
+The unknowns of a solve are the pressures of H$_2$O, CO$_2$, N$_2$, S$_2$ and the noble gases. With `'real'` they are the fugacities of these gases. Each step of the solve has 3 parts:
+
+1. The [gas reactions](equilibrium_chemistry.md) give the fugacities of the other gases.
+2. The total pressure is the root of
+
+    $$
+    \sum_i \frac{f_i}{\varphi_i(T, P)\,P} = 1 .
+    $$
+
+    Each term falls when $P$ rises, so there is exactly 1 root.
+3. The partial pressures are $p_i = f_i/\varphi_i(T, P)$. They sum to $P$, and they set the mass of the gas.
+
+The [solubility laws](solubility.md) still take partial pressures and the total pressure, as with the ideal gas. A law that was fitted to fugacities, such as that of CO, therefore dissolves too little of a dense gas.
+
+You give start values as partial pressures with both models. Give those of all gases, not only of the 4 primary ones: CALLIOPE needs the total pressure to turn them into fugacities.
+
+## Where the numbers come from { #sources }
+
+Zhang & Duan (2009) use 1 equation (their Eqs. 8 to 11, 14 and 15) for all gases. They scale temperature and volume with 2 numbers per gas: the energy $\varepsilon$ and the distance $\sigma$ of the attraction between 2 molecules.
+
+| Gas | $\varepsilon/k$ \[K\] | $\sigma$ \[10$^{-10}$ m\] | Source of the 2 numbers |
+|---|---:|---:|---|
+| H$_2$O, CO$_2$, CO, CH$_4$, O$_2$ | 510, 235, 105.6, 154, 124.5 | 2.88, 3.79, 3.66, 3.691, 3.36 | Zhang & Duan (2009), Table 4 |
+| SO$_2$ | 335.4 | 4.112 | Svehla (1962)[^cite-svehla1962] |
+| S$_2$ | 847 | 3.9 | $\varepsilon$: Svehla (1962); $\sigma$: critical volume of Rau et al. (1973)[^cite-rau1973] |
+| N$_2$, NH$_3$, H$_2$S | 93.1, 317, 281 | 3.639, 3.265, 3.611 | fitted here to the reference equation of each gas |
+| Ne, Ar, Kr, Xe | 11.3, 129.8, 177.6, 239.1 | 2.767, 3.405, 3.612, 3.966 | fitted here to the reference equation of each gas |
+
+A **reference equation** is a long formula fitted to all good measurements of 1 gas. The [Validation page](../Validation/real_gas.md) names each one and compares CALLIOPE with it. The fugacity of H$_2$O agrees to 6 % up to 10 kbar, that of CO$_2$ to 8 % up to 8 kbar.
+
+H$_2$ and He come from the tables of Chabrier et al. (2019), which join first-principles simulations of the dense fluid to a semi-analytic model of the thin gas. The later tables of Chabrier & Debras (2021)[^cite-chabrier2021] are no substitute: their H contains the effect of He and "must not be used as a pure H EOS", as the paper says on p. 2.
+
+## Molecules and atoms of hydrogen { #atoms-of-hydrogen }
+
+Hot, thin H$_2$ splits into atoms. The table counts both forms, so at 4000 K and 1 bar its hydrogen takes 1.6 times the volume of pure H$_2$. CALLIOPE has **no gas H**, and $\varphi$ must describe the molecule. The code therefore does 2 things. It starts the integral of $\ln\varphi$ from the share of atoms at 1 bar, which the table itself gives, and it divides this share out again at every pressure. So $\varphi$ is 1 at 1 bar at every temperature. Without the start value the fugacity at 20 kbar and 4000 K is 4 times too large.
+
+In a real atmosphere, H is more than 1 % of a pure hydrogen gas below these pressures:
+
+| Temperature \[K\] | 2000 | 2500 | 3000 | 3500 | 4000 |
+|---|---:|---:|---:|---:|---:|
+| Pressure \[bar\] | 0.04 | 6 | 240 | 3400 | 24 000 |
+
+CALLIOPE leaves these atoms out.
+
+## Mixtures { #mixtures }
+
+The rule $f_i = \varphi_i\,x_i P$ with $\varphi_i$ of the **pure** gas is the rule of Lewis and Randall. It says that a molecule in a mixture feels its neighbours as if they were of its own kind. **This is the largest known error of the total pressure.** Zhang & Duan (2009) also give a form for mixtures (their Eqs. 12 to 16). In 92 test planets at 2173 K it moves the total pressure by -6.8 to +7.9 %, and by more than 5 % in 12 of them. The 12 largest changes are all in gases with at least 14 % of He.
+
+Which of the 2 is closer to nature? Aranovich & Newton (1999)[^cite-aranovichnewton1999] measured the activity of H$_2$O and CO$_2$ in their mixture at 600 to 1000 °C and 6 to 14 kbar. The activity is the fugacity over that of the pure gas at the same $P$, so the rule of Lewis and Randall says that it equals $x_i$.
+
+| Rule | Typical (rms) error of $\ln f_i$ |
+|---|---:|
+| Lewis and Randall | 0.40 |
+| Mixture form, constants of a pair from those of its 2 gases | 0.43 |
+| Mixture form, 2 constants fitted to H$_2$O-CO$_2$ by Zhang & Duan (2009), Table 7 | 0.17 |
+
+The mixture form is better only with constants that were fitted to the pair. Such constants exist for H$_2$O-CO$_2$ and H$_2$O-CH$_4$, not for H$_2$ or He. The 2 fitted pairs change the pressure of the 92 planets by at most 0.3 %, because the hot gas over a magma ocean mixes almost ideally: at 2000 K and 10 kbar the form gives a correction of 2 % for H$_2$O-CO$_2$. CALLIOPE keeps the simple rule.
+
+## Range { #range }
+
+- **Temperature.** 700 to 6000 K. Outside this range a solve raises `ValueError`.
+- **Above 50 kbar.** No static experiment on a gas goes much higher (H$_2$O to 40 kbar), so $\varphi$ is extrapolated. The output `P_mark` is 1.
+- **Above 400 kbar.** The table ends and each gas keeps its volume. `P_mark` is 2.
+- **Above 1 Mbar.** The solve stops with an error that names the pressure and the limit. On an Earth-size planet such a gas has 5.2 × 10$^{24}$ kg, 0.9 Earth masses.
+
+## Limits { #limits }
+
+- **Cold H$_2$ and He.** At 1000 K the fugacity of H$_2$ is 24 % too low at 20 kbar, and that of He 23 % too high at 10 kbar. From 1500 K up both agree to 0.15 in $\ln f$.
+- **Cold sulfur.** Below 1088 K the equation gives S$_2$ a liquid, so CALLIOPE uses $\varphi$ of S$_2$ at 1100 K for lower temperatures and logs 1 line per Python process. A choice of 1200 K changes the total pressure by less than 0.01 % and the oxygen fugacity by at most 0.26 log units, in 460 states of 92 frozen planets at 700 to 1099 K.
+- **Constants of S$_2$.** No measurement of dense S$_2$ gas exists. With $\sigma$ of Svehla (1962), 89 of the 92 planets keep their pressure to 2 %. In the other 3 the gas is rich in sulfur, and the pressure rises by 3, 16 and 20 %.
+- **The iron-wüstite buffer stays at 1 bar.** `fO2_shift_IW` counts from the buffer at 1 bar, as with the ideal gas. Under pressure the buffer rises, by 0.29 log units at 10 kbar and 2.8 at 100 kbar at 2000 K (Hirschmann (2021)[^cite-hirschmann2021]). At 100 kbar this rise would lower H$_2$/H$_2$O by a factor of 26 at the same offset from the buffer, while $\varphi$ raises it by a factor of 8. Keep this in mind when you set `fO2_shift_IW` for a thick atmosphere. A solve that [takes the mass of oxygen](authoritative_oxygen.md) is not affected, since the oxygen fugacity is then a result.
+- **No condensation.** Water, graphite and sulfur never leave the gas, whatever the pressure.
+
+**Where this is checked.** [Real gas](../Validation/real_gas.md) on the Validation tab.
+
+[^cite-aranovichnewton1999]: L. Y. Aranovich, R. C. Newton, *[Experimental determination of CO$_2$-H$_2$O activity-composition relations at 600-1000 °C and 6-14 kbar by reversed decarbonation and dehydration reactions](https://doi.org/10.2138/am-1999-0908)*, American Mineralogist, 84, 1319-1332, 1999. [SciX](https://scixplorer.org/abs/1999AmMin..84.1319A/abstract).
+[^cite-chabrier2019]: G. Chabrier, S. Mazevet, F. Soubiran, *[A new equation of state for dense hydrogen-helium mixtures](https://doi.org/10.3847/1538-4357/aaf99f)*, The Astrophysical Journal, 872, 51, 2019. [SciX](https://scixplorer.org/abs/2019ApJ...872...51C/abstract).
+[^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
+[^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: a revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
+[^cite-rau1973]: H. Rau, T. R. N. Kutty, J. R. F. Guedes de Carvalho, *[High temperature saturated vapour pressure of sulphur and the estimation of its critical quantities](https://doi.org/10.1016/s0021-9614(73)80089-8)*, The Journal of Chemical Thermodynamics, 5, 291-302, 1973.
+[^cite-svehla1962]: R. A. Svehla, *Estimated viscosities and thermal conductivities of gases at high temperatures*, NASA Technical Report R-132, 1962.
+[^cite-zhangduan2009]: C. Zhang, Z. Duan, *[A model for C-O-H fluid in the Earth's mantle](https://doi.org/10.1016/j.gca.2009.01.021)*, Geochimica et Cosmochimica Acta, 73, 2089-2102, 2009. [SciX](https://scixplorer.org/abs/2009GeCoA..73.2089Z/abstract).

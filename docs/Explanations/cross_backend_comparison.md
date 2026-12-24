@@ -45,7 +45,7 @@ Four axes contribute to cross-backend $\Delta\mathrm{IW}$ disagreement. Two can 
 | N$_2$ solubility | Dasgupta et al. (2022)[^cite-dasgupta2022] | `N2_basalt_dasgupta22` | Yes |
 | S$_2$ solubility | Gaillard et al. (2022)[^cite-gaillard2022] sulfide-only | `S2_sulfide_basalt_boulliung23` (Boulliung & Wood (2023)[^cite-boulliungwood2023], CoMP) | No |
 | H$_2$, CO, CH$_4$ solubility | H$_2$: none by default, as in Bower et al. (2022)[^cite-bower2022] §2.2.3, with [2 optional laws](h2_melt.md); [CO and CH$_4$](solubility.md): Armstrong et al. (2015)[^cite-armstrong2015], Ardia et al. (2013)[^cite-ardia2013] | Hirschmann et al. (2012)[^cite-hirschmann2012], Yoshioka et al. (2019)[^cite-yoshioka2019], Ardia et al. (2013)[^cite-ardia2013] | H$_2$: no, unless the H$_2$ law of atmodeller is set to `None`; CO: no, different fits ([compare them in ppmw C](solubility.md#co-law)); CH$_4$: same source |
-| Gas-phase EOS | ideal | ideal by default; real-gas selectable | Yes (with EOS off) |
+| Gas-phase EOS | ideal by default; [real gas](real_gas.md) selectable | ideal by default; real-gas selectable | Yes (with EOS off) |
 | Equilibrium constants | JANAF + Schaefer-Fegley fits | atmodeller thermodata | No |
 | Solver | scipy `fsolve` + `trust-constr` from a start in $\ln p$ | JAX gradient-based with multistart | Different by construction; the start decides which root is found where [more than one exists](mass_balance.md#more-than-one-root) |
 

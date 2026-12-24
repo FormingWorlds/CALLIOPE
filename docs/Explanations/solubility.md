@@ -55,7 +55,7 @@ $$
 \log_{10} X_\mathrm{C} = -0.738 + 0.876\, \log_{10} f_\mathrm{CO} - 5.44 \times 10^{-5} P.
 $$
 
-CALLIOPE treats the gas as ideal, so $f_\mathrm{CO}$ is the partial pressure of CO. At fixed fugacity, a higher total pressure lowers the solubility.
+CALLIOPE uses the partial pressure of CO for $f_\mathrm{CO}$, also with a [real gas](real_gas.md#what-the-solve-does). At fixed fugacity, a higher total pressure lowers the solubility.
 
 Each CO molecule holds 1 carbon atom. The dissolved CO in ppmw is therefore $X_\mathrm{C} M_\mathrm{CO}/M_\mathrm{C}$, with $M$ the molar mass. This factor is 2.332.
 
