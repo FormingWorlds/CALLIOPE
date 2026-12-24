@@ -825,14 +825,16 @@ def test_clip_that_closes_an_element_is_accepted(monkeypatch, caplog):
     assert r['CO2_bar'] == pytest.approx(5.0, rel=1e-12)
 
 
+@pytest.mark.usefixtures('random_starts')
 @pytest.mark.parametrize('nguess', [2, 5])
-def test_fallback_never_returns_a_state_outside_the_mass_gate(caplog, nguess):
-    """With few attempts the low-H cold start can end on the negative-water
-    root only. Clipped, that root loses its H and most of its C and S, so it
-    fails the scalar gate and is no fallback: the solve raises or finds the
-    physical root, never the clipped state."""
+def test_fallback_never_returns_a_state_outside_the_mass_gate(monkeypatch, caplog, nguess):
+    """With few random draws the low-H cold start can end on the negative-water
+    root only (seeds 3 and 7). Clipped, that root loses its H and most of its C
+    and S, so it fails the scalar gate and is no fallback: the solve raises or
+    finds the physical root (seed 14), never the clipped state."""
+    roots, converged = _spy_roots(monkeypatch)
     outcomes = []
-    for seed in (3, 6, 7):
+    for seed in (3, 7, 14):
         np.random.seed(seed)
         try:
             r = equilibrium_atmosphere(
@@ -844,6 +846,8 @@ def test_fallback_never_returns_a_state_outside_the_mass_gate(caplog, nguess):
             outcomes.append(r['P_surf'])
         except RuntimeError:
             outcomes.append(None)
+    assert any(ok and root[0] < -1.0e3 for ok, root in zip(converged, roots))
+    assert None in outcomes
     assert all(p is None or p == pytest.approx(24.0485, rel=1e-4) for p in outcomes)
     assert 'No root closes' not in caplog.text
     # From _NEG_H2O_GUESS the single attempt is that root, so the solve raises.
