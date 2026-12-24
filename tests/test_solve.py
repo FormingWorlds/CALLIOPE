@@ -848,7 +848,8 @@ def test_fallback_never_returns_a_state_outside_the_mass_gate(monkeypatch, caplo
             outcomes.append(None)
     assert any(ok and root[0] < -1.0e3 for ok, root in zip(converged, roots))
     assert None in outcomes
-    assert all(p is None or p == pytest.approx(24.0485, rel=1e-4) for p in outcomes)
+    # The clipped state is at 24.0474 bar, 5e-5 below the physical root.
+    assert all(p is None or p == pytest.approx(24.04847, rel=1e-5) for p in outcomes)
     assert 'No root closes' not in caplog.text
     # From _NEG_H2O_GUESS the single attempt is that root, so the solve raises.
     with pytest.raises(RuntimeError, match='Could not find solution'):
