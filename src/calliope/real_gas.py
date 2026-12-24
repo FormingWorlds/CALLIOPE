@@ -148,7 +148,10 @@ def _light_splines():
 
 @lru_cache(maxsize=4)
 def _table(temp):
-    """Cubics in ln P of ln phi of all ``GASES`` at ``temp`` [K], and ln phi, Z at ``P_TOP``."""
+    """Cubics in ln P of ln phi of all ``GASES`` at ``temp`` [K], and ln phi, Z at ``P_TOP``.
+
+    Kept, since all residuals of a solve are at 1 temperature.
+    """
     check_temperature(temp)
     values, slopes = np.empty((2, len(GASES), _X.size))
     for i, gas in enumerate(GASES):
@@ -237,7 +240,10 @@ def _ln_total_pressure(temp, ln_f):
 
 @lru_cache(maxsize=8)
 def _pressures(temp, fugacities):
-    """Partial pressures [bar] of ``GASES`` from their fugacities [bar], as tuples."""
+    """Partial pressures [bar] of ``GASES`` from their fugacities [bar], as tuples.
+
+    Kept, since the gas mass and the dissolved mass of 1 residual ask for the same state.
+    """
     f = np.array(fugacities)
     if not f.any():
         return fugacities
