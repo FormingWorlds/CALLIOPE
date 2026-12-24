@@ -60,7 +60,7 @@ EARTH_HCNS_KRIJT23 = {
 }
 
 
-# O of gas and melt at IW+3.5 and 2000 K with the Fischer 2011 buffer (1.237e22 kg with O'Neill
+# O of gas and melt at IW+3.5 and 2000 K with the Fischer 2011 buffer (1.241e22 kg with O'Neill
 # 2002), from `derive_earth_volatile_O()` with the CO law in ppmw C. The stored comparison uses
 # this value; `derive_earth_volatile_O()` gives 1.257e22 kg with the CO law in ppmw CO.
 EARTH_VOLATILE_O_REF_KG = 1.260e22

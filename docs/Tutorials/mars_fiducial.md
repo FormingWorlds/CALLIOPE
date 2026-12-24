@@ -73,7 +73,7 @@ With `'fO2_model': 'fischer'` added to `ddict` you get $1377.4$ and $223.0$ bar 
 Two things are worth noticing:
 
 - The Mars atmosphere has about $1/8$ the mass of Earth's, close to the $0.107$ inventory scaling. The chemistry is roughly mass-linear at this regime.
-- The Mars surface pressure is $\sim 1/6$ of Earth's, not $1/8$, because the smaller gravity ($3.71$ m s$^{-2}$ vs $9.81$ m s$^{-2}$) trades against the smaller atmospheric mass: $P_\mathrm{surf} = g M_\mathrm{atm} / (4\pi R^2)$, so the gravity ratio ($0.38$) partly compensates the mass ratio ($0.12$).
+- The Mars surface pressure is $\sim 1/6$ of Earth's, not $1/8$, because $P_\mathrm{surf} = g M_\mathrm{atm} / (4\pi R^2)$. The mass ratio ($0.12$) and the gravity ratio ($0.38$; $3.71$ m s$^{-2}$ against $9.81$ m s$^{-2}$) both lower the pressure, and the smaller surface area (ratio $0.28$) raises it by a factor of $3.5$.
 
 ## Step 3: plot the comparison
 

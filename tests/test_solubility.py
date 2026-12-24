@@ -886,6 +886,7 @@ class TestSolubilityNobleGas:
         assert SolubilityNobleGas('He')(1.0) > 0.0
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('p', 'p_total', 'carbon', 'co'),
     [(1000.0, 1000.0, 68.48571591, 159.7106738), (100.0, 5000.0, 5.520774393, 12.87460584)],

@@ -605,8 +605,8 @@ def _mass_at_fitted_pressures(p, elements, target, d):
 @pytest.mark.physics_invariant
 def test_single_root_beside_a_flat_part_of_the_carbon_curve_is_found():
     """C(p) has a flat part 0.02 % below the budget, between 1090 bar of CO2 and its only root at
-    1300 bar: the solves from the held laws and from the melt without C both stop there, and the
-    draw reaches the root."""
+    1300 bar: the solve from the held laws stops there, the solve from the melt without C stops
+    near 49 500 bar without closing C, and the draw reaches the root."""
     d = _options((), M_mantle=1.98434e26, gravity=58.6079, radius=1.83645e7, T_magma=2997.5)
     d.update(Phi_global=0.25, fO2_shift_IW=-0.57, fO2_model='hirschmann')
     d.update(
@@ -698,7 +698,8 @@ def test_state_far_above_the_draws_is_found():
     np.testing.assert_allclose(start, p, rtol=1e-6, atol=0.0)
 
 
-# Budgets [kg], metal planet, and the primaries and total pressure [bar] of each state, low first
+# Budgets [kg], metal planet, primaries and total pressure [bar] of the lowest and highest state
+# ('C' and 'H and C' have a third state between the two)
 LOW_METAL_STATES = {
     'C': (
         {'C': 4.0e24, 'H': 0.0},

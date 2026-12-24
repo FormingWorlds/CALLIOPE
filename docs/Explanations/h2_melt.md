@@ -74,7 +74,7 @@ Take a molten mantle with the mass of the Earth's mantle and 5000 ppmw of H. It 
 
 The gas also becomes more oxidised, from IW-2.1 to IW-1.0. H$_2$ leaves the gas, the water stays, and the ratio of water to H$_2$ sets the oxygen fugacity.
 
-The second run starts with less gas and so with 10 % less oxygen. With the oxygen of the first run it ends at 2027 bar and IW-0.8, so the dissolved H$_2$ causes most of the change.
+The second run starts with less gas and so with 10 % less oxygen. With the oxygen of the first run it ends at 2026 bar and IW-0.8, so the dissolved H$_2$ causes most of the change.
 
 A set of [128 random planets](../Validation/h2_melt.md#cooling-of-128-planets) shows the range. "Hydrogen-rich" means more than 1 kbar of H$_2$ without the law.
 

@@ -72,7 +72,7 @@ for sp in sorted(volatile_species, key=lambda s: -result[f'{s}_bar']):
         print(f'  {sp:5s}: {p:9.3e} bar  (VMR {x:.3e})')
 ```
 
-For the inputs above (1 ocean H, $\Delta\mathrm{IW} = +0.5$, $T = 2500$ K, $\Phi = 1$) you should see an atmosphere of about 8 bar with CO dominant, then CO$_2$, N$_2$, and H$_2$O at the bar level, and H$_2$ plus the S and N trace species below. The exact values depend on the solubility-law defaults; see [Solubility laws](../Explanations/solubility.md) for what each species uses.
+For the inputs above (1 ocean H, $\Delta\mathrm{IW} = +0.5$, $T = 2500$ K, $\Phi = 1$) you should see an atmosphere of about 8 bar with CO dominant (about 4 bar), then N$_2$ and CO$_2$ at the bar level, H$_2$O and H$_2$ below 1 bar, and traces of the S species, NH$_3$ and CH$_4$. The exact values depend on the solubility-law defaults; see [Solubility laws](../Explanations/solubility.md) for what each species uses.
 
 ## Step 4: verify mass balance
 

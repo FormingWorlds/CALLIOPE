@@ -70,7 +70,7 @@ def _deep_planet(temp=4000.0, melt=0.1, **options):
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('law', [None, 'none'], ids=['no_key', 'none'])
-def test_without_a_law_every_output_is_that_of_version_26_12_12(law):
+def test_without_a_law_every_output_is_that_of_the_code_without_h2_laws(law):
     """Keys, their order and numbers of 4 solves and of ``dissolved_mass``, without dissolved H2.
 
     The reference is version 26.12.12, which has no H2 law, with its CO law in ppmw CO.

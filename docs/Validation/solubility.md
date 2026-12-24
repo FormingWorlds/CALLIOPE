@@ -17,7 +17,7 @@ Each case below says why the check exists, what it tests, how we know the right 
 
 ## Carbon in mafic glasses
 
-**Why this check exists.** The published fit gives the mass of carbon, but CALLIOPE needs the mass of CO, including the oxygen in each molecule. Without the conversion, the melt holds 2.332 times too little CO.
+**Why this check exists.** The published fit gives the mass of carbon, but CALLIOPE needs the mass of CO, including the oxygen in each molecule. Without the conversion, the melt holds only 43 % of the CO.
 
 **What it tests.** We compare the [CO law](../Explanations/solubility.md#co-law) with 23 glasses made at 12 kbar and 1673 K. The measured value is the total carbon minus the carbon in CO$_2$. We convert the CO mass from CALLIOPE to carbon mass and divide the measured value by it. The geometric mean of this ratio over all glasses must be 1 to within 15 %.
 
