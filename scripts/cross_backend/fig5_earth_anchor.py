@@ -103,8 +103,8 @@ def make_figure(data: dict | None = None) -> dict:
         zorder=2,
         label=rf'CALLIOPE (Fischer): $\Delta\mathrm{{IW}} = {data["cal_fischer_dIW"]:+.2f}$',
     )
-    # The Earth O budget is derived with O'Neill at +3.5, so this line lies on the
-    # dotted Sossi anchor; the thick long dashes keep both visible.
+    # This line lies 0.05 dex above the dotted Sossi anchor; the thick long dashes
+    # keep both visible.
     ax.axvline(
         data['cal_oneill_dIW'],
         color=COLOR_FIS,

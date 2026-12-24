@@ -145,7 +145,7 @@ $$
 \delta_{\Delta\mathrm{IW}} = \frac{r_\mathrm{tol}}{|S|} \left( 1 + \sum_{e \ne \mathrm{O}} \left| \frac{\partial \ln M_\mathrm{O}}{\partial \ln M_e} \right| \right)
 $$
 
-The sum runs over H, C, N, S and each included noble gas. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, the sum is close to 1, so the bound is twice the part from O alone; at a root near $\Delta\mathrm{IW} = -4$ it is 1.75 times that part (grid test below).
+The sum runs over H, C, N, S and each included noble gas. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, the sum is close to 1, so the bound is twice the part from O alone; at a root near $\Delta\mathrm{IW} = -4$ it is 1.6 times that part (grid test below).
 
 Limits of the bound:
 
@@ -157,7 +157,7 @@ Limits of the bound:
 
 ### Typical values
 
-For the 1500 K cases of the test grid (Fischer buffer), with and without melt, the roots lie between $\Delta\mathrm{IW} = +9.3$ and $+10.9$, $S$ lies between $10^{-5}$ and $2 \times 10^{-4}$, and the bound is about twice the O part, so at `rtol` $= 10^{-4}$ it is about 1 to 20 dex. For O budgets that a buffered solve sets at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.02 and 1.2, and the bound at `rtol` $= 10^{-4}$ is at most 0.01 dex.
+For the 1500 K cases of the test grid (Fischer buffer), with and without melt, the roots lie between $\Delta\mathrm{IW} = +9.5$ and $+10.8$, $S$ lies between $10^{-5}$ and $2 \times 10^{-4}$, and the bound is about twice the O part, so at `rtol` $= 10^{-4}$ it is about 1 to 12 dex. For O budgets that a buffered solve sets at $\Delta\mathrm{IW} = +2$ or $-4$, with 10 to 1000 oceans of H on a 5 Earth-mass planet between 3000 and 1500 K, $S$ lies between 0.02 and 1.2, and the bound at `rtol` $= 10^{-4}$ is at most 0.01 dex.
 
 **Where this is checked.** Tests: `test_authoritative_O_cold_start_grid.py` (finite-difference $S$ in 24 cases, the 1500 K values, the round trip, perturbations near $\Delta\mathrm{IW} = -4$), `test_authoritative_O_cold_start.py` (perturbations at an oxidised root) and `test_authoritative_O_cold_start_unit.py` (a linear system with a noble gas).
 
