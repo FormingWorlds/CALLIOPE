@@ -418,6 +418,7 @@ def test_sulfur_keeps_its_value_below_1100_k(monkeypatch):
     """phi of S2 is that at 1100 K at lower temperatures, where its isotherm has a liquid."""
     cold, edge = (fugacity_coefficients(t, 2.0e3) for t in (800.0, 1100.0))
     assert cold['S2'] == pytest.approx(edge['S2'], rel=1e-12)
+    assert abs(fugacity_coefficients(1110.0, 2.0e3)['S2'] / edge['S2'] - 1.0) > 1e-3
     assert cold['H2O'] < 0.9 * edge['H2O']
     monkeypatch.setattr(real_gas, 'T_MIN_S2', 0.0)
     real_gas._table.cache_clear()
