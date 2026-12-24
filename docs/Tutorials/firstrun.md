@@ -74,6 +74,21 @@ for sp in sorted(volatile_species, key=lambda s: -result[f'{s}_bar']):
 
 For the inputs above (1 ocean H, $\Delta\mathrm{IW} = +0.5$, $T = 2500$ K, $\Phi = 1$) you should see roughly a 10 bar atmosphere with CO dominant, then CO$_2$, N$_2$, and H$_2$O at the bar level, and H$_2$ plus the S and N trace species below. The exact values depend on the solubility-law defaults; see [Solubility laws](../Explanations/solubility.md) for what each species uses.
 
+## Carbon in dissolved CO
+
+The melt contains several carbon species. To compare dissolved CO with a measurement of carbon, count only the carbon in each CO molecule. Try the [CO law](../Explanations/solubility.md#co-law) for pure ideal CO at 1000 bar. Both arguments are in bar, first the partial pressure and then the total pressure.
+
+```python
+from calliope.constants import molar_mass
+from calliope.solubility import SolubilityCO
+
+co = SolubilityCO()(1000.0, 1000.0)
+carbon = co * molar_mass['C'] / molar_mass['CO']
+print(f'{co:.2f} ppmw CO contains {carbon:.2f} ppmw C')
+```
+
+This gives 159.71 ppmw CO and 68.49 ppmw C. The difference is the mass of oxygen. The [glass comparison](../Validation/solubility.md#carbon-in-mafic-glasses) uses the same conversion at the experimental pressure of 12000 bar.
+
 ## Step 4: verify mass balance
 
 The solver returns the final residual for each element (in kg). They should be small relative to the input target:
