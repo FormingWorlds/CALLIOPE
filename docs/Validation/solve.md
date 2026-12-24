@@ -204,7 +204,7 @@ The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Eart
 - `src/calliope/solve.py`: the 2 solves.
 - [Mass balance & solver](../Explanations/mass_balance.md#solver): the explanation page of the buffered solve and its start.
 - [Authoritative oxygen](../Explanations/authoritative_oxygen.md): the explanation page of the authoritative-O solve.
-- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer against atmodeller with the Hirschmann buffer at the Earth case, with a residual of 0.16 dex in $\Delta\mathrm{IW}$.
+- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer against atmodeller with the Hirschmann buffer at the Earth case. The figures of that page show a residual of 0.16 dex in $\Delta\mathrm{IW}$; they come from an earlier version of CALLIOPE.
 
 ## References
 
