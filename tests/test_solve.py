@@ -724,8 +724,8 @@ def test_trace_sulfur_with_absent_nitrogen_returns_through_the_fallback(caplog, 
 @pytest.mark.usefixtures('random_starts')
 def test_polished_fallback_that_closes_every_element_is_a_success(monkeypatch, caplog):
     """No H and no N: the 3 attempts end on a refused root, and the polish of
-    its positive primaries closes every element (C 8.2e3 kg, S 7.7e5 kg against
-    tolerances of 5e15 and 1e14 kg). That state is returned as a success, with
+    its positive primaries closes every element, C and S far inside their
+    tolerances of 5e15 and 1e14 kg. That state is returned as a success, with
     no fallback flag and no warning, not as a fallback that names no element."""
     polished, real_polish = [], solve_mod._polish_fallback
 

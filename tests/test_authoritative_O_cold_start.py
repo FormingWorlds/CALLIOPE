@@ -137,12 +137,30 @@ def test_derived_offset_independent_of_last_bit_of_gravity():
 
 
 @pytest.mark.physics_invariant
-def test_maxfev_stop_accepts_search_start_inside_tolerance():
-    """High inventory, 1500 K, Phi 1: fsolve stops on maxfev from the warm start; the warm start is the root."""
+def test_maxfev_stop_accepts_search_start_inside_tolerance(monkeypatch):
+    """High inventory, 1500 K, Phi 1, 10 residual calls per fsolve: the five-unknown solve stops
+    on maxfev (ier 2) and the search start, which closes every element, is the result."""
+    starts, stops = [], []
+    search, fsolve = calsolve._warm_start_authoritative_O, calsolve.opt.fsolve
+
+    def spy_search(*args):
+        starts.append(search(*args))
+        return starts[-1]
+
+    def spy_fsolve(func, x0, **kwargs):
+        result = fsolve(func, x0, **kwargs)
+        if func is calsolve.func_authoritative_O:
+            stops.append(result[2])
+        return result
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', spy_search)
+    monkeypatch.setattr(calsolve.opt, 'fsolve', spy_fsolve)
     target = _targets(10.0)
-    out = _solve_or_fail(
-        dict(target), _ddict(Phi=1.0), fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'nguess': 1}
-    )
+    kw = {**SOLVE_KW, 'nguess': 1, 'nsolve': 10}
+    out = _solve_or_fail(dict(target), _ddict(Phi=1.0), fO2_hint=2.0, random_seed=42, **kw)
+    assert stops == [2]
+    result = [out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')] + [out['fO2_shift_derived']]
+    np.testing.assert_array_equal(result, starts[0])
     assert np.all(_tol_ratio(out, target) <= 1.0)
     assert 9.0 < out['fO2_shift_derived'] < 11.0
 
@@ -572,17 +590,20 @@ def test_restarts_from_draws_alternate_solvers_with_opt_solver(monkeypatch, opt_
 
 @pytest.mark.physics_invariant
 def test_search_start_within_rtol_lies_within_its_bound(monkeypatch):
-    """High inventory, 1500 K, Phi 1, where O changes by 1.35e-5 per dex: a search start at
-    10.0915 holds O to 1e-6, inside rtol but 0.07 dex from the root 10.1617. When fsolve
-    fails from it, the start is the result, and its bound covers the offset to the root."""
+    """High inventory, 1500 K, Phi 1, where O changes by 1.6e-5 per dex: a search start 0.1 dex
+    below the root holds O to 1.5e-6, inside rtol. When fsolve fails from it, the start is the
+    result, and its bound covers the offset to the root."""
     target, d = _targets(10.0), _ddict(Phi=1.0)
+    root = _solve_or_fail(dict(target), d, fO2_hint=2.0, random_seed=42, **SOLVE_KW)
+    assert root['dlnO_dlog10fO2'] == pytest.approx(1.64e-5, rel=1e-2)
+    offset = root['fO2_shift_derived'] - 0.1
     kw = {k: v for k, v in SOLVE_KW.items() if k != 'nguess'}
     hcns = {el: target[el] for el in 'HCNS'}
     fixed = equilibrium_atmosphere(
-        hcns, {**d, 'fO2_shift_IW': 10.0915}, rng=np.random.default_rng(42), **kw
+        hcns, {**d, 'fO2_shift_IW': offset}, rng=np.random.default_rng(42), **kw
     )
-    assert 1e-8 < abs(np.log(fixed['O_kg_total'] / target['O'])) < 1e-5
-    loose = tuple(fixed[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')) + (10.0915,)
+    assert 1e-6 < abs(np.log(fixed['O_kg_total'] / target['O'])) < 1e-5
+    loose = tuple(fixed[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')) + (offset,)
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', lambda *a: loose)
     monkeypatch.setattr(
         calsolve.opt, 'fsolve', lambda func, x0, **k: (np.asarray(x0, float), {}, 5, 'mock')
@@ -590,8 +611,8 @@ def test_search_start_within_rtol_lies_within_its_bound(monkeypatch):
     out = _solve_or_fail(
         dict(target), d, fO2_hint=2.0, random_seed=42, **{**SOLVE_KW, 'nguess': 1}
     )
-    assert out['fO2_shift_derived'] == pytest.approx(10.0915, rel=0, abs=0)  # the start itself
-    assert abs(out['fO2_shift_derived'] - 10.1617) <= out['fO2_shift_uncertainty']
+    assert out['fO2_shift_derived'] == offset  # the start itself
+    assert abs(offset - root['fO2_shift_derived']) <= out['fO2_shift_uncertainty']
 
 
 def test_guess_failing_on_the_last_attempt_runs_no_search(monkeypatch):

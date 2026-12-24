@@ -893,8 +893,9 @@ class TestSolubilityNobleGas:
 )
 def test_co_law_returns_the_co_mass_of_eq_10(p, p_total, carbon, co):
     """10^(-0.738 + 0.876 log10(p) - 5.44e-5 p_total) ppmw C, times 28.010/12.011 for ppmw CO."""
-    assert SolubilityCO()(p, p_total) == pytest.approx(co, rel=1e-8)
-    assert co / carbon == pytest.approx(28.010 / 12.011, rel=1e-8)
+    dissolved = SolubilityCO()(p, p_total)
+    assert dissolved == pytest.approx(co, rel=1e-8)
+    assert dissolved / carbon == pytest.approx(28.010 / 12.011, rel=1e-8)
 
 
 @pytest.mark.physics_invariant

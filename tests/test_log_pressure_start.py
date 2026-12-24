@@ -626,16 +626,27 @@ def test_single_root_beside_a_flat_part_of_the_carbon_curve_is_found():
     np.testing.assert_allclose(start, p, rtol=1e-6, atol=0.0)
 
 
+# The 2 states above the lowest one for 1e22 kg H, 5e22 kg C, 1e20 kg N and S at IW+6 on the HEAVY
+# planet: primaries and total pressure [bar], from a least-squares solve in ln(p)
+HIGH_CO2_STATES = (
+    ((1.2925086829, 17619.429663, 11.267296352, 6.4242703801e-07), 17739.92),
+    ((1.2925086639, 39124.310516, 11.254803932, 6.4207088221e-07), 39338.91),
+)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('mode', ['guess', 'o_budget', 'o_guess', 'metal'])
-def test_every_solve_returns_the_root_of_low_co2_pressure(mode):
-    """The lowest root from 2 high guesses on a heavy planet and a cold start with metal."""
+def test_every_solve_returns_the_root_of_low_co2_pressure(monkeypatch, mode):
+    """The lowest of 3 roots on a heavy planet from its 2 other roots, and cold starts.
+
+    A guess at a higher root converges in its only attempt, with the O budget at an offset near
+    IW+6, and the state of the search replaces it.
+    """
     d = _options((), **HEAVY, fO2_shift_IW=6.0, fO2_model='hirschmann')
     target = {'H': 1e22, 'C': 5e22, 'N': 1e20, 'S': 1e20}
-    kw = {**KW, 'fO2_model': 'hirschmann', 'nguess': 2}
+    kw = {**KW, 'fO2_model': 'hirschmann'}
     low = _solve(equilibrium_atmosphere, target, d, **kw)
     assert low['P_surf'] == pytest.approx(4408.42, rel=1e-4)
-    guess = {'H2O': 100.0, 'N2': 5.0, 'S2': 1e-7, 'fO2_shift_IW': 6.0}
     full = {**target, 'O': low['O_kg_total']}
     solver = equilibrium_atmosphere_authoritative_O
     if mode == 'metal':
@@ -652,9 +663,22 @@ def test_every_solve_returns_the_root_of_low_co2_pressure(mode):
     solver, budgets = {'guess': (equilibrium_atmosphere, target), 'o_guess': (solver, full)}[
         mode
     ]
-    for p in (7.2e3, 1.7e4):
-        out = _solve(solver, budgets, d, p_guess={**guess, 'CO2': p}, **kw)
-        assert out['P_surf'] == pytest.approx(low['P_surf'], rel=1e-4), p
+    pressures, choose = [], calsolve._of_lower_pressure
+
+    def spy(found, sol, gases):
+        state = choose(found, sol, gases)
+        pressures.append([sum(gases(x).values()) for x in (sol, state)])
+        return state
+
+    monkeypatch.setattr(calsolve, '_of_lower_pressure', spy)
+    for p, p_high in HIGH_CO2_STATES:
+        held = _budgets(p, d)
+        assert [held[e] for e in 'HCNS'] == pytest.approx([target[e] for e in 'HCNS'], rel=1e-6)
+        pressures.clear()
+        guess = {**dict(zip(PRIMARIES, p)), 'fO2_shift_IW': 6.0}
+        out = _solve(solver, budgets, d, p_guess=guess, **kw)
+        assert pressures == [pytest.approx([p_high, low['P_surf']], rel=1e-3)], p_high
+        assert out['P_surf'] == pytest.approx(low['P_surf'], rel=1e-4), p_high
 
 
 @pytest.mark.physics_invariant
@@ -902,33 +926,54 @@ def test_metal_gives_the_o_mass_a_minimum(caplog, hint, share, solves):
         assert any('no state found that holds the O budget' in m for m in caplog.messages)
 
 
-# metal planets whose O mass has 2 or more offsets for 1 O budget: options, budgets [kg], hints
+# metal planets whose O mass has a minimum between 2 samples of the search: options, budgets [kg],
+# and the 2 samples, 2 dex apart, as hints. The O budget is 0.3 % above the minimum.
 O_WITH_METAL = {
     'Earth': (
-        {**EARTH, 'T_magma': 2000.0, 'metal_mass': 1.94e24},
-        {'H': 2.05e22, 'C': 9.5e22, 'O': 4.21e22},
-        (1.5, 4.0),
+        {**EARTH, 'T_magma': 2000.0, 'metal_mass': 1.94e24, 'dIW_eq': -2.0},
+        {'H': 2.05e22, 'C': 9.5e22, 'O': 3.30e22},
+        (0.4, 2.4),
     ),
     'tenth of Earth': (
         {'M_mantle': 4e23, 'radius': 3437003.5, 'gravity': 3.398021, 'T_magma': 3000.0}
-        | {'metal_mass': 1.94e23},
-        {'H': 0.0, 'C': 3.2e20, 'O': 2.84e20},
-        (3.5, 4.0),
+        | {'metal_mass': 1.94e23, 'dIW_eq': -4.0},
+        {'H': 0.0, 'C': 1.2e22, 'O': 4.755e21},
+        (2.0, 4.0),
     ),
 }
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('case', O_WITH_METAL)
-def test_o_budget_with_metal_has_a_state_from_each_hint(case):
-    """With metal O(f) turns between the samples of the search. The state is found all the same:
-    a buffered solve at the derived offset holds the same O mass at the same pressure."""
+def test_o_budget_with_metal_has_a_state_from_each_hint(monkeypatch, case):
+    """With metal O(f) turns between 2 samples of the search: every sample holds more O than the
+    budget, and 2 offsets between them hold the budget. The search solves for the minimum and
+    finds a state: a buffered solve at its offset holds the same O mass at the same pressure."""
     opts, budgets, hints = O_WITH_METAL[case]
-    d = _options((), **opts, Phi_global=1.0, P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0)
+    d = _options((), **opts, Phi_global=1.0, P_eq=7.0, T_eq=3500.0)
     d.update(fO2_model='hirschmann')
     target = {**budgets, 'N': 0.0, 'S': 0.0}
+    buffered = {e: target[e] for e in 'HCNS'}
     kw = {**KW, 'fO2_model': 'hirschmann', 'rtol': 1e-5, 'nguess': 50}
+
+    def excess(offsets):
+        solves = (
+            _solve(equilibrium_atmosphere, buffered, {**d, 'fO2_shift_IW': f}, **kw)
+            for f in offsets
+        )
+        return np.array([out['O_kg_total'] / target['O'] - 1.0 for out in solves])
+
+    assert np.all(excess(np.arange(hints[0] - 4.0, hints[0] + 7.0, 2.0)) > 0.0)
+    assert np.count_nonzero(np.diff(np.sign(excess(np.linspace(*hints, 9))))) == 2
+    minima, minimize = [], calsolve.opt.minimize_scalar
+
+    def spy(*args, **kwargs):
+        minima.append(minimize(*args, **kwargs))
+        return minima[-1]
+
+    monkeypatch.setattr(calsolve.opt, 'minimize_scalar', spy)
     for hint in hints:
+        minima.clear()
         out = _solve(
             equilibrium_atmosphere_authoritative_O,
             target,
@@ -937,12 +982,12 @@ def test_o_budget_with_metal_has_a_state_from_each_hint(case):
             random_seed=0,
             **kw,
         )
+        assert minima and hints[0] < minima[0].x < hints[1], hint
+        assert hints[0] < out['fO2_shift_derived'] < hints[1], hint
         assert abs(out['O_res']) <= 1e-5 * target['O'], hint
         at = {**d, 'fO2_shift_IW': out['fO2_shift_derived']}
         guess = {s: out[s + '_bar'] for s in PRIMARIES}
-        same = _solve(
-            equilibrium_atmosphere, {e: target[e] for e in 'HCNS'}, at, p_guess=guess, **kw
-        )
+        same = _solve(equilibrium_atmosphere, buffered, at, p_guess=guess, **kw)
         assert same['O_kg_total'] == pytest.approx(target['O'], rel=1e-4), hint
 
 
