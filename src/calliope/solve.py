@@ -855,6 +855,11 @@ def _check_real_gas(outdict, ddict):
     found = {k: text for k, text in found.items() if k <= outdict['P_mark']}
     if temp < real_gas.T_MIN_S2 and outdict['S2_bar'] > 0.0:
         found['S2'] = f'phi of S2 is that at {real_gas.T_MIN_S2:.0f} K at lower temperatures'
+    if ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
+        found['laws'] = (
+            'the solubility laws take partial pressures, and those of H2O and S2 have no volume '
+            'term; the dissolved masses and the total pressure are uncertain above about 1 kbar'
+        )
     for kind in found.keys() - _GAS_WARNED:
         _GAS_WARNED.add(kind)
         log.warning("gas_model 'real' at %.0f K and %.3g bar: %s", temp, p, found[kind])

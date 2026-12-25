@@ -73,6 +73,22 @@ def _new_process_warnings(monkeypatch):
     monkeypatch.setattr(calsolve, '_GAS_WARNED', set())
 
 
+@pytest.fixture
+def set_s2_constants(monkeypatch):
+    """Function that sets eps/k [K] and sigma [1e-10 m] of S2 for 1 test."""
+
+    def forget_tables():
+        real_gas._table.cache_clear()
+        real_gas._pressures.cache_clear()
+
+    def set_constants(eps, sigma):
+        monkeypatch.setitem(real_gas.PAIR, 'S2', (eps, sigma))
+        forget_tables()
+
+    yield set_constants
+    forget_tables()
+
+
 NOBLE = {'He_included': 1, 'Ar_included': 1}
 METAL = dict(
     metal_mass=1.0e24, P_eq=50.0, T_eq=3500.0, dIW_eq=-2.0, w_O_core=0.02, w_Si_core=0.03
@@ -406,6 +422,47 @@ def test_a_real_gas_over_melt_warns_once_of_the_solubility_laws(caplog):
     assert counts == [0, 0, 1, 1]
     for part in ("gas_model 'real'", 'solubility laws', 'partial pressures', 'H2O and S2'):
         assert part in texts[0]
+
+
+# Constants eps/k [K], sigma [1e-10 m] of S2: Svehla (1962), and the critical point of sulfur
+S2_SETS = {'svehla': (847.0, 4.519), 'critical_point': (1000.0, 3.906)}
+
+
+@pytest.mark.parametrize(
+    ('planet', 'target', 'change'),
+    [
+        (
+            dict(M_mantle=5.375e25, gravity=20.13, radius=1.407e7, fO2_shift_IW=-6.0),
+            {'H': 2.15e24, 'C': 5.375e20, 'N': 5.375e20, 'S': 5.375e23, 'He': 8.148e23},
+            {'svehla': 0.205, 'critical_point': 0.000},
+        ),
+        (
+            dict(M_mantle=1.792e25, gravity=26.0, radius=1.238e7, fO2_shift_IW=6.0),
+            {'H': 1.792e20, 'C': 1.792e20, 'N': 1.792e20, 'S': 1.792e23, 'He': 6.79e19},
+            {'svehla': 0.157, 'critical_point': -0.017},
+        ),
+        (
+            dict(M_mantle=6.098e24, gravity=10.35, radius=8.237e6, fO2_shift_IW=4.617),
+            {'H': 3.969e20, 'C': 5.527e21, 'N': 4.168e20, 'S': 2.883e22, 'He': 1.504e20},
+            {'svehla': 0.029, 'critical_point': -0.012},
+        ),
+    ],
+    ids=['reduced_194_kbar', 'oxidised_40_kbar', 'oxidised_8_kbar'],
+)
+def test_constants_of_s2_miss_the_limit_of_2_percent(planet, target, change, set_s2_constants):
+    """The 3 of 92 planets whose pressure moves by more than 2 % with other constants of S2.
+
+    The limit is missed: this pins the size of the miss, it does not accept it.
+    """
+    laws = dict(T_magma=2173.0, He_included=1, solubility_H2='basalt_gilmore26')
+    planet = _planet(**planet, **laws, fO2_model='hirschmann')
+    pressure = _solve(target, planet)['P_surf']
+    moved = {}
+    for name, constants in S2_SETS.items():
+        set_s2_constants(*constants)
+        moved[name] = _solve(target, planet)['P_surf'] / pressure - 1.0
+    assert moved == pytest.approx(change, abs=1.0e-3)
+    assert moved['svehla'] > 0.02 > abs(moved['critical_point'])
 
 
 @pytest.mark.physics_invariant

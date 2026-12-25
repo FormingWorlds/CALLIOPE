@@ -486,6 +486,7 @@ def test_pressure_search_leaves_a_cycle_of_newton_steps(ln_f, monkeypatch):
 def test_partial_pressures_at_the_limits():
     """No gas gives no pressure, a thin gas is ideal, and more gas raises the total pressure."""
     assert partial_pressures(dict.fromkeys(GASES, 0.0), 1500.0) == dict.fromkeys(GASES, 0.0)
+    assert set(fugacity_coefficients(1500.0, 0.0).values()) == {1.0}
     thin = {'H2O': 3.0e-3, 'CO2': 1.0e-3, 'S2': 1.0e-7}
     assert partial_pressures(thin, 1500.0) == pytest.approx(thin, rel=1e-5)
     totals = [
