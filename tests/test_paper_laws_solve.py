@@ -334,7 +334,7 @@ def test_a_step_from_the_highest_state_goes_to_the_lowest(name):
 
 
 @pytest.mark.physics_invariant
-def test_the_lowest_state_of_a_hydrogen_budget():
+def test_the_lowest_state_of_a_hydrogen_budget(monkeypatch):
     """H2O turns into H2 under pressure, so H alone can have 2 states: 19 kbar and 320 kbar."""
     planet = _planet(solubility_laws='paper', M_mantle=1.5e26, radius=1.5e7, gravity=65.0)
     planet |= dict(T_magma=2173.0, fO2_shift_IW=3.0)
@@ -343,6 +343,9 @@ def test_the_lowest_state_of_a_hydrogen_budget():
     out = _solve(target, planet, p_guess=guess, nguess=1)
     _assert_closed(out, target)
     assert out['P_surf'] == pytest.approx(19027.8, rel=1.0e-4)
+    monkeypatch.setattr(calsolve, '_lowest_state', lambda sol, *a, **k: sol)
+    out = _solve(target, planet, p_guess=guess, nguess=1)
+    assert out['P_surf'] == pytest.approx(320.0e3, rel=1.0e-4)
 
 
 @pytest.mark.physics_invariant
@@ -378,7 +381,8 @@ def test_the_default_laws_and_an_ideal_gas_do_not_look_for_a_lower_state(monkeyp
     ):
         _solve(OCEAN, _planet(**options))
         counts.append(len(calls))
-    assert counts == [0, 0, 1, 2]
+    assert counts[:2] == [0, 0]  # 'partial_pressure', and 'linear' with the ideal gas
+    assert counts[2:] == [1, 2]  # 'linear' and 'paper' with the real gas
 
 
 @pytest.mark.parametrize('gas_model', ['ideal', 'real'])
@@ -464,6 +468,8 @@ def test_the_mark_counts_the_h2_of_the_melt():
         state = {**mol, 'H2O_mol_liquid': 1.0, 'H2_mol_liquid': h2}
         state |= {'H2O_kg_liquid': 1.0, 'P_surf': 7.0e3}
         assert calsolve._beyond_the_laws(state, planet) == {1: gases, 2: []}, h2
+    inside = {**state, 'H2_mol_liquid': 0.0, 'P_surf': 6.0e3}
+    assert calsolve._beyond_the_laws(inside, planet) == {1: [], 2: []}
 
 
 def test_the_mark_of_a_gas_of_nitrogen_and_of_water_at_its_largest_content():
@@ -533,6 +539,7 @@ def test_both_solves_check_the_masses_of_the_melt(monkeypatch):
     _solve(OCEAN, planet, p_guess=guess)
     budgets = {**OCEAN, 'O': held['O_kg_total']}
     _solve_oxygen(budgets, planet, p_guess={**guess, 'fO2_shift_IW': 1.0})
+    assert len(calls) == 2
     assert [c['H2O'] for c in calls] == pytest.approx([held['H2O_kg_liquid']] * 2, rel=1e-4)
 
 

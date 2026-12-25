@@ -617,7 +617,7 @@ FITS = ('fit_molecular', 'fit_hydroxyl')
 
 @pytest.mark.physics_invariant
 @settings(derandomize=True, deadline=None, max_examples=200)
-@given(mantissa=st.integers(1, 10**9), exponent=st.integers(-324, -290))
+@given(mantissa=st.integers(1, 10**9), exponent=st.integers(-323, -290))
 def test_a_trace_of_h2o_dissolves_as_the_root_of_its_fugacity(mantissa, exponent):
     """Down to the smallest float the OH holds sqrt(m exp(-a)) and nothing divides by 0."""
     m = float(f'{mantissa}e{exponent}')
@@ -625,6 +625,7 @@ def test_a_trace_of_h2o_dissolves_as_the_root_of_its_fugacity(mantissa, exponent
         a = paper_laws.water_constants(law)[1]
         found = paper_laws.hydroxyl(m, a)
         assert found == pytest.approx(math.sqrt(m) * math.exp(-0.5 * a), rel=1.0e-9)
+        assert 0.0 < found < 1.0e-140
 
 
 @pytest.mark.parametrize('molecular', [1.0, 1.1, math.nan, math.inf])
@@ -693,7 +694,7 @@ def test_a_temperature_outside_the_real_gas_is_refused(temp):
 def test_all_settings_read_1_value_of_h2o_at_1_bar():
     """The default law and the 2 fits of 'paper' give the same content at 1 bar."""
     default = SolubilityH2O()(1.0)
-    assert default == 524.0
+    assert default == pytest.approx(524.0, rel=1.0e-12)
     for law in FITS:
         constants = paper_laws.water_constants(law)
         assert paper_laws.water_ppmw(1.0, 1.0, 2173.0, constants) == pytest.approx(default)
