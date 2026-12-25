@@ -209,10 +209,13 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
 
 @pytest.mark.usefixtures('random_starts')
 def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
-    """O budget 1e3 times the base at 3000 K: buffered solves fail from +9 up, the root lies near +8.5.
+    """O budget 1e3 times the base at 3000 K: buffered solves above the root near +8.5 fail.
 
-    The search halves from the failed step at +10 toward the last good offset +8 and returns that root.
+    The step from +8 is clipped to the O2 ceiling at +9.95 and fails there; the search halves
+    toward +8, fails again at +8.98 and then finds the root. With 30 attempts per buffered solve
+    and this seed, both failures occur and the test takes a few seconds.
     """
+    monkeypatch.setattr(calsolve, 'WARM_START_NGUESS', 30)
     target = _targets(1.0)
     target['O'] *= 1e3
     real, found = calsolve._warm_start_authoritative_O, []
@@ -238,7 +241,7 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
         dict(target),
         _ddict(T=3000.0, Phi=1.0),
         fO2_hint=2.0,
-        random_seed=42,
+        random_seed=3,
         **{**SOLVE_KW, 'nguess': 1},
     )
     assert len(found) == 1
