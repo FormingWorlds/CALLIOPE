@@ -159,8 +159,10 @@ def _active_noble(ddict):
 # not rejected for sub-10-kg mass-balance noise.
 TRUNC_MASS = 1e1
 
-# Parts of the pressure of a solved state at which ``_start_of_lower_state`` looks for another
+# Parts of the pressure of a solved state at which ``_starts_of_lower_states`` looks for others
 LOWER_STATE_SCAN = np.geomspace(0.01, 0.97, 60)
+# A state is lower than another if its total pressure is by more than this part
+LOWER_STATE_TOL = 1.0e-4
 
 # (element, kind) of the metal-reservoir warnings given in this process
 _METAL_WARNED = set()
@@ -313,40 +315,67 @@ def _above_carbon_maximum(pin, fO2_shift, ddict):
     return held['C'] > _dissolved_mass(pin, fO2_shift, ddict)['C'] * (1.0 + 1.0e-9)
 
 
-def _start_of_lower_state(sol, primaries, ddict, target_d):
-    """Fugacities of a gas thinner than that of ``sol`` that hold the H or C budget, or None.
+def _starts_of_lower_states(sol, primaries, ddict, target_d):
+    """Yield fugacities [bar] of gases thinner than that of ``sol`` that hold the H or C budget.
 
     A real gas turns CO2 into CO, and H2O into H2, when the pressure rises. CO and H2 dissolve
     less, so the melt can lose C or H, and a budget can have a state at a lower pressure. The
-    scan keeps the ratios of the primaries and goes up from 1 % of their pressures.
+    scan keeps the ratios of the primaries and goes up from 1 % of their pressures. It yields
+    each gas at which the H or the C comes above its budget.
     """
     temp = ddict['T_magma']
     p_d = get_partial_pressures(dict(zip(primaries, sol)), ddict)
     p, total = np.array([p_d[s] for s in primaries]), get_total_pressure(p_d)
+    above = np.zeros(2, dtype=bool)
     for part in LOWER_STATE_SCAN:
         phi = real_gas.fugacity_coefficients(temp, part * total)
         x = part * p * [phi[s] for s in primaries]
-        if max(func(x, ddict, target_d)[:2]) > 0.0:
-            return x
-    return None
+        before, above = above, np.array(func(x, ddict, target_d)[:2]) > 0.0
+        if np.any(above & ~before):
+            yield x
 
 
-def _lowest_state(sol, primaries, ddict, target_d, checked, gases, elem_tol, xtol):
-    """The state of lowest pressure that ``_start_of_lower_state`` finds from ``sol`` down.
+def _log_root(x, target, ddict, target_d, xtol, nsolve):
+    """Root of the balances near the fugacities ``x`` [bar], or None after an arithmetic error.
+
+    The unknowns are ln f of the primaries above 0 and the residuals ln(M / M_target), with
+    ``target`` [kg] in the order of ``func``: a trace then weighs as much as the main gas.
+    """
+    held = (x > 0.0) & (target > 0.0)
+
+    def gas(ln_f):
+        full = np.zeros(x.size)
+        full[held] = np.exp(ln_f)
+        return full
+
+    def residual(ln_f):
+        ratio = 1.0 + np.asarray(func(gas(ln_f), ddict, target_d))[held] / target[held]
+        return np.log(np.maximum(ratio, np.finfo(float).tiny))
+
+    options = {'xtol': xtol, 'maxfev': nsolve, 'factor': LOG_START_FACTOR}
+    try:
+        return gas(opt.root(residual, np.log(x[held]), options=options).x)
+    except (ArithmeticError, ValueError) as exc:
+        log.debug('No lower state from %s: %s: %s', x, type(exc).__name__, exc)
+        return None
+
+
+def _lowest_state(sol, primaries, elements, ddict, target_d, checked, gases, elem_tol, **opts):
+    """The state of lowest pressure that ``_starts_of_lower_states`` leads to from ``sol`` down.
 
     Only for the laws 'linear' and 'paper' with a real gas. Each state found is searched again,
     until there is none below it; ``checked``, ``gases`` and the tolerances are those of the
     solve.
     """
-    while (x := _start_of_lower_state(sol, primaries, ddict, target_d)) is not None:
-        x = opt.root(func, x, args=(ddict, target_d), options={'xtol': xtol}).x
-        low = _best_candidate(checked, elem_tol, x)
-        if not (low and np.all(low[1] <= elem_tol)):
-            break
-        lower = _of_lower_pressure(low, sol, gases)
-        if lower is sol:
-            break
-        sol = lower
+    target = np.array([target_d[e] for e in elements])
+    for x in _starts_of_lower_states(sol, primaries, ddict, target_d):
+        low = _best_candidate(checked, elem_tol, _log_root(x, target, ddict, target_d, **opts))
+        if not low or np.any(low[1] > elem_tol):
+            continue
+        if sum(gases(low[0]).values()) < (1.0 - LOWER_STATE_TOL) * sum(gases(sol).values()):
+            return _lowest_state(
+                low[0], primaries, elements, ddict, target_d, checked, gases, elem_tol, **opts
+            )
     return sol
 
 
@@ -892,7 +921,7 @@ def _beyond_the_laws(outdict, ddict):
     """Gases whose 'paper' law is read beyond its data (1) or at its maximum (2), by mark.
 
     A gas counts if it brings more than 1 % of the H, C or N of the melt. The maximum of H2O
-    is also the largest content ``water_ppmw`` gives.
+    is also the largest content ``water_ppmw`` gives, to 1e-9.
     """
     melt = {s: outdict[s + '_mol_liquid'] for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
     counts = {'H': {'H2O': 2, 'H2': 2, 'CH4': 4}, 'C': {'CO2': 1, 'CO': 1, 'CH4': 1}}
@@ -907,8 +936,9 @@ def _beyond_the_laws(outdict, ddict):
         if p > paper_laws.pressure_of_maximum(s, temp)
     }
     constants = paper_laws.water_constants(_h2o_law(ddict))
-    most = 1.0e-6 * paper_laws.water_ppmw(math.inf, 1.0, temp, constants)
-    if outdict['H2O_kg_liquid'] > 0.999 * most * ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
+    top_fraction = 1.0e-6 * paper_laws.water_ppmw(math.inf, 1.0, temp, constants)
+    top_kg = (1.0 - 1.0e-9) * top_fraction * ddict['M_mantle'] * ddict['Phi_global']
+    if outdict['H2O_kg_liquid'] > top_kg:
         at_maximum.add('H2O')
     ends = paper_laws.DATA_END
     return {
@@ -996,12 +1026,18 @@ def _check_real_gas(outdict, ddict):
             found[f'solubility_{mark}'] = (
                 f'the solubility law is {text[mark]} for ' + ', '.join(beyond[mark])
             )
-    elif ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
-        carbon = 'the 3 carbon gases, ' if _solubility_laws(ddict) == 'linear' else ''
+    bare = {
+        'partial_pressure': 'take partial pressures, and those of H2O, S2 and the noble gases',
+        'linear': 'take partial pressures, and those of the 3 carbon gases, H2O, S2 and the '
+        'noble gases',
+        'paper': 'of the noble gases take partial pressures and'
+        if _active_noble(ddict)
+        else '',
+    }[_solubility_laws(ddict)]
+    if bare and ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
         found['laws'] = (
-            f'the solubility laws take partial pressures, and those of {carbon}H2O, S2 '
-            'and the noble gases have no volume term; above about 1 kbar the dissolved masses '
-            'and the total pressure are uncertain'
+            f'the solubility laws {bare} have no volume term; above about 1 kbar the dissolved '
+            'masses and the total pressure are uncertain'
         )
     for kind in found.keys() - _GAS_WARNED:
         _GAS_WARNED.add(kind)
@@ -1767,7 +1803,8 @@ def equilibrium_atmosphere(
                 sol = _of_lower_pressure(low, sol, gases)
 
         if success and _is_real(ddict) and _solubility_laws(ddict) != 'partial_pressure':
-            sol = _lowest_state(sol, primaries, ddict, target_d, checked, gases, elem_tol, xtol)
+            state = (sol, primaries, elements, ddict, target_d)
+            sol = _lowest_state(*state, checked, gases, elem_tol, xtol=xtol, nsolve=nsolve)
 
     # Out of attempts: return the best refused state that passes the mass gates, polished
     # with its emptied primaries held at zero; it is a fallback, warned, unless the polish

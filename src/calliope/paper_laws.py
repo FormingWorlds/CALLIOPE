@@ -18,7 +18,15 @@ from scipy.optimize import brentq
 
 from . import real_gas
 from .constants import R_gas, molar_mass
-from .solubility import SolubilityN2, SolubilityS2
+from .solubility import (
+    ARDIA_LN_CH4,
+    ARMSTRONG_CO,
+    CO2_VOLUME,
+    DIXON_CO2,
+    H2O_AT_1_BAR,
+    SolubilityN2,
+    SolubilityS2,
+)
 
 R_BAR = 10.0 * R_gas  # bar cm3 / (mol K)
 MELT_G_PER_MOL = 36.594  # dry basalt with 1 oxygen, Dixon et al. (1995), p. 1624
@@ -27,18 +35,20 @@ PPMW = {gas: 1.0e9 * molar_mass[gas] / MELT_G_PER_MOL for gas in ('H2O', 'CO2')}
 CARBON = ('CO2', 'CO', 'CH4')
 
 # Power n of the fugacity, volume V in the melt [cm3/mol] and content c at 1 bar [ppmw]
-POWER = {'CO2': 1.0, 'CO': 0.876, 'CH4': 1.0, 'S2': 0.5, 'H2O': 1.0}
+POWER = {'CO2': 1.0, 'CO': ARMSTRONG_CO[1], 'CH4': 1.0, 'S2': 0.5, 'H2O': 1.0}
 VOLUME = {
-    'CO2': 23.0,  # Dixon et al. (1995), Eq. 6; measured by Pan et al. (1991)
-    'CO': 5.44e-5 * math.log(10.0) * R_BAR * 1673.15,  # Armstrong et al. (2015), Eq. 10
+    'CO2': CO2_VOLUME,  # Dixon et al. (1995), Eq. 6; measured by Pan et al. (1991)
+    'CO': ARMSTRONG_CO[2] * math.log(10.0) * R_BAR * 1673.15,  # Armstrong (2015), Eq. 10
     'CH4': 26.85,  # Ardia et al. (2013), p. 65
     'S2': 10.72,  # per S, 0.056 P/T in log10 units: Thomas & Wood (2026), Eq. 14
     'H2O': 12.0,  # of the molecules, Dixon et al. (1995), Eq. 2
 }
 AT_1_BAR = {
-    'CO2': 3.8e-7 * PPMW['CO2'],  # Dixon et al. (1995), Eq. 6
-    'CO': 10.0**-0.738 * molar_mass['CO'] / molar_mass['C'],  # Armstrong (2015): ppmw of C
-    'CH4': 1.0e-4 * math.exp(4.93),  # Ardia et al. (2013), Eqs. 7a and 8: ppmw per GPa
+    'CO2': DIXON_CO2 * PPMW['CO2'],  # Dixon et al. (1995), Eq. 6
+    'CO': 10.0 ** ARMSTRONG_CO[0]
+    * molar_mass['CO']
+    / molar_mass['C'],  # Armstrong (2015): ppmw of C
+    'CH4': 1.0e-4 * math.exp(ARDIA_LN_CH4),  # Ardia et al. (2013), Eqs. 7a and 8: ppmw per GPa
 }
 DATA_END = {  # highest pressure of the experiments [bar]
     'H2O': 6.1e3,  # 6.1 kbar, Hamilton et al. (1964)
@@ -48,8 +58,6 @@ DATA_END = {  # highest pressure of the experiments [bar]
     'N2': 8.2e4,  # 8.2 GPa, Dasgupta et al. (2022)
 }
 
-# H2O at 1 bar over peridotite [ppmw]: Sossi et al. (2023), absorption coefficient 6.3 m2/mol
-H2O_AT_1_BAR = 524.0
 # Dixon et al. (1995) for basalt: mole fraction of molecular H2O at 1 bar (Eq. 2), and the
 # constants a, b, c of the OH equilibrium (Table 5, note c)
 BASALT_MOLECULAR = 3.28e-5
@@ -63,14 +71,17 @@ def hydroxyl(molecular, a=OH_A):
 
     ``H2O + O = 2 OH`` with ``ln(x^2 / (m (1 - m - x))) = -(a + b x + c m)``, the regular
     solution of Dixon et al. (1995). The Newton steps start at the root without ``b x``, which
-    is above the root, and only go down, because the equation is convex in ln x.
+    is above the root, and only go down, because the equation is convex in ln x. ValueError
+    unless m is from 0 to below 1.
     """
-    if molecular <= 0.0:
+    if not 0.0 <= molecular < 1.0:
+        raise ValueError(f'molecular H2O needs a mole fraction from 0 to 1, got {molecular!r}.')
+    if molecular == 0.0:
         return 0.0
     free = 1.0 - molecular
-    q = molecular * math.exp(-a - OH_C * molecular)
-    x = 2.0 * q * free / (q + math.sqrt(q * (q + 4.0 * free)))
-    target = math.log(q)
+    target = math.log(molecular) - a - OH_C * molecular
+    q = math.exp(0.5 * target)  # a square root: it stays above 0 for the smallest float
+    x = 2.0 * q * free / (q + math.sqrt(q * q + 4.0 * free))
     for _ in range(50):
         excess = 2.0 * math.log(x) - math.log(free - x) + OH_B * x - target
         step = excess / (2.0 + x / (free - x) + OH_B * x)
@@ -80,23 +91,38 @@ def hydroxyl(molecular, a=OH_A):
     return x
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=8, typed=True)
 def water_constants(law, at_1_bar=H2O_AT_1_BAR):
     """Molecular H2O at 1 bar [mole fraction] and constant ``a`` of the OH for peridotite.
 
     Both choices hold ``at_1_bar`` [ppmw] at a fugacity of 1 bar. 'fit_molecular' lowers the
     molecular H2O of basalt and keeps its OH equilibrium, 'fit_hydroxyl' does the reverse.
+
+    Raises
+    ------
+    ValueError
+        ``law`` is not one of ``H2O_LAWS``, or ``at_1_bar`` is no finite number > 0 or, with
+        'fit_hydroxyl', not above the 16.15 ppmw of the molecules of basalt.
     """
+    if not (isinstance(law, str) and law in H2O_LAWS):
+        raise ValueError(f'the law of H2O must be one of {H2O_LAWS}, got {law!r}.')
+    molecular = BASALT_MOLECULAR if law == 'fit_hydroxyl' else 0.0
+    lowest = PPMW['H2O'] * molecular / (1.0 - molecular)
+    if isinstance(at_1_bar, bool) or not lowest < at_1_bar < math.inf:
+        raise ValueError(
+            f'{law!r} needs a finite content of H2O above {lowest:.2f} ppmw at 1 bar, '
+            f'got {at_1_bar!r}.'
+        )
     total = at_1_bar / (PPMW['H2O'] + at_1_bar)
     if law == 'fit_molecular':
 
         def excess(m):
             return m + 0.5 * hydroxyl(m) - total
 
-        return brentq(excess, 1.0e-9 * total, total, xtol=1.0e-20, rtol=1.0e-14), OH_A
-    m = BASALT_MOLECULAR
-    x = 2.0 * (total - m)
-    return m, -math.log(x * x / (m * (1.0 - m - x))) - OH_B * x - OH_C * m
+        return brentq(excess, 0.0, total, xtol=1.0e-60, rtol=1.0e-14), OH_A
+    x = 2.0 * (total - molecular)
+    a = -math.log(x * x / (molecular * (1.0 - molecular - x))) - OH_B * x - OH_C * molecular
+    return molecular, a
 
 
 def water_ppmw(fugacity, pressure, temp, constants):
@@ -104,9 +130,9 @@ def water_ppmw(fugacity, pressure, temp, constants):
 
     ``constants`` are those of ``water_constants``, or ``(BASALT_MOLECULAR, OH_A)`` for basalt.
     """
-    at_1_bar, a = constants
+    molecular_at_1_bar, a = constants
     volume_term = math.exp(-VOLUME['H2O'] * (pressure - 1.0) / (R_BAR * temp))
-    molecular = min(at_1_bar * fugacity * volume_term, MOLECULAR_MAX)
+    molecular = min(molecular_at_1_bar * fugacity * volume_term, MOLECULAR_MAX)
     total = molecular + 0.5 * hydroxyl(molecular, a)
     return PPMW['H2O'] * total / (1.0 - total)
 
@@ -176,10 +202,11 @@ def dissolved_ppmw(p, pressure, temp, fO2_shift, fO2_model, h2o_law=H2O_LAWS[0])
     Raises
     ------
     ValueError
-        ``pressure`` or ``temp`` is outside the range of ``real_gas.fugacity_coefficients``.
+        A pressure is no finite number >= 0, ``temp`` is outside the range of
+        ``real_gas.fugacity_coefficients``, or ``h2o_law`` is unknown.
     """
-    if pressure == 0.0:
-        return dict.fromkeys(('H2O', *CARBON, 'N2', 'S2'), 0.0)
+    temp, p = real_gas.checked(temp, p, 'partial pressure of ')
+    pressure = real_gas.checked(temp, {'pressure': pressure}, 'total ')[1]['pressure']
     ppmw = {
         'H2O': water_ppmw(
             *held('H2O', p['H2O'], pressure, temp), temp, water_constants(h2o_law)

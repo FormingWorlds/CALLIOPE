@@ -115,7 +115,7 @@ def _is_number(value, low, high):
     return low <= value <= high
 
 
-def _checked(temp, bars, name):
+def checked(temp, bars, name):
     """``temp`` [K] and ``bars`` [bar] by gas as floats; ValueError with ``name`` of a bad one."""
     if not _is_number(temp, T_MIN, T_MAX):
         raise ValueError(
@@ -225,20 +225,22 @@ def fugacity_coefficients(temp, pressure):
     ValueError
         ``temp`` or ``pressure`` is not a real number of its range.
     """
-    temp, bars = _checked(temp, {'pressure': pressure}, 'total ')
+    temp, bars = checked(temp, {'pressure': pressure}, 'total ')
     ln_p = math.log(bars['pressure']) if bars['pressure'] > 0.0 else -math.inf
     phi = np.exp(_ln_phi_slope(temp, ln_p)[0])
     return dict(zip(GASES, phi.tolist()))
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=32, typed=True)
 def pressure_at_volume(gas, temp, volume):
     """Pressure [bar] at which 1 mol of a pure gas fills ``volume`` [cm3/mol].
 
     The volume ``R T d ln(phi P) / dP`` falls when P rises. ``P_LIMIT`` returns where it stays
-    above ``volume``. A ``volume`` that is no finite number > 0 raises ValueError.
+    above ``volume``. ValueError unless ``volume`` is a finite number > 0 and ``temp`` [K] is from
+    ``T_MIN`` to ``T_MAX``.
     """
-    if not 0.0 < volume < math.inf:
+    checked(temp, {}, '')
+    if not _is_number(volume, sys.float_info.min, sys.float_info.max):
         raise ValueError(f'the volume must be a finite number > 0 cm3/mol, got {volume!r}.')
     i = GASES.index(gas)
 
@@ -314,7 +316,7 @@ def partial_pressures(fugacities, temp):
     ValueError
         ``temp`` or a fugacity is not a real number of its range.
     """
-    temp, fugacities = _checked(temp, fugacities, 'fugacity of ')
+    temp, fugacities = checked(temp, fugacities, 'fugacity of ')
     found = _pressures(temp, tuple(fugacities.get(s, 0.0) for s in GASES))
     pressures = dict(zip(GASES, found))
     return {s: pressures[s] for s in fugacities}

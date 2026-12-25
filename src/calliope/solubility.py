@@ -27,6 +27,14 @@ JAMBON86_STP_HENRY = {  # cm3 STP / g / bar
 # basis. The 2.24e4 literal matches atmodeller's conversion exactly.
 STP_MOLAR_VOLUME_CM3 = 2.24e4
 
+# H2O at 1 bar over peridotite [ppmw]: Sossi et al. (2023), absorption coefficient 6.3 m2/mol
+H2O_AT_1_BAR = 524.0
+# CO2 of Dixon et al. (1995), Eq. 6: mole fraction per bar, and volume in the melt [cm3/mol]
+DIXON_CO2, CO2_VOLUME = 3.8e-7, 23.0
+# CO of Armstrong et al. (2015), Eq. 10: log10 of the ppmw of C at 1 bar, power, log10 per bar
+ARMSTRONG_CO = (-0.738, 0.876, 5.44e-5)
+ARDIA_LN_CH4 = 4.93  # ln of the ppmw of CH4 per GPa: Ardia et al. (2013), p. 65
+
 H2_LAWS = ('none', 'basalt_chaudhari25', 'basalt_gilmore26')
 
 
@@ -61,7 +69,7 @@ class SolubilityH2O(Solubility):
 
     def peridotite(self, p):
         """Sossi et al. (2023)"""
-        return self.power_law(p, 524, 0.5)
+        return self.power_law(p, H2O_AT_1_BAR, 0.5)
 
     def basalt_dixon(self, p):
         """Dixon et al. (1995) refit by Paolo Sossi"""
@@ -127,7 +135,7 @@ class SolubilityCO2(Solubility):
 
     def basalt_dixon(self, p, temp):
         """Dixon et al. (1995)"""
-        ppmw = (3.8e-7) * p * np.exp(-23 * (p - 1) / (83.15 * temp))
+        ppmw = DIXON_CO2 * p * np.exp(-CO2_VOLUME * (p - 1) / (83.15 * temp))
         ppmw = 1.0e4 * (4400 * ppmw) / (36.6 - 44 * ppmw)
         return ppmw
 
@@ -137,7 +145,7 @@ class SolubilityCO2(Solubility):
         The law is ``p exp(-dV (p - 1) / (R T))`` with dV = 23 cm3/mol, so its maximum lies
         at ``R T / dV``, the pressure at which 1 mol of ideal gas fills dV.
         """
-        return 83.15 * temp / 23
+        return 83.15 * temp / CO2_VOLUME
 
 
 class SolubilityN2(Solubility):
@@ -214,7 +222,7 @@ class SolubilityCH4(Solubility):
         """Ardia 2013"""
         p_total *= 1e-4  # Convert to GPa
         p *= 1e-4  # Convert to GPa
-        ppmw = p * np.exp(4.93 - (1.93 * p_total))
+        ppmw = p * np.exp(ARDIA_LN_CH4 - (1.93 * p_total))
         return ppmw
 
     def pressure_of_maximum(self):
@@ -243,12 +251,13 @@ class SolubilityCO(Solubility):
         float or ndarray
             Dissolved CO [ppmw CO]. Eq. 10 gives non-carbonate carbon [ppmw C].
         """
-        carbon_ppmw = 10 ** (-0.738 + 0.876 * np.log10(p) - 5.44e-5 * p_total)
+        at_1_bar, power, slope = ARMSTRONG_CO
+        carbon_ppmw = 10 ** (at_1_bar + power * np.log10(p) - slope * p_total)
         return carbon_ppmw * molar_mass['CO'] / molar_mass['C']
 
     def pressure_of_maximum(self):
         """Total pressure [bar] above which a gas of fixed composition loses dissolved CO."""
-        return 0.876 / (5.44e-5 * np.log(10.0))
+        return ARMSTRONG_CO[1] / (ARMSTRONG_CO[2] * np.log(10.0))
 
 
 class SolubilityH2(Solubility):
