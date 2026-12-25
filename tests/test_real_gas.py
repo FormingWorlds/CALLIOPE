@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import math
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -502,6 +503,8 @@ BAD_NUMBERS = [
     None,
     1.0 + 0.0j,
     np.complex128(1j),
+    np.float32(np.inf),
+    10**400,
 ]
 
 
@@ -513,6 +516,16 @@ def test_a_value_that_is_no_pressure_is_refused(bad):
     for others in ({}, {'H2O': 10.0}):
         with pytest.raises(ValueError, match='fugacity of N2 must be a finite number >= 0 bar'):
             partial_pressures({**others, 'N2': bad}, 1500.0)
+
+
+def test_a_single_precision_pressure_is_a_pressure():
+    """A numpy float32 gives the result of the float, without a warning of numpy."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        phi = fugacity_coefficients(1500.0, np.float32(5000.0))
+        found = partial_pressures({'N2': np.float32(5000.0)}, np.float32(1500.0))
+    assert phi == fugacity_coefficients(1500.0, 5000.0)
+    assert found == partial_pressures({'N2': 5000.0}, 1500.0) and 0.0 < found['N2'] < 5000.0
 
 
 @pytest.mark.physics_invariant
