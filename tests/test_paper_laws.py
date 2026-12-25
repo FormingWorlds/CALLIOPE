@@ -609,7 +609,8 @@ def test_co2_content_is_per_dry_melt():
     for x in (1.0e-6, 0.3, 0.9):
         found = paper_laws.carbon_ppmw('CO2', x / 3.8e-7, 1.0, 2000.0)
         assert found == pytest.approx(per_mol * x / (1.0 - x), rel=1.0e-9), x
-    assert paper_laws.carbon_ppmw('CO2', 1.1 / 3.8e-7, 1.0, 2000.0) == math.inf
+    for x in (1.001, 1.1):
+        assert paper_laws.carbon_ppmw('CO2', x / 3.8e-7, 1.0, 2000.0) == math.inf
 
 
 FITS = ('fit_molecular', 'fit_hydroxyl')
@@ -632,7 +633,10 @@ def test_a_trace_of_h2o_dissolves_as_the_root_of_its_fugacity(mantissa, exponent
 @pytest.mark.parametrize('molecular', [-5.0e-324, -0.1, 1.0, 1.1, math.nan, math.inf])
 def test_a_melt_of_whole_h2o_molecules_is_refused(molecular):
     """``hydroxyl`` needs a mole fraction from 0 to below 1."""
-    assert 0.0 < paper_laws.hydroxyl(math.nextafter(1.0, 0.0)) < 1.0e-6
+    almost = math.nextafter(1.0, 0.0)
+    assert 0.0 < paper_laws.hydroxyl(almost) < 1.0e-6
+    a = paper_laws.water_constants('fit_hydroxyl', 1.0e5)[1]  # OH takes all that is left
+    assert paper_laws.hydroxyl(almost, a) == pytest.approx(1.0 - almost, rel=1.0e-9, abs=0.0)
     with pytest.raises(ValueError, match='mole fraction'):
         paper_laws.hydroxyl(molecular)
 
@@ -668,6 +672,15 @@ def test_the_fits_give_back_their_content_at_1_bar_or_refuse_it(content):
         else:
             with pytest.raises(ValueError, match='at 1 bar'):
                 paper_laws.water_constants(law, content)
+
+
+@pytest.mark.parametrize('law', paper_laws.H2O_LAWS)
+@pytest.mark.parametrize('content', [None, '524', 524j, True, np.bool_(True)])
+def test_a_content_at_1_bar_that_is_no_number_is_refused(law, content):
+    """Text, None, a complex number and a boolean raise, also after a content equal to them."""
+    assert paper_laws.water_constants('fit_molecular', 1.0)[0] > 0.0  # 1.0 == True in a cache
+    with pytest.raises(ValueError, match='at 1 bar'):
+        paper_laws.water_constants(law, content)
 
 
 BAD_NUMBERS = (-0.1, math.nan, math.inf, True, None, '1', 1j)

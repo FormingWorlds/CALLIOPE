@@ -27,7 +27,7 @@ from hypothesis import strategies as st
 from scipy.optimize import brentq
 from test_real_gas_solve import DEEP, OCEAN, RICH, _planet, _solve, _solve_oxygen
 
-from calliope import paper_laws
+from calliope import paper_laws, real_gas
 from calliope import solve as calsolve
 from calliope.constants import molar_mass, volatile_species
 from calliope.solubility import SolubilityCO2, SolubilityN2, SolubilityS2
@@ -333,6 +333,15 @@ def _budgets_of_the_highest_state(name, h2o, trace):
     return planet, target, calsolve.get_partial_pressures(high, planet)
 
 
+def _hydrogen_budget():
+    """Planet, budgets [kg] with H only, and the gas [bar] of its state at 320 kbar."""
+    planet = _planet(solubility_laws='paper', M_mantle=1.5e26, radius=1.5e7, gravity=65.0)
+    planet |= dict(T_magma=2173.0, fO2_shift_IW=3.0)
+    target = {'H': 1.5883694853145023e24, 'C': 0.0, 'N': 0.0, 'S': 0.0}
+    guess = {**dict.fromkeys(volatile_species, 0.0), 'H2O': 2707.583, 'H2': 317292.417}
+    return planet, target, guess
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('name', SEVERAL)
 def test_a_step_from_the_highest_state_goes_to_the_lowest(name):
@@ -347,16 +356,26 @@ def test_a_step_from_the_highest_state_goes_to_the_lowest(name):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('h2o', [1.0e-9, 1.0e-6])
-def test_a_state_after_the_last_repair_is_searched_too(h2o, caplog):
+@pytest.mark.parametrize(
+    'h2o, trace, gas, factor',
+    [
+        (1.0e-9, 0.0, 'H2O', 0.95),
+        (1.0e-6, 0.0, 'H2O', 0.95),
+        (1.0e-9, 0.0, 'H2O', 5.0),
+        (1.0e-6, 1.0e-6, 'N2', 5.0),
+        (1.0e-6, 1.0e-6, 'S2', 5.0),
+    ],
+)
+def test_a_state_after_the_last_repair_is_searched_too(h2o, trace, gas, factor, caplog):
     """Out of attempts, the closest state is repaired; the search below it still runs.
 
-    The guess misses the trace of H by 5 %. The repair closes H at 1e-6 bar of H2O and does not
-    at 1e-9 bar. Both have to end at the lowest state, which closes every element.
+    The guess misses 1 trace. For a guess 5 % too low the repair closes H at 1e-6 bar of H2O and
+    does not at 1e-9 bar. For one 5 times too high the closest state has no gas of the trace.
+    Each has to end at the lowest state, which closes every element.
     """
-    planet, target, guess = _budgets_of_the_highest_state('paper 95 kbar', h2o, 0.0)
+    planet, target, guess = _budgets_of_the_highest_state('paper 95 kbar', h2o, trace)
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
-        out = _solve(target, planet, p_guess={**guess, 'H2O': 0.95 * guess['H2O']}, nguess=1)
+        out = _solve(target, planet, p_guess={**guess, gas: factor * guess[gas]}, nguess=1)
     _assert_closed(out, target)
     assert out['P_surf'] == pytest.approx(95012.0, rel=1.0e-3)
     assert not out['fallback']
@@ -366,10 +385,7 @@ def test_a_state_after_the_last_repair_is_searched_too(h2o, caplog):
 @pytest.mark.physics_invariant
 def test_the_lowest_state_of_a_hydrogen_budget(monkeypatch):
     """H2O turns into H2 under pressure, so H alone can have 2 states: 19 kbar and 320 kbar."""
-    planet = _planet(solubility_laws='paper', M_mantle=1.5e26, radius=1.5e7, gravity=65.0)
-    planet |= dict(T_magma=2173.0, fO2_shift_IW=3.0)
-    target = {'H': 1.5883694853145023e24, 'C': 0.0, 'N': 0.0, 'S': 0.0}
-    guess = {**dict.fromkeys(volatile_species, 0.0), 'H2O': 2707.583, 'H2': 317292.417}
+    planet, target, guess = _hydrogen_budget()
     out = _solve(target, planet, p_guess=guess, nguess=1)
     _assert_closed(out, target)
     assert out['P_surf'] == pytest.approx(19027.8, rel=1.0e-4)
@@ -406,6 +422,8 @@ def test_a_state_equal_to_round_off_is_no_lower_state(monkeypatch):
         ({291.0: [291.0 * (1.0 - 1.1e-4)]}, 291.0 * (1.0 - 1.1e-4)),
         ({291.0: [291.0 * (1.0 - 0.9e-4)]}, 291.0),
         ({291.0: [300.0]}, 291.0),
+        ({291.0: [80.0, 150.0, 95.0]}, 95.0),  # the state of 80 bar misses its budget
+        ({291.0: [80.0]}, 291.0),
     ],
 )
 def test_the_search_takes_the_lowest_state_of_all_starts(starts, lowest, monkeypatch):
@@ -422,7 +440,7 @@ def test_the_search_takes_the_lowest_state_of_all_starts(starts, lowest, monkeyp
         ('C',),
         {},
         {'C': 1.0},
-        lambda x: (x, np.zeros(1)) if x[0] > 0.0 else None,
+        lambda x: (x, np.array([float(x[0] < 90.0)])) if x[0] > 0.0 else None,
         lambda x: {'CO2': x[0]},
         np.array([1.0e-3]),
     )
@@ -455,6 +473,57 @@ def test_a_start_far_below_the_budget_keeps_its_direction(temp, high, lowest):
     _assert_closed(out, target)
     assert out['P_surf'] == pytest.approx(lowest, rel=1.0e-3)
     assert out['P_surf'] < 0.2 * high
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('element', ['H', 'C'])
+def test_a_start_is_where_a_budget_is_first_held(element):
+    """Below the highest state the scan has 1 start: the first gas that holds the budget.
+
+    The states lie at 19 and 320 kbar (H), and at 95, 150 and 291 kbar (C).
+    """
+    if element == 'H':
+        planet, target, gas = _hydrogen_budget()
+    else:
+        planet, target, gas = _budgets_of_the_highest_state('paper 95 kbar', 0.0, 0.0)
+    primaries = ('H2O', 'CO2', 'N2', 'S2')
+    phi = real_gas.fugacity_coefficients(planet['T_magma'], sum(gas.values()))
+    sol = np.array([gas[s] * phi[s] for s in primaries])
+    with np.errstate(all='raise'):
+        (start,) = calsolve._starts_of_lower_states(sol, primaries, planet, target)
+    p = calsolve.get_partial_pressures(dict(zip(primaries, start)), planet)
+    lowest = {'H': 19027.8, 'C': 95012.0}[element]
+    assert lowest < sum(p.values()) < 1.2 * lowest
+    assert calsolve.func(start, planet, target)['HC'.index(element)] > 0.0
+
+
+def test_the_scan_for_a_lower_state_hides_overflows(monkeypatch):
+    """A mass that overflows at a trial gas is above its budget and logs no numpy warning."""
+    big = np.array([1.0e308, 0.0, 0.0, 0.0])
+    monkeypatch.setattr(calsolve, 'func', lambda *a: big * 10.0)
+    planet, _, _ = _several('paper 95 kbar')
+    with np.errstate(all='raise'):
+        starts = list(
+            calsolve._starts_of_lower_states(
+                np.array([1.0, 1.0e4, 1.0, 1.0]), ('H2O', 'CO2', 'N2', 'S2'), planet, {}
+            )
+        )
+    assert len(starts) == 1  # the first step only
+    assert np.all(starts[0] > 0.0)
+
+
+def test_the_search_gives_its_limits_to_the_solver(monkeypatch):
+    """The tolerance and the number of evaluations of the solve hold for the search too."""
+    given = {}
+
+    def root(residual, x, options):
+        given.update(options)
+        raise ValueError
+
+    monkeypatch.setattr(calsolve.opt, 'root', root)
+    one = np.array([1.0])
+    assert calsolve._log_root(one, one, {}, {}, xtol=1.0e-6, nsolve=3000) is None
+    assert (given['xtol'], given['maxfev']) == (1.0e-6, 3000)
 
 
 def test_a_start_that_runs_to_infinity_ends_without_a_state(monkeypatch):
@@ -579,6 +648,25 @@ def test_the_mark_counts_the_h2_of_the_melt():
     assert calsolve._beyond_the_laws(inside, planet) == {1: [], 2: []}
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'gas, other, atoms',
+    [('CO2', 'CO', 1), ('CO', 'CO2', 1), ('CH4', 'CO2', 1), ('CH4', 'H2', 4)],
+)
+def test_the_mark_counts_atoms_and_not_moles(gas, other, atoms):
+    """A gas counts from 1 % of the C of the melt on, or CH4 from 1 % of its H: 4 atoms to 2."""
+    planet = _planet(solubility_laws='paper')
+    mol = {s + '_mol_liquid': 0.0 for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
+    # the gas is far below 1 % of the element that is not tested
+    mol |= {'H2_mol_liquid': 1.0e3, 'CO2_mol_liquid': 1.0e3, 'P_surf': 3.5e4}
+    mol |= {'H2O_kg_liquid': 0.0, gas + '_mol_liquid': 1.0}
+    even = 99.0 * atoms / (2 if other == 'H2' else 1)
+    for part, counts in ((0.97, True), (1.03, False)):
+        found = calsolve._beyond_the_laws({**mol, other + '_mol_liquid': part * even}, planet)
+        assert (gas in found[1]) == counts, part
+        assert found[2] == [], part  # 35 kbar is below each maximum
+
+
 def test_the_mark_of_a_gas_of_nitrogen_and_of_water_at_its_largest_content():
     """N2 counts without H and C; H2O at the largest content of its law gives mark 2."""
     planet = _planet(solubility_laws='paper')
@@ -610,6 +698,7 @@ def test_the_warning_names_the_carbon_gases_with_the_linear_laws(caplog):
         with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
             _solve(RICH, _planet(solubility_laws=laws))
         texts[laws] = [t for t in caplog.messages if 'have no volume term' in t]
+    assert 'and those of H2O, S2 and the noble gases have' in texts['partial_pressure'][0]
     assert ['3 carbon gases' in t for t in texts['linear']] == [True]
     assert ['3 carbon gases' in t for t in texts['partial_pressure']] == [False]
 
