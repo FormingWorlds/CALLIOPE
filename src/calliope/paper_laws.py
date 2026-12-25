@@ -83,6 +83,7 @@ def hydroxyl(molecular, a=OH_A):
     target = math.log(molecular) - a - OH_C * molecular
     q = math.exp(0.5 * target)  # a square root: it stays above 0 for the smallest float
     x = 2.0 * q * free / (q + math.sqrt(q * q + 4.0 * free))
+    x = min(x, math.nextafter(free, 0.0))  # the round-off can reach free
     for _ in range(50):
         excess = 2.0 * math.log(x) - math.log(free - x) + OH_B * x - target
         step = excess / (2.0 + x / (free - x) + OH_B * x)

@@ -330,7 +330,8 @@ def _starts_of_lower_states(sol, primaries, ddict, target_d):
     for part in LOWER_STATE_SCAN:
         phi = real_gas.fugacity_coefficients(temp, part * total)
         x = part * p * [phi[s] for s in primaries]
-        before, above = above, np.array(func(x, ddict, target_d)[:2]) > 0.0
+        with np.errstate(all='ignore'):  # at trial fugacities far from the root
+            before, above = above, np.array(func(x, ddict, target_d)[:2]) > 0.0
         if np.any(above & ~before):
             yield x
 
@@ -338,10 +339,12 @@ def _starts_of_lower_states(sol, primaries, ddict, target_d):
 def _log_root(x, target, ddict, target_d, xtol, nsolve):
     """Root of the balances near the fugacities ``x`` [bar], or None after an arithmetic error.
 
-    The unknowns are ln f of the primaries above 0 and the residuals ln(M / M_target), with
-    ``target`` [kg] in the order of ``func``: a trace then weighs as much as the main gas.
+    The unknowns are ln f of the primaries with a budget and the residuals ln(M / M_target),
+    with ``target`` [kg] in the order of ``func``: a trace then weighs as much as the main gas.
+    A primary that a repair left at 0 starts at ``P_GUESS_MIN_BAR``.
     """
-    held = (x > 0.0) & (target > 0.0)
+    held = target > 0.0
+    start = np.log(np.where(x > 0.0, x, P_GUESS_MIN_BAR)[held])
     limits, no_budget = np.finfo(float), dict.fromkeys(target_d, 0.0)
 
     def fugacities(ln_f):
@@ -359,7 +362,7 @@ def _log_root(x, target, ddict, target_d, xtol, nsolve):
     options = {'xtol': xtol, 'maxfev': nsolve, 'factor': LOG_START_FACTOR}
     try:
         with np.errstate(all='ignore'):  # at trial fugacities far from the root
-            return fugacities(opt.root(residual, np.log(x[held]), options=options).x)
+            return fugacities(opt.root(residual, start, options=options).x)
     except (ArithmeticError, ValueError) as exc:
         log.debug('No lower state from %s: %s: %s', x, type(exc).__name__, exc)
         return None
@@ -933,9 +936,9 @@ def _beyond_the_laws(outdict, ddict):
     is also the largest content ``water_ppmw`` gives, to 1e-9.
     """
     melt = {s: outdict[s + '_mol_liquid'] for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
-    counts = {'H': {'H2O': 2, 'H2': 2, 'CH4': 4}, 'C': {'CO2': 1, 'CO': 1, 'CH4': 1}}
+    hydrogen, carbon = {'H2O': 2, 'H2': 2, 'CH4': 4}, {'CO2': 1, 'CO': 1, 'CH4': 1}
     used = {'N2'} if melt['N2'] > 0.0 else set()
-    for atoms in counts.values():
+    for atoms in (hydrogen, carbon):
         total = sum(n * melt[s] for s, n in atoms.items())
         used |= {s for s, n in atoms.items() if n * melt[s] > 0.01 * total}
     p, temp = outdict['P_surf'], ddict['T_magma']
