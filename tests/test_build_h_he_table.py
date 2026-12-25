@@ -84,16 +84,23 @@ def _value(rows, new):
     return rows
 
 
+def _shifted(rows):
+    """Move the temperatures inside the cut by 0.001 dex."""
+    rows[(rows[:, 0] > 2.81) & (rows[:, 0] < 3.79), 0] += 0.001
+    return rows
+
+
 @pytest.mark.parametrize(
     ('change', 'message'),
     [
+        (_shifted, 'T axis has a gap'),
         (lambda rows: _value(rows, np.nan), 'finite densities that rise'),
         (lambda rows: _value(rows, np.inf), 'finite densities that rise'),
         (lambda rows: _value(rows, -4.0), 'finite densities that rise'),
         (lambda rows: rows[~np.isclose(rows[:, 1], 0.0)], 'P axis has a gap'),
         (lambda rows: rows[~np.isclose(rows[:, 0], 3.0)], 'T axis has a gap'),
     ],
-    ids=['nan', 'inf', 'density-falls', 'pressure-lost', 'temperature-lost'],
+    ids=['axis-shifted', 'nan', 'inf', 'density-falls', 'pressure-lost', 'temperature-lost'],
 )
 @pytest.mark.parametrize('gas', ['H2', 'He'])
 def test_a_damaged_table_stops_the_build(tmp_path, gas, change, message):
@@ -103,19 +110,6 @@ def test_a_damaged_table_stops_the_build(tmp_path, gas, change, message):
     path = tmp_path / tool.TABLES[gas]
     np.savetxt(path, change(np.loadtxt(path)), fmt='%.6f')
     with pytest.raises(SystemExit, match=message):
-        tool.main(['--tables', str(tmp_path), '--out', str(tmp_path / 'cut.npz')])
-    assert not (tmp_path / 'cut.npz').exists()
-
-
-def test_tables_on_different_axes_stop_the_build(tmp_path):
-    """A helium table whose axes differ from those of hydrogen by 0.001 dex is refused."""
-    _write(tmp_path / tool.TABLES['H2'])
-    _write(tmp_path / tool.TABLES['He'])
-    rows = np.loadtxt(tmp_path / tool.TABLES['He'])
-    inner = (rows[:, 0] > 2.81) & (rows[:, 0] < 3.79)
-    rows[inner, 0] += 0.001
-    np.savetxt(tmp_path / tool.TABLES['He'], rows, fmt='%.6f')
-    with pytest.raises(SystemExit, match='different axes'):
         tool.main(['--tables', str(tmp_path), '--out', str(tmp_path / 'cut.npz')])
     assert not (tmp_path / 'cut.npz').exists()
 

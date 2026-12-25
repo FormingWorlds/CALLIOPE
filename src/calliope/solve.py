@@ -440,7 +440,7 @@ def _gas_reactions(pin, fO2_shift, ddict):
     def root(constant, first, second, power):
         """``(constant * first * second**power) ** 0.5`` [bar], the root of a doubled reaction.
 
-        For a real gas the roots come first: near 1 Mbar the square of a fugacity overflows.
+        For a real gas the roots come first: the square of a trial fugacity can overflow.
         """
         if real:
             return (constant * first) ** 0.5 * max(second, 0.0) ** (0.5 * power)
@@ -557,7 +557,8 @@ def _atmosphere_mass(pin, fO2_shift, ddict):
 
     Internal helper that takes ``fO2_shift`` as an explicit argument.
     The user-facing ``atmosphere_mass`` is a thin wrapper that reads
-    fO2_shift from ddict.
+    fO2_shift from ddict. ``pin`` holds partial pressures [bar], or fugacities [bar] with
+    ``gas_model`` 'real'.
 
     CALLIOPE stores pressures in bar throughout; the only conversion
     to SI Pa happens here (factor 1e5) when computing column mass
@@ -642,7 +643,8 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
     instead of reading ``ddict['fO2_shift_IW']``. Two solubility laws
     (``SolubilityN2('dasgupta')`` and ``SolubilityS2()``) consume fO2_shift
     directly, so the shift must flow through to them too. The user-facing
-    ``dissolved_mass`` is a thin wrapper that reads fO2_shift from ddict.
+    ``dissolved_mass`` is a thin wrapper that reads fO2_shift from ddict. ``pin`` is that of
+    ``_atmosphere_mass``; the solubility laws take the partial pressures.
 
     The CO2, CO and CH4 laws fall above a pressure (``pressure_of_maximum``). With
     ``hold_carbon`` each stays at its maximum there: it is evaluated at the pressures scaled
@@ -867,8 +869,9 @@ def _check_real_gas(outdict, ddict):
         found['S2'] = f'phi of S2 is that at {real_gas.T_MIN_S2:.0f} K at lower temperatures'
     if ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
         found['laws'] = (
-            'the solubility laws take partial pressures, and those of H2O and S2 have no volume '
-            'term; the dissolved masses and the total pressure are uncertain above about 1 kbar'
+            'the solubility laws take partial pressures, and those of H2O, S2 and the noble gases '
+            'have no volume term; above about 1 kbar the dissolved masses and the total pressure '
+            'are uncertain'
         )
     for kind in found.keys() - _GAS_WARNED:
         _GAS_WARNED.add(kind)
@@ -923,7 +926,7 @@ def _core_masses(mass_int_d, ddict):
 
 
 def obj(pin_arr, ddict, mass_target_d):
-    """Function to compute the residual of the mass balance given the partial pressures [bar]"""
+    """Norm of the residual of ``func`` [kg], for the unknowns ``pin_arr`` of ``func`` [bar]."""
 
     res_l = func(pin_arr, ddict, mass_target_d)
     return np.dot(res_l, res_l) ** 0.5
@@ -945,8 +948,9 @@ def func_authoritative_O(x_arr, ddict, mass_target_d):
     ----------
     x_arr : array_like, length ``5 + len(active_noble)``
         ``[pH2O_bar, pCO2_bar, pN2_bar, pS2_bar, fO2_shift_IW, p_noble...]``.
-        The pressures are in bar; ``fO2_shift_IW`` at index 4 is the
-        IW-buffer offset in log10 units (typical range -6 to +8).
+        The pressures are in bar, and are fugacities with ``gas_model`` 'real';
+        ``fO2_shift_IW`` at index 4 is the IW-buffer offset in log10 units
+        (typical range -6 to +8).
     ddict : dict
         Coupler options dict. Reads everything except ``fO2_shift_IW``,
         which is taken from ``x_arr[4]`` to expose it as an unknown.
@@ -1003,7 +1007,7 @@ def _check_guess_ceiling(p_guess_max):
 
 
 def get_initial_pressures(target_d, p_guess_max=P_GUESS_MAX_BAR, n_extra=0, rng=None):
-    """Cold-start guesses for the primary partial pressures [bar].
+    """Cold-start guesses for the primary partial pressures [bar], for a real gas as well.
 
     Log-uniform draw over [P_GUESS_MIN_BAR, ``p_guess_max``] bar, covering ~17
     orders of magnitude from trace-volatile undersaturation up to the default
@@ -1143,7 +1147,8 @@ def _log_pressure_start(
     metal all of them can miss a lower root.
 
     The draws are log-uniform and come from a generator of their own, so the start depends on
-    the inputs alone. They span ``P_GUESS_MIN_BAR`` to ``p_guess_max``, and for S2 the same
+    the inputs alone. With ``gas_model`` 'real' the variables, the draws and the result are
+    fugacities. They span ``P_GUESS_MIN_BAR`` to ``p_guess_max``, and for S2 the same
     width below the pressure whose SO2 is ``p_guess_max`` (5e-21 bar for 1e5 bar of SO2 at
     IW+18 and 1500 K).
 
@@ -1164,7 +1169,7 @@ def _log_pressure_start(
     Returns
     -------
     numpy.ndarray or None
-        Pressures [bar] of H2O, CO2, N2, S2 and each active noble gas: the root, else the
+        Unknowns [bar] of H2O, CO2, N2, S2 and each active noble gas: the root, else the
         state that closes best within ``LOG_START_MAX``, else None.
     """
     _check_guess_ceiling(p_guess_max)
@@ -1795,9 +1800,10 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     failed step it halves toward the last good offset, down to ``WARM_START_MIN_GAP_DEX``;
     a root between 2 failed steps is not tried. The Illinois method then narrows the bracket
     until ``|g| < WARM_START_LN_O_RTOL * rtol``. At every other stop (no sign change in the
-    box, ``WARM_START_MAX_SOLVES`` solves, a bracket ``WARM_START_BRACKET_DEX`` wide, a failed
-    secant point and midpoint) it returns the solve whose O mass is nearest to the budget if
-    that closes to ``rtol`` or ``TRUNC_MASS``. An offset that failed once is not solved again.
+    box, ``WARM_START_MAX_SOLVES`` solves (``WARM_START_MAX_SOLVES_REAL`` for a real gas), a
+    bracket ``WARM_START_BRACKET_DEX`` wide, a failed secant point and midpoint) it returns the
+    solve whose O mass is nearest to the budget if that closes to ``rtol`` or ``TRUNC_MASS``.
+    An offset that failed once is not solved again.
 
     Parameters
     ----------
@@ -1816,7 +1822,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     Returns
     -------
     tuple of float
-        ``(pH2O, pCO2, pN2, pS2, fO2_shift, p_noble...)`` [bar; fO2_shift in log10 units].
+        ``(pH2O, pCO2, pN2, pS2, fO2_shift, p_noble...)`` [bar; fO2_shift in log10 units],
+        with fugacities in place of the pressures for ``gas_model`` 'real'.
 
     Raises
     ------
@@ -2015,7 +2022,7 @@ def _o_budget_conditioning(sol, ddict, target_d):
     Parameters
     ----------
     sol : array_like
-        Root ``[pH2O, pCO2, pN2, pS2, fO2_shift, p_noble...]`` [bar, log10 units].
+        Root of ``func_authoritative_O`` [bar, log10 units].
     ddict : dict
         Coupler options of the solve.
     target_d : dict
@@ -2691,7 +2698,9 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     partitioned with dIW from FeO do not converge at 6000-7000 K (P_eq 50 GPa, KLB-1); O
     alone with dIW from FeO stalls near K_D(O) x_FeO = 1/4. The passes stop when
     each metal mass fraction, or exchange step, is at most ``tol_w_core`` (default 1e-6)
-    of its value, plus 1e-15; that bounds the last step, not the error. The dIW of a pass
+    of its value, plus 1e-15; that bounds the last step, not the error. With an oxygen budget
+    and more than about 15 % of H in the metal, the passes can alternate between 2 metals
+    until the limit of 30 passes. The dIW of a pass
     uses the metal before its O and Si move. The metal O comes from the silicate FeO and never enters the
     volatile O budget; with ``o_budget`` (the authoritative-O solve) gas and melt O close
     on ``target_d['O']``.
@@ -2785,9 +2794,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
                 el: mass_D(table[el], p_eq, t_eq, d_iw, {**w, **fixed}, w_melt, oxides, nbo_t)
                 for el in ('H', 'C', 'N', 'S')
             }
-        except (
-            ValueError
-        ):  # a metal without iron: with a real gas, name budgets above its limit
+        except ValueError:  # no iron is left: for a real gas, name budgets above its limit
             _check_budget_weight({e: m for e, m in target_d.items() if e != 'O'}, ddict)
             raise
         inner = {**ddict, '_metal_D': d_mass}

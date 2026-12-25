@@ -51,7 +51,7 @@ Zhang & Duan (2009) use 1 equation (their Eqs. 8 to 11, 14 and 15) for all gases
 |---|---:|---:|---|
 | H$_2$O, CO$_2$, CO, CH$_4$, O$_2$ | 510, 235, 105.6, 154, 124.5 | 2.88, 3.79, 3.66, 3.691, 3.36 | Zhang & Duan (2009), Table 4 |
 | SO$_2$ | 335.4 | 4.112 | Svehla (1962)[^cite-svehla1962] |
-| S$_2$ | 847 | 3.9 | $\varepsilon$: Svehla (1962); $\sigma$: critical volume of Rau et al. (1973)[^cite-rau1973] |
+| S$_2$ | 1000 | 3.906 | critical temperature and volume of sulfur, Rau et al. (1973a)[^cite-rau1973] |
 | N$_2$, NH$_3$, H$_2$S | 93.1, 317, 281 | 3.639, 3.265, 3.611 | fitted here to the reference equation of each gas |
 | Ne, Ar, Kr, Xe | 11.3, 129.8, 177.6, 239.1 | 2.767, 3.405, 3.612, 3.966 | fitted here to the reference equation of each gas |
 

@@ -216,13 +216,11 @@ def test_each_reaction_obeys_its_mass_action_law(exponents, temp, shift, model):
 
 @pytest.mark.physics_invariant
 def test_reactions_hold_where_a_squared_fugacity_is_out_of_range():
-    """Near 1 Mbar and 700 K f of O2 is above 1e154 bar, and SO2 still has its equilibrium."""
-    planet = calsolve._with_fO2_model(_planet(T_magma=700.0, Phi_global=0.0), None)
-    per_bar = 4.0 * math.pi * planet['radius'] ** 2 / planet['gravity'] * 1e5  # kg
-    target = {'H': 1e3 * per_bar, 'C': 1e4 * per_bar, 'N': 8.6e5 * per_bar, 'S': 5e4 * per_bar}
-    out = _solve(target, {**planet, 'fO2_shift_IW': 118.0})
-    f = {s: out[s + '_fugacity_bar'] for s in volatile_species}
-    assert f['SO2'] > 1e150 and out['P_surf'] < real_gas.P_LIMIT
+    """SO2 has its equilibrium where f(S2) f(O2)**2 of a trial state is above 1e308 bar3."""
+    planet = calsolve._with_fO2_model(_planet(T_magma=700.0), None)
+    pin = {'H2O': 1.0, 'CO2': 1.0, 'N2': 1.0, 'S2': 1.0e95}
+    f = calsolve._gas_reactions(pin, 118.0, planet)
+    assert math.log10(f['S2']) + 2.0 * math.log10(f['O2']) + 46.0 > 308.3  # 1e46: constant
     assert abs(_reaction_misses(f, 700.0, 118.0)['SO2']) < 1e-9
 
 
@@ -416,6 +414,23 @@ def test_initial_pressures_above_the_limit_are_refused():
         ):
             get_target_from_pressures({**planet, **_initial({'H2O': bar})})
     assert get_target_from_pressures({**planet, **_initial({'H2O': 300.0})})['H'] > 0.0
+
+
+@pytest.mark.parametrize(('total', 'refused'), [(0.9999e6, False), (1.0005e6, True)])
+def test_the_limit_holds_for_the_total_with_the_gases_that_form(total, refused):
+    """Primaries below 1 Mbar are refused when O2 of the buffer lifts the total above it."""
+    planet = calsolve._with_fO2_model(_planet(fO2_shift_IW=32.0), None)
+    phi = real_gas.fugacity_coefficients(2000.0, total)
+    start = {'H2O': 0.0, 'CO2': 0.0, 'N2': 0.0, 'S2': 1.0e3}
+    f = calsolve._gas_reactions({s: phi[s] * p for s, p in start.items()}, 32.0, planet)
+    start['N2'] = total - sum(f[s] / phi[s] for s in f)
+    assert 0.0 < sum(start.values()) < 0.99 * real_gas.P_LIMIT
+    if refused:
+        with pytest.raises(RuntimeError, match='no total pressure up to the limit'):
+            calsolve._fugacities_at(start, planet)
+    else:
+        found = calsolve._fugacities_at(start, planet)
+        assert found['N2'] == pytest.approx(phi['N2'] * start['N2'], rel=1e-6)
 
 
 @pytest.mark.physics_invariant
@@ -820,6 +835,22 @@ def test_the_second_solver_bounds_pressures_but_not_fugacities(
     near_0 = 1.0 if guess and model == 'ideal' else top
     assert list(bounds.ub[:4]) == [near_0, near_0, top, near_0]
     assert not any(bounds.lb[:4])
+
+
+def test_the_starts_of_s2_keep_the_fugacity_of_so2_below_the_bound(monkeypatch):
+    """No start holds more SO2 than the bound of the draws, and some lie within 100 times."""
+    planet = _planet(T_magma=1000.0, Phi_global=0.0, fO2_shift_IW=60.0)
+    planet, draws = calsolve._with_fO2_model(planet, None), []
+
+    def record(residual, ln_p, **options):
+        draws.append(np.exp(ln_p))
+        raise FloatingPointError
+
+    monkeypatch.setattr(calsolve.opt, 'root', record)
+    assert calsolve._log_pressure_start(DEEP, planet) is None
+    pins = [dict(zip(('H2O', 'CO2', 'N2', 'S2'), p)) for p in draws]
+    so2 = max(calsolve._gas_reactions(pin, 60.0, planet)['SO2'] for pin in pins)
+    assert 1e-2 < so2 / calsolve.P_GUESS_MAX_BAR <= 1.0 + 1e-9
 
 
 @pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
