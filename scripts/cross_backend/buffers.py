@@ -69,7 +69,7 @@ def hirschmann_minus_fischer_offset(T: np.ndarray, P_bar: float = 1.0) -> np.nda
     """log10(fO2_Hirschmann) - log10(fO2_Fischer) at the buffer (no shift).
 
     The analogue of `hirschmann_minus_oneill_offset` for the Fischer 2011
-    buffer the comparison figures run CALLIOPE on. The offset is 0.64 dex at
+    buffer that figures 3 to 5 run CALLIOPE on. The offset is 0.64 dex at
     1800 K and 0.39 dex at 3000 K, the ends of the figure-3 sweep.
     """
     return hirschmann_composite(T, P_bar) - fischer(T)

@@ -9,7 +9,7 @@ disagreement at the canonical Earth fiducial:
 2. Raw, Fischer: CALLIOPE with the Fischer 2011 IW buffer vs atmodeller
    default.
 3. After analytical buffer correction (Hirschmann - Fischer
-   subtracted), residual chemistry gap with default solubility maps.
+   added to the atmodeller - CALLIOPE gap), residual chemistry gap with default solubility maps.
 4. After also disabling H2 / CO / CH4 solubility in atmodeller. This
    matches CALLIOPE for H2 only, which dissolves CO and CH4.
 

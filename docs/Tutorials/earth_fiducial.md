@@ -5,7 +5,7 @@ The [Backend comparison](../Explanations/cross_backend_comparison.md) explanatio
 By the end of it you will:
 
 - have derived the volatile-O budget of this scenario, $1.237 \times 10^{22}$ kg, from the Krijt H/C/N/S budget, and compared it with the $1.241 \times 10^{22}$ kg of the comparison page;
-- have verified that the authoritative-O entry point recovers $\Delta\mathrm{IW} = +3.5$ from that O reference to within solver tolerance;
+- have verified that the authoritative-O entry point recovers $\Delta\mathrm{IW} = +3.5$ from the derived $1.237 \times 10^{22}$ kg to within solver tolerance;
 - know why the buffered call needs no `p_guess`, although its inventory is rich in carbon.
 
 You should already have completed [Two-mode round-trip](two_modes.md), which introduces both entry points.

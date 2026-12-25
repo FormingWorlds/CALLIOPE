@@ -26,23 +26,23 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** The `fischer` buffer is 2 numbers copied from a table. A wrong digit moves every $f\mathrm{O_2}$ that a run sets with this buffer, and no error message appears. For example, a constant of 6.94 in place of 6.44 is the buffer IW + 0.5.
 
-**What it tests.** The test compares the code at 1 bar with the 0 GPa column of the table, at 16 temperatures from 1000 to 2500 K. Each value must agree to 0.15 dex. The difference between code and table must also be the same at all temperatures to 0.03 dex, which checks the slope in $1/T$.
+**What it tests.** The test compares the code at 1 bar with the 0 GPa column of the table, at 16 temperatures from 1000 to 2500 K. Each value must lie 0.10 to 0.15 dex below the table. This difference must also be the same at all temperatures to 0.03 dex, which checks the slope in $1/T$. At 2000 K the code must equal the polynomial of the table to $10^{-9}$ dex, which checks every digit of the 2 numbers.
 
 **How we know the right answer.** Supplementary Table S2 of Fischer et al. (2011)[^cite-fischer2011] gives $\log_{10} f\mathrm{O_2}$ of the Fe-FeO buffer from 1000 to 2500 K and 0 to 200 GPa. The authors calculate the 1 bar curve from the JANAF tables of Chase (1998)[^cite-chase1998] and add the pressure integral of their Eq. 2.
-The same table gives a polynomial, and the code uses its terms without pressure: $6.44059 - 28180.8/T$. The authors fitted the polynomial from 5 to 200 GPa, so it does not pass exactly through the 0 GPa column: the code lies 0.12 to 0.13 dex below it. The tolerance of 0.15 dex allows this known difference.
+The same table gives a polynomial, and the code uses its terms without pressure: $6.44059 - 28180.8/T$. The authors fitted the polynomial from 5 to 200 GPa, so it does not pass exactly through the 0 GPa column: the code lies 0.12 to 0.13 dex below it. The limits of 0.10 and 0.15 dex allow this known difference, and a constant that is wrong by 0.1 dex fails.
 
 **Why it matters.** CALLIOPE uses this buffer when the input dictionary sets `fO2_model = 'fischer'`. The comparison of CALLIOPE with atmodeller uses it too ([cross-code comparison](../Explanations/cross_backend_comparison.md)).
 
 ![Difference of the 3 IW buffers from Table S2 of Fischer et al. against temperature, with the tolerance band](../assets/validation/oxygen_fugacity_fischer_table_s2.svg#only-light){ width="80%" }
 ![Difference of the 3 IW buffers from Table S2 of Fischer et al. against temperature, with the tolerance band](../assets/validation/oxygen_fugacity_fischer_table_s2_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The y-axis is $\log_{10} f\mathrm{O_2}$ of the code minus the table value, so the table itself is the row of circles at 0. The grey band is the tolerance. A pass means that the solid line (`fischer`) lies inside the band at every temperature and is almost flat. The other 2 buffers leave the band, so the test also catches a call that takes the wrong buffer.
+**How to read the plot.** The y-axis is $\log_{10} f\mathrm{O_2}$ of the code minus the table value, so the table itself is the row of circles at 0. The grey band reaches 0.15 dex to each side. A pass means that the solid line (`fischer`) lies in the lower part of the band, between -0.15 and -0.10 dex, at every temperature and is almost flat. The other 2 buffers leave the band, so the test also catches a call that takes the wrong buffer.
 
 **Known limit.** The case shows that the code repeats the published law. It does not show which of the 3 buffers is closest to nature.
 
 ??? info "Test details"
     - Reference: Fischer et al. (2011)[^cite-fischer2011], supplementary Table S2, column at 0 GPa.
-    - Tolerance: 0.15 dex at each temperature; spread of the difference below 0.03 dex. A constant 0.5 dex larger, the O'Neill & Eggins buffer and the Hirschmann buffer must each leave the tolerance.
+    - Tolerance: code minus table between -0.15 and -0.10 dex at each temperature; spread of the difference below 0.03 dex; $6.44059 - 28180.8/2000$ at 2000 K to $10^{-9}$ dex. The O'Neill & Eggins buffer and the Hirschmann buffer must each differ from the table by more than 0.75 dex at one temperature or more.
     - Test id: `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar`
     - Command: `pytest tests/test_oxygen_fugacity.py -k fischer_matches_table_s2`
     - Companion test: `test_oxygen_fugacity_oneill_value_at_2000K_matches_published_fit` checks the O'Neill & Eggins (2002)[^cite-oneilleggins2002] buffer at 2000 K (-7.4078) against the free energy in their Table 6.
