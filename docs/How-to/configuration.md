@@ -31,10 +31,10 @@ For every species in `calliope.constants.volatile_species` (i.e. H$_2$O, CO$_2$,
 
 | Key | Type | Meaning |
 |---|---|---|
-| `<species>_included` | int (0 or 1) | For H$_2$, CH$_4$, CO, SO$_2$, H$_2$S and NH$_3$: `1` includes the gas, `0` sets its partial pressure to zero. The flags of the other species do not change the solve (see below). |
-| `<species>_initial_bar` | float, bar | Optional. Used by `get_target_from_pressures()` when the elemental inventory is specified as initial partial pressures rather than masses. Only the values of H$_2$O, CO$_2$, N$_2$ and S$_2$ count; the chemistry sets the other gases. |
+| `<species>_included` | int (0 or 1) | For H$_2$, CH$_4$, CO, SO$_2$, H$_2$S and NH$_3$: `1` includes the gas, `0` sets its partial pressure to zero. `H2_included = 0` also removes CH$_4$, H$_2$S and NH$_3$, which form from H$_2$. The flags of the other species do not change the solve (see below). |
+| `<species>_initial_bar` | float, bar | Read only by `get_target_from_pressures()`, which makes the elemental inventory from initial partial pressures instead of masses. That function needs the key for every included species: set `0.0` where you give no pressure. Only the values of H$_2$O, CO$_2$, N$_2$ and S$_2$ set the inventory; the chemistry sets the other gases. |
 
-Set the flags of the four primary species (H$_2$O, CO$_2$, N$_2$, S$_2$) and of O$_2$ to `1`. A solve always contains these 5 gases, also with a flag of `0`, and gives no error. With a primary flag of `0`, only `get_target_from_pressures()` leaves the gas out. PROTEUS stops with an error when one of the four primaries is switched off. The six other species (H$_2$, CH$_4$, CO, NH$_3$, SO$_2$, H$_2$S) are optional, but excluding them removes their contribution to gas-phase equilibrium and to dissolved-mass mass balance.
+Set the flags of the four primary species (H$_2$O, CO$_2$, N$_2$, S$_2$) and of O$_2$ to `1`. A solve always includes these 5 gases, even when their flags are `0`, and gives no error. `get_target_from_pressures()` stops with a `KeyError` when the flag of a primary is `0`. PROTEUS stops with an error when one of the four primaries is switched off. The six other species (H$_2$, CH$_4$, CO, NH$_3$, SO$_2$, H$_2$S) are optional, but excluding them removes their contribution to gas-phase equilibrium and to dissolved-mass mass balance.
 
 ### Optional: elemental-budget inputs
 

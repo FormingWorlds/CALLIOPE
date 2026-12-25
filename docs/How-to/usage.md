@@ -88,7 +88,7 @@ result = equilibrium_atmosphere(target, ddict, print_result=True)
 
 `get_target_from_pressures()` reads the initial pressures of H$_2$O, CO$_2$, N$_2$, S$_2$ and the noble gases. The chemistry gives the pressures of the other gases in equilibrium with them at `fO2_shift_IW`. The function then sums the atmospheric column mass (Bower et al. (2019)[^cite-bower2019] Eq. 2) and the dissolved mass (Henry's law) of all these gases.
 
-So the total pressure of the solve is higher than the sum that you set: the pressures above add up to 321 bar, and the solve gives 1061 bar, because it adds CO and H$_2$. An `_initial_bar` of another gas, such as H$_2$ or CO, changes nothing.
+So the total pressure of the solve is higher than the sum that you set: the pressures above add up to 321 bar, and the solve gives 1061 bar, because it adds CO and H$_2$. An `_initial_bar` of another gas, such as H$_2$ or CO, does not change the inventory, but the function needs the key for every included species: set it to `0.0`.
 
 ## Pattern 3 - add a metal reservoir
 

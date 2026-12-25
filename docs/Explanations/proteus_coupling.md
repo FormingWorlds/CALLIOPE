@@ -77,7 +77,7 @@ The reservoir mass for `ppmw` conversions is `M_mantle` by default, switchable t
 `calc_target_masses` (called from `wrapper.calc_target_elemental_inventories`) decides between two paths based on `volatile_mode`:
 
 - `elements`: `target = get_target_from_params(solvevol_inp)` (translates `hydrogen_earth_oceans`, `CH_ratio`, `nitrogen_ppmw`, `sulfur_ppmw` into kg).
-- `gas_prs`: `target = get_target_from_pressures(solvevol_inp)` (sums the atmospheric + dissolved mass that belongs to the initial pressures of H$_2$O, CO$_2$, N$_2$ and S$_2$).
+- `gas_prs`: `target = get_target_from_pressures(solvevol_inp)` (finds the other gases in equilibrium with the initial pressures of H$_2$O, CO$_2$, N$_2$ and S$_2$, then sums the atmospheric + dissolved mass of all of them).
 
 The result is stored in `hf_row['<element>_kg_total']` for downstream code to read; CALLIOPE itself reads it back for the conservation constraint.
 
@@ -111,10 +111,10 @@ The previous-iteration partial pressures are an excellent warm start because the
 
 ### Step 5 - call the solver
 
-The wrapper dispatches between the two CALLIOPE entry points based on `config.planet.fO2_source`. `first_call` is true until PROTEUS has made the O budget of a run with `O_mode = "ic_chemistry"`:
+The wrapper dispatches between the two CALLIOPE entry points based on `config.planet.fO2_source`. `seed_due` is true until PROTEUS has made the O budget of a run with `O_mode = "ic_chemistry"`:
 
 ```python
-if config.planet.fO2_source != 'from_O_budget' or first_call:
+if config.planet.fO2_source != 'from_O_budget' or seed_due:
     solvevol_result = equilibrium_atmosphere(
         target,                            # H, C, N, S
         opts,
@@ -146,7 +146,7 @@ else:
 
 `config.outgas.calliope.nguess` and `nsolve` default to $10^3$ and $3\times 10^3$ respectively in the PROTEUS schema; override them in `[outgas.calliope]` if a particular run needs more attempts.
 
-Under `user_constant` CALLIOPE uses the configured `outgas.fO2_shift_IW` as the buffer offset and solves for the four H/C/N/S pressures. Under `from_mantle_redox` it does the same with the offset that PROTEUS tracks from the Fe$^{3+}$/Fe$^{2+}$ ratio of the melt. Under `from_O_budget` (the default) the wrapper passes `hf_row['O_kg_total']` (the total free oxygen maintained by the PROTEUS element-budget bookkeeping) as the fifth target, uses `outgas.fO2_shift_IW` as the first guess, and solves for the four pressures plus $\Delta\mathrm{IW}$. With `O_mode = "ic_chemistry"` (the default), the first call holds the offset at `outgas.fO2_shift_IW`, and the O of that solve becomes the budget ([start mode of PROTEUS](https://proteus-framework.org/PROTEUS/Explanations/fo2_start.html)). In all calls the wrapper passes `fO2_model='hirschmann'`; no PROTEUS setting selects the buffer. The two dispatches return result dicts with the same key schema; the authoritative-O dict additionally carries `fO2_shift_derived` and `O_res`, which the wrapper writes to `hf_row['fO2_shift_IW_derived']` and `hf_row['O_res']`. After the writeback the wrapper restores `hf_row['O_kg_total']` to the user-supplied target (the value carried by the PROTEUS element-budget bookkeeping), overriding the solver-derived total. The two values agree to within `O_res` by construction, so restoring the authoritative input prevents accumulated solver-tolerance drift from leaking into the running budget across iterations.
+Under `user_constant` CALLIOPE uses the configured `outgas.fO2_shift_IW` as the buffer offset and solves for the four H/C/N/S pressures. Under `from_mantle_redox` it does the same with the offset that PROTEUS tracks from the Fe$^{3+}$/Fe$^{2+}$ ratio of the melt. Under `from_O_budget` (the default) the wrapper passes `hf_row['O_kg_total']` (the free O, which is the O of the gas and of the dissolved volatiles without the O of the silicate rock, maintained by the PROTEUS element-budget bookkeeping) as the fifth target, uses `outgas.fO2_shift_IW` as the first guess, and solves for the four pressures plus $\Delta\mathrm{IW}$. With `O_mode = "ic_chemistry"` (the default), the first call makes the budget: a buffered solve at `outgas.fO2_shift_IW` for a fully molten mantle at `planet.elements.O_seed_T` (2173 K). The start state is then solved with that O, so its offset can differ from `outgas.fO2_shift_IW` ([start mode of PROTEUS](https://proteus-framework.org/PROTEUS/Explanations/fo2_start.html)). In all calls the wrapper passes `fO2_model='sastre27'`, which equals the Hirschmann buffer in a solve; no PROTEUS setting selects the buffer. The two dispatches return the same keys, with these exceptions: only the buffered dict has `fallback`, and only the authoritative-O dict has `fO2_shift_derived`, `O_res`, `fO2_shift_uncertainty` and `dlnO_dlog10fO2`. The wrapper writes the first 3 of these 4 to `hf_row['fO2_shift_IW_derived']`, `hf_row['O_res']` and `hf_row['fO2_shift_uncertainty']`. After the writeback the wrapper restores `hf_row['O_kg_total']` to the user-supplied target (the value carried by the PROTEUS element-budget bookkeeping), overriding the solver-derived total. The two values agree to within `O_res` by construction, so restoring the authoritative input prevents accumulated solver-tolerance drift from leaking into the running budget across iterations.
 
 If either call raises `RuntimeError` (all attempts failed), the wrapper writes status code 27 to the run's status file and re-raises; the PROTEUS main loop then handles cleanup.
 

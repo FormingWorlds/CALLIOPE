@@ -80,7 +80,7 @@ C, N, S follow the same pattern; `C/H` is interpreted as a mass ratio relative t
 ```toml
 [planet]
 volatile_mode = "gas_prs"
-fO2_source    = "user_constant"   # required in this mode
+fO2_source    = "user_constant"   # or "from_mantle_redox"; this mode refuses the default "from_O_budget"
 
 [planet.gas_prs]
 H2O = 220.0     # bar
@@ -99,10 +99,10 @@ The PROTEUS schema field `[planet].fO2_source` selects which CALLIOPE entry poin
 | `fO2_source`     | Input             | Solved for       | Entry point                                |
 |------------------|-------------------|------------------|--------------------------------------------|
 | `user_constant`  | $\Delta\mathrm{IW}$ | atmospheric + dissolved O | `equilibrium_atmosphere`                   |
-| `from_O_budget` (default) | free O mass | $\Delta\mathrm{IW}$        | `equilibrium_atmosphere_authoritative_O`   |
+| `from_O_budget` (default) | mass of free O (the O of the gas and of the dissolved volatiles, without the O of the silicate rock) | $\Delta\mathrm{IW}$        | `equilibrium_atmosphere_authoritative_O`   |
 | `from_mantle_redox` | $\Delta\mathrm{IW}$ from the tracked Fe$^{3+}$/Fe$^{2+}$ ratio of the melt | atmospheric + dissolved O | `equilibrium_atmosphere` |
 
-The wrapper passes `fO2_model='hirschmann'` in every mode; no PROTEUS setting selects the buffer. Under `user_constant` CALLIOPE buffers the redox state to the configured `outgas.fO2_shift_IW` and solves the four-equation H/C/N/S mass balance. The resulting O mass is whatever the equilibrium chemistry requires at that buffer, and is written into `hf_row['O_kg_total']` so the rest of PROTEUS can read it. Under `from_O_budget` (the default) the wrapper passes the running free O total (maintained by the PROTEUS element-budget bookkeeping) as a fifth elemental target and solves a five-equation system that returns the derived $\Delta\mathrm{IW}$ in `hf_row['fO2_shift_IW_derived']`. With the default `O_mode = "ic_chemistry"`, the first call makes this O total with a buffered solve at `outgas.fO2_shift_IW` ([start mode of PROTEUS](https://proteus-framework.org/PROTEUS/Explanations/fo2_start.html)). With an O budget of your own, `outgas.fO2_shift_IW` is only the first guess of the solver.
+The wrapper passes `fO2_model='sastre27'` in every mode, which equals the Hirschmann (2021)[^cite-hirschmann2021] buffer in a solve; no PROTEUS setting selects the buffer. Under `user_constant` CALLIOPE buffers the redox state to the configured `outgas.fO2_shift_IW` and solves the four-equation H/C/N/S mass balance. The resulting O mass is whatever the equilibrium chemistry requires at that buffer, and is written into `hf_row['O_kg_total']` so the rest of PROTEUS can read it. Under `from_O_budget` (the default) the wrapper passes the running free O total (maintained by the PROTEUS element-budget bookkeeping) as a fifth elemental target and solves a five-equation system that returns the derived $\Delta\mathrm{IW}$ in `hf_row['fO2_shift_IW_derived']`. With the default `O_mode = "ic_chemistry"`, the first call makes this O total with a buffered solve at `outgas.fO2_shift_IW`, for a fully molten mantle at `planet.elements.O_seed_T` (2173 K), and then solves the start state with it. The offset of the first output row can therefore differ from `outgas.fO2_shift_IW` ([start mode of PROTEUS](https://proteus-framework.org/PROTEUS/Explanations/fo2_start.html)). With an O budget of your own, `outgas.fO2_shift_IW` is only the first guess of the solver.
 
 See [Coupling to PROTEUS (theory)](../Explanations/proteus_coupling.md#step-5-call-the-solver) for the per-iteration control flow and [Authoritative-oxygen mode](../Explanations/authoritative_oxygen.md) for the augmented five-residual mass balance.
 
@@ -157,7 +157,7 @@ What the wrapper does on the first call: builds the four-element target $(m_\mat
 
 In this mode PROTEUS holds the total O mass and the chemistry returns the derived $\Delta\mathrm{IW}$. This total is the free O that the chemistry counts, in the gas and in the volatiles dissolved in the melt. The O of the silicate rock is not part of it. The mass comes from one of 2 places:
 
-- `O_mode = "ic_chemistry"` (default): you give no O budget. The first call holds $\Delta\mathrm{IW}$ at `outgas.fO2_shift_IW`, and the O of that solve is the budget from then on.
+- `O_mode = "ic_chemistry"` (default): you give no O budget. The first call solves a fully molten mantle at 2173 K (`O_seed_T`) with $\Delta\mathrm{IW}$ held at `outgas.fO2_shift_IW`. The O of that solve is the budget from then on, also for the start state. With `O_seed_at = "start"` the buffered solve uses the start state itself.
 - `O_mode = "kg"`, `"ppmw"` or `"FeO_mantle_wt_pct"`: you give the budget in `O_budget`, as in the example below. `outgas.fO2_shift_IW` is then only the first guess of the solver, not the redox state. A value near the expected $\Delta\mathrm{IW}$ saves buffered solves.
 
 ```toml
@@ -204,9 +204,9 @@ config_version = "3.4"
 What the wrapper does on the first call: builds the five-element target $(m_\mathrm{H}, m_\mathrm{C}, m_\mathrm{N}, m_\mathrm{S}, m_\mathrm{O})$, with $m_\mathrm{O}$ = `O_budget`; calls `equilibrium_atmosphere_authoritative_O` with `fO2_hint = 2.0`; reads back the four primary partial pressures, the seven secondary species, AND `fO2_shift_derived` (the redox state implied by the supplied O budget), writes them all into `hf_row`. The derived $\Delta\mathrm{IW}$ appears in `hf_row['fO2_shift_IW_derived']`. Subsequent iterations carry the same authoritative O total (modulated by PROTEUS escape bookkeeping) and the redox state can drift across the trajectory.
 
 !!! warning "Do not enter the FeO content of the mantle as the O budget"
-    `O_mode = "FeO_mantle_wt_pct"` turns the O of the given FeO content into free O: $m_\mathrm{O} = 0.2227 \times \mathrm{wt\%}/100 \times M_\mathrm{mantle}$. The 8 wt% FeO of Earth's mantle would give $7.2 \times 10^{22}$ kg of free O. For the inventory above, at 2500 K with a fully molten mantle of $4.03 \times 10^{24}$ kg, that is a surface pressure of $1.4 \times 10^4$ bar, 99 % of it O$_2$, at IW+8.5. The budget of $1.28 \times 10^{21}$ kg in the example gives 14.8 bar at IW+2.0.
+    `O_mode = "FeO_mantle_wt_pct"` turns the O of the given FeO content into free O: $m_\mathrm{O} = 0.2227 \times \mathrm{wt\%}/100 \times M_\mathrm{mantle}$. The 8 wt% FeO of Earth's mantle would give $7.2 \times 10^{22}$ kg of free O. For the inventory above, at 2500 K with a fully molten mantle of $4.03 \times 10^{24}$ kg, that is a surface pressure of $1.4 \times 10^4$ bar, 99 % of it O$_2$, at IW+8.5. The budget of $1.28 \times 10^{21}$ kg in the example gives 14.8 bar at IW+2.03.
 
-### Choosing between the two modes
+### Choosing between `user_constant` and `from_O_budget`
 
 | Use `user_constant` when | Use `from_O_budget` when |
 |---|---|
@@ -218,7 +218,7 @@ The two modes give bit-identical results in the cases where they should: for any
 
 ## Redox state
 
-`fO2_shift_IW` is in $\log_{10}$ units relative to the CALLIOPE default IW buffer, Hirschmann (2021)[^cite-hirschmann2021]. Under `fO2_source = "user_constant"` this value is the buffer offset of every solve; under `fO2_source = "from_O_budget"` it is the offset at the start (`O_mode = "ic_chemistry"`), or only the first guess when you give an O budget. Common reference values:
+`fO2_shift_IW` is in $\log_{10}$ units relative to the CALLIOPE default IW buffer, Hirschmann (2021)[^cite-hirschmann2021]. Under `fO2_source = "user_constant"` this value is the buffer offset of every solve; under `fO2_source = "from_O_budget"` it is the offset of the solve that sets the O budget (`O_mode = "ic_chemistry"`), or only the first guess when you give an O budget. Common reference values:
 
 | $\Delta\mathrm{IW}$ | Description |
 |---|---|

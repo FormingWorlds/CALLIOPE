@@ -54,7 +54,7 @@ times $\mu_\mathrm{H}$, and analogously for C, N, O, and S. The factor-3 in NH$_
 
 ## Dissolved mass
 
-For each solubility-supported species, `dissolved_mass()` evaluates the per-species ppmw concentration via the chosen [solubility law](solubility.md), then converts to absolute mass via the prefactor
+For each solubility-supported species, `dissolved_mass()` evaluates the per-species ppmw concentration via its [solubility law](solubility.md), then converts to absolute mass via the prefactor
 
 $$
 m_i^\mathrm{melt} = 10^{-6}\, M_\mathrm{mantle} \cdot \Phi_\mathrm{global} \cdot X_i^\mathrm{melt}\,[\text{ppmw}],
