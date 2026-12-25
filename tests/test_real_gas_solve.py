@@ -394,6 +394,20 @@ def test_marks_and_warnings_name_the_extrapolation_once(caplog):
         assert part in text
 
 
+def test_a_real_gas_over_melt_warns_once_of_the_solubility_laws(caplog):
+    """1 line per process says that the H2O and S2 laws lack a volume term; none without melt."""
+    frozen = _planet(Phi_global=0.0)
+    counts = []
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+        for planet in (_planet(gas_model='ideal'), frozen, _planet(), _planet()):
+            _solve(OCEAN, planet)
+            texts = [t for t in caplog.messages if 'volume term' in t]
+            counts.append(len(texts))
+    assert counts == [0, 0, 1, 1]
+    for part in ("gas_model 'real'", 'solubility laws', 'partial pressures', 'H2O and S2'):
+        assert part in texts[0]
+
+
 @pytest.mark.physics_invariant
 def test_real_gas_with_a_metal_reservoir_closes():
     """Gas, melt and metal hold each budget, and the state has its fugacities."""
