@@ -402,6 +402,35 @@ def test_an_o_budget_below_the_lowest_one_is_refused(law, melt, least, monkeypat
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('hint', [-6.0, 0.0, 6.0])
+@pytest.mark.parametrize(
+    ('budget', 'temp'),
+    [
+        ({'H': 0.0, 'C': 0.0, 'N': 1e19, 'S': 0.0}, 1500.0),
+        ({'H': 1e18, 'C': 1e17, 'N': 1e21, 'S': 1e20}, 1500.0),
+        ({'H': 1e18, 'C': 0.0, 'N': 0.0, 'S': 1e21}, 2000.0),
+    ],
+    ids=['nitrogen_only', 'nitrogen_rich', 'sulfur_rich'],
+)
+def test_an_o_budget_near_0_has_1_state_from_each_hint(budget, temp, hint):
+    """O of the volatiles equals the O from the silicate, 6 or more decades below S and N.
+
+    One attempt finds it, for a budget of 0 and for 1e12 kg on both sides, in this order of fO2.
+    """
+    options, kw = _options(temp), TIGHT | {'nguess': 1, 'random_seed': 0}
+    offsets = []
+    for o_kg in (-1e12, 0.0, 1e12):
+        out = equilibrium_atmosphere_authoritative_O(
+            budget | {'O': o_kg}, options, fO2_hint=hint, **kw
+        )
+        given = out['O_kg_from_silicate']
+        assert given > 0.0
+        assert out['O_kg_total'] == pytest.approx(o_kg, abs=1e-8 * given + 10.0)
+        offsets.append(out['fO2_shift_derived'])
+    assert offsets[0] < offsets[1] < offsets[2]
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('law', SETTINGS)
 def test_a_metal_keeps_the_o_budget_of_gas_and_melt(law):
     """The O of the metal comes from the FeO; the budget still counts the 2 terms."""

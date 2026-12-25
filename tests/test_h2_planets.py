@@ -68,8 +68,13 @@ def _cool(planet, budget, law):
             offset = out['fO2_shift_derived']
         guess = {s: out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
         for e, kg in budget.items():
-            assert out[e + '_kg_atm'] + out[e + '_kg_liquid'] == pytest.approx(kg, rel=1.05e-5)
-            assert out[e + '_kg_total'] == pytest.approx(kg, rel=1.05e-5), (temp, e)
+            given = out['O_kg_from_silicate'] if e == 'O' else 0.0
+            held, slack = (
+                out[e + '_kg_atm'] + out[e + '_kg_liquid'],
+                1.05e-5 * (abs(kg) + given),
+            )
+            assert held - given == pytest.approx(kg, abs=slack)
+            assert out[e + '_kg_total'] == pytest.approx(kg, abs=slack), (temp, e)
         ppmw = SolubilityH2(law)(out['H2_bar'], out['P_surf'], temp)
         h2_kg = 1e-6 * ppmw * melt * planet['M_mantle']
         assert out['H2_kg_liquid'] == pytest.approx(h2_kg, rel=1e-9)

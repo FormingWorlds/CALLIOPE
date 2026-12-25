@@ -141,13 +141,17 @@ class TestMassConservationPerElement:
     def test_atm_plus_liquid_equals_total(self, T, dIW):
         """For every element, atmospheric mass + dissolved mass equals
         total mass to within solver tolerance, at every parametrized
-        (T, dIW) point in the magma-ocean window."""
+        (T, dIW) point in the magma-ocean window. The O that S and N in
+        the melt set free from the silicate is not part of its total."""
         result = _solve_buffered(T=T, dIW=dIW)
         seen_split = False
         for e in element_list_chnos:
             atm = result[f'{e}_kg_atm']
             liq = result[f'{e}_kg_liquid']
             tot = result[f'{e}_kg_total']
+            if e == 'O':
+                assert result['O_kg_from_silicate'] > 0.0
+                tot += result['O_kg_from_silicate']
             assert atm + liq == pytest.approx(tot, rel=1e-12, abs=1e-3), (
                 f'Element {e}: atm={atm:.4e} + liq={liq:.4e} '
                 f'!= tot={tot:.4e} at T={T}, dIW={dIW}'

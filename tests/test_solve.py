@@ -321,7 +321,8 @@ def test_authoritative_o_reports_the_shift_against_the_chosen_buffer():
     from calliope.oxygen_fugacity import OxygenFugacity
 
     T, dIW = 1800.0, 2.0
-    ddict = _earth_ddict(T=T, dIW=dIW)
+    # without nitride O, which depends on the buffer through the Delta-IW of the N law
+    ddict = _earth_ddict(T=T, dIW=dIW) | {'melt_oxygen': 'sulfide'}
     target = _earth_target_HCNS()
     np.random.seed(0)
     fwd = equilibrium_atmosphere(
@@ -366,7 +367,7 @@ def test_authoritative_o_dissolved_n_follows_the_shift_on_each_buffer():
     from calliope.oxygen_fugacity import OxygenFugacity
 
     T, dIW = 3000.0, -2.0
-    ddict = _earth_ddict(T=T, dIW=dIW)
+    ddict = _earth_ddict(T=T, dIW=dIW) | {'melt_oxygen': 'sulfide'}
     target = _earth_target_HCNS()
     np.random.seed(0)
     fwd = equilibrium_atmosphere(

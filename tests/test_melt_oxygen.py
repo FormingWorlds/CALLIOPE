@@ -1,6 +1,6 @@
 """Tests for `src/calliope/melt_oxygen.py`: the O that S and N in the melt set free.
 
-- Reference pins: O per S from 133 S contents of 13 melts, O per N from the N contents of 3
+- Reference pins: O per S from 133 S contents of 13 melts, O per N from the N contents of 5
   melts, the S content at saturation in FeS of a basalt, and the S limit of reduced melts.
 - Atoms: the 2 constants from atomic masses written here.
 - Bounds and monotonicity of the S limit, and the error contract of the setting.
@@ -155,48 +155,57 @@ def test_each_sulfur_takes_the_place_of_1_oxygen(validation_plot, legend_clear):
 
 
 def _nitrogen():
-    """IW offset and nitride N [ppm atm^-0.5] of 3 melts at 1 atm, and which points a fit uses.
+    """IW offset, nitride N and its error [ppm atm^-0.5] of 5 melts at 1 atm, and the fit points.
 
-    A fit leaves out runs with TiN crystals, the run at the blank, markers that another one
-    covers, and offsets above IW-2.5 (figure data), where N2 molecules hold most of the N.
+    CM-1 is the basalt of Libourel et al. (2003); Boulliung et al. (2020) made the other 4.
+
+    A fit leaves out runs with TiN crystals, the run at the blank, and runs above IW-2.5 of
+    Boulliung et al. (2020), where N2 molecules hold most of the N.
     """
     runs = {}
     for r in _rows('libourel2003_nitrogen.csv'):
         runs.setdefault((r['run'], float(r['dIW']), float(r['p_N2_atm'])), []).append(
             float(r['N_ppm'])
         )
-    runs = [(iw, p, np.mean(n)) for (run, iw, p), n in runs.items() if run != '12']
-    iw, p, n = np.array(runs).T
+    runs = [(iw, p, np.mean(n), np.std(n)) for (run, iw, p), n in runs.items() if run != '12']
+    iw, p, n, sd = np.array(runs).T
     molecular = 2.21e-9 * 28.0134 * 1e6 * p  # Eq. 22 of the paper, 2.21e-9 mol N2/g/atm
-    yield 'Libourel 2003', iw, (n - molecular) / np.sqrt(p), iw > -7.0
-    figure = _rows('boulliung2020_fig4.csv')
-    for name in ('AND1', 'MO2'):
-        rows = [r for r in figure if r['melt'] == name]
-        reads = np.array(
-            [[float(r[k]) for k in ('dIW_a', 'dIW_b', 'N_a', 'N_b')] for r in rows]
-        )
-        whole = np.array([r['marker'] == 'whole' for r in rows])
-        assert np.abs(reads[whole, 0] - reads[whole, 1]).max() < 0.04
-        np.testing.assert_allclose(reads[:, 2], reads[:, 3], rtol=0.06)
-        iw = reads[:, :2].mean(axis=1)
-        yield f'Boulliung 2020, {name}', iw, reads[:, 2:].mean(axis=1), whole & (iw < -2.5)
+    yield 'CM-1', iw, (n - molecular) / np.sqrt(p), sd / np.sqrt(p), iw > -7.0
+    table = _rows('boulliung2020_nitrogen.csv')
+    for name in ('AND1', 'MO2', 'CC3', 'KH/C4'):
+        iw, n, sd = np.array(
+            [
+                [float(r[k] or 'nan') for k in ('dIW', 'solubility', 'solubility_sd')]
+                for r in table
+                if r['melt'] == name
+            ]
+        ).T
+        yield name, iw, n, sd, iw < -2.5
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_each_nitrogen_takes_the_place_of_1_5_oxygen(validation_plot, legend_clear):
-    """N contents of 3 reduced melts: N = C pN2^0.5 fO2^(-n/2) with n = 1.5 O per N."""
-    found = {}
-    for name, iw, n, use in _nitrogen():
+    """N contents of 5 reduced melts: N = C pN2^0.5 fO2^(-n/2) with n = 1.5 O per N."""
+    found = []
+    for _, iw, n, _, use in _nitrogen():
         fit, cov = np.polyfit(iw[use], np.log10(n[use]), 1, cov=True)
-        found[name] = -2.0 * fit[0], 2.0 * math.sqrt(cov[0, 0])
-        assert abs(1.5 - found[name][0]) < 2.0 * found[name][1], name
-    value, error = np.array(list(found.values())).T
-    mean = np.sum(value / error**2) / np.sum(1 / error**2)
-    spread = np.sum(1 / error**2) ** -0.5
-    assert (mean, spread) == pytest.approx((1.55, 0.08), abs=0.01)
-    # 1 O per N (N as NO-, or a slip to the S reaction) and 2 O per N lie outside 2 s.d.
-    assert min(abs(mean - 1.0), abs(mean - 2.0)) > 2.0 * spread > abs(mean - 1.5)
+        found.append((-2.0 * fit[0], 2.0 * math.sqrt(cov[0, 0])))
+    value, error = np.array(found).T
+    assert value == pytest.approx([1.67, 1.43, 1.52, 1.35, 1.21], abs=0.01)
+
+    def mean(pick):
+        weight = 1.0 / error[pick] ** 2
+        return np.sum(value[pick] * weight) / np.sum(weight), np.sum(weight) ** -0.5
+
+    # 4 melts agree with 1.5 within 2 s.d.; the silica-rich KH/C4 (67 wt% SiO2) lies 2.7 below
+    assert (np.abs(1.5 - value) < 2.0 * error).tolist() == [True] * 4 + [False]
+    assert 1.5 - value[4] < 3.0 * error[4]
+    # 1 O per N (a slip to the S reaction) and 2 O per N lie outside 2 s.d., with KH/C4 or not
+    for pick, pinned in ((slice(0, 3), (1.54, 0.07)), (slice(None), (1.42, 0.06))):
+        centre, spread = mean(pick)
+        assert (centre, spread) == pytest.approx(pinned, abs=0.01)
+        assert min(abs(centre - 1.0), abs(centre - 2.0)) > 2.0 * spread > abs(centre - 1.5)
     law = SolubilityN2('dasgupta')
     slope = np.diff([np.log10(law.dasgupta_parts(1.0, 1.0, 1698.0, x)[0]) for x in (-6, -5)])
     assert -2.0 * slope[0] == pytest.approx(1.39, abs=0.01)  # the exponent of the law itself
@@ -206,26 +215,34 @@ def test_each_nitrogen_takes_the_place_of_1_5_oxygen(validation_plot, legend_cle
 
         fig, (left, right) = plt.subplots(1, 2, width_ratios=(1.4, 1))
         ink = plt.rcParams['text.color']
-        for k, (name, iw, n, use) in enumerate(_nitrogen()):
-            marker = 'os^'[k]
-            left.plot(iw[use], n[use], marker, color=f'C{k}', label=name)
-            left.plot(iw[~use], n[~use], marker, mfc='none', color=f'C{k}')
-            right.errorbar(value[k], k, xerr=2 * error[k], fmt=marker, color=f'C{k}', capsize=3)
-        right.errorbar(mean, 3, xerr=2 * spread, fmt='D', color=ink, capsize=3)
+        colors = ('C0', 'C1', 'C2', 'C4', 'C5')
+        for k, (_, iw, n, sd, use) in enumerate(_nitrogen()):
+            marker, color = 'os^Dv'[k], colors[k]
+            left.plot(iw[use], n[use], marker, color=color, ms=5)
+            left.plot(iw[~use], n[~use], marker, mfc='none', color=color, ms=5)
+            wide = np.nan_to_num(sd) > 0.15 * n  # a smaller error is inside the symbol
+            low = np.maximum(n - sd, 0.02)[wide]
+            left.vlines(iw[wide], low, (n + sd)[wide], color=color, lw=1, zorder=1)
+            right.hlines(k, value[k] - 2 * error[k], value[k] + 2 * error[k], color=color)
+            right.plot(value[k], k, marker, color=color)
+        centre, spread = mean(slice(None))
+        right.hlines(5, centre - 2 * spread, centre + 2 * spread, color=ink)
+        right.plot(centre, 5, '*', ms=9, color=ink)
         ends = np.array([-8.5, 1.0])
         nitride = [law.dasgupta_parts(1.01325, 1.01325, 1698.0, x)[0] for x in ends]
         left.plot(ends, nitride, '--', color='C3', label='law of the code')
-        left.set(yscale='log', ylim=(1e-2, 1e7), xlabel=r'$\Delta$IW')
+        left.set(yscale='log', ylim=(1e-2, 1e5), xlabel=r'$\Delta$IW')
         left.set_ylabel(r'N in the melt [ppm atm$^{-1/2}$]')
-        left.set_yticks([1e-2, 1.0, 1e2, 1e4, 1e6])
+        left.set_yticks([1e-2, 1.0, 1e2, 1e4])
         left.minorticks_off()
-        left.legend(fontsize='small')
+        left.legend(fontsize='small', loc='upper right')
         for n_o, style in ((1.0, ':'), (1.5, '-'), (2.0, ':')):
-            right.axvline(n_o, ls=style, color='C3')
-        right.set(xlim=(0.7, 2.3), ylim=(3.6, -0.6), xlabel='O per N, 2 s.d.')
+            right.axvline(n_o, ls=style, color='C3', zorder=0)
+        right.set(xlim=(0.7, 2.3), ylim=(5.6, -0.6), xlabel='O per N, 2 s.d.')
         right.set_xticks([1.0, 1.5, 2.0])
-        right.set_yticks(range(4), ['Libourel', 'AND1', 'MO2', 'mean'])
+        right.set_yticks(range(6), ['CM-1', 'AND1', 'MO2', 'CC3', 'KH/C4', 'mean'])
         right.minorticks_off()
+        right.grid(False, axis='x')
         fig.tight_layout()
         return fig
 

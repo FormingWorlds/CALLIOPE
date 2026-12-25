@@ -658,7 +658,10 @@ def test_failed_conditioning_keeps_the_root(monkeypatch, result):
 
 
 def test_zero_O_budget_raises_without_warnings():
-    """No O next to H and C raises at the lowest offset; no RuntimeWarning reaches the caller (default)."""
+    """No O next to H and C, and none from the silicate, raises at the lowest offset.
+
+    No RuntimeWarning reaches the caller (default).
+    """
     target = _targets(1.0)
     target['O'] = 0.0
     with warnings.catch_warnings(record=True) as caught:
@@ -666,7 +669,7 @@ def test_zero_O_budget_raises_without_warnings():
         with pytest.raises(RuntimeError, match='O budget of 0 kg .* nearest at IW-12'):
             equilibrium_atmosphere_authoritative_O(
                 target,
-                _ddict(T=3000.0, Phi=1.0),
+                {**_ddict(T=3000.0, Phi=1.0), 'melt_oxygen': 'none'},
                 fO2_hint=2.0,
                 random_seed=42,
                 **{**SOLVE_KW, 'nguess': 2},

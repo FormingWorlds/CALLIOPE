@@ -41,6 +41,7 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
         return {
             'fallback': bad(f) == 'fallback',
             'O_kg_total': np.inf if bad(f) == 'inf' else O_TARGET * np.exp(ln_ratio_of_f(f)),
+            'O_kg_from_silicate': 0.0,
             'H2O_bar': 36.0 + f,
             'CO2_bar': 6.0,
             'N2_bar': 1.3,
@@ -254,6 +255,30 @@ def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
     assert x[4] == pytest.approx(-12.0, abs=1e-12)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('budget', [1.0, 1e-9, 0.0, -1e-9, -0.9])
+@pytest.mark.parametrize('hint', [-6.0, 1.0, 8.0])
+def test_a_budget_near_or_below_0_is_found_where_silicate_gives_o(monkeypatch, budget, hint):
+    """O of the volatiles rises as 10^f and that from the silicate falls as 10^(-f/2).
+
+    The budget is their difference, in units of O_TARGET; 9 decades below them is still met.
+    """
+
+    def fake(hcns, ddict, **kwargs):
+        f = ddict['fO2_shift_IW']
+        given = O_TARGET * 10.0 ** (-f / 2)
+        out = {'fallback': False, 'O_kg_from_silicate': given}
+        out['O_kg_total'] = O_TARGET * 10.0**f - given
+        return out | dict.fromkeys(('H2O_bar', 'CO2_bar', 'N2_bar', 'S2_bar'), 1.0)
+
+    monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
+    monkeypatch.setattr(calsolve, '_fO2_shift_ceiling', lambda d: calsolve.FO2_HARD_MAX)
+    target = {**TARGET, 'O': budget * O_TARGET}
+    f = _search_or_fail(target, HOT, hint, {}, None)[4]
+    assert 10.0**f - 10.0 ** (-f / 2) == pytest.approx(budget, abs=1e-5)
+    assert -0.3 < f < 0.3
+
+
 def test_curved_ln_ratio_converges_in_few_solves(monkeypatch):
     """g = exp(3 (f - 9.3)) - 1 is strongly curved, as the real g at oxidised roots; Illinois needs < 20 solves."""
     calls = _mock_buffered(monkeypatch, lambda f: np.expm1(3.0 * (f - 9.3)))
@@ -421,6 +446,7 @@ def test_conditioning_is_the_implicit_derivative_of_a_linear_system(monkeypatch)
     Rows and columns: H, C, N, S, O, He (included); N2 is zero, so its column and row are held.
     One cross term is negative, so the sum of |terms| differs from |sum of terms|.
     """
+    monkeypatch.setattr(calsolve, '_dissolved_mass', lambda *a: {'O_from_silicate': 0.0})
     rng = np.random.default_rng(3)
     jac = np.eye(6) * 4.0 + rng.uniform(0.1, 1.0, (6, 6))
     jac[4, 1] = -3.0
@@ -450,6 +476,7 @@ def test_conditioning_is_the_implicit_derivative_of_a_linear_system(monkeypatch)
 def test_conditioning_of_a_singular_system_is_nan(monkeypatch):
     """Balances that do not depend on the pressures give a singular dG/dp: both values are NaN."""
     monkeypatch.setattr(calsolve, 'func_authoritative_O', lambda x, d, t: [0.0] * 5)
+    monkeypatch.setattr(calsolve, '_dissolved_mass', lambda *a: {'O_from_silicate': 0.0})
     slope, coupling = calsolve._o_budget_conditioning([30.0, 5.0, 1.0, 2.0, 1.5], {}, TARGET)
     assert np.isnan(slope)
     assert np.isnan(coupling)

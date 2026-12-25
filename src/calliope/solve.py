@@ -18,6 +18,12 @@ from .constants import (
     volatile_species,
 )
 from .h2_melt import h2_ppmw, is_miscible
+from .melt_oxygen import (
+    DEFAULT_MELT_OXYGEN,
+    N_LIMIT_PPMW,
+    oxygen_per_kg,
+    sulfur_limit,
+)
 from .metal import (
     _OXIDES,
     KLB1,
@@ -75,6 +81,25 @@ def _with_h2_law(ddict):
     return ddict | {k: _as_float(ddict[k], k) for k in keys}
 
 
+def _with_melt_oxygen(ddict):
+    """Copy of ``ddict`` of one solve with the checked setting ``melt_oxygen``."""
+    law = ddict.get('melt_oxygen', DEFAULT_MELT_OXYGEN)
+    oxygen_per_kg(law)
+    return ddict | {'melt_oxygen': law}
+
+
+def _o_per_kg(ddict):
+    """O from the silicate [kg/kg] per S and per nitride N of the melt that the solve counts."""
+    law = 'none' if ddict.get('Phi_global') == 0 else ddict.get('melt_oxygen')
+    return oxygen_per_kg(DEFAULT_MELT_OXYGEN if law is None else law)
+
+
+def _most_from_silicate(target_d, ddict):
+    """O [kg] from the silicate with all S as sulfide and all N as nitride in the melt."""
+    per_s, per_n = _o_per_kg(ddict)
+    return per_s * target_d['S'] + per_n * target_d['N']
+
+
 def _active_noble(ddict):
     """Ordered tuple of noble gases included in this solve.
 
@@ -106,6 +131,8 @@ H2_RANGES = {
 }
 # (law, kind) of the H2 solubility warnings given in this process
 _H2_WARNED = set()
+# elements whose content above the limit of the melt was logged in this process
+_OVERFULL_WARNED = set()
 
 # Attempts allowed after the first fallback is stored, before the best one is returned. A
 # solvable trace budget (H 1e15 kg) reaches its root within 100 of them for ~85% of seeds.
@@ -125,13 +152,14 @@ def _as_float(v, name):
     return float(v)
 
 
-def _checked_inputs(target_d, elements, p_guess, names, **defaults):
+def _checked_inputs(target_d, elements, p_guess, names, o_per_kg=(0.0, 0.0), **defaults):
     """Budgets [kg] and start values of a solve as floats, checked in 1 place.
 
     Parameters
     ----------
     target_d : dict
-        Element budgets [kg]; each of ``elements`` must be a finite real number >= 0.
+        Element budgets [kg]; each of ``elements`` must be a finite real number >= 0, the O
+        budget one >= the O that ``o_per_kg`` [kg/kg] takes off for all S and all N.
     elements, names : tuple of str
         Elements of the balances, and keys of ``p_guess`` in the order of the unknowns.
     p_guess : dict or None
@@ -152,8 +180,16 @@ def _checked_inputs(target_d, elements, p_guess, names, **defaults):
     """
     budgets = {e: _as_float(target_d[e], f'target_d[{e!r}]') for e in elements}
     for e in elements:
-        if target_d[e] < 0:
-            raise ValueError(f'target_d[{e!r}] must be non-negative [kg], got {target_d[e]!r}.')
+        least = 0.0
+        if e == 'O' and any(o_per_kg):
+            least = -(o_per_kg[0] * budgets['S'] + o_per_kg[1] * budgets['N'])
+        if target_d[e] < least:
+            rule = (
+                'non-negative'
+                if least == 0.0
+                else f'at least {least:.6g}, all S and N in the melt,'
+            )
+            raise ValueError(f'target_d[{e!r}] must be {rule} [kg], got {target_d[e]!r}.')
     guess = None
     if p_guess is not None:
         if not isinstance(p_guess, dict):
@@ -625,8 +661,8 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
     # dependence which the linear Libourel law does not. It reads the raw
     # shift on the solve's buffer; see SolubilityN2.
     sol_N2 = SolubilityN2('dasgupta')
-    ppmw_N2 = sol_N2(p_d['N2'], ptot, ddict['T_magma'], fO2_shift)
-    mass_int_d['N2'] = prefactor * ppmw_N2
+    nitride, molecular = sol_N2.dasgupta_parts(p_d['N2'], ptot, ddict['T_magma'], fO2_shift)
+    mass_int_d['N2'] = prefactor * (nitride + molecular)
 
     sol_S2 = SolubilityS2(fO2_model=_fO2_model(ddict))
     ppmw_S2 = sol_S2(p_d['S2'], ddict['T_magma'], fO2_shift)
@@ -669,6 +705,11 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
 
     for e in element_list_chnos:
         mass_int_d[e] = max(0.0, mass_int_d[e])
+
+    # max also for the nitride: the law is NaN at a trial pressure below 0
+    mass_int_d['N_nitride'] = max(0.0, prefactor * nitride)
+    per_s, per_n = _o_per_kg(ddict)
+    mass_int_d['O_from_silicate'] = per_s * mass_int_d['S'] + per_n * mass_int_d['N_nitride']
 
     return mass_int_d
 
@@ -733,6 +774,49 @@ def _warn_h2_law(outdict, ddict):
     for kind in found.keys() - {k for name, k in _H2_WARNED if name == law}:
         _H2_WARNED.add((law, kind))
         log.warning(found[kind])
+
+
+def _add_melt_content(outdict, mass_int_d, fO2_shift, ddict):
+    """Add the O from the silicate and the S and N of the melt against their limits.
+
+    ``O_kg_total`` becomes the budget that a closed planet conserves: O of gas and dissolved
+    H2O, CO2 and CO, less ``O_kg_from_silicate``. It can be below 0.
+    """
+    outdict['melt_oxygen'] = ddict['melt_oxygen']
+    outdict['N_kg_nitride'] = mass_int_d['N_nitride']
+    outdict['O_kg_from_silicate'] = mass_int_d['O_from_silicate']
+    outdict['O_kg_total'] -= mass_int_d['O_from_silicate']
+
+    temp, melt_kg = ddict['T_magma'], ddict['M_mantle'] * ddict['Phi_global']
+    log10_fo2 = OxygenFugacity(_fO2_model(ddict))(temp, fO2_shift)
+    limits = {'S': sulfur_limit(temp, outdict['P_surf'], log10_fo2), 'N': N_LIMIT_PPMW}
+    for e, limit in limits.items():
+        held = mass_int_d[e] / melt_kg * 1e6 if melt_kg > 0.0 else 0.0
+        outdict[e + '_ppmw_melt'], outdict[e + '_ppmw_limit'] = float(held), float(limit)
+    outdict['melt_overfull'] = int(
+        any(outdict[e + '_ppmw_melt'] > outdict[e + '_ppmw_limit'] for e in limits)
+    )
+
+
+def _warn_state(outdict, ddict):
+    """Log what the state of a finished solve says about the limits of the melt laws."""
+    _warn_above_co2_maximum(outdict['CO2_bar'], ddict)
+    _warn_h2_law(outdict, ddict)
+    for e, phase in (('S', 'sulfide'), ('N', 'nitride')):
+        held, limit = outdict[e + '_ppmw_melt'], outdict[e + '_ppmw_limit']
+        if held > limit and e not in _OVERFULL_WARNED:
+            _OVERFULL_WARNED.add(e)
+            log.warning(
+                'the melt holds %.3g wt%% %s at %.0f K, above the limit of %.3g wt%%: a '
+                'separate %s would form, which the solve leaves out, so the split of %s '
+                'between gas and melt is uncertain (melt_overfull = 1)',
+                held / 1e4,
+                e,
+                ddict['T_magma'],
+                limit / 1e4,
+                phase,
+                e,
+            )
 
 
 def dissolved_mass(pin, ddict):
@@ -818,7 +902,8 @@ def func_authoritative_O(x_arr, ddict, mass_target_d):
     -------
     list of float, length ``5 + len(active_noble)``
         Residuals ``(atm_kg + dissolved_kg) - target_kg`` for H, C, N, S, O
-        then each active noble gas in that order.
+        then each active noble gas in that order. The O residual is also less
+        the O that sulfide and nitride set free (``melt_oxygen``).
     """
 
     active = _active_noble(ddict)
@@ -836,6 +921,7 @@ def func_authoritative_O(x_arr, ddict, mass_target_d):
     for i, elem in enumerate(elems):
         res_l[i] = mass_atm_d[elem] + mass_int_d[elem] - mass_target_d[elem]
         res_l[i] += mass_core_d.get(elem, 0.0)
+    res_l[4] -= mass_int_d['O_from_silicate']
 
     return res_l
 
@@ -1163,7 +1249,9 @@ def equilibrium_atmosphere(
         With ``metal_mass`` > 0 [kg] the solve adds a metal reservoir in equilibrium with
         the melt; its keys are listed on the docs page 'Metal reservoir and partition file'.
         ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
-        'none').
+        'none'). ``melt_oxygen`` names the O that S and N in the melt set free from the
+        silicate and that ``O_kg_total`` counts, one of ``MELT_OXYGEN`` (default
+        'sulfide_nitride'); the state of this solve does not depend on it.
     hide_warnings : bool, default True
         Hide floating point runtime warnings of `scipy` and `numpy` for poor guesses.
     rtol : float, default 1e-5
@@ -1225,18 +1313,33 @@ def equilibrium_atmosphere(
         'hirschmann'. With ``solubility_H2`` 'basalt_gilmore26', ``H2_miscible`` is 1
         where gas and melt are 1 fluid, else 0.
 
+        ``O_kg_total`` is the O that a closed planet conserves [kg]: ``O_kg_atm`` plus
+        ``O_kg_liquid`` (O of the dissolved H2O, CO2 and CO) less ``O_kg_from_silicate``,
+        the O that dissolved sulfide and nitride set free. It can be below 0. With it:
+
+        - ``melt_oxygen`` : str, the setting of the solve.
+        - ``O_kg_from_silicate``, ``N_kg_nitride`` : float >= 0 [kg]; the second is the part
+          of ``N_kg_liquid`` that is N(3-).
+        - ``S_ppmw_melt``, ``N_ppmw_melt`` : float, contents of the melt [ppmw], 0 without
+          melt.
+        - ``S_ppmw_limit``, ``N_ppmw_limit`` : float, largest contents before a sulfide or a
+          nitride forms [ppmw] (``sulfur_limit``, ``N_LIMIT_PPMW``).
+        - ``melt_overfull`` : int, 1 where a content is above its limit, else 0. The solve
+          has no separate sulfide or nitride, so the split of that element is uncertain.
+
     Raises
     ------
     ValueError
-        If a budget is negative, complex or not finite, ``p_guess`` is incomplete, or
-        ``solubility_H2`` is not one of ``H2_LAWS``.
+        If a budget is negative, complex or not finite, ``p_guess`` is incomplete,
+        ``solubility_H2`` is not one of ``H2_LAWS``, or ``melt_oxygen`` is not one of
+        ``MELT_OXYGEN``.
     RuntimeError
         If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, no attempt gives a root or a
         fallback, or the H2 of the melt fails a check of ``_check_h2_in_melt``.
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
-    ddict = _with_h2_law(ddict)
+    ddict = _with_melt_oxygen(_with_h2_law(ddict))
     # a call without a generator draws exactly as before: rng is passed only when given
     draw_kw = {} if rng is None else {'rng': rng}
 
@@ -1257,8 +1360,7 @@ def equilibrium_atmosphere(
             rng=rng,
         )
         out = _with_metal(equilibrium_atmosphere, target_d, ddict, kwargs)
-        _warn_above_co2_maximum(out['CO2_bar'], ddict)
-        _warn_h2_law(out, ddict)
+        _warn_state(out, ddict)
         return out
 
     if print_result:
@@ -1537,14 +1639,14 @@ def equilibrium_atmosphere(
     for i, gas in enumerate(active):
         outdict[gas + '_res'] = res_l[4 + i]
     outdict['fallback'] = fell_back
+    _add_melt_content(outdict, mass_int_d, ddict['fO2_shift_IW'], ddict)
     _check_h2_in_melt(outdict, ddict)
     outdict['fO2_model'] = ddict['fO2_model']
     if 'metal_mass' in ddict:
         for el in ('H', 'C', 'N', 'S'):
             outdict[el + '_kg_core'] = mass_core_d.get(el, 0.0)
     if not ddict.keys() & {'_metal_D', '_fO2_search'}:  # else the outer solve warns once
-        _warn_above_co2_maximum(outdict['CO2_bar'], ddict)
-        _warn_h2_law(outdict, ddict)
+        _warn_state(outdict, ddict)
 
     return outdict
 
@@ -1572,8 +1674,10 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
 
     Finds the IW offset ``f`` at which the fixed-fO2 solve ``equilibrium_atmosphere`` of the
     H, C, N, S and active noble-gas budgets holds the O budget,
-    ``g(f) = ln(O_kg_total(f) / O_target) = 0``, and returns the pressures of that solve with
-    ``f``: one consistent state.
+    ``g(f) = ln(O(f) / (O_target + O_given(f))) = 0``, and returns the pressures of that solve
+    with ``f``: one consistent state. ``O`` is that of the volatiles and ``O_given`` the part
+    from the silicate. A target below 0 goes to the other side, ``ln((O - O_target) /
+    O_given)``, so both masses stay above 0 and ``g`` resolves a target near 0.
 
     The search starts at ``fO2_hint`` clipped to ``[FO2_GUESS_MIN, FO2_GUESS_MAX]`` and the
     ceiling; while the solve fails it takes the next nearest start of the window,
@@ -1623,8 +1727,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ceiling = _fO2_shift_ceiling(ddict)
     rtol = solve_kw.get('rtol', 1.0e-5)
     ln_tol = WARM_START_LN_O_RTOL * rtol
-    o_tol = max(rtol * target_d['O'], TRUNC_MASS)
-    failed, solved, best = {}, {}, [np.inf, None]
+    failed, solved, best = {}, {}, [np.inf, None]  # best: miss over tolerance, and state
 
     def ln_ratio(f):
         key = round(f, 12)  # a walk back to an offset can differ from it in the last bits
@@ -1636,14 +1739,14 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                     'fO2_shift search stopped at %d buffered solves' % WARM_START_MAX_SOLVES
                 )
             try:
-                o_kg, x = buffered(f)
+                held, due, x = buffered(f)
             except (RuntimeError, ArithmeticError, ValueError) as exc:
                 failed[key] = exc
             else:
-                miss = abs(o_kg - target_d['O'])
+                miss = abs(held - due) / max(rtol * due, TRUNC_MASS)
                 if miss < best[0]:
                     best[:] = miss, x
-                g = np.log(o_kg / target_d['O']) if target_d['O'] > 0.0 else np.inf
+                g = np.log(held / due) if due > 0.0 else np.inf
                 solved[key] = float(g), x
                 return solved[key]
         raise _FailedBufferedSolve(
@@ -1659,13 +1762,15 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         )
         if out.get('fallback'):
             raise RuntimeError('fixed-fO2 solve does not close every element at %.3f' % f)
-        if not out['O_kg_total'] > 0.0:
+        given = out['O_kg_from_silicate']
+        o_kg = out['O_kg_total'] + given
+        if not o_kg > 0.0:
             raise RuntimeError('fixed-fO2 solve holds no O at fO2_shift = %.3f' % f)
         x = (out['H2O_bar'], out['CO2_bar'], out['N2_bar'], out['S2_bar'], f)
         x += tuple(out[gas + '_bar'] for gas in active)
-        if not np.all(np.isfinite(x + (out['O_kg_total'],))):
+        if not np.all(np.isfinite(x + (o_kg,))):
             raise RuntimeError('fixed-fO2 solve gives a non-finite result at %.3f' % f)
-        return out['O_kg_total'], x
+        return o_kg + max(-target_d['O'], 0.0), given + max(target_d['O'], 0.0), x
 
     def closes(g):
         return abs(g) < ln_tol
@@ -1779,16 +1884,27 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
                 va = 0.5 * va if side == 1 else va
                 side = 1
         raise RuntimeError(
-            'fO2_shift search: the bracket is %.0e dex wide and O misses the budget by %.1e kg'
+            'fO2_shift search: the bracket is %.0e dex wide and O misses by %.1e tolerances'
             % (WARM_START_BRACKET_DEX, best[0])
         )
 
     try:
         return search()
     except RuntimeError:  # every stop before |g| < ln_tol
-        if best[0] <= o_tol:
+        if best[0] <= 1.0:
             return best[1]
         raise
+
+
+def _o_scale(x, ddict, target_d):
+    """Size of the O balance [kg] at the state ``x``: O from the silicate plus a budget above 0.
+
+    The budget is the O of the volatiles less that from the silicate, so it can be near 0 and
+    gives no scale for a tolerance.
+    """
+    primaries = ('H2O', 'CO2', 'N2', 'S2') + _active_noble(ddict)
+    pin = dict(zip(primaries, np.delete(np.asarray(x, dtype=float), 4)))
+    return _dissolved_mass(pin, x[4], ddict)['O_from_silicate'] + max(target_d['O'], 0.0)
 
 
 def _o_budget_conditioning(sol, ddict, target_d):
@@ -1815,11 +1931,13 @@ def _o_budget_conditioning(sol, ddict, target_d):
     -------
     tuple of float
         ``d ln O / d log10 fO2`` and ``sum_e |d ln O / d ln M_e|`` over the other budgets
-        [dimensionless]; NaN if ``dG/dp`` is singular or the O budget is 0.
+        [dimensionless], with O the mass of ``_o_scale``; NaN if ``dG/dp`` is singular or
+        that mass is 0.
     """
-    if not target_d['O'] > 0.0:
-        return float('nan'), float('nan')
     x = np.asarray(sol, dtype=float)
+    o_kg = _o_scale(x, ddict, target_d)
+    if not o_kg > 0.0:
+        return float('nan'), float('nan')
     n = len(x)
     keep = [i for i in range(n) if i != 4 and x[i] != 0.0]
     jac = np.zeros((n, n))
@@ -1840,7 +1958,7 @@ def _o_budget_conditioning(sol, ddict, target_d):
     dO_df = jac[4, 4] - jac[4, keep] @ dp_df
     elems = ['H', 'C', 'N', 'S', 'O'] + list(_active_noble(ddict))
     m = np.array([target_d[elems[i]] for i in keep])
-    return float(dO_df / target_d['O']), float(np.sum(np.abs(dO_dm * m)) / target_d['O'])
+    return float(dO_df / o_kg), float(np.sum(np.abs(dO_dm * m)) / o_kg)
 
 
 def equilibrium_atmosphere_authoritative_O(
@@ -1881,7 +1999,10 @@ def equilibrium_atmosphere_authoritative_O(
     target_d : dict
         Target elemental mass inventories [kg]. MUST contain the keys
         ``'H'``, ``'C'``, ``'N'``, ``'S'``, ``'O'``. Missing ``'O'``
-        raises ``KeyError``.
+        raises ``KeyError``. The O budget is ``O_kg_total`` of a solve: O of
+        the volatiles less the O that S and N in the melt set free from the
+        silicate, so with melt it can be below 0, down to the budget with
+        all S as sulfide and all N as nitride in the melt.
     ddict : dict
         Coupler options dict (planet, magma state, inclusion flags).
         ``ddict['fO2_shift_IW']`` is IGNORED by this entry point; the
@@ -1890,7 +2011,9 @@ def equilibrium_atmosphere_authoritative_O(
         metal reservoir; its O comes from the silicate FeO and stays out of
         the O budget (docs page 'Metal reservoir and partition file').
         ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
-        'none').
+        'none'). ``melt_oxygen`` names the O from the silicate that the O budget counts, one
+        of ``MELT_OXYGEN`` (default 'sulfide_nitride'): 'none', 'sulfide' (1 O per S) or
+        'sulfide_nitride' (also 1.5 O per N(3-)). Here it changes the state.
     fO2_hint : float, default 4.0
         Initial guess for the IW-buffer offset (log10 units). The fO2 search of a
         cold start begins at the hint clipped to [-6, +8]; a random first attempt
@@ -1968,7 +2091,8 @@ def equilibrium_atmosphere_authoritative_O(
             existing ``H_res``/``C_res``/``N_res``/``S_res`` keys.
         - ``dlnO_dlog10fO2`` : float
             Sensitivity of the O budget to the derived offset at fixed H, C, N
-            and S budgets, ``d ln O / d log10 fO2`` [dimensionless]. Small in
+            and S budgets, ``d ln O / d log10 fO2`` [dimensionless], with O the
+            larger of the O of the volatiles and the O from the silicate. Small in
             cool, oxidised states, where nearly all O sits in H2O, CO2 and SO2.
             NaN if it cannot be computed. With a metal reservoir, at the metal
             partition of the last inner solve.
@@ -1990,8 +2114,8 @@ def equilibrium_atmosphere_authoritative_O(
     KeyError
         If ``target_d`` is missing the ``'O'`` key.
     TypeError, ValueError
-        If ``p_guess`` or ``solubility_H2`` fails validation (same contract as
-        ``equilibrium_atmosphere``).
+        If ``p_guess``, ``solubility_H2`` or ``melt_oxygen`` fails validation (same contract
+        as ``equilibrium_atmosphere``), or if the O budget is below its lowest value.
     RuntimeError
         If the search finds no state that holds the O budget from ``FO2_HARD_MIN`` to the
         offset of ``P_CEILING_BAR`` of O2, or if no attempt of ``nguess`` converges, as with
@@ -2033,7 +2157,7 @@ def equilibrium_atmosphere_authoritative_O(
     True
     """
     ddict = _with_fO2_model(ddict, fO2_model)
-    ddict = _with_h2_law(ddict)
+    ddict = _with_melt_oxygen(_with_h2_law(ddict))
 
     if 'metal_mass' in ddict and '_metal_D' not in ddict:
         check_metal_fields(ddict)
@@ -2055,8 +2179,7 @@ def equilibrium_atmosphere_authoritative_O(
         out = _with_metal(
             equilibrium_atmosphere_authoritative_O, target_d, ddict, kwargs, o_budget=True
         )
-        _warn_above_co2_maximum(out['CO2_bar'], ddict)
-        _warn_h2_law(out, ddict)
+        _warn_state(out, ddict)
         return out
 
     # Active noble gases are appended after the O residual, so the residual
@@ -2064,10 +2187,8 @@ def equilibrium_atmosphere_authoritative_O(
     active = _active_noble(ddict)
     required_elements = ('H', 'C', 'N', 'S', 'O') + active
 
-    # Contract check: every required element key must be present, finite,
-    # and non-negative. A missing key raises KeyError (matching the legacy
-    # "target_d must include 'O'" message). Non-finite or negative values
-    # are user-error and raise ValueError before the solver wastes effort.
+    # Each budget must be present (else KeyError), finite and not negative; O must not lie below
+    # its lowest budget (else ValueError).
     missing = [e for e in required_elements if e not in target_d]
     if missing:
         raise KeyError(
@@ -2078,7 +2199,12 @@ def equilibrium_atmosphere_authoritative_O(
     fO2_hint = _as_float(fO2_hint, 'fO2_hint')
     names = ('H2O', 'CO2', 'N2', 'S2', 'fO2_shift_IW') + active
     target_d, guess = _checked_inputs(
-        target_d, required_elements, p_guess, names, fO2_shift_IW=fO2_hint
+        target_d,
+        required_elements,
+        p_guess,
+        names,
+        o_per_kg=_o_per_kg(ddict),
+        fO2_shift_IW=fO2_hint,
     )
 
     # Validate fO2_hint and the planet/state parameters consumed from
@@ -2189,16 +2315,11 @@ def equilibrium_atmosphere_authoritative_O(
 
     bounds = opt.Bounds(lb=lb, ub=ub)
 
-    # Per-element tolerance: each residual must satisfy
-    # ``|res_i| <= max(target_i * rtol, TRUNC_MASS)``. The gate is
-    # relative per element, so mass closure is judged against each
-    # element's own budget rather than the largest. The absolute floor is
-    # the small TRUNC_MASS noise level (10 kg) so a near-zero target does
-    # not demand an exactly-zero residual. The floor is deliberately not
-    # tied to ``atol`` (the planetary negligible-mass threshold, ~1e16
-    # kg), which would dominate the relative gate on small-budget
-    # elements such as N and let multi-percent closure errors pass there.
+    # |res_i| <= max(rtol * budget_i, TRUNC_MASS): relative to each element's own budget, not to
+    # ``atol`` (~1e16 kg), which would hide an error of percents in N. The O tolerance follows
+    # ``_o_scale`` at each candidate; here it has its largest value.
     target_vec = np.array([target_d[e] for e in required_elements])
+    target_vec[4] = max(target_d['O'], _most_from_silicate(target_d, ddict))
     elem_tolerance = np.maximum(target_vec * rtol, TRUNC_MASS)
     log.debug('Per-element tolerance: %s kg', elem_tolerance.tolist())
     p_idx = [0, 1, 2, 3] + noble_pressure_idx
@@ -2214,12 +2335,17 @@ def equilibrium_atmosphere_authoritative_O(
         if not FO2_HARD_MIN <= x[4] <= ceiling + 1.0e-6:  # fsolve ignores `bounds`
             log.debug('Root refused: fO2_shift %.3f is outside the range', x[4])
             return None
+
+        def closes(resid):
+            o_tol = max(_o_scale(x, ddict, target_d) * rtol, TRUNC_MASS)
+            return np.all(np.delete(resid <= elem_tolerance, 4)) and resid[4] <= o_tol
+
         return _checked_state(
             x,
             p_idx,
             absent,
             lambda x: func_authoritative_O(x, ddict, target_d),
-            lambda r: np.all(r <= elem_tolerance),
+            closes,
             gases,
         )
 
@@ -2417,6 +2543,7 @@ def equilibrium_atmosphere_authoritative_O(
     for i, gas in enumerate(active):
         outdict[gas + '_res'] = res_l[5 + i]
     outdict['fO2_shift_derived'] = fO2_derived
+    _add_melt_content(outdict, mass_int_d, fO2_derived, ddict)
     _check_h2_in_melt(outdict, ddict)
     with warnings.catch_warnings():
         if hide_warnings:
@@ -2439,8 +2566,7 @@ def equilibrium_atmosphere_authoritative_O(
         log.info('    Derived fO2_shift = %.4f (hint was %.4f)', fO2_derived, fO2_hint)
 
     if '_metal_D' not in ddict:  # else the outer solve warns once
-        _warn_above_co2_maximum(outdict['CO2_bar'], ddict)
-        _warn_h2_law(outdict, ddict)
+        _warn_state(outdict, ddict)
 
     return outdict
 
@@ -2468,8 +2594,8 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     each metal mass fraction, or exchange step, is at most ``tol_w_core`` (default 1e-6)
     of its value, plus 1e-15; that bounds the last step, not the error. The dIW of a pass
     uses the metal before its O and Si move. The metal O comes from the silicate FeO and never enters the
-    volatile O budget; with ``o_budget`` (the authoritative-O solve) gas and melt O close
-    on ``target_d['O']``.
+    volatile O budget; with ``o_budget`` (the authoritative-O solve) gas and melt O, less the
+    O from sulfide and nitride, close on ``target_d['O']``.
     The closure check uses the acceptance gate of the solve: the largest H, C, N, S
     budget times ``rtol`` plus ``atol`` for ``equilibrium_atmosphere``, each budget
     times ``rtol`` (at least 10 kg) with ``o_budget``. ``<e>_kg_total`` stays gas plus
@@ -2598,13 +2724,14 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     rtol = kwargs['rtol']
     gate = max(target_d[el] for el in ('H', 'C', 'N', 'S')) * rtol + kwargs['atol'] + TRUNC_MASS
     for el in ('H', 'C', 'N', 'S') + (('O',) if o_budget else ()):
-        core = out[el + '_kg_core'] if el != 'O' else 0.0  # metal O is rock O, not budget O
-        closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + core
-        # the 1e-12 relative term covers round-off of the 3-term sum
-        tol_kg = (max(target_d[el] * rtol, TRUNC_MASS) if o_budget else gate) + 1e-12 * (
-            target_d[el]
-        )
-        if not 0.0 <= core <= target_d[el] + tol_kg:
+        core, given = out[el + '_kg_core'], 0.0
+        if el == 'O':  # metal O is rock O, not budget O
+            core, given = 0.0, out['O_kg_from_silicate']
+        closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + core - given
+        size = given + max(target_d[el], 0.0)  # as in ``_o_scale``; the budget without O
+        # the 1e-12 relative term covers round-off of the sum
+        tol_kg = (max(size * rtol, TRUNC_MASS) if o_budget else gate) + 1e-12 * size
+        if not 0.0 <= core <= size + tol_kg:
             raise RuntimeError(
                 f'{el} core mass {out[el + "_kg_core"]:.4g} kg is outside [0, budget '
                 f'{target_d[el]:.4g} kg]'
