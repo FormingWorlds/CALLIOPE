@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 11 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`), an iron volume table (`paleos_fe_volumes.npz`) and the densities of H$_2$ and He (`h_he_densities.npz`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 11 pure Python modules, plus `__init__.py` and a `data/` folder. The folder holds 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`), an iron volume table (`paleos_fe_volumes.npz`) and the densities of H$_2$ and He (`h_he_densities.npz`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 
@@ -80,7 +80,7 @@ The orchestration layer. Two solver entry points, the buffered mode and the auth
 
 Plus seven shared helpers:
 
-- `get_partial_pressures(pin, ddict)`: walks the eleven-species speciation tree from the four primary pressures.
+- `get_partial_pressures(pin, ddict)`: walks the eleven-species speciation tree from the four primary values and returns partial pressures. The primary values are pressures, or fugacities with a [real gas](real_gas.md).
 - `atmosphere_mass(pin, ddict)`: applies Bower et al. (2019)[^cite-bower2019] Eq. 2 to every species and aggregates atomic-mass tallies per element.
 - `dissolved_mass(pin, ddict)`: applies the chosen solubility law for each soluble species and aggregates atomic-mass tallies per element.
 - `get_target_from_params(ddict)`: translates `hydrogen_earth_oceans`, `CH_ratio`, `nitrogen_ppmw`, `sulfur_ppmw` into kg-per-element targets (four-key, for the buffered mode).
@@ -92,7 +92,7 @@ Plus the inner-loop residual functions `func` (four-vector for buffered) and `fu
 
 `_log_pressure_start(...)` gives the cold start of the buffered mode: the root of the balances in $\ln p$, with a small generator of its own. `_checked_state(...)` holds the rules that a root must pass in both modes: finite values, closed balances, no negative pressure and no gas above $10^7$ bar. Three private helpers serve only the authoritative-O mode. `_fO2_shift_ceiling(...)` gives the largest accepted $\Delta\mathrm{IW}$ at a temperature. `_warm_start_authoritative_O(...)` builds the start of a cold start from a 1-D search on $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`. `_o_budget_conditioning(...)` gives, at the root, the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$, returned as `dlnO_dlog10fO2`, and the sum over the other budgets of $|\partial \ln M_\mathrm{O} / \partial \ln M_e|$; together with `rtol`, these 2 values give `fO2_shift_uncertainty` ([How well the O budget sets $\Delta\mathrm{IW}$](authoritative_oxygen.md#o-budget-conditioning)).
 
-`get_partial_pressures` is *the* call that defines what species CALLIOPE knows about. To add a new species, you add an entry in `volatile_species` (constants.py), an entry in `molar_mass` (constants.py), a `ModifiedKeq` model method (chemistry.py) if it is a derived species, a `Solubility` subclass (solubility.py) if it has dissolved-melt physics, and the speciation step in `get_partial_pressures` plus the atomic-mass tally in `atmosphere_mass`. Tests need the analytical-vs-code consistency check in `tests/test_stoichiometry.py`.
+`get_partial_pressures` is *the* call that defines what species CALLIOPE knows about. To add a new species, you add an entry in `volatile_species` (constants.py), an entry in `molar_mass` (constants.py), a `ModifiedKeq` model method (chemistry.py) if it is a derived species, a `Solubility` subclass (solubility.py) if it has dissolved-melt physics, and the reaction in `_gas_reactions` plus the atomic-mass tally in `atmosphere_mass`. A new gas also needs its pair constants in `real_gas.PAIR`; without them a solve with `gas_model = 'real'` raises `KeyError`. Tests need the analytical-vs-code consistency check in `tests/test_stoichiometry.py`.
 
 ### `metal.py`
 
@@ -135,6 +135,8 @@ Single function `calculate_mantle_mass(radius, mass, core_frac)` that returns `M
                                               ▼
                                        OxygenFugacity.__call__
 ```
+
+With `gas_model = 'real'`, `_get_partial_pressures` also calls `real_gas.partial_pressures`.
 
 The graph is a DAG with a single feedback loop (the outer solver → residual → speciation → modified-equilibrium-constant cycle) and two entry points that start from different guess generators and meet at the residual function. On a cold start, `equilibrium_atmosphere_authoritative_O` also calls `equilibrium_atmosphere` through `_warm_start_authoritative_O`. The private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) take `fO2_shift` as a positional argument so both modes share the physics path; the public versions read it from `ddict` for backward compatibility. No module imports any other module's private state; all couplings are through the `pin`/`ddict` dictionaries.
 

@@ -99,7 +99,7 @@ With a `p_guess` the first attempt starts from the guess, and the search gives t
 
 ### Range of $\Delta\mathrm{IW}$ { #range-of-iw }
 
-The solver accepts $\Delta\mathrm{IW}$ from $-12$ to the $\Delta\mathrm{IW}$ of $10^7$ bar of O$_2$. $10^7$ bar is the largest pressure that the solver accepts for any gas, with a margin of $10^{-6}$ of this value for round-off. The upper limit depends on the temperature: IW+9.6 at 3000 K, IW+14 at 2000 K and IW+40 at 700 K.
+The solver accepts $\Delta\mathrm{IW}$ from $-12$ to the $\Delta\mathrm{IW}$ of $10^7$ bar of O$_2$. $10^7$ bar is the largest pressure that the solver accepts for any gas, with a margin of $10^{-6}$ of this value for round-off. The upper limit depends on the temperature: IW+9.6 at 3000 K, IW+14 at 2000 K and IW+40 at 700 K. With a [real gas](real_gas.md) it is the $\Delta\mathrm{IW}$ of $10^6$ bar of pure O$_2$, whose fugacity is far above its pressure: IW+33 at 3000 K, IW+46 at 2000 K and IW+120 at 700 K.
 
 The limit rises as the planet cools, because the $f_{\mathrm{O}_2}$ of the IW buffer falls from $10^{-7}$ bar at 2000 K to about $10^{-33}$ bar at 700 K, while the pressure of free O$_2$ follows from its mass alone. An atmosphere of 100 bar of O$_2$ therefore lies at IW+9 at 2000 K, IW+15 at 1400 K and IW+35 at 700 K.
 
@@ -176,7 +176,7 @@ The authoritative-O mode is the right tool when atmospheric + dissolved O is a b
 2. **Inferring $\Delta\mathrm{IW}$ from observed composition.** Given a measured or assumed elemental inventory including O, the authoritative-O mode returns the $\Delta\mathrm{IW}$ consistent with that inventory at the chosen $T_\mathrm{magma}$ and $\Phi_\mathrm{global}$. This complements the buffered-mode forward calculation when the modelling question is "what redox state does this composition imply?".
 3. **Sensitivity studies that vary the O reservoir.** When sweeping over a mantle FeO inventory grid, the authoritative-O mode lets you specify the O budget directly rather than having to translate each grid point through a buffer offset first.
 
-For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; its cold start runs up to 40 buffered solves before the first attempt of the five-unknown solve ([cost](../How-to/authoritative_oxygen.md#pitfalls)).
+For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" workflow, the buffered mode is faster and has fewer unknowns. The authoritative-O mode adds one residual equation and one unknown; its cold start runs up to 40 buffered solves (100 with a [real gas](real_gas.md), whose range of $\Delta\mathrm{IW}$ is wider) before the first attempt of the five-unknown solve ([cost](../How-to/authoritative_oxygen.md#pitfalls)).
 
 ## Limitations
 

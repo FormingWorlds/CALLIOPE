@@ -72,7 +72,11 @@ With `'real'`, `T_magma` must lie between 700 and 6000 K (else `ValueError`), an
 | `<species>_fugacity_bar` | bar | Fugacity of the gas; `<species>_bar` stays its partial pressure. |
 | `P_mark` | n/a | 0 up to 5e4 bar, 1 above it, where the fugacities are extrapolated, 2 above 4e5 bar, where the volume of each gas is constant. |
 
-A `p_guess` holds partial pressures with both models; with `'real'`, give those of all gases. The first state with `P_mark` 1, the first with 2 and the first with S$_2$ below 1100 K log 1 line each per Python process.
+A `p_guess` holds partial pressures with both models; with `'real'`, give those of all gases. CALLIOPE logs 1 line per Python process for each of these states:
+
+- the first over a melt, because the [solubility laws](../Explanations/real_gas.md#solubility-laws) take partial pressures, and those of H$_2$O, S$_2$ and the noble gases have no volume term;
+- the first with `P_mark` 1, and the first with `P_mark` 2;
+- the first with S$_2$ below 1300 K.
 
 ### Optional: metal reservoir
 

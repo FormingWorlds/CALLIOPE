@@ -1,6 +1,8 @@
 # Mass balance & solver
 
-CALLIOPE's prognostic equations are four nonlinear elemental mass-conservation constraints, one per solved element (H, C, N, S). This page documents the residual function, the solver strategy, the mass-from-pressure relations, and the convergence criterion of this "buffered" mode, where the oxygen fugacity is an input and oxygen mass is derived. CALLIOPE also offers an [authoritative-oxygen mode](authoritative_oxygen.md) where the system is closed by adding O as a fifth budget and treating $\Delta\mathrm{IW}$ as an unknown; the two modes share all the physics functions and differ only in their unknown set.
+**Which partial pressures hold the elements that a planet has?** CALLIOPE solves 4 nonlinear equations of mass conservation, one each for H, C, N and S. In this "buffered" mode the oxygen fugacity is an input and the oxygen mass is a result. With `gas_model = 'real'` the unknowns are [fugacities](real_gas.md#what-the-solve-does) in place of pressures. This page gives the residual function, the solver, the relation between pressure and mass, and the convergence criterion.
+
+CALLIOPE also has an [authoritative-oxygen mode](authoritative_oxygen.md), where O is a fifth budget and $\Delta\mathrm{IW}$ is an unknown. The 2 modes share all physics functions and differ only in their unknowns.
 
 ## The conservation system
 

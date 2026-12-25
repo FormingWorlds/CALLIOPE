@@ -1,6 +1,6 @@
 # `calliope.real_gas`
 
-[Real gas](../../Explanations/real_gas.md) derives the equations and gives their limits. A solve uses this module when `ddict['gas_model']` is `'real'`.
+`calliope.real_gas` computes the fugacity coefficient of each gas and turns the fugacities of a solve into partial pressures. A solve uses it when `ddict['gas_model']` is `'real'`. [Real gas](../../Explanations/real_gas.md) derives the equations and gives their limits.
 
 | Function | Inputs | Result |
 |---|---|---|
@@ -12,7 +12,7 @@
 | Constant | Value | Meaning |
 |---|---:|---|
 | `T_MIN`, `T_MAX` | 700, 6000 K | range of the temperature; `ValueError` outside |
-| `T_MIN_S2` | 1100 K | $\varphi$ of S$_2$ is held at this temperature below it |
+| `T_MIN_S2` | 1300 K | $\varphi$ of S$_2$ is held at this temperature below it |
 | `P_DATA` | 5e4 bar | end of the experiments |
 | `P_TOP` | 4e5 bar | end of the table; constant volume of each gas above |
 | `P_LIMIT` | 1e6 bar | largest total pressure of a solve; `RuntimeError` above |

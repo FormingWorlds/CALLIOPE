@@ -45,6 +45,7 @@ The cross-cutting test files are the documented exception:
 
 - `tests/test_invariants.py`, `tests/test_invariants_hypothesis.py`: contract clauses that span multiple sources (mass closure across the full solve, partial-species behaviour, stoichiometry of an arbitrary recipe).
 - `tests/test_authoritative_O*.py`, `tests/test_equilibrium_paths.py`, `tests/test_partial_species.py`, `tests/test_stoichiometry.py`, `tests/test_targets.py`: solver-architecture tests that span `solve.py`, `chemistry.py`, and `oxygen_fugacity.py` together.
+- `tests/test_real_gas_solve.py`: the real gas in the full solve, which spans `real_gas.py` and `solve.py`.
 
 Place a test in a cross-cutting file only when it genuinely cannot be expressed against a single source.
 

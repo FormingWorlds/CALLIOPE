@@ -95,7 +95,7 @@ The pressure effect fades as the planet cools: the median change is -20 % at 280
 - **Above 10 GPa.** $\Lambda$ uses 10 GPa, the end of the simulations.
 - **Composition.** The runs are basalt and the simulations MgSiO$_3$. No term corrects for other melts or for water in the melt. The papers give the H$_2$ contents per mass of melt with its 0.5 to 3.2 % of water, and the fit converts them to dry melt.
 - **Reaction with the silicate.** Hot H$_2$ can take oxygen from the melt, SiO$_2$ + H$_2$ = SiO + H$_2$O. CALLIOPE leaves this out, so the water of a hot, hydrogen-rich planet is a lower limit.
-- **Real gas.** This law always uses the fugacity of H$_2$. The gas reactions treat every gas as ideal by default, and as a [real gas](real_gas.md) with `gas_model = 'real'`. At 10 kbar and 3000 K the fugacity of H$_2$ is 1.52 times its pressure, which alone shifts the oxygen fugacity from the ratio of water to H$_2$ by 0.36 log units.
+- **Real gas.** This law always uses the fugacity of H$_2$. The gas reactions treat every gas as ideal by default. With `gas_model = 'real'` they [use fugacities](real_gas.md) as well. The difference matters for the oxygen fugacity that belongs to a given ratio of water to H$_2$. At 10 kbar and 3000 K the fugacity of H$_2$ is 1.52 times its pressure and that of water 1.62 times. The factor of H$_2$ alone would shift this oxygen fugacity by 0.36 log units, and both factors together shift it by 0.06.
 - **Metal.** With a [metal reservoir](metal.md), the H partition coefficient applies to all H of the melt, dissolved H$_2$ included.
 - **Density.** CALLIOPE returns the dissolved mass in `H2_kg_liquid` and does not compute a melt density. An interior model that leaves this H$_2$ out gets a mantle that is slightly too dense.
 

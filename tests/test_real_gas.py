@@ -184,6 +184,26 @@ def _plot_misses(validation_plot, name, group):
     validation_plot(figure, name)
 
 
+def _plot_difference(validation_plot, name, lines, tolerance, ylabel):
+    """Plot ``lines``, a dict of (P [bar], difference, format) by label, between +-tolerance."""
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(7.0, 3.8), layout='constrained')
+        for label, (pressure, difference, style) in lines.items():
+            ax.plot(pressure, difference, style, label=label)
+        for sign in (-1.0, 1.0):
+            ax.axhline(sign * tolerance, ls='--', lw=1.0, color=plt.rcParams['axes.edgecolor'])
+        limit = 1.25 * tolerance
+        ax.set(xscale='log', xlabel='Pressure [bar]', ylabel=ylabel, ylim=(-limit, limit))
+        ax.minorticks_off()
+        fig.legend(loc='outside right upper')
+        return fig
+
+    validation_plot(figure, name)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('group', CASES)
@@ -206,7 +226,7 @@ def test_fugacity_matches_the_reference_equation(group, validation_plot):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_co2_matches_the_model_of_dixon_1995():
+def test_co2_matches_the_model_of_dixon_1995(validation_plot):
     """ln f of CO2 at 1473 K lies within 0.10 of Table 5 of Dixon et al. (1995), 0.1-5 kbar.
 
     Reference: https://doi.org/10.1093/oxfordjournals.petrology.a037267, a modified
@@ -215,10 +235,13 @@ def test_co2_matches_the_model_of_dixon_1995():
     table = {100: 102, 500: 557, 1000: 1240, 2000: 3130, 3000: 5920, 4000: 10000, 5000: 15850}
     p = np.array(list(table), dtype=float)
     reference = np.log(np.array(list(table.values())) / p)
-    assert np.abs(_model('CO2', 1473.15, p) - reference).max() < 0.10
+    difference = _model('CO2', 1473.15, p) - reference
+    assert np.abs(difference).max() < 0.10
     assert reference[-1] > 1.1
     # f in place of phi, or phi at the pressure in kbar, misses the lowest row by far
     assert abs(_model('CO2', 1473.15, p / 1e3)[-1] - reference[-1]) > 1.0
+    lines = {'CO$_2$, 1473 K': (p, difference, 'o')}
+    _plot_difference(validation_plot, 'real_gas_co2_dixon', lines, 0.10, 'ln(f / f of Dixon)')
 
 
 def test_the_1998_table_of_co2_gives_this_equation():
@@ -330,17 +353,20 @@ def test_the_constants_of_s2_give_the_critical_point_of_sulfur(validation_plot):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_h2_agrees_with_the_fit_of_the_h2_solubility_law():
+def test_h2_agrees_with_the_fit_of_the_h2_solubility_law(validation_plot):
     """The polynomial of `calliope.h2_melt` and this module agree in ln phi of H2 to 0.05.
 
     Both come from the density table of Chabrier et al. (2019) by separate integrations; the
     polynomial covers 1400-5000 K and 50 bar to 32 kbar.
     """
-    p = np.geomspace(50.0, 3.2e4, 30)
+    p, lines = np.geomspace(50.0, 3.2e4, 30), {}
     for temp in (1500.0, 2000.0, 3000.0, 4000.0):
         fit = np.array([h2_melt._ln_phi(v, temp) for v in p])
-        assert np.abs(_model('H2', temp, p) - fit).max() < 0.05, temp
+        difference = _model('H2', temp, p) - fit
+        assert np.abs(difference).max() < 0.05, temp
         assert np.abs(fit).max() > 0.4  # the ideal gas is far outside
+        lines[f'{temp:.0f} K'] = (p, difference, '-')
+    _plot_difference(validation_plot, 'real_gas_h2_fit', lines, 0.05, 'Difference in ln phi')
 
 
 # ln phi of H2O, CO2, CH4, S2, H2 and He at (T [K], P [bar]), from a derivation and a script

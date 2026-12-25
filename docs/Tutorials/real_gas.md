@@ -70,12 +70,20 @@ for model in ('ideal', 'real'):
 
 ```text
 ideal P  47079 bar  H2O  41347  H2  3565  CO2  1293  CO  829  CH4  0.8
-real  P  43692 bar  H2O  35767  H2  5847  CO2   984  CO  989  CH4 61.3
+real  P  43691 bar  H2O  35767  H2  5847  CO2   984  CO  989  CH4 61.3
 ```
 
 The key `solubility_H2` lets the melt dissolve H$_2$, as in the [tutorial on hydrogen](h2_melt.md), and its solves can log warnings of their own.
 
-The real gas has a pressure that is 7 % lower. It holds 1.6 times as much H$_2$, 13 % less H$_2$O, and CH$_4$, which the ideal gas hardly forms.
+The real gas has a pressure that is 7 % lower. The partial pressure of H$_2$ is 1.6 times as high, that of H$_2$O 13 % lower, and there is CH$_4$, which the ideal gas hardly forms. In mass, the gas holds 1.7 times as much H$_2$ and 8 % less H$_2$O.
+
+The first solve with `'real'` also logs this line, 1 time per Python process:
+
+```text
+gas_model 'real' at 3000 K and 4.37e+04 bar: the solubility laws take partial pressures, and those of H2O, S2 and the noble gases have no volume term; above about 1 kbar the dissolved masses and the total pressure are uncertain
+```
+
+This is the [largest known error](../Explanations/real_gas.md#solubility-laws) of a real gas over a melt. Read the numbers of this tutorial with it in mind.
 
 ## Step 3: why there is more H$_2$
 
@@ -92,15 +100,15 @@ print(f"H2/H2O: pressures {real['H2_bar'] / real['H2O_bar']:.4f}, "
 ```
 
 ```text
-H2O  f    358828 bar  p  35767 bar  phi  10.03
-H2   f     30937 bar  p   5847 bar  phi   5.29
-CO2  f    184071 bar  p    984 bar  phi 187.11
-CO   f    117975 bar  p    989 bar  phi 119.29
-CH4  f      8113 bar  p     61 bar  phi 132.33
+H2O  f    358802 bar  p  35767 bar  phi  10.03
+H2   f     30935 bar  p   5847 bar  phi   5.29
+CO2  f    184040 bar  p    984 bar  phi 187.08
+CO   f    117954 bar  p    989 bar  phi 119.27
+CH4  f      8110 bar  p     61 bar  phi 132.31
 H2/H2O: pressures 0.1635, fugacities 0.0862, ideal gas 0.0862
 ```
 
-The reaction of H$_2$O to H$_2$ and O$_2$ fixes the ratio of the 2 **fugacities**. It is 0.0862 in both solves, because temperature and oxygen fugacity are the same. H$_2$O is squeezed harder than H$_2$, so its $\varphi$ is larger, and the ratio of the **pressures** must rise to 0.1635. CO$_2$, CO and CH$_4$ have a $\varphi$ above 100: a few hundred bar of them push like 100 000 bar of an ideal gas.
+The reaction of H$_2$O to H$_2$ and O$_2$ fixes the ratio of the 2 **fugacities**. It is 0.0862 in both solves, because temperature and oxygen fugacity are the same. H$_2$O is squeezed harder than H$_2$, so its $\varphi$ is larger, and the ratio of the **pressures** must rise to 0.1635. CO$_2$, CO and CH$_4$ have a $\varphi$ above 100. For example, 984 bar of CO$_2$ push like 184 000 bar of an ideal gas.
 
 ## Step 4: cool the planet
 
@@ -122,12 +130,14 @@ for model, start in hot.items():
 
 ```text
 ideal P  49229 bar  IW+1.48  P_mark None
-real  P  45806 bar  IW+1.75  P_mark 0
+real  P  45803 bar  IW+1.75  P_mark 0
 ```
 
-The real gas ends 0.3 log units more oxidised, although each planet kept the oxygen of its own start. `P_mark` is 0, so the pressure is below 50 000 bar, the end of the experiments. The ideal gas has no such output.
+The real gas ends 0.3 log units more oxidised. Each run keeps the oxygen mass of its own start from step 2. `P_mark` is 0, so the pressure is below 50 000 bar, the end of the experiments. The ideal gas has no such output.
 
 ## Step 5: more gas, and the marks
+
+The next planets have 1, 2 and 5 times all 4 budgets. The label shows their share of H.
 
 ```python
 for factor in (1.0, 2.0, 5.0):
@@ -137,9 +147,9 @@ for factor in (1.0, 2.0, 5.0):
 ```
 
 ```text
-H    2 %  P   43692 bar  P_mark 0
-H    4 %  P   86767 bar  P_mark 1
-H   10 %  P  150306 bar  P_mark 1
+H    2 %  P   43691 bar  P_mark 0
+H    4 %  P   86766 bar  P_mark 1
+H   10 %  P  150307 bar  P_mark 1
 ```
 
 Above 50 000 bar `P_mark` is 1 and CALLIOPE logs a line, 1 time per Python process:

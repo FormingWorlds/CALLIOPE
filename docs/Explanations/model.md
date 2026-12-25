@@ -21,7 +21,7 @@ This page summarises the model assumptions, the variables it solves for, and how
 
 - **One oxygen-fugacity buffer**: Hirschmann (2021)[^cite-hirschmann2021] iron-wüstite (default; matches atmodeller's buffer above 1000 K), Fischer et al. (2011)[^cite-fischer2011], or the legacy O'Neill & Eggins (2002)[^cite-oneilleggins2002] IW. `sastre27` extends the Hirschmann buffer above 100 GPa for profiles at depth and equals it in a solve, which evaluates the buffer at 1 bar ([sastre27](oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27)). The shift $\Delta\mathrm{IW}$ sets $\log_{10} f_{\mathrm{O}_2}$ relative to the buffer; under the buffered mode it is a user-prescribed input, under the authoritative-O mode it is a solver unknown.
 - **One solubility law per species** with multiple alternative compositions (peridotite, basalt, lunar glass, anorthite-diopside) selectable via constructor argument.
-- **An ideal gas or a real gas**: by default every gas is ideal, so its fugacity equals its partial pressure. `gas_model = 'real'` uses the fugacity of each gas at the total pressure. See [Real gas](real_gas.md).
+- **An ideal gas or a real gas**: the fugacity of a gas is the pressure that an ideal gas would need to push as hard. By default every gas is ideal, so its fugacity equals its partial pressure. With `gas_model = 'real'`, each fugacity depends on the temperature and the total pressure, and the gas reactions relate fugacities. See [Real gas](real_gas.md).
 - **An optional metal reservoir**: with `metal_mass` above zero, liquid metal in equilibrium with the melt takes part of the H, C, N and S, and O and Si from the silicate FeO. It is off by default. See [Metal reservoir](metal.md).
 
 ## What is *not* in the model
