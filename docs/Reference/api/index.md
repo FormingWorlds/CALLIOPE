@@ -10,7 +10,7 @@ src/calliope/
 ├── constants.py         # molar masses, element list, plotting colours
 ├── oxygen_fugacity.py   # OxygenFugacity (IW buffer parameterisations)
 ├── iw_pressure.py       # sastre27 IW buffer above 100 GPa, sastre27_flags
-├── data/                # paleos_fe_volumes.npz (iron volume table of sastre27)
+├── data/                # paleos_fe_volumes.npz (iron volume table of sastre27), 2 partition files
 ├── chemistry.py         # ModifiedKeq (six redox couples)
 ├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2,H2,NobleGas}
 ├── h2_melt.py           # H2 in silicate melt: h2_ppmw, h2_mole_fraction, critical_temperature, is_miscible
@@ -56,7 +56,7 @@ src/calliope/
 
 ### Constants
 
-- [`calliope.constants`](calliope.constants.md) - Static reference values: planetary masses and radii, ocean-of-H scale, molar masses, the eleven-species `volatile_species` list, the five-element `element_list`, and the PROTEUS-shared plotting colour scheme `dict_colors`.
+- [`calliope.constants`](calliope.constants.md) - Static reference values: planetary masses and radii, ocean-of-H scale, molar masses, the eleven-species `volatile_species` list, the element lists `element_list_chnos` (five reacting elements) and `element_list` (with the five noble gases), and the PROTEUS-shared plotting colour scheme `dict_colors`.
 
 ## What is not in the public API
 

@@ -22,7 +22,7 @@ For the PROTEUS-side TOML schema (`[outgas]` and `[outgas.calliope]`), which is 
 |---|---|---|---|
 | `T_magma` | float | K | Magma ocean temperature at the surface. Used in equilibrium constants and solubility laws. |
 | `Phi_global` | float | dimensionless | Global melt fraction of the mantle, $0 \le \Phi \le 1$. Set to $0$ to disable solubility (no melt to dissolve into). |
-| `fO2_shift_IW` | float | $\log_{10}$ units | Oxygen fugacity expressed as $\Delta\mathrm{IW} = \log_{10} f_{\mathrm{O}_2} - \log_{10} f_{\mathrm{O}_2}^{\mathrm{IW}}(T)$. Negative is reducing; positive is oxidising. |
+| `fO2_shift_IW` | float | $\log_{10}$ units | Oxygen fugacity expressed as $\Delta\mathrm{IW} = \log_{10} f_{\mathrm{O}_2} - \log_{10} f_{\mathrm{O}_2}^{\mathrm{IW}}(T)$. Negative is reducing; positive is oxidising. `equilibrium_atmosphere_authoritative_O` does not read it. |
 | `fO2_model` | str | n/a | Optional. IW buffer that `fO2_shift_IW` is referenced to: `'hirschmann'` (default), `'fischer'`, `'oneill'` or `'sastre27'`. A solve evaluates the buffer at 1 bar, where `'sastre27'` equals `'hirschmann'` ([sastre27](../Explanations/oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27)). Sets the O$_2$ pressure, the equilibrium constants and the S$_2$ solubility; the Dasgupta N$_2$ solubility takes the shift itself as its $\Delta\mathrm{IW}$ on any buffer. The `fO2_model=` argument of `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` sets the same thing; giving both with different values raises `ValueError`. |
 
 ### Per-species inclusion flags
@@ -32,7 +32,7 @@ For every species in `calliope.constants.volatile_species` (i.e. H$_2$O, CO$_2$,
 | Key | Type | Meaning |
 |---|---|---|
 | `<species>_included` | int (0 or 1) | For H$_2$, CH$_4$, CO, SO$_2$, H$_2$S and NH$_3$: `1` includes the gas, `0` sets its partial pressure to zero. `H2_included = 0` also removes CH$_4$, H$_2$S and NH$_3$, which form from H$_2$. The flags of the other species do not change the solve (see below). |
-| `<species>_initial_bar` | float, bar | Read only by `get_target_from_pressures()`, which makes the elemental inventory from initial partial pressures instead of masses. That function needs the key for every included species: set `0.0` where you give no pressure. Only the values of H$_2$O, CO$_2$, N$_2$ and S$_2$ set the inventory; the chemistry sets the other gases. |
+| `<species>_initial_bar` | float, bar | Read only by `get_target_from_pressures()`, which makes the elemental inventory from initial partial pressures instead of masses. That function needs the key for every included species: set `0.0` where you give no pressure. Only the values of H$_2$O, CO$_2$, N$_2$, S$_2$ and the included noble gases set the inventory; the chemistry sets the other gases. |
 
 Set the flags of the four primary species (H$_2$O, CO$_2$, N$_2$, S$_2$) and of O$_2$ to `1`. A solve always includes these 5 gases, even when their flags are `0`, and gives no error. `get_target_from_pressures()` stops with a `KeyError` when the flag of a primary is `0`. PROTEUS stops with an error when one of the four primaries is switched off. The six other species (H$_2$, CH$_4$, CO, NH$_3$, SO$_2$, H$_2$S) are optional, but excluding them removes their contribution to gas-phase equilibrium and to dissolved-mass mass balance.
 

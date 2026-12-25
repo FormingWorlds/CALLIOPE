@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 10 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 10 pure Python modules, plus `__init__.py` and a `data/` folder. The folder holds 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`) and an iron volume table (`paleos_fe_volumes.npz`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 
@@ -18,7 +18,7 @@ src/calliope/
 ├── core_split.py            # core and mantle split of a bulk inventory
 ├── iw_pressure.py           # pressure dependence of the IW buffer up to core pressures
 ├── structure.py             # simple core/mantle mass split
-└── data/                    # partition_coefficients_placeholder.toml, partition_laws_core.toml
+└── data/                    # 2 partition files, paleos_fe_volumes.npz
 ```
 
 Plus the test suite:
@@ -43,7 +43,7 @@ Exports the static data CALLIOPE needs:
 - `const_G`, `mol`, `R_gas`: physical constants.
 - `molar_mass`: dictionary mapping species names to kg/mol.
 - `volatile_species`: ordered list of the eleven species CALLIOPE handles.
-- `element_list`: ordered list of the five elements (H, O, C, N, S).
+- `element_list_chnos`: ordered list of the five reacting elements (H, O, C, N, S); `element_list` adds the five noble gases.
 - `dict_colors`: colour scheme used in PROTEUS plots (so figures across the ecosystem stay consistent).
 
 Pure data; no side effects, no logic.
@@ -139,7 +139,7 @@ By design:
 
 - **No interior structure** (`structure.py` is a one-line fallback, not a real model).
 - **No time stepping** (CALLIOPE is a steady-state equilibrium solver).
-- **No I/O beyond the partition files** (no NetCDF writes; the only file reads are the packaged partition files and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
+- **No I/O beyond the data files** (no NetCDF writes; the only file reads are the packaged files in `data/` and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
 - **No threading** (deterministic single-threaded; PROTEUS provides parallelism by sweeping at the outer level).
 - **No JAX, no PyTorch** (pure NumPy + SciPy).
 - **Little state** (no class-level caches; 2 kinds of module-level record exist: the laws added with `register_law`, which last for one Python session, and the warnings already logged, each logged once per process).

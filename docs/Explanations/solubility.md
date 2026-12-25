@@ -23,7 +23,7 @@ This page lists the implemented laws, the experimental sources behind each, and 
 | `lunar_glass` | $683\, p^{0.5}$ | Newcombe et al. (2017)[^cite-newcombe2017] | 683 | 2 |
 
 !!! note "About the `peridotite` constant 524"
-    Sossi et al. (2023)[^cite-sossi2023] report two values for the prefactor depending on the FTIR absorption coefficient used: $\alpha = 524 \pm 16$ ppmw bar$^{-0.5}$ from the basaltic-glass calibration ($\epsilon_{3550} = 6.3$ m$^2$ mol$^{-1}$), and $\alpha = 647$ ppmw bar$^{-0.5}$ from the peridotite-glass calibration. CALLIOPE uses 524 to match the value adopted in Nicholls et al. (2024)[^cite-nicholls2024] and the PROTEUS-side fiducial; the label `peridotite` refers to the *experimental melt composition* (Sossi et al. (2023) used a peridotitic starting composition), not to the spectroscopic-calibration choice. If you want the full peridotite-glass calibration, instantiate `SolubilityH2O('peridotite')` and override the constant manually, or wait for an upstream change.
+    Sossi et al. (2023)[^cite-sossi2023] report two values for the prefactor depending on the FTIR absorption coefficient used: $\alpha = 524 \pm 16$ ppmw bar$^{-0.5}$ from the basaltic-glass calibration ($\epsilon_{3550} = 6.3$ m$^2$ mol$^{-1}$), and $\alpha = 647$ ppmw bar$^{-0.5}$ from the peridotite-glass calibration. CALLIOPE uses 524 to match the value adopted in Nicholls et al. (2024)[^cite-nicholls2024] and the PROTEUS-side fiducial; the label `peridotite` refers to the *experimental melt composition* (Sossi et al. (2023) used a peridotitic starting composition), not to the spectroscopic-calibration choice. No option selects 647: the constant 524 is written in the method `SolubilityH2O.peridotite`.
 
 The choice between peridotite (default) and basalt is one of the larger uncertainties in early magma-ocean modelling. Bower et al. (2022)[^cite-bower2022] Table 1 compares all five compositions across the relevant pressure range; Nicholls et al. (2024)[^cite-nicholls2024] uses peridotite as the fiducial, consistent with CALLIOPE's default.
 
@@ -68,7 +68,7 @@ Each CO molecule holds 1 carbon atom. The dissolved CO in ppmw is therefore $X_\
 Ardia et al. (2013)[^cite-ardia2013] Fe-free haplobasaltic-melt fit (their Eq. (8) with $\ln K_0 = 4.93$ and $\Delta V = 26.85\,\mathrm{cm}^3$/mol at $T_0 = 1400\,^\circ$C, $P_0 = 1$ bar, plotted as Fig. 11; calibrated over 0.7-3 GPa):
 
 $$
-X_\mathrm{CH_4}^\mathrm{melt}\,[\text{ppmw}] = p_\mathrm{CH_4} \cdot \exp\left(4.93 - 1.93\,p_\mathrm{tot}^{[\mathrm{GPa}]}\right)
+X_\mathrm{CH_4}^\mathrm{melt}\,[\text{ppmw}] = p_\mathrm{CH_4}^{[\mathrm{GPa}]} \cdot \exp\left(4.93 - 1.93\,p_\mathrm{tot}^{[\mathrm{GPa}]}\right)
 $$
 
 with both pressures converted from bar to GPa internally before evaluation. The exponential term encodes the Poynting correction: at high total pressures, the molar volume of dissolved CH$_4$ in the melt becomes significantly smaller than that of gas-phase CH$_4$, so solubility *decreases* with increasing $p_\mathrm{tot}$. The factor of $\exp(1.93) \approx 6.9$ between $p_\mathrm{tot} = 1$ bar and $p_\mathrm{tot} = 1$ GPa is verified in `tests/test_stoichiometry.py::TestCH4Solubility`.

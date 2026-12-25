@@ -464,11 +464,11 @@ def get_total_pressure(p_d):
 
 
 def atmosphere_mean_molar_mass(p_d):
-    """Mean molar mass of the atmosphere [g/mol].
+    """Mean molar mass of the atmosphere [kg/mol].
 
     When ``ptot`` collapses to ~0 (every partial pressure clipped to zero
     by the NaN-aware guard in ``_get_partial_pressures``), the division
-    would raise ZeroDivisionError. Return a sentinel value of 1.0 g/mol;
+    would raise ZeroDivisionError. Return a sentinel value of 1.0 kg/mol;
     downstream callers in ``_atmosphere_mass`` multiply by ``p_d[k]=0``
     so all element masses come out zero, which propagates a clean
     "atmosphere is empty here" signal to the mass-balance residual.
@@ -1902,7 +1902,8 @@ def equilibrium_atmosphere_authoritative_O(
     rtol : float, default 1e-5
         Relative tolerance for mass conservation.
     atol : float, default 1e10
-        Absolute tolerance for mass conservation [kg].
+        No effect on the result; it keeps the signature of ``equilibrium_atmosphere``.
+        An accepted state closes every element to ``max(rtol * budget, TRUNC_MASS)``.
     xtol : float, default 1e-8
         Relative tolerance for fsolve.
     p_guess : dict or None, default None
