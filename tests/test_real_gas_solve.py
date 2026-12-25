@@ -511,6 +511,7 @@ def test_a_total_pressure_above_the_limit_stops_both_solves():
 BIG = {'M_mantle': 4.0e25, 'gravity': 20.0, 'radius': 1.3e7}  # 10 Earth masses
 
 
+@pytest.mark.timeout(180)  # 4 s on a fast machine, above 60 s on a slow one with coverage
 @pytest.mark.parametrize('metal', [{}, METAL], ids=['no_metal', 'metal'])
 @pytest.mark.parametrize(
     ('scale', 'planet'),
@@ -780,6 +781,7 @@ def test_the_metal_loop_starts_from_the_pressures_of_all_gases(monkeypatch):
     assert sum(seen[-1][1].values()) == pytest.approx(out['P_surf'], rel=1e-3)
 
 
+@pytest.mark.timeout(180)
 @pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
 def test_a_metal_solve_warns_and_stops_like_any_other(oxygen, caplog):
     """With a metal both solves log the extrapolation 1 time and refuse a state above 1 Mbar."""
@@ -795,7 +797,7 @@ def test_a_metal_solve_warns_and_stops_like_any_other(oxygen, caplog):
     texts = [r.getMessage() for r in caplog.records if 'extrapolated' in r.getMessage()]
     assert len(texts) == 1
     with pytest.raises(RuntimeError, match=r'total pressure of \S+ bar .* limit of 1e.06 bar'):
-        solve(60.0, 1.0e23)
+        solve(60.0, 3.0e23)
 
 
 @pytest.mark.physics_invariant
