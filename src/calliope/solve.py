@@ -96,21 +96,28 @@ def _solubility_laws(ddict):
     Raises
     ------
     ValueError
-        The name is not one of ``SOLUBILITY_LAWS``, or it is 'paper' with an ideal gas or
-        without a law of H2O.
+        The name is not one of ``SOLUBILITY_LAWS``, it is 'paper' with an ideal gas, or
+        ``solubility_H2O`` is unknown or given without 'paper'.
     """
     laws = ddict.get('solubility_laws', 'partial_pressure')
     if not (isinstance(laws, str) and laws in SOLUBILITY_LAWS):
         raise ValueError(f'solubility_laws must be one of {SOLUBILITY_LAWS}, got {laws!r}.')
-    if laws == 'paper':
-        if not _is_real(ddict):
-            raise ValueError("solubility_laws 'paper' takes fugacities: set gas_model 'real'.")
-        if paper_laws.H2O_LAW is None:
+    if laws == 'paper' and not _is_real(ddict):
+        raise ValueError("solubility_laws 'paper' takes fugacities: set gas_model 'real'.")
+    if 'solubility_H2O' in ddict:
+        water = ddict['solubility_H2O']
+        if laws != 'paper':
+            raise ValueError("solubility_H2O needs solubility_laws 'paper'.")
+        if not (isinstance(water, str) and water in paper_laws.H2O_LAWS):
             raise ValueError(
-                "solubility_laws 'paper': the law of H2O is not decided yet; use 'linear' or "
-                "'partial_pressure'."
+                f'solubility_H2O must be one of {paper_laws.H2O_LAWS}, got {water!r}.'
             )
     return laws
+
+
+def _h2o_law(ddict):
+    """The law of H2O that ``solubility_H2O`` names, one of ``paper_laws.H2O_LAWS``."""
+    return ddict.get('solubility_H2O', paper_laws.H2O_LAWS[0])
 
 
 def _solver_unknowns(outdict, ddict):
@@ -151,6 +158,9 @@ def _active_noble(ddict):
 # Floor [kg] added to the residual tolerance so benign solutions are
 # not rejected for sub-10-kg mass-balance noise.
 TRUNC_MASS = 1e1
+
+# Parts of the pressure of a solved state at which ``_start_of_lower_state`` looks for another
+LOWER_STATE_SCAN = np.geomspace(0.01, 0.97, 60)
 
 # (element, kind) of the metal-reservoir warnings given in this process
 _METAL_WARNED = set()
@@ -301,6 +311,24 @@ def _above_carbon_maximum(pin, fO2_shift, ddict):
     """
     held = _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=True)
     return held['C'] > _dissolved_mass(pin, fO2_shift, ddict)['C'] * (1.0 + 1.0e-9)
+
+
+def _start_of_lower_state(sol, primaries, ddict, target_d):
+    """Fugacities of a gas thinner than that of ``sol`` that hold the H or C budget, or None.
+
+    A real gas turns CO2 into CO, and H2O into H2, when the pressure rises. CO and H2 dissolve
+    less, so the melt can lose C or H, and a budget can have a state at a lower pressure. The
+    scan keeps the ratios of the primaries and goes up from 1 % of their pressures.
+    """
+    temp = ddict['T_magma']
+    p_d = get_partial_pressures(dict(zip(primaries, sol)), ddict)
+    p, total = np.array([p_d[s] for s in primaries]), get_total_pressure(p_d)
+    for part in LOWER_STATE_SCAN:
+        phi = real_gas.fugacity_coefficients(temp, part * total)
+        x = part * p * [phi[s] for s in primaries]
+        if max(func(x, ddict, target_d)[:2]) > 0.0:
+            return x
+    return None
 
 
 def _warn_above_co2_maximum(p_co2, ddict):
@@ -664,25 +692,35 @@ def atmosphere_mass(pin, ddict):
     return _atmosphere_mass(pin, ddict['fO2_shift_IW'], ddict)
 
 
-def _ppmw_of_partial_pressures(p_d, ptot, fO2_shift, ddict, hold_carbon):
-    """Contents of the melt [ppmw] from the partial pressures and ``ptot`` [bar].
+def _carbon_of_partial_pressures(p_d, ptot, ddict, hold_carbon):
+    """Contents of CO2, CO and CH4 [ppmw] from the partial pressures and ``ptot`` [bar].
 
-    The CO2, CO and CH4 laws fall above a pressure (``pressure_of_maximum``). With
-    ``hold_carbon`` each stays at its maximum there: it is evaluated at the pressures scaled
-    down to that pressure, so the carbon in the melt rises with that of the gas everywhere.
+    The laws fall above a pressure (``pressure_of_maximum``). With ``hold_carbon`` each stays
+    at its maximum there: it is evaluated at the pressures scaled down to that pressure, so
+    the carbon in the melt rises with that of the gas everywhere.
     """
-    ppmw = {'H2O': SolubilityH2O()(p_d['H2O'])}
 
     def scale(p, maximum):
         return maximum / p if hold_carbon and p > maximum else 1.0
 
     sol_CO2 = SolubilityCO2()
     f = scale(p_d['CO2'], sol_CO2.pressure_of_maximum(ddict['T_magma']))
-    ppmw['CO2'] = sol_CO2(p_d['CO2'] * f, ddict['T_magma'])
+    ppmw = {'CO2': sol_CO2(p_d['CO2'] * f, ddict['T_magma'])}
 
     for gas, law in {'CO': SolubilityCO(), 'CH4': SolubilityCH4()}.items():
         f = scale(ptot, law.pressure_of_maximum())
         ppmw[gas] = law(p_d[gas] * f, ptot * f) if is_included(gas, ddict) else 0.0
+    return ppmw
+
+
+def _ppmw_of_partial_pressures(p_d, ptot, fO2_shift, ddict, hold_carbon):
+    """Contents of the melt [ppmw] with 'partial_pressure' or 'linear', which differ in carbon."""
+    ppmw = {'H2O': SolubilityH2O()(p_d['H2O'])}
+    if _solubility_laws(ddict) == 'linear':
+        for gas in paper_laws.CARBON:
+            ppmw[gas] = paper_laws.AT_1_BAR[gas] * p_d[gas] ** paper_laws.POWER[gas]
+    else:
+        ppmw |= _carbon_of_partial_pressures(p_d, ptot, ddict, hold_carbon)
 
     # Override class default 'libourel'; dasgupta carries fO2 + p_total
     # dependence which the linear Libourel law does not. It reads the raw
@@ -702,7 +740,7 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
     directly, so the shift must flow through to them too. The user-facing
     ``dissolved_mass`` is a thin wrapper that reads fO2_shift from ddict. ``pin`` is that of
     ``_atmosphere_mass``. ``solubility_laws`` selects the laws; ``hold_carbon`` is that of
-    ``_ppmw_of_partial_pressures``, and the laws of 'linear' and 'paper' never fall.
+    ``_carbon_of_partial_pressures``: the laws of 'linear' and 'paper' never fall.
     """
 
     p_d = _get_partial_pressures(pin, fO2_shift, ddict)
@@ -712,15 +750,12 @@ def _dissolved_mass(pin, fO2_shift, ddict, hold_carbon=False):
     # species in the melt; prefactor converts ppmw -> kg dissolved.
     prefactor = 1e-6 * ddict['M_mantle'] * ddict['Phi_global']
 
-    laws = _solubility_laws(ddict)
-    if laws == 'paper':
+    if _solubility_laws(ddict) == 'paper':
         ppmw = paper_laws.dissolved_ppmw(
-            p_d, ptot, ddict['T_magma'], fO2_shift, _fO2_model(ddict)
+            p_d, ptot, ddict['T_magma'], fO2_shift, _fO2_model(ddict), _h2o_law(ddict)
         )
     else:
         ppmw = _ppmw_of_partial_pressures(p_d, ptot, fO2_shift, ddict, hold_carbon)
-    if laws == 'linear':
-        ppmw |= {g: c * p_d[g] ** paper_laws.POWER[g] for g, c in paper_laws.AT_1_BAR.items()}
     mass_int_d = {s: prefactor * content for s, content in ppmw.items()}
 
     # Noble gases dissolve by Henry's law with no fO2 or total-pressure
@@ -826,33 +861,40 @@ def _warn_h2_law(outdict, ddict):
         log.warning(found[kind])
 
 
+def _check_melt(mass_int_d, ddict):
+    """RuntimeError if a 'paper' law gives a dissolved mass [kg] that is no finite number >= 0."""
+    if _solubility_laws(ddict) == 'paper':
+        bad = {s: m for s, m in mass_int_d.items() if not 0.0 <= m < math.inf}
+        if bad:
+            raise RuntimeError(f'the solubility laws give the melt no real mass [kg]: {bad}')
+
+
 def _beyond_the_laws(outdict, ddict):
     """Gases whose 'paper' law is read beyond its data (1) or at its maximum (2), by mark.
 
-    A gas counts if it brings more than 1 % of the H, C or N of the melt.
-
-    Raises
-    ------
-    RuntimeError
-        A gas has a negative or infinite dissolved mass.
+    A gas counts if it brings more than 1 % of the H, C or N of the melt. The maximum of H2O
+    is also the largest content ``water_ppmw`` gives.
     """
     melt = {s: outdict[s + '_mol_liquid'] for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
-    if not all(0.0 <= n < math.inf for n in (*melt.values(), outdict['S2_mol_liquid'])):
-        raise RuntimeError(f'the melt holds {melt} and S2 {outdict["S2_mol_liquid"]} [mol]')
     counts = {'H': {'H2O': 2, 'H2': 2, 'CH4': 4}, 'C': {'CO2': 1, 'CO': 1, 'CH4': 1}}
     used = {'N2'} if melt['N2'] > 0.0 else set()
     for atoms in counts.values():
         total = sum(n * melt[s] for s, n in atoms.items())
         used |= {s for s, n in atoms.items() if n * melt[s] > 0.01 * total}
     p, temp = outdict['P_surf'], ddict['T_magma']
+    at_maximum = {
+        s
+        for s in used.intersection(('H2O', *paper_laws.CARBON))
+        if p > paper_laws.pressure_of_maximum(s, temp)
+    }
+    constants = paper_laws.water_constants(_h2o_law(ddict))
+    most = 1.0e-6 * paper_laws.water_ppmw(math.inf, 1.0, temp, constants)
+    if outdict['H2O_kg_liquid'] > 0.999 * most * ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
+        at_maximum.add('H2O')
     ends = paper_laws.DATA_END
     return {
         1: [s for s in ends if s in used and p > ends[s]],
-        2: [
-            s
-            for s in paper_laws.AT_1_BAR
-            if s in used and p > paper_laws.pressure_of_maximum(s, temp)
-        ],
+        2: [s for s in ends if s in at_maximum],
     }
 
 
@@ -936,10 +978,11 @@ def _check_real_gas(outdict, ddict):
                 f'the solubility law is {text[mark]} for ' + ', '.join(beyond[mark])
             )
     elif ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
+        carbon = 'the 3 carbon gases, ' if _solubility_laws(ddict) == 'linear' else ''
         found['laws'] = (
-            'the solubility laws take partial pressures, and those of H2O, S2 and the noble gases '
-            'have no volume term; above about 1 kbar the dissolved masses and the total pressure '
-            'are uncertain'
+            f'the solubility laws take partial pressures, and those of {carbon}H2O, S2 '
+            'and the noble gases have no volume term; above about 1 kbar the dissolved masses '
+            'and the total pressure are uncertain'
         )
     for kind in found.keys() - _GAS_WARNED:
         _GAS_WARNED.add(kind)
@@ -1371,6 +1414,7 @@ def _fugacities_at(pressures, ddict):
 
 def get_target_from_pressures(ddict):
 
+    _solubility_laws(ddict)
     target_d = {}
 
     pin_dict = {}
@@ -1394,6 +1438,7 @@ def get_target_from_pressures(ddict):
 
     mass_atm_d = atmosphere_mass(pin_dict, ddict)
     mass_int_d = dissolved_mass(pin_dict, ddict)
+    _check_melt(mass_int_d, ddict)
 
     for vol in ['H', 'C', 'N', 'S'] + list(_active_noble(ddict)):
         target_d[vol] = mass_atm_d[vol] + mass_int_d[vol]
@@ -1430,7 +1475,8 @@ def equilibrium_atmosphere(
         ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
         'none'). ``gas_model`` is 'ideal' (default) or 'real' (``calliope.real_gas``).
         ``solubility_laws`` is 'partial_pressure' (default), 'linear' or, with a real gas,
-        'paper' (``calliope.paper_laws``).
+        'paper' (``calliope.paper_laws``); with 'paper', ``solubility_H2O`` is one of
+        ``paper_laws.H2O_LAWS``.
     hide_warnings : bool, default True
         Hide floating point runtime warnings of `scipy` and `numpy` for poor guesses.
     rtol : float, default 1e-5
@@ -1503,8 +1549,8 @@ def equilibrium_atmosphere(
     ValueError
         If a budget is negative, complex or not finite, ``p_guess`` is incomplete,
         ``solubility_H2`` is not one of ``H2_LAWS``, ``gas_model`` not one of ``GAS_MODELS``,
-        ``solubility_laws`` not one of ``SOLUBILITY_LAWS``, 'paper' without a real gas or
-        before its law of H2O exists, or ``T_magma`` outside 700 to 6000 K with ``gas_model``
+        ``solubility_laws`` not one of ``SOLUBILITY_LAWS`` or 'paper' without a real gas,
+        ``solubility_H2O`` unknown or without 'paper', or ``T_magma`` outside 700 to 6000 K with ``gas_model``
         'real'.
     RuntimeError
         If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, no attempt gives a root or a
@@ -1701,6 +1747,23 @@ def equilibrium_atmosphere(
             if low and np.all(low[1] <= elem_tol):
                 sol = _of_lower_pressure(low, sol, gases)
 
+        # The laws of 'linear' and 'paper' never fall, but a real gas can still have a state at
+        # a lower pressure. Each one found is searched again, until there is none below it.
+        while (
+            success
+            and _is_real(ddict)
+            and _solubility_laws(ddict) != 'partial_pressure'
+            and (x_low := _start_of_lower_state(sol, primaries, ddict, target_d)) is not None
+        ):
+            x_low = opt.root(func, x_low, args=(ddict, target_d), options={'xtol': xtol}).x
+            low = _best_candidate(checked, elem_tol, x_low)
+            if not (low and np.all(low[1] <= elem_tol)):
+                break
+            lower = _of_lower_pressure(low, sol, gases)
+            if lower is sol:
+                break
+            sol = lower
+
     # Out of attempts: return the best refused state that passes the mass gates, polished
     # with its emptied primaries held at zero; it is a fallback, warned, unless the polish
     # closes every element.
@@ -1743,6 +1806,7 @@ def equilibrium_atmosphere(
     # on a dict that already contains the secondaries (read but ignored).
     mass_atm_d = atmosphere_mass(sol_dict, ddict)
     mass_int_d = dissolved_mass(sol_dict, ddict)
+    _check_melt(mass_int_d, ddict)
     mass_core_d = _core_masses(mass_int_d, ddict)
 
     # Active noble gases join the reaction-network species and elements in the
@@ -2186,7 +2250,8 @@ def equilibrium_atmosphere_authoritative_O(
         ``solubility_H2`` names the law of the H2 in the melt, one of ``H2_LAWS`` (default
         'none'). ``gas_model`` is 'ideal' (default) or 'real' (``calliope.real_gas``).
         ``solubility_laws`` is 'partial_pressure' (default), 'linear' or, with a real gas,
-        'paper' (``calliope.paper_laws``).
+        'paper' (``calliope.paper_laws``); with 'paper', ``solubility_H2O`` is one of
+        ``paper_laws.H2O_LAWS``.
     fO2_hint : float, default 4.0
         Initial guess for the IW-buffer offset (log10 units). The fO2 search of a
         cold start begins at the hint clipped to [-6, +8]; a random first attempt
@@ -2649,6 +2714,7 @@ def equilibrium_atmosphere_authoritative_O(
 
     mass_atm_d = _atmosphere_mass(sol_dict, fO2_derived, ddict)
     mass_int_d = _dissolved_mass(sol_dict, fO2_derived, ddict)
+    _check_melt(mass_int_d, ddict)
 
     # Output: the keys of equilibrium_atmosphere (active noble gases included) plus
     # fO2_shift_derived, O_res, dlnO_dlog10fO2 and fO2_shift_uncertainty.

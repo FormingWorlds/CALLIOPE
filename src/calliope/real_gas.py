@@ -236,15 +236,18 @@ def pressure_at_volume(gas, temp, volume):
     """Pressure [bar] at which 1 mol of a pure gas fills ``volume`` [cm3/mol].
 
     The volume ``R T d ln(phi P) / dP`` falls when P rises. ``P_LIMIT`` returns where it stays
-    above ``volume``.
+    above ``volume``. A ``volume`` that is no finite number > 0 raises ValueError.
     """
+    if not 0.0 < volume < math.inf:
+        raise ValueError(f'the volume must be a finite number > 0 cm3/mol, got {volume!r}.')
     i = GASES.index(gas)
 
     def excess(ln_p):
         z = _ln_phi_slope(temp, ln_p)[1][i] + 1.0
         return 10.0 * R_gas * temp * z - volume * math.exp(ln_p)
 
-    return P_LIMIT if excess(_X_TOP) >= 0.0 else math.exp(brentq(excess, 0.0, _X_TOP))
+    low = min(0.0, math.log(10.0 * R_gas * temp / volume) - 1.0)  # a thin gas has Z near 1
+    return P_LIMIT if excess(_X_TOP) >= 0.0 else math.exp(brentq(excess, low, _X_TOP))
 
 
 def _ln_total_pressure(temp, ln_f):

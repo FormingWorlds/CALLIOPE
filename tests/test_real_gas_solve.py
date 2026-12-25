@@ -92,6 +92,7 @@ def set_s2_constants(monkeypatch):
     def forget_tables():
         real_gas._table.cache_clear()
         real_gas._pressures.cache_clear()
+        real_gas.pressure_at_volume.cache_clear()
 
     def set_constants(eps, sigma):
         monkeypatch.setitem(real_gas.PAIR, 'S2', (eps, sigma))
