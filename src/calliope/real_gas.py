@@ -56,7 +56,7 @@ ZD09 = (
 EPS_CH4, SIGMA_CH4 = PAIR['CH4']  # the reference gas of the equation
 
 T_MIN, T_MAX = 700.0, 6000.0  # K: 1 gas phase at the low end; H2 and He tables to 6310 K
-T_MIN_S2 = 1300.0  # K: below 1285 K the equation gives S2 a liquid; phi is held there
+T_MIN_S2 = 1300.0  # K: below 1283 K the equation gives S2 a liquid; phi is held there
 P_DATA = 5.0e4  # bar: just above the highest static experiments on a gas (H2O, 40 kbar)
 P_TOP = 4.0e5  # bar: end of the table; the volume of each gas is constant above
 P_LIMIT = 1.0e6  # bar: largest total pressure of a solve

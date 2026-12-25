@@ -129,7 +129,7 @@ For the total pressure this matters only in a planet rich in sulfur. Of 92 test 
 
 - **Cold H$_2$ and He.** At 1000 K the fugacity of H$_2$ is 24 % too low at 20 kbar, and that of He 23 % too high at 10 kbar. From 1500 K up both agree to 0.15 in $\ln f$.
 - **Solubility laws.** Over a melt they take partial pressures, and those of H$_2$O, S$_2$ and the noble gases have no volume term ([above](#solubility-laws)).
-- **Cold sulfur.** Below 1285 K the equation gives S$_2$ a liquid, so CALLIOPE uses $\varphi$ of S$_2$ at 1300 K for lower temperatures and logs 1 line per Python process. With 1400 K instead, 92 frozen planets at 700 to 1299 K keep their pressure to 0.01 % and their oxygen fugacity to 0.14 log units.
+- **Cold sulfur.** Below 1283 K the equation gives S$_2$ a liquid, so CALLIOPE uses $\varphi$ of S$_2$ at 1300 K for lower temperatures and logs 1 line per Python process. With 1400 K instead, 92 frozen planets at 700 to 1299 K keep their pressure to 0.01 % and their oxygen fugacity to 0.14 log units.
 - **Atomic hydrogen.** CALLIOPE has no gas H. The atoms matter in a hot, thin gas, and above 4000 K in a thick one ([above](#atoms-of-hydrogen)).
 - **Mixtures.** The rule of Lewis and Randall has a typical error of a factor of 1.5 in the fugacities of a H$_2$O-CO$_2$ gas at 6 to 14 kbar ([above](#mixtures)).
 - **Constants of S$_2$.** Above 146 bar no measurement fixes the fugacity of S$_2$ ([above](#constants-of-s2)).
