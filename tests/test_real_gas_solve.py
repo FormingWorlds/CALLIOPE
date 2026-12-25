@@ -744,6 +744,22 @@ def test_a_metal_loop_that_does_not_settle_stops_with_an_error():
         _solve_oxygen(budgets, _planet(T_magma=3000.0, **METAL), nguess=3)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('sulfur', 'heavy'), [(2.0e25, True), (5.0e24, False)])
+def test_a_metal_without_iron_names_the_limit_of_a_heavy_budget(sulfur, heavy):
+    """Where S takes the place of all iron, a budget above 1 Mbar is named, a lighter one not."""
+    target = {**OCEAN, 'S': sulfur}
+    planet = _planet(**METAL, fO2_shift_IW=-4.0)
+    free = sum(target.values()) - planet['M_mantle'] - planet['metal_mass']  # kg above both
+    column = free * planet['gravity'] / (4.0 * math.pi * planet['radius'] ** 2) * 1e-5  # bar
+    assert (column > real_gas.P_LIMIT) == heavy
+    named = (RuntimeError, 'weigh .* limit of 1e.06') if heavy else (ValueError, 'no iron left')
+    with pytest.raises(named[0], match=named[1]):
+        _solve(target, planet, nguess=1)
+    with pytest.raises(ValueError, match='no iron left'):
+        _solve(target, {**planet, 'gas_model': 'ideal'}, nguess=1)
+
+
 def test_the_metal_loop_starts_from_the_pressures_of_all_gases(monkeypatch):
     """Each pass after the first gives the solve the partial pressure of every gas.
 
