@@ -126,3 +126,13 @@ def test_packaged_densities_rise_with_pressure_and_start_ideal():
             ideal = 1e5 * molar_mass[gas] / (R_gas * np.exp(ln_t[i])) * 1e-3  # g/cm3
             assert np.exp(ln_rho[i, 0]) == pytest.approx(ideal, rel=1e-3)
         assert ln_p[0] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_a_density_is_filled_from_the_first_point_but_not_at_it():
+    """The line between points 1 and 3 gives point 2; an end of the isotherm has 1 neighbour."""
+    log_p = np.linspace(0.0, 0.2, 5)
+    filled = tool.fill(log_p, np.array([-5.0, -9.0, -4.0, -3.5, -3.0]))
+    assert filled == pytest.approx([-5.0, -4.5, -4.0, -3.5, -3.0], rel=1e-12)
+    for end in ([-9.0, -4.5, -4.0, -3.5, -3.0], [-5.0, -4.5, -4.0, -3.5, -9.0]):
+        with pytest.raises(SystemExit, match='no 2 densities beside the missing one'):
+            tool.fill(log_p, np.array(end))
