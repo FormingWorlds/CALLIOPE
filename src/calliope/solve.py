@@ -331,6 +331,25 @@ def _start_of_lower_state(sol, primaries, ddict, target_d):
     return None
 
 
+def _lowest_state(sol, primaries, ddict, target_d, checked, gases, elem_tol, xtol):
+    """The state of lowest pressure that ``_start_of_lower_state`` finds from ``sol`` down.
+
+    Only for the laws 'linear' and 'paper' with a real gas. Each state found is searched again,
+    until there is none below it; ``checked``, ``gases`` and the tolerances are those of the
+    solve.
+    """
+    while (x := _start_of_lower_state(sol, primaries, ddict, target_d)) is not None:
+        x = opt.root(func, x, args=(ddict, target_d), options={'xtol': xtol}).x
+        low = _best_candidate(checked, elem_tol, x)
+        if not (low and np.all(low[1] <= elem_tol)):
+            break
+        lower = _of_lower_pressure(low, sol, gases)
+        if lower is sol:
+            break
+        sol = lower
+    return sol
+
+
 def _warn_above_co2_maximum(p_co2, ddict):
     """Log a warning if ``p_co2`` [bar] over a melt lies above the maximum of the CO2 law."""
     if _solubility_laws(ddict) != 'partial_pressure':  # these laws never fall
@@ -1747,22 +1766,8 @@ def equilibrium_atmosphere(
             if low and np.all(low[1] <= elem_tol):
                 sol = _of_lower_pressure(low, sol, gases)
 
-        # The laws of 'linear' and 'paper' never fall, but a real gas can still have a state at
-        # a lower pressure. Each one found is searched again, until there is none below it.
-        while (
-            success
-            and _is_real(ddict)
-            and _solubility_laws(ddict) != 'partial_pressure'
-            and (x_low := _start_of_lower_state(sol, primaries, ddict, target_d)) is not None
-        ):
-            x_low = opt.root(func, x_low, args=(ddict, target_d), options={'xtol': xtol}).x
-            low = _best_candidate(checked, elem_tol, x_low)
-            if not (low and np.all(low[1] <= elem_tol)):
-                break
-            lower = _of_lower_pressure(low, sol, gases)
-            if lower is sol:
-                break
-            sol = lower
+        if success and _is_real(ddict) and _solubility_laws(ddict) != 'partial_pressure':
+            sol = _lowest_state(sol, primaries, ddict, target_d, checked, gases, elem_tol, xtol)
 
     # Out of attempts: return the best refused state that passes the mass gates, polished
     # with its emptied primaries held at zero; it is a fallback, warned, unless the polish

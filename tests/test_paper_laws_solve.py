@@ -297,6 +297,7 @@ def test_the_lowest_of_several_states_from_every_guess(name):
         out = _solve(target, planet, **options)
         _assert_closed(out, {'C': carbon})
         assert out['P_surf'] == pytest.approx(states[0], rel=1.0e-3)
+        assert out['P_surf'] < 0.95 * min(states[1:])
 
 
 @pytest.mark.parametrize('gas_model', ['ideal', 'real'])

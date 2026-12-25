@@ -106,7 +106,7 @@ def test_h2o_law_against_the_table_of_dixon_and_the_glasses_of_hamilton(
     off = law(fugacity, p, temp) / measured - 1.0
     assert np.all(np.abs(off[table]) <= 0.03 + 0.005 / wet[table]), off
     assert np.all(np.abs(off[~table]) <= 0.10), off
-    root = measured[(p == 100.0) & table] * np.sqrt(np.array([p, fugacity]) / 100.0)
+    root = measured[np.isclose(p, 100.0) & table] * np.sqrt(np.array([p, fugacity]) / 100.0)
     volume = np.exp(-6.0 * (p - 100.0) / (R * temp))  # half of 12 cm3/mol, for a root of f
     wrong = {
         'root of the partial pressure': (root[0], -0.22),
