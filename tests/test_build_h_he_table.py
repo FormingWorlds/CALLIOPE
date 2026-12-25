@@ -33,7 +33,7 @@ def _write(path, missing=(), rows=slice(None)):
     t, p = (a.ravel() for a in np.meshgrid(LOG_T, LOG_P, indexing='ij'))
     rho = p - t - 2.013  # -9, the mark of a missing density, is on no point
     for log_t, log_p in missing:
-        rho[np.isclose(t, log_t) & np.isclose(p, log_p)] = tool.MISSING
+        rho[np.isclose(t, log_t) & np.isclose(p, log_p)] = -9.0  # mark of the published tables
     np.savetxt(path, np.array([t, p, rho]).T[rows], header='log T, log P, log rho', fmt='%.6f')
 
 
