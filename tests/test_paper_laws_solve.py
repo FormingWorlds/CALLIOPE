@@ -173,7 +173,7 @@ def test_each_paper_law_gets_the_quantity_of_its_paper(name):
             / molar_mass['C'],
             'CH4': 1.0e-4 * of['CH4'] * math.exp(4.93 - 26.85 * over_rt),
             'N2': SolubilityN2('dasgupta')(nitrogen, total, temp, shift),
-            'S2': sulfur * math.exp(-6.2 * over_rt),
+            'S2': sulfur * math.exp(-10.72 * over_rt),
         }
 
     found = _ppmw(out, planet)
