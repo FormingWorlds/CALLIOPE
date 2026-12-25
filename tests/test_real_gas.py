@@ -273,6 +273,61 @@ def test_water_volumes_match_the_table_of_the_equation(validation_plot):
     validation_plot(figure, 'real_gas_h2o_volume')
 
 
+# eps/k [K] and sigma [1e-10 m] of S2 with a wrong size or a wrong energy
+S2_OTHER = {'Svehla (1962)': (847.0, 4.519), 'boiling point': (847.0, 3.9)}
+S2_CRITICAL = 1313.0, 158.0, 182.1  # T [K], V [cm3/mol], P [bar] (179.7 atm)
+
+
+def _critical_point(eps, sigma):
+    """T [K], V [cm3/mol] and P [bar] where the isotherm first rises without a maximum."""
+    low, high = 1.0 * eps, 1.6 * eps
+    while high - low > 1.0e-3:
+        temp = 0.5 * (low + high)
+        gas_only = real_gas.zhang_duan(temp, eps, sigma, n=8000)[0][-1] > 1.0e4
+        low, high = (low, temp) if gas_only else (temp, high)
+    pressure, _, _, volume = real_gas.zhang_duan(high, eps, sigma, n=8000)
+    flat = int(np.argmin(np.diff(np.log(pressure[volume > 0.3 * sigma**3]))))
+    return high, volume[flat], pressure[flat]
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_constants_of_s2_give_the_critical_point_of_sulfur(validation_plot):
+    """The equation has the critical point of S2 within 3 % in T, 1 % in V and 5 % in P.
+
+    Reference: Rau et al. (1973a), https://doi.org/10.1016/s0021-9614(73)80089-8. T and V fix
+    the 2 constants, so the pressure is the check: other constants miss it by more than 10 %.
+    """
+    miss = np.array(_critical_point(*PAIR['S2'])) / S2_CRITICAL - 1.0
+    assert np.all(np.abs(miss) < [0.03, 0.01, 0.05]), miss
+    for constants in S2_OTHER.values():
+        wrong = np.array(_critical_point(*constants)) / S2_CRITICAL - 1.0
+        assert abs(wrong[0]) > 0.1 and abs(wrong[2]) > 0.1
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(7.0, 3.8), layout='constrained')
+        for name, constants in {'CALLIOPE': PAIR['S2'], **S2_OTHER}.items():
+            temp = _critical_point(*constants)[0]
+            pressure, _, _, volume = real_gas.zhang_duan(temp, *constants, n=3000)
+            shown = (volume > 60.0) & (volume < 1.0e3) & (pressure < 330.0)
+            ax.plot(volume[shown], pressure[shown], label=f'{name}, {temp:.0f} K')
+        ax.plot(*S2_CRITICAL[1:], 'o', color='C3', label='measured, 1313 K')
+        ax.set(
+            xscale='log',
+            xlabel='Molar volume [cm$^3$/mol]',
+            ylabel='Pressure [bar]',
+            ylim=(0, 340),
+        )
+        ax.set_xticks([100, 200, 500, 1000], ['100', '200', '500', '1000'])
+        ax.minorticks_off()
+        fig.legend(loc='outside right upper')
+        return fig
+
+    validation_plot(figure, 'real_gas_s2_critical_point')
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_h2_agrees_with_the_fit_of_the_h2_solubility_law():
@@ -291,13 +346,13 @@ def test_h2_agrees_with_the_fit_of_the_h2_solubility_law():
 # ln phi of H2O, CO2, CH4, S2, H2 and He at (T [K], P [bar]), from a derivation and a script
 # that share no code with the module: a root search in the density and Gauss-Legendre sums
 SECOND_DERIVATION = {
-    (1500.0, 1.0e3): (-0.00468821, 0.215730, 0.224453, -0.514655, 0.105463, 0.0854123),
-    (1500.0, 2.0e4): (1.63138, 4.74535, 4.47452, 3.52247, 1.87053, 1.38006),
-    (2500.0, 1.0e5): (6.05231, 12.6336, 11.7725, 13.7848, 4.09191, 2.82762),
-    (4000.0, 1.0): (3.57474e-05, 9.30700e-05, 8.75811e-05, 5.96880e-05, 0.0, 0.0),
-    (4000.0, 1.0e5): (3.99117, 8.43312, 7.87213, 9.06838, 2.33676, 1.60860),
-    (3000.0, 3.9e5): (17.2992, 33.0613, 30.7669, 38.5439, 8.95562, 6.44875),
-    (3000.0, 8.0e5): (33.0101, 60.7935, 56.4836, 72.8498, 15.6107, 11.6845),
+    (1500.0, 1.0e3): (-0.00468821, 0.215730, 0.224453, -0.925075, 0.105463, 0.0854123),
+    (1500.0, 2.0e4): (1.63138, 4.74535, 4.47452, 2.76725, 1.87053, 1.38006),
+    (2500.0, 1.0e5): (6.05231, 12.6336, 11.7725, 13.7071, 4.09191, 2.82762),
+    (4000.0, 1.0): (3.57474e-05, 9.30700e-05, 8.75811e-05, 4.14940e-05, 0.0, 0.0),
+    (4000.0, 1.0e5): (3.99117, 8.43312, 7.87213, 9.06481, 2.33676, 1.60860),
+    (3000.0, 3.9e5): (17.2992, 33.0613, 30.7669, 39.2167, 8.95562, 6.44875),
+    (3000.0, 8.0e5): (33.0101, 60.7935, 56.4836, 74.5360, 15.6107, 11.6845),
 }
 
 
@@ -545,16 +600,16 @@ def test_a_temperature_outside_the_range_is_refused(temp):
 
 
 @pytest.mark.physics_invariant
-def test_sulfur_keeps_its_value_below_1100_k(monkeypatch):
-    """phi of S2 is that at 1100 K at lower temperatures, where its isotherm has a liquid."""
-    cold, edge = (fugacity_coefficients(t, 2.0e3) for t in (800.0, 1100.0))
+def test_sulfur_keeps_its_value_below_1300_k(monkeypatch):
+    """phi of S2 is that at 1300 K at lower temperatures, where its isotherm has a liquid."""
+    cold, edge = (fugacity_coefficients(t, 2.0e3) for t in (800.0, 1300.0))
     assert cold['S2'] == pytest.approx(edge['S2'], rel=1e-12)
-    assert abs(fugacity_coefficients(1110.0, 2.0e3)['S2'] / edge['S2'] - 1.0) > 1e-3
+    assert abs(fugacity_coefficients(1310.0, 2.0e3)['S2'] / edge['S2'] - 1.0) > 1e-3
     assert cold['H2O'] < 0.9 * edge['H2O']
     monkeypatch.setattr(real_gas, 'T_MIN_S2', 0.0)
     real_gas._table.cache_clear()
     with pytest.raises(ValueError, match='S2 has no single gas phase'):
-        fugacity_coefficients(1000.0, 10.0)
+        fugacity_coefficients(1280.0, 10.0)
     real_gas._table.cache_clear()
 
 

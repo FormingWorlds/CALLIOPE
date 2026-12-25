@@ -618,7 +618,7 @@ def test_marks_and_warnings_name_the_extrapolation_once(caplog):
 
 
 def test_a_real_gas_over_melt_warns_once_of_the_solubility_laws(caplog):
-    """1 line per process says that the H2O and S2 laws lack a volume term; none without melt."""
+    """1 line per process names the laws that lack a volume term; none without melt."""
     frozen = _planet(Phi_global=0.0)
     counts = []
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
@@ -627,49 +627,80 @@ def test_a_real_gas_over_melt_warns_once_of_the_solubility_laws(caplog):
             texts = [t for t in caplog.messages if 'volume term' in t]
             counts.append(len(texts))
     assert counts == [0, 0, 1, 1]
-    for part in ("gas_model 'real'", 'solubility laws', 'partial pressures', 'H2O and S2'):
+    for part in ("gas_model 'real'", 'partial pressures', 'H2O, S2 and the noble gases'):
         assert part in texts[0]
 
 
-# Constants eps/k [K], sigma [1e-10 m] of S2: Svehla (1962), and the critical point of sulfur
-S2_SETS = {'svehla': (847.0, 4.519), 'critical_point': (1000.0, 3.906)}
+# Other constants eps/k [K], sigma [1e-10 m] of S2: Svehla (1962), and his eps/k from the
+# boiling point of sulfur with sigma from its critical volume
+S2_SETS = {'svehla': (847.0, 4.519), 'boiling_point': (847.0, 3.9)}
+# The 8 of 92 planets whose pressure moves by more than 2 % with one of these sets: M_mantle
+# [kg], gravity [m/s2], radius [m], IW offset, kg of H, C, N, S, He, and both shifts
+S2_PLANETS = {
+    '194_kbar': (
+        (5.375e25, 20.13, 1.407e7, -6.0),
+        (2.15e24, 5.375e20, 5.375e20, 5.375e23, 8.148e23),
+        (0.2044, -0.0001),
+    ),
+    '40_kbar': (
+        (1.792e25, 26.0, 1.238e7, 6.0),
+        (1.792e20, 1.792e20, 1.792e20, 1.792e23, 6.79e19),
+        (0.1768, 0.0168),
+    ),
+    '12_kbar': (
+        (2.788e25, 23.91, 1.282e7, 1.885),
+        (1.184e23, 2.963e21, 3.881e20, 7.382e22, 4.487e22),
+        (0.0202, 0.0031),
+    ),
+    '8.0_kbar': (
+        (6.098e24, 10.35, 8.237e6, 4.617),
+        (3.969e20, 5.527e21, 4.168e20, 2.883e22, 1.504e20),
+        (0.0420, 0.0126),
+    ),
+    '6.4_kbar': (
+        (3.747e24, 11.82, 7.929e6, 4.617),
+        (2.439e20, 3.396e21, 2.561e20, 1.772e22, 9.244e19),
+        (0.0229, 0.0080),
+    ),
+    '6.2_kbar': (
+        (3.541e24, 11.52, 7.809e6, 4.617),
+        (2.305e20, 3.209e21, 1.19e21, 1.674e22, 8.736e19),
+        (0.0202, 0.0072),
+    ),
+    '6.1_kbar': (
+        (3.541e24, 11.52, 7.809e6, 4.617),
+        (2.305e20, 3.209e21, 2.42e20, 1.674e22, 8.736e19),
+        (0.0203, 0.0073),
+    ),
+    '6.1_kbar_less_h': (
+        (3.541e24, 11.52, 7.809e6, 4.617),
+        (1.537e20, 3.209e21, 2.42e20, 1.674e22, 5.824e19),
+        (0.0204, 0.0074),
+    ),
+}
 
 
-@pytest.mark.parametrize(
-    ('planet', 'target', 'change'),
-    [
-        (
-            dict(M_mantle=5.375e25, gravity=20.13, radius=1.407e7, fO2_shift_IW=-6.0),
-            {'H': 2.15e24, 'C': 5.375e20, 'N': 5.375e20, 'S': 5.375e23, 'He': 8.148e23},
-            {'svehla': 0.205, 'critical_point': 0.000},
-        ),
-        (
-            dict(M_mantle=1.792e25, gravity=26.0, radius=1.238e7, fO2_shift_IW=6.0),
-            {'H': 1.792e20, 'C': 1.792e20, 'N': 1.792e20, 'S': 1.792e23, 'He': 6.79e19},
-            {'svehla': 0.157, 'critical_point': -0.017},
-        ),
-        (
-            dict(M_mantle=6.098e24, gravity=10.35, radius=8.237e6, fO2_shift_IW=4.617),
-            {'H': 3.969e20, 'C': 5.527e21, 'N': 4.168e20, 'S': 2.883e22, 'He': 1.504e20},
-            {'svehla': 0.029, 'critical_point': -0.012},
-        ),
-    ],
-    ids=['reduced_194_kbar', 'oxidised_40_kbar', 'oxidised_8_kbar'],
-)
-def test_constants_of_s2_miss_the_limit_of_2_percent(planet, target, change, set_s2_constants):
-    """The 3 of 92 planets whose pressure moves by more than 2 % with other constants of S2.
+@pytest.mark.parametrize('name', S2_PLANETS)
+def test_constants_of_s2_miss_the_limit_of_2_percent(name, set_s2_constants):
+    """8 of 92 planets move by more than 2 % in pressure with other constants of S2.
 
     The limit is missed: this pins the size of the miss, it does not accept it.
     """
-    laws = dict(T_magma=2173.0, He_included=1, solubility_H2='basalt_gilmore26')
-    planet = _planet(**planet, **laws, fO2_model='hirschmann')
+    options, masses, change = S2_PLANETS[name]
+    planet = _planet(
+        **dict(zip(('M_mantle', 'gravity', 'radius', 'fO2_shift_IW'), options)),
+        **dict(T_magma=2173.0, He_included=1, solubility_H2='basalt_gilmore26'),
+        fO2_model='hirschmann',
+    )
+    target = dict(zip(('H', 'C', 'N', 'S', 'He'), masses))
     pressure = _solve(target, planet)['P_surf']
-    moved = {}
-    for name, constants in S2_SETS.items():
+    assert pressure == pytest.approx(1.0e3 * float(name.split('_')[0]), rel=0.03)
+    moved = []
+    for constants in S2_SETS.values():
         set_s2_constants(*constants)
-        moved[name] = _solve(target, planet)['P_surf'] / pressure - 1.0
+        moved.append(_solve(target, planet)['P_surf'] / pressure - 1.0)
     assert moved == pytest.approx(change, abs=1.0e-3)
-    assert moved['svehla'] > 0.02 > abs(moved['critical_point'])
+    assert moved[0] > 0.02 > abs(moved[1])
 
 
 @pytest.mark.physics_invariant
@@ -685,6 +716,13 @@ def test_real_gas_with_a_metal_reservoir_closes():
     budgets = {**RICH, 'O': out['O_kg_total']}
     again = _solve_oxygen(budgets, _planet(**METAL), nguess=3)
     assert again['P_surf'] == pytest.approx(out['P_surf'], rel=1e-3)
+
+
+def test_a_metal_loop_that_does_not_settle_stops_with_an_error():
+    """H in the metal alternates between 17.1 and 16.4 % of its mass: an error, not a state."""
+    budgets = {'H': 2.0e23, 'C': 2.0e22, 'N': 2.0e20, 'S': 2.0e22, 'O': 2.71e23}
+    with pytest.raises(RuntimeError, match='metal composition did not converge in 30 passes'):
+        _solve_oxygen(budgets, _planet(T_magma=3000.0, **METAL), nguess=3)
 
 
 def test_the_metal_loop_starts_from_the_pressures_of_all_gases(monkeypatch):
