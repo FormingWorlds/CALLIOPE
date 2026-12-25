@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.interpolate import CubicHermiteSpline, CubicSpline
+from scipy.optimize import brentq
 
 from .constants import R_gas, molar_mass, noble_gases, volatile_species
 
@@ -207,6 +208,22 @@ def fugacity_coefficients(temp, pressure):
     ln_p = math.log(pressure) if pressure > 0.0 else -math.inf
     phi = np.exp(_ln_phi_slope(float(temp), ln_p)[0])
     return dict(zip(GASES, phi.tolist()))
+
+
+@lru_cache(maxsize=32)
+def pressure_at_volume(gas, temp, volume):
+    """Pressure [bar] at which 1 mol of a pure gas fills ``volume`` [cm3/mol].
+
+    The volume ``R T d ln(phi P) / dP`` falls when P rises. ``P_LIMIT`` returns where it stays
+    above ``volume``.
+    """
+    i = GASES.index(gas)
+
+    def excess(ln_p):
+        z = _ln_phi_slope(temp, ln_p)[1][i] + 1.0
+        return 10.0 * R_gas * temp * z - volume * math.exp(ln_p)
+
+    return P_LIMIT if excess(_X_TOP) >= 0.0 else math.exp(brentq(excess, 0.0, _X_TOP))
 
 
 def _ln_total_pressure(temp, ln_f):
