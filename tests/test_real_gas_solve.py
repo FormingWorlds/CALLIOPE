@@ -319,6 +319,8 @@ def test_a_total_pressure_above_the_limit_stops_both_solves():
     # O of 1.3 Mbar: the gas holds less at the offset of O2 at 1 Mbar, and the melt no O2
     with pytest.raises(RuntimeError, match='no state found .*O2 at the limit of 1e.06 bar'):
         _solve_oxygen({**OCEAN, 'O': 7.0e24}, _planet())
+    with pytest.raises(RuntimeError, match=r'no state found .* and IW\+[\d.]+: gas and melt'):
+        _solve_oxygen({**OCEAN, 'O': 7.0e25}, _planet(gas_model='ideal'))
     ceiling = calsolve._fO2_shift_ceiling(planet)
     with pytest.raises(RuntimeError, match='above the limit of 1e.06 bar'):
         _solve(OCEAN, _planet(fO2_shift_IW=ceiling + 0.1))
@@ -465,6 +467,51 @@ def test_a_start_may_have_a_fugacity_above_the_pressure_limit(monkeypatch):
     budgets = {**target, 'O': fixed['O_kg_total']}
     oxygen = _solve_oxygen(budgets, planet, p_guess=guess, fO2_hint=1.0)
     assert oxygen['P_surf'] == pytest.approx(fixed['P_surf'], rel=1e-5)
+
+
+class _Reached(Exception):
+    """Carries the bounds that the second solver was given."""
+
+
+@pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
+@pytest.mark.parametrize(
+    ('model', 'top'), [('ideal', calsolve.P_CEILING_BAR), ('real', math.inf)]
+)
+def test_the_second_solver_bounds_pressures_but_not_fugacities(model, top, oxygen, monkeypatch):
+    """When the searches and the first solver fail, each pressure has the bound of 1e7 bar.
+
+    A fugacity has no bound, since that of 400 kbar of gas is above 1e9 bar.
+    """
+
+    def second(*args, bounds, **kwargs):
+        raise _Reached(bounds)
+
+    monkeypatch.setattr(calsolve.opt, 'fsolve', lambda f, x0, **kw: (x0, {}, 5, 'stopped'))
+    monkeypatch.setattr(calsolve.opt, 'minimize', second)
+    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *args: None)
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', lambda *args: None)
+    planet = _planet(gas_model=model)
+    with pytest.raises(_Reached) as reached:
+        if oxygen:
+            _solve_oxygen({**OCEAN, 'O': 1.0e21}, planet, nguess=3)
+        else:
+            _solve(OCEAN, planet, nguess=3)
+    bounds = reached.value.args[0]
+    assert list(bounds.ub[:4]) == [top] * 4
+    assert not any(bounds.lb[:4])
+
+
+def test_a_metal_solve_warns_of_carbon_above_its_solubility_maximum(monkeypatch, caplog):
+    """The warning comes for a CO2 pressure above the maximum of its law, and not below it."""
+    for scale, shift, expected in ((1.0, 1.0, 1), (0.01, -3.0, 0)):
+        monkeypatch.setattr(calsolve, '_METAL_WARNED', set())
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+            _solve(
+                {e: scale * m for e, m in DEEP.items()}, _planet(fO2_shift_IW=shift, **METAL)
+            )
+        texts = [t for t in caplog.messages if 'several states can hold the same budgets' in t]
+        assert len(texts) == expected, (scale, caplog.messages)
 
 
 @pytest.mark.physics_invariant
