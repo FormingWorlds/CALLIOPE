@@ -1,0 +1,19 @@
+# CO2 in basaltic melt under a gas of pure CO2.
+# model rows: Dixon, Stolper & Holloway (1995), J. Petrology 36, 1607-1631, https://doi.org/10.1093/oxfordjournals.petrology.a037267, Table 5 (their model, 1200 C).
+# measured rows: Pan, Holloway & Hervig (1991), Geochim. Cosmochim. Acta 55, 1587-1595, https://doi.org/10.1016/0016-7037(91)90130-W, abstract and pp. 1591-1592: means of the runs at each pressure, which show no effect of T.
+# limit: largest relative difference that the test accepts.
+source,P_bar,T_C,CO2_ppmw,limit
+model,100,1200,46,0.15
+model,500,1200,232,0.15
+model,1000,1200,471,0.15
+model,2000,1200,979,0.15
+model,3000,1200,1534,0.15
+model,4000,1200,2142,0.15
+model,5000,1200,2810,0.15
+measured,1000,1200,543,0.15
+measured,10000,1300,7700,0.10
+measured,10000,1400,7700,0.10
+measured,10000,1500,7700,0.10
+measured,15000,1400,12100,0.28
+measured,15000,1500,12100,0.28
+measured,15000,1600,12100,0.28
