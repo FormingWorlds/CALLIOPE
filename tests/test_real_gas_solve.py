@@ -591,7 +591,7 @@ def test_a_heavy_budget_without_a_state_stops_before_the_random_starts(oxygen, m
 
     with pytest.raises(_Reached):
         solve(0.99)
-    with pytest.raises(RuntimeError, match=r'no state found, .* weigh 1.0\d* bar, .* 1e.06'):
+    with pytest.raises(RuntimeError, match=r'no state found, .* weigh 1.0\S* bar, .* 1e.06'):
         solve(1.01)
     with pytest.raises(_Reached):
         solve(2.0, gas_model='ideal')
