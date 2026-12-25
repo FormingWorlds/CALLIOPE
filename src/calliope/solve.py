@@ -919,9 +919,9 @@ def func_authoritative_O(x_arr, ddict, mass_target_d):
     elems = ['H', 'C', 'N', 'S', 'O'] + list(active)
     res_l = [0.0] * len(elems)
     for i, elem in enumerate(elems):
-        res_l[i] = mass_atm_d[elem] + mass_int_d[elem] - mass_target_d[elem]
+        given = mass_int_d['O_from_silicate'] if elem == 'O' else 0.0
+        res_l[i] = mass_atm_d[elem] + mass_int_d[elem] - given - mass_target_d[elem]
         res_l[i] += mass_core_d.get(elem, 0.0)
-    res_l[4] -= mass_int_d['O_from_silicate']
 
     return res_l
 

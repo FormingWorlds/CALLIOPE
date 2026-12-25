@@ -101,7 +101,8 @@ def test_offset_bound_at_a_reduced_root_matches_budget_perturbations():
     """At IW-4 the other budgets add less than the O tolerance; the bound still equals their sum.
 
     5 Earth-mass planet, 10 oceans of H, 2000 K, Phi 1, rtol 1e-9; each budget is raised by
-    1e-6 in turn. The ratio to the O part lies below 1.9, so a fixed factor of 2 fails here.
+    1e-6 in turn, O by 1e-6 of the O in gas and melt, the scale of its tolerance. The ratio to
+    the O part lies below 1.9, so a fixed factor of 2 fails here.
     """
     h = 10.0 * float(ocean_moles * molar_mass['H2'])
     hcns = {'H': h, 'C': h, 'N': 0.5 * h, 'S': h}
@@ -118,9 +119,10 @@ def test_offset_bound_at_a_reduced_root_matches_budget_perturbations():
     base = equilibrium_atmosphere_authoritative_O(
         dict(target), d, fO2_hint=-4.0, random_seed=42, **kw
     )
+    size = {**target, 'O': fixed['O_kg_atm'] + fixed['O_kg_liquid']}
     shift = {}
     for el in 'HCNSO':
-        t = {**target, el: target[el] * (1.0 + 1e-6)}
+        t = {**target, el: target[el] + 1e-6 * size[el]}
         out = equilibrium_atmosphere_authoritative_O(t, d, fO2_hint=-4.0, random_seed=42, **kw)
         shift[el] = (out['fO2_shift_derived'] - base['fO2_shift_derived']) / 1e-6
     total = sum(abs(v) for v in shift.values())

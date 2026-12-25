@@ -77,8 +77,8 @@ def _ddict(gravity: float = G_GRID, T: float = 1500.0, Phi: float = 0.0) -> dict
 
 
 def _fixed_fO2_slope(target: dict, d: dict, f: float) -> float:
-    """d ln O / d log10 fO2 from 2 fixed-fO2 solves of the H, C, N, S budgets at f +- 0.05 dex."""
-    lnO = []
+    """d O_kg_total / d log10 fO2 over the O of gas and melt, from 2 fixed-fO2 solves at f +- 0.05 dex."""
+    budget, volatile = [], []
     for x in (f - 0.05, f + 0.05):
         np.random.seed(0)
         fixed = equilibrium_atmosphere(
@@ -86,8 +86,9 @@ def _fixed_fO2_slope(target: dict, d: dict, f: float) -> float:
             {**d, 'fO2_shift_IW': x},
             **{**SOLVE_KW, 'nguess': 7500},
         )
-        lnO.append(np.log(fixed['O_kg_total']))
-    return (lnO[1] - lnO[0]) / 0.1
+        budget.append(fixed['O_kg_total'])
+        volatile.append(fixed['O_kg_atm'] + fixed['O_kg_liquid'])
+    return (budget[1] - budget[0]) / 0.1 / np.mean(volatile)
 
 
 def _solve_or_fail(*args, **kwargs):

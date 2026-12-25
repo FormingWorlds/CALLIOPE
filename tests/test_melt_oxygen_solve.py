@@ -469,7 +469,8 @@ def test_a_melt_with_too_much_s_or_n_has_a_mark_and_1_warning_each(caplog):
     caplog.clear()
     options, budget = _planet(PLANETS['sulfur_and_nitrogen_1_percent'], 2173.0, 1.0)
     calm = equilibrium_atmosphere(budget, options, **TIGHT)
-    assert calm['melt_overfull'] == 0 and not caplog.records
+    assert calm['melt_overfull'] == 0
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
     frozen = equilibrium_atmosphere(budget, options | {'Phi_global': 0.0}, **TIGHT)
     assert frozen['melt_overfull'] == frozen['S_ppmw_melt'] == frozen['N_ppmw_melt'] == 0
 

@@ -378,9 +378,10 @@ def test_element_balance_across_75_case_grid(monkeypatch):
             ), (
                 f'{case_id} {el}: reconstructed liq {rec[el]["liq_kg"]!r} != {out[f"{el}_kg_liquid"]!r}'
             )
+            silicate = out['O_kg_from_silicate'] if el == 'O' else 0.0
             assert out[f'{el}_kg_total'] == pytest.approx(
-                out[f'{el}_kg_atm'] + out[f'{el}_kg_liquid'], rel=1.0e-12, abs=1.0
-            ), f'{case_id} {el}: total != atm + liquid'
+                out[f'{el}_kg_atm'] + out[f'{el}_kg_liquid'] - silicate, rel=1.0e-12, abs=1.0
+            ), f'{case_id} {el}: total != atm + liquid - O from the silicate'
 
         # Solver acceptance criterion: per-element for authoritative_O and nobles;
         # scalar CHNOS max for buffered.
@@ -723,6 +724,10 @@ def test_species_to_element_summation_and_residual_vectors():
     assert res_auth[0] != pytest.approx(res_buf[0], rel=1.0e-3, abs=0.0)
     for idx, el in enumerate(auth_elems):
         expected_res_auth = float(m_atm_auth[el]) + float(m_int_auth[el]) - target[el]
+        if el == 'O':  # 1 O per S and 1.5 O per N(3-), by moles
+            sulfide = m_int_auth['S'] / molar_mass['S']
+            nitride = m_int_auth['N_nitride'] / molar_mass['N']
+            expected_res_auth -= molar_mass['O'] * (sulfide + 1.5 * nitride)
         assert res_auth[idx] == pytest.approx(expected_res_auth, rel=1.0e-12, abs=0.0), (
             f'res_auth[{el}] mismatch at fO2_shift={fo2_auth}'
         )
