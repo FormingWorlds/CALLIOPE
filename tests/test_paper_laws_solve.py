@@ -512,7 +512,9 @@ def test_a_start_is_where_a_budget_is_first_held(element):
     phi = real_gas.fugacity_coefficients(planet['T_magma'], sum(gas.values()))
     sol = np.array([gas[s] * phi[s] for s in primaries])
     with np.errstate(all='raise'):
-        (start,) = calsolve._starts_of_lower_states(sol, primaries, planet, target)
+        starts = list(calsolve._starts_of_lower_states(sol, primaries, planet, target))
+    assert len(starts) == 1
+    start = starts[0]
     p = calsolve.get_partial_pressures(dict(zip(primaries, start)), planet)
     lowest = {'H': 19027.8, 'C': 95012.0}[element]
     assert lowest < sum(p.values()) < 1.2 * lowest
@@ -534,18 +536,22 @@ def test_the_scan_for_a_lower_state_hides_overflows(monkeypatch):
     assert np.all(starts[0] > 0.0)
 
 
-def test_the_search_gives_its_limits_to_the_solver(monkeypatch):
-    """The tolerance and the number of evaluations of the solve hold for the search too."""
+def test_the_search_gives_its_start_and_limits_to_the_solver(monkeypatch):
+    """It starts at ln f of the gas, and at 1e-12 bar for a missing one with a budget.
+
+    The tolerance and the number of evaluations of the solve hold for the search too.
+    """
     given = {}
 
     def root(residual, x, options):
-        given.update(options)
+        given.update(options, start=np.exp(x))
         raise ValueError
 
     monkeypatch.setattr(calsolve.opt, 'root', root)
-    one = np.array([1.0])
-    assert calsolve._log_root(one, one, {}, {}, xtol=1.0e-6, nsolve=3000) is None
-    assert (given['xtol'], given['maxfev']) == (1.0e-6, 3000)
+    x, target = np.array([700.0, 0.0, 3.0]), np.array([1.0, 1.0, 0.0])
+    assert calsolve._log_root(x, target, {}, {}, xtol=1.0e-6, nsolve=3000) is None
+    assert given['start'] == pytest.approx([700.0, 1.0e-12], rel=1.0e-9)
+    assert (given.get('xtol'), given.get('maxfev')) == (1.0e-6, 3000)
 
 
 def test_a_start_that_runs_to_infinity_ends_without_a_state(monkeypatch):
