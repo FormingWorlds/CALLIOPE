@@ -73,7 +73,7 @@ Dixon et al. (1995) give $K = 3.28 \times 10^{-5}$ bar$^{-1}$ and $a = 0.403$ fo
 
 Both give 524 ppmw at 1 bar, and no experiment on molten peridotite under high pressure tells them apart. They differ by a factor of 4 at 10 kbar, because the default lowers the molecules too. With `'fit_hydroxyl'` 29 of 92 test planets change their pressure by more than 10 %, by up to -52 %.
 
-**The value at 1 bar.** The content of Sossi et al. (2023) rests on how strongly OH absorbs infrared light in the glass. With the coefficient of basalt glass, 6.3 m$^2$/mol, it is 524 ppmw. With their preliminary value for peridotite glass, 5.1 m$^2$/mol, it is 647 ppmw. CALLIOPE uses 524 ppmw in all settings. With 647 ppmw, 21 of 92 test planets have a pressure that is more than 10 % lower, by up to 32 %.
+**The value at 1 bar.** The content of Sossi et al. (2023) rests on how strongly OH absorbs infrared light in the glass. With the coefficient of basalt glass, 6.3 m$^2$/mol, it is 524 ppmw. With 5.1 m$^2$/mol for peridotite glass, it is 647 ppmw. The paper calls this second value preliminary, because it comes from a single glass. CALLIOPE uses 524 ppmw in all settings. With 647 ppmw, 21 of 92 test planets have a pressure that is more than 10 % lower, by up to 32 %.
 
 ## The constants { #constants }
 

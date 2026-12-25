@@ -1569,8 +1569,8 @@ def equilibrium_atmosphere(
         If a budget is negative, complex or not finite, ``p_guess`` is incomplete,
         ``solubility_H2`` is not one of ``H2_LAWS``, ``gas_model`` not one of ``GAS_MODELS``,
         ``solubility_laws`` not one of ``SOLUBILITY_LAWS`` or 'paper' without a real gas,
-        ``solubility_H2O`` unknown or without 'paper', or ``T_magma`` outside 700 to 6000 K with ``gas_model``
-        'real'.
+        ``solubility_H2O`` unknown or without 'paper', or ``T_magma`` outside 700 to 6000 K
+        with ``gas_model`` 'real'.
     RuntimeError
         If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, no attempt gives a root or a
         fallback, or the H2 of the melt fails a check of ``_check_h2_in_melt``. With
