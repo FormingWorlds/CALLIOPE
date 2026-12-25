@@ -240,7 +240,7 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
     )
     assert len(found) == 1
     assert found[0][4] == pytest.approx(8.5016, abs=1e-3)
-    assert failed == pytest.approx([9.95, 8.98], abs=0.01)  # the ceiling, then the first halving
+    assert failed == pytest.approx([9.95, 8.98], abs=0.01)  # the ceiling, then 1 halving
     assert out['fO2_shift_derived'] == pytest.approx(8.5016, abs=1e-3)
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
