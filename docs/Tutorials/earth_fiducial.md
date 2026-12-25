@@ -1,6 +1,6 @@
 # Reproducing the Earth fiducial
 
-The [Backend comparison](../Explanations/cross_backend_comparison.md) explanation page anchors all of its figures on one shared Earth scenario: Krijt et al. (2023)[^cite-krijt2023] BSE H/C/N/S, $T_\mathrm{magma} = 2000$ K, $\Phi = 1$, and a volatile O reference of $1.241 \times 10^{22}$ kg that puts CALLIOPE close to the Sossi et al. (2020)[^cite-sossi2020] $\Delta\mathrm{IW} = +3.5$ Earth upper-mantle anchor with the O'Neill & Eggins (2002)[^cite-oneilleggins2002] IW buffer. This tutorial walks you through reproducing those numbers from scratch so you can verify the docs are still consistent with the current solver, and so you have the workflow on hand when you want to anchor your own runs to a literature value.
+The [Backend comparison](../Explanations/cross_backend_comparison.md) explanation page builds its Figures 3 to 5 on one shared Earth scenario: Krijt et al. (2023)[^cite-krijt2023] BSE H/C/N/S, $T_\mathrm{magma} = 2000$ K (Figure 3 varies it from 1800 to 3000 K), $\Phi = 1$, and a volatile O reference of $1.241 \times 10^{22}$ kg that puts CALLIOPE close to the Sossi et al. (2020)[^cite-sossi2020] $\Delta\mathrm{IW} = +3.5$ Earth upper-mantle anchor with the O'Neill & Eggins (2002)[^cite-oneilleggins2002] IW buffer. This tutorial walks you through reproducing those numbers from scratch so you can verify the docs are still consistent with the current solver, and so you have the workflow on hand when you want to anchor your own runs to a literature value.
 
 By the end of it you will:
 

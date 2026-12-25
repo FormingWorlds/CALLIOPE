@@ -106,7 +106,7 @@ def run_calliope(
     output. The `random_seed` is fixed by default so a re-run of the
     figure scripts produces identical numbers. ``buffer`` selects the
     IW parameterisation and is passed to the solver as ``fO2_model``;
-    default 'fischer' is a buffer of figures 3 to 5
+    default 'fischer' is one of the 2 buffers of figures 3 to 5
     ('hirschmann' is the library default, 'oneill' the legacy one).
     """
     from calliope.solve import equilibrium_atmosphere_authoritative_O

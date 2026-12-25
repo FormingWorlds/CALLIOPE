@@ -4,8 +4,8 @@ The buffer divergence is the single largest cross-backend systematic
 and can be evaluated without any chemistry solver, so the harness
 computes it from the published formulae directly.
 
-- Fischer et al. (2011): 1-bar reference, the CALLIOPE buffer of the comparison figures.
-- O'Neill & Eggins (2002): monolithic fit, CALLIOPE legacy / alternative.
+- Fischer et al. (2011): 1-bar fit, one of the 2 buffers of the CALLIOPE runs in figures 3 to 5.
+- O'Neill & Eggins (2002): monolithic fit, the other buffer of those runs.
 - Hirschmann composite: Hirschmann (2008) below 1000 K, Hirschmann
   (2021) above 1000 K. Used by atmodeller by default. The H21 branch is
   a multi-coefficient Saxena-style polynomial; we delegate to
