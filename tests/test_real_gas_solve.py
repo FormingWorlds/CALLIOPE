@@ -325,6 +325,22 @@ def test_a_total_pressure_above_the_limit_stops_both_solves():
     assert ceiling - ideal == pytest.approx(math.log10(phi) - 1.0, rel=1e-9) and phi > 100.0
 
 
+@pytest.mark.parametrize('metal', [{}, METAL], ids=['no_metal', 'metal'])
+@pytest.mark.parametrize(('temp', 'scale'), [(1000.0, 200.0), (2000.0, 200.0), (3500.0, 1e3)])
+def test_a_budget_far_above_the_limit_is_named_too(temp, scale, metal):
+    """Budgets of 5 and 23 Mbar stop with the pressure and the limit, not after all attempts.
+
+    The gas holds almost all of the mass, so the pressure is close to the weight of the budgets.
+    """
+    target = {e: scale * m for e, m in DEEP.items()}
+    planet = _planet(T_magma=temp, **metal)
+    with pytest.raises(RuntimeError, match='total pressure of .* limit of 1e.06 bar') as error:
+        _solve(target, planet, nguess=2)
+    column = sum(target.values()) * planet['gravity'] / (4.0 * math.pi * planet['radius'] ** 2)
+    found = float(str(error.value).split('total pressure of ')[1].split()[0])
+    assert found == pytest.approx(column * 1e-5, rel=0.1)
+
+
 def test_marks_and_warnings_name_the_extrapolation_once(caplog):
     """P_mark is 0, 1 and 2 below 50, below 400 and above 400 kbar; each kind warns 1 time."""
     planet = _planet(Phi_global=0.0)
