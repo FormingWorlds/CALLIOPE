@@ -1,0 +1,14 @@
+# H2O in peridotite beads at 1 bar and 2112 to 2197 K, Sossi, Tollan, Badro & Bower (2023), Earth Planet. Sci. Lett. 601, 117894, https://doi.org/10.1016/j.epsl.2022.117894.
+# Table 1 (p. 3): fugacities and corrected mean with its 1 sigma for an absorption coefficient of 6.3 m2/mol.
+name,T_K,fH2_bar,fH2O_bar,H2O_ppmw,H2O_error_ppmw
+Per-3,2134,1.28e-05,0.00071,17.5,3.2
+Per-4,2197,9.88e-07,5.74e-05,5.7,2.2
+Per-6,2151,2.77e-05,0.0015,20.1,3.2
+Per-7,2139,8.41e-05,0.0038,34.7,3.8
+Per-8,2197,0.00024,0.0076,54.2,5.2
+Per-9,2175,0.0016,0.018,80.0,6.3
+Per-10,2173,0.012,0.027,103.3,7.1
+Per-11,2169,0.041,0.018,104.8,7.3
+Per-12,2112,0.064,0.0078,95.9,7.3
+Per-TS1,2124,8.41e-05,0.0038,31.2,3.5
+Per-TS2,2148,8.41e-05,0.0038,34.1,5.6

@@ -1,0 +1,30 @@
+# Total H2O in basaltic melt under a gas of pure H2O.
+# model rows: Dixon, Stolper & Holloway (1995), J. Petrology 36, 1607-1631, https://doi.org/10.1093/oxfordjournals.petrology.a037267, Table 5 (p. 1624, their model, 1200 C).
+# measured rows: Hamilton, Burnham & Osborn (1964), J. Petrology 5, 21-39, https://doi.org/10.1093/petrology/5.1.21, Table 3 (basalt at 1100 C).
+# H2O_wt: per cent of the melt with its H2O.
+source,P_bar,T_C,H2O_wt
+model,1,1200,0.11
+model,5,1200,0.25
+model,10,1200,0.35
+model,25,1200,0.52
+model,50,1200,0.73
+model,100,1200,1.02
+model,200,1200,1.42
+model,300,1200,1.73
+model,400,1200,2.00
+model,500,1200,2.24
+model,600,1200,2.46
+model,700,1200,2.66
+model,800,1200,2.86
+model,900,1200,3.04
+model,1000,1200,3.22
+model,2000,1200,4.76
+model,3000,1200,6.08
+model,4000,1200,7.32
+model,5000,1200,8.55
+measured,1034,1100,3.09
+measured,2000,1100,4.59
+measured,3000,1100,5.93
+measured,4000,1100,7.30
+measured,5343,1100,8.51
+measured,6067,1100,9.37
