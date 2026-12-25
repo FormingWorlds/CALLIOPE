@@ -20,7 +20,9 @@ from . import real_gas
 from .constants import R_gas, molar_mass
 from .solubility import (
     ARDIA_LN_CH4,
-    ARMSTRONG_CO,
+    ARMSTRONG_LOG_CO,
+    ARMSTRONG_POWER,
+    ARMSTRONG_SLOPE,
     CO2_VOLUME,
     DIXON_CO2,
     H2O_AT_1_BAR,
@@ -35,19 +37,18 @@ PPMW = {gas: 1.0e9 * molar_mass[gas] / MELT_G_PER_MOL for gas in ('H2O', 'CO2')}
 CARBON = ('CO2', 'CO', 'CH4')
 
 # Power n of the fugacity, volume V in the melt [cm3/mol] and content c at 1 bar [ppmw]
-POWER = {'CO2': 1.0, 'CO': ARMSTRONG_CO[1], 'CH4': 1.0, 'S2': 0.5, 'H2O': 1.0}
+POWER = {'CO2': 1.0, 'CO': ARMSTRONG_POWER, 'CH4': 1.0, 'S2': 0.5, 'H2O': 1.0}
 VOLUME = {
     'CO2': CO2_VOLUME,  # Dixon et al. (1995), Eq. 6; measured by Pan et al. (1991)
-    'CO': ARMSTRONG_CO[2] * math.log(10.0) * R_BAR * 1673.15,  # Armstrong (2015), Eq. 10
+    'CO': ARMSTRONG_SLOPE * math.log(10.0) * R_BAR * 1673.15,  # Armstrong (2015), Eq. 10
     'CH4': 26.85,  # Ardia et al. (2013), p. 65
     'S2': 10.72,  # per S, 0.056 P/T in log10 units: Thomas & Wood (2026), Eq. 14
     'H2O': 12.0,  # of the molecules, Dixon et al. (1995), Eq. 2
 }
 AT_1_BAR = {
     'CO2': DIXON_CO2 * PPMW['CO2'],  # Dixon et al. (1995), Eq. 6
-    'CO': 10.0 ** ARMSTRONG_CO[0]
-    * molar_mass['CO']
-    / molar_mass['C'],  # Armstrong (2015): ppmw of C
+    # Armstrong et al. (2015), Eq. 10, gives ppmw of C
+    'CO': 10.0**ARMSTRONG_LOG_CO * molar_mass['CO'] / molar_mass['C'],
     'CH4': 1.0e-4 * math.exp(ARDIA_LN_CH4),  # Ardia et al. (2013), Eqs. 7a and 8: ppmw per GPa
 }
 DATA_END = {  # highest pressure of the experiments [bar]
@@ -101,17 +102,15 @@ def water_constants(law, at_1_bar=H2O_AT_1_BAR):
     Raises
     ------
     ValueError
-        ``law`` is not one of ``H2O_LAWS``, or ``at_1_bar`` is no finite number > 0 or, with
-        'fit_hydroxyl', not above the 16.15 ppmw of the molecules of basalt.
+        ``law`` is not one of ``H2O_LAWS``, or ``at_1_bar`` is no number up to 1e5 ppmw from
+        1 or, with 'fit_hydroxyl', 17 ppmw: the molecules of basalt alone are 16.15 ppmw.
     """
     if not (isinstance(law, str) and law in H2O_LAWS):
         raise ValueError(f'the law of H2O must be one of {H2O_LAWS}, got {law!r}.')
-    molecular = BASALT_MOLECULAR if law == 'fit_hydroxyl' else 0.0
-    lowest = PPMW['H2O'] * molecular / (1.0 - molecular)
-    if isinstance(at_1_bar, bool) or not lowest < at_1_bar < math.inf:
+    lowest = 17.0 if law == 'fit_hydroxyl' else 1.0
+    if not real_gas.is_number(at_1_bar, lowest, 1.0e5):
         raise ValueError(
-            f'{law!r} needs a finite content of H2O above {lowest:.2f} ppmw at 1 bar, '
-            f'got {at_1_bar!r}.'
+            f'{law!r} needs {lowest} to 1e5 ppmw of H2O at 1 bar, got {at_1_bar!r}.'
         )
     total = at_1_bar / (PPMW['H2O'] + at_1_bar)
     if law == 'fit_molecular':
@@ -119,7 +118,8 @@ def water_constants(law, at_1_bar=H2O_AT_1_BAR):
         def excess(m):
             return m + 0.5 * hydroxyl(m) - total
 
-        return brentq(excess, 0.0, total, xtol=1.0e-60, rtol=1.0e-14), OH_A
+        return brentq(excess, 0.0, total, xtol=1.0e-30, rtol=1.0e-14), OH_A
+    molecular = BASALT_MOLECULAR
     x = 2.0 * (total - molecular)
     a = -math.log(x * x / (molecular * (1.0 - molecular - x))) - OH_B * x - OH_C * molecular
     return molecular, a

@@ -6,7 +6,7 @@ This module holds the solubility laws that take the fugacity of a real gas and t
 |---|---|---|
 | `dissolved_ppmw` | partial pressures \[bar\] (dict), total pressure \[bar\], temperature \[K\], offset from the iron-wüstite buffer \[log10\], name of the buffer, name of the water law | content \[ppmw\] of H$_2$O, CO$_2$, CO, CH$_4$, N$_2$ and S$_2$ (dict) |
 | `water_ppmw` | fugacity \[bar\], total pressure \[bar\], temperature \[K\], the 2 numbers of `water_constants` | content of H$_2$O \[ppmw\], molecules and OH, without the hold at the maximum |
-| `water_constants` | name of the water law (`'fit_molecular'` or `'fit_hydroxyl'`), content at 1 bar \[ppmw\] (default 524) | mole fraction of molecular H$_2$O at 1 bar, constant $a$ of the OH equation |
+| `water_constants` | name of the water law (`'fit_molecular'` or `'fit_hydroxyl'`), content at 1 bar \[ppmw\] (default 524, from 1 or 17 to 1e5) | mole fraction of molecular H$_2$O at 1 bar, constant $a$ of the OH equation |
 | `hydroxyl` | mole fraction of molecular H$_2$O, constant $a$ | mole fraction of OH |
 | `carbon_ppmw` | gas (`'CO2'`, `'CO'` or `'CH4'`), fugacity \[bar\], total pressure \[bar\], temperature \[K\] | content \[ppmw\] of the formula, without the hold at the maximum |
 | `sulfur_ppmw` | S$_2$ fugacity \[bar\], total pressure \[bar\], temperature \[K\], offset from the buffer, name of the buffer | content of S \[ppmw\], without the hold at the maximum |

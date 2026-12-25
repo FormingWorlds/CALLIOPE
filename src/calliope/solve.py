@@ -161,7 +161,7 @@ TRUNC_MASS = 1e1
 
 # Parts of the pressure of a solved state at which ``_starts_of_lower_states`` looks for others
 LOWER_STATE_SCAN = np.geomspace(0.01, 0.97, 60)
-# A state is lower than another if its total pressure is by more than this part
+# A state is lower than another if its total pressure is lower by more than this part
 LOWER_STATE_TOL = 1.0e-4
 
 # (element, kind) of the metal-reservoir warnings given in this process
@@ -343,18 +343,22 @@ def _log_root(x, target, ddict, target_d, xtol, nsolve):
     """
     held = (x > 0.0) & (target > 0.0)
 
-    def gas(ln_f):
+    def fugacities(ln_f):
         full = np.zeros(x.size)
         full[held] = np.exp(ln_f)
         return full
 
     def residual(ln_f):
-        ratio = 1.0 + np.asarray(func(gas(ln_f), ddict, target_d))[held] / target[held]
+        trial = fugacities(ln_f)
+        if not np.isfinite(trial).all():  # ends this solve; the next start follows
+            raise FloatingPointError('trial fugacity is not finite')
+        ratio = 1.0 + np.asarray(func(trial, ddict, target_d))[held] / target[held]
         return np.log(np.maximum(ratio, np.finfo(float).tiny))
 
     options = {'xtol': xtol, 'maxfev': nsolve, 'factor': LOG_START_FACTOR}
     try:
-        return gas(opt.root(residual, np.log(x[held]), options=options).x)
+        with np.errstate(all='ignore'):  # at trial fugacities far from the root
+            return fugacities(opt.root(residual, np.log(x[held]), options=options).x)
     except (ArithmeticError, ValueError) as exc:
         log.debug('No lower state from %s: %s: %s', x, type(exc).__name__, exc)
         return None
@@ -363,20 +367,24 @@ def _log_root(x, target, ddict, target_d, xtol, nsolve):
 def _lowest_state(sol, primaries, elements, ddict, target_d, checked, gases, elem_tol, **opts):
     """The state of lowest pressure that ``_starts_of_lower_states`` leads to from ``sol`` down.
 
-    Only for the laws 'linear' and 'paper' with a real gas. Each state found is searched again,
-    until there is none below it; ``checked``, ``gases`` and the tolerances are those of the
-    solve.
+    Only for the laws 'linear' and 'paper' with a real gas. The search goes on below the lowest
+    state of all starts, until there is none below it. ``checked``, ``gases`` and the
+    tolerances are those of the solve; ``sol`` itself comes back if nothing is lower.
     """
     target = np.array([target_d[e] for e in elements])
-    for x in _starts_of_lower_states(sol, primaries, ddict, target_d):
-        low = _best_candidate(checked, elem_tol, _log_root(x, target, ddict, target_d, **opts))
-        if not low or np.any(low[1] > elem_tol):
-            continue
-        if sum(gases(low[0]).values()) < (1.0 - LOWER_STATE_TOL) * sum(gases(sol).values()):
-            return _lowest_state(
-                low[0], primaries, elements, ddict, target_d, checked, gases, elem_tol, **opts
-            )
-    return sol
+
+    def pressure(x):
+        return sum(gases(x).values())
+
+    while True:
+        starts = _starts_of_lower_states(sol, primaries, ddict, target_d)
+        roots = (_log_root(x, target, ddict, target_d, **opts) for x in starts)
+        found = (_best_candidate(checked, elem_tol, x) for x in roots)
+        closed = [x[0] for x in found if x and np.all(x[1] <= elem_tol)]
+        lowest = min(closed, key=pressure, default=sol)
+        if not pressure(lowest) < (1.0 - LOWER_STATE_TOL) * pressure(sol):
+            return sol
+        sol = lowest
 
 
 def _warn_above_co2_maximum(p_co2, ddict):
@@ -1026,17 +1034,15 @@ def _check_real_gas(outdict, ddict):
             found[f'solubility_{mark}'] = (
                 f'the solubility law is {text[mark]} for ' + ', '.join(beyond[mark])
             )
-    bare = {
-        'partial_pressure': 'take partial pressures, and those of H2O, S2 and the noble gases',
-        'linear': 'take partial pressures, and those of the 3 carbon gases, H2O, S2 and the '
-        'noble gases',
-        'paper': 'of the noble gases take partial pressures and'
-        if _active_noble(ddict)
-        else '',
-    }[_solubility_laws(ddict)]
-    if bare and ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
-        found['laws'] = (
-            f'the solubility laws {bare} have no volume term; above about 1 kbar the dissolved '
+    laws = _solubility_laws(ddict)
+    carbon = 'the 3 carbon gases, ' if laws == 'linear' else ''
+    no_volume = f'take partial pressures, and those of {carbon}H2O, S2 and the noble gases'
+    if laws == 'paper':
+        noble = 'of the noble gases take partial pressures and'
+        no_volume = noble if _active_noble(ddict) else ''
+    if no_volume and ddict['M_mantle'] * ddict['Phi_global'] > 0.0:
+        found[f'laws_{laws}'] = (
+            f'the solubility laws {no_volume} have no volume term; above about 1 kbar the dissolved '
             'masses and the total pressure are uncertain'
         )
     for kind in found.keys() - _GAS_WARNED:
@@ -1802,10 +1808,6 @@ def equilibrium_atmosphere(
             if low and np.all(low[1] <= elem_tol):
                 sol = _of_lower_pressure(low, sol, gases)
 
-        if success and _is_real(ddict) and _solubility_laws(ddict) != 'partial_pressure':
-            state = (sol, primaries, elements, ddict, target_d)
-            sol = _lowest_state(*state, checked, gases, elem_tol, xtol=xtol, nsolve=nsolve)
-
     # Out of attempts: return the best refused state that passes the mass gates, polished
     # with its emptied primaries held at zero; it is a fallback, warned, unless the polish
     # closes every element.
@@ -1815,6 +1817,11 @@ def equilibrium_atmosphere(
             *fallback, ddict, target_d, elem_tol, checked, xtol, nsolve
         )
         fell_back, success = not np.all(fallback_resid <= elem_tol), True
+    if success and _is_real(ddict) and _solubility_laws(ddict) != 'partial_pressure':
+        state = (sol, primaries, elements, ddict, target_d)
+        lowest = _lowest_state(*state, checked, gases, elem_tol, xtol=xtol, nsolve=nsolve)
+        fell_back = fell_back and lowest is sol  # a lower state closes every element
+        sol = lowest
     if fell_back:
         log.warning(
             'No root closes every element after %d attempts; returning the closest root that '

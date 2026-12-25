@@ -106,7 +106,7 @@ def zhang_duan(temp, eps, sigma, n=700):
     return pressure, z - 1.0 - np.log(z) + s1, z, volume
 
 
-def _is_number(value, low, high):
+def is_number(value, low, high):
     """Whether ``value`` is a real number from ``low`` to ``high``, not a boolean."""
     if not isinstance(value, float):  # float first: a solve checks 16 numbers at each step
         value = value.item() if isinstance(value, np.generic) else value
@@ -117,12 +117,12 @@ def _is_number(value, low, high):
 
 def checked(temp, bars, name):
     """``temp`` [K] and ``bars`` [bar] by gas as floats; ValueError with ``name`` of a bad one."""
-    if not _is_number(temp, T_MIN, T_MAX):
+    if not is_number(temp, T_MIN, T_MAX):
         raise ValueError(
             f"gas_model 'real' covers T_magma from {T_MIN:.0f} to {T_MAX:.0f} K, got {temp!r}."
         )
     for gas, value in bars.items():
-        if not _is_number(value, 0.0, sys.float_info.max):
+        if not is_number(value, 0.0, sys.float_info.max):
             raise ValueError(
                 f'the {name}{gas} must be a finite number >= 0 bar, got {value!r}.'
             )
@@ -240,7 +240,7 @@ def pressure_at_volume(gas, temp, volume):
     ``T_MIN`` to ``T_MAX``.
     """
     checked(temp, {}, '')
-    if not _is_number(volume, sys.float_info.min, sys.float_info.max):
+    if not is_number(volume, sys.float_info.min, sys.float_info.max):
         raise ValueError(f'the volume must be a finite number > 0 cm3/mol, got {volume!r}.')
     i = GASES.index(gas)
 

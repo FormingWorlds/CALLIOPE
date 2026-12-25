@@ -32,7 +32,7 @@ H2O_AT_1_BAR = 524.0
 # CO2 of Dixon et al. (1995), Eq. 6: mole fraction per bar, and volume in the melt [cm3/mol]
 DIXON_CO2, CO2_VOLUME = 3.8e-7, 23.0
 # CO of Armstrong et al. (2015), Eq. 10: log10 of the ppmw of C at 1 bar, power, log10 per bar
-ARMSTRONG_CO = (-0.738, 0.876, 5.44e-5)
+ARMSTRONG_LOG_CO, ARMSTRONG_POWER, ARMSTRONG_SLOPE = -0.738, 0.876, 5.44e-5
 ARDIA_LN_CH4 = 4.93  # ln of the ppmw of CH4 per GPa: Ardia et al. (2013), p. 65
 
 H2_LAWS = ('none', 'basalt_chaudhari25', 'basalt_gilmore26')
@@ -251,13 +251,13 @@ class SolubilityCO(Solubility):
         float or ndarray
             Dissolved CO [ppmw CO]. Eq. 10 gives non-carbonate carbon [ppmw C].
         """
-        at_1_bar, power, slope = ARMSTRONG_CO
-        carbon_ppmw = 10 ** (at_1_bar + power * np.log10(p) - slope * p_total)
+        exponent = ARMSTRONG_LOG_CO + ARMSTRONG_POWER * np.log10(p) - ARMSTRONG_SLOPE * p_total
+        carbon_ppmw = 10**exponent
         return carbon_ppmw * molar_mass['CO'] / molar_mass['C']
 
     def pressure_of_maximum(self):
         """Total pressure [bar] above which a gas of fixed composition loses dissolved CO."""
-        return ARMSTRONG_CO[1] / (ARMSTRONG_CO[2] * np.log(10.0))
+        return ARMSTRONG_POWER / (ARMSTRONG_SLOPE * np.log(10.0))
 
 
 class SolubilityH2(Solubility):
