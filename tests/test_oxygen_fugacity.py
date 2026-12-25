@@ -3,17 +3,10 @@
 Exercises the `OxygenFugacity` IW-buffer dispatcher and its three
 underlying fits:
 
-- Cross-calibration and regression check: coded Fischer IW value at
-  T = 2000 K against the closed-form `6.94059 - 28.1808e3 / T`, with a
-  discrimination guard against the O'Neill & Eggins (2002) IW at the same
-  T. Fischer et al. (2011) calculate the 1-bar Fe-FeO curve from Chase
-  (1998) (Fig. 6) and add the pressure integral of their Eq. 2; their
-  supplement (Table S2) gives a P-T polynomial. The source of this 2-term
-  form is not stated in the paper body, and no independent numerical pin
-  of the Fischer 1-bar fit exists in the repository test data. The guard
-  catches a regression that silently dispatches to the wrong buffer; a
-  default change in `oxygen_fugacity.py` would otherwise silently shift
-  every PROTEUS-side number pinned to the previous default.
+- Reference pin: the Fischer et al. (2011) IW at 1 bar against the 0 GPa
+  column of their supplementary Table S2, 1000 to 2500 K, and against the
+  polynomial of that table at 1000 and 2500 K, with a guard against the
+  other 2 buffers.
 - Reference pin: Hirschmann (2021) IW at 1 bar and T = 1473 K against
   the IW value plotted in their Fig. 5, with guards against both the
   Fischer and O'Neill buffers.
@@ -43,56 +36,55 @@ from calliope.oxygen_fugacity import OxygenFugacity
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 
+# log10 fO2 [bar] of Fe-FeO at 0 GPa and 1000 to 2500 K in steps of 100 K: Fischer et al.
+# (2011), supplementary Table S2, first pressure column.
+FISCHER_S2_0GPA = np.array(
+    [-21.61, -19.05, -16.91, -15.11, -13.56, -12.22, -11.04, -10.01]
+    + [-9.09, -8.26, -7.52, -6.85, -6.24, -5.69, -5.18, -4.71]
+)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_oxygen_fugacity_fischer_value_at_2000K_cross_check_and_regression(validation_plot):
-    """Coded Fischer IW at T = 2000 K, cross-checked against O'Neill & Eggins (2002).
+def test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar(validation_plot):
+    """The `fischer` buffer matches the 0 GPa column of Table S2 of Fischer et al. (2011).
 
-    Fischer et al. (2011) calculate the 1-bar Fe-FeO curve from Chase (1998)
-    (Fig. 6) and add the pressure integral of their Eq. 2; their supplement
-    (Table S2) gives a P-T polynomial. The source of this 2-term form is not
-    stated in the paper body, and no independent numerical pin of the Fischer
-    1-bar fit exists in the repository test data. At T = 2000 K the coded
-    `'fischer'` (-7.14981) and `'oneill'` (-7.40782) expressions differ by
-    0.258 dex; pinning both the 0.258 dex offset and the closed-form value
-    provides a regression check and a wrong-buffer discrimination guard. Both
-    values cluster with other published IW fits (Frost 1991 ~ -7.04; O'Neill
-    1988 ~ -7.55) within the ~0.5 dex scatter of the literature.
+    The coded law is the zero-pressure part of the P-T polynomial that the table gives. That
+    polynomial is a fit from 5 to 200 GPa, so at 0 GPa the law lies 0.121 to 0.133 dex below the
+    column at each of the 16 temperatures. The offset must lie between -0.15 and -0.10 dex, so a
+    constant that is wrong by 0.1 dex fails on either side. The values at 1000 and 2500 K must
+    equal the polynomial; 2 temperatures fix both numbers, so a wrong last digit in either or in
+    both fails. The O'Neill and the Hirschmann buffer leave the limits by far.
     """
-    T = 2000.0
-    fischer = OxygenFugacity('fischer')(T)
-    oneill = OxygenFugacity('oneill')(T)
-    # Regression check on the offset between the two coded buffer expressions.
-    assert (fischer - oneill) == pytest.approx(0.258, abs=0.02)
-    # Direct regression check on the coded Fischer 1-bar expression at 2000 K.
-    coded = 6.94059 - 28.1808e3 / T
-    assert fischer == pytest.approx(coded, rel=1e-4)
-    # Wrong-buffer guard: a silent dispatch to 'oneill' lands 0.26 dex
-    # away from the Fischer value.
-    assert abs(fischer - (-7.4078)) > 0.2
-    # Sign guard: log10(fO2) at the IW buffer is always negative under
-    # standard conditions (T < ~10000 K).
-    assert fischer < 0
-    # Scale guard: order of magnitude is -7, not -70 (forgotten log10)
-    # or -0.7 (factor-10 unit slip on the temperature coefficient).
-    assert -10 < fischer < -3
+    T = np.arange(1000.0, 2501.0, 100.0)
+    tol = 0.15
+    offset = {
+        m: np.array([OxygenFugacity(m)(t) for t in T]) - FISCHER_S2_0GPA
+        for m in ('fischer', 'oneill', 'hirschmann')
+    }
+    assert np.all((-tol < offset['fischer']) & (offset['fischer'] < -0.10))
+    for t in (1000.0, 2500.0):
+        assert OxygenFugacity('fischer')(t) == pytest.approx(6.44059 - 28180.8 / t, abs=1e-9)
+    # The offset is the same at each T, so the slope in 1/T is that of the table: 1 % on the
+    # 28180.8 K moves the offset by 0.17 dex from 1000 to 2500 K.
+    assert np.ptp(offset['fischer']) < 0.03
+    for wrong in ('oneill', 'hirschmann'):
+        assert np.abs(offset[wrong]).max() > 5 * tol
 
     def figure():
         import matplotlib.pyplot as plt
 
-        grid = np.linspace(1900.0, 2100.0, 21)
         fig, ax = plt.subplots()
         for model, ls in (('fischer', '-'), ('oneill', '--'), ('hirschmann', ':')):
-            ax.plot(grid, [OxygenFugacity(model)(t) for t in grid], ls=ls, label=model)
-        ax.plot([T], [coded], 's', ms=10, mfc='none', label='coded form')
-        ax.plot([T], [fischer], 'o', label='code, fischer')
-        ax.plot([T], [oneill], 'x', label='code, oneill')
-        ax.set(xlabel='T [K]', ylabel=r'$\log_{10} f\mathrm{O_2}$ [bar] at IW, 1 bar')
-        ax.legend()
+            ax.plot(T, offset[model], ls=ls, label=f'code, {model}')
+        ax.plot(T, 0.0 * T, 'o', mfc='none', label='Table S2, 0 GPa')
+        ax.axhspan(-tol, -0.10, color='0.5', alpha=0.25, lw=0, label='accepted range')
+        ax.set(xlabel='T [K]', ylabel=r'$\Delta\log_{10} f\mathrm{O_2}$ to Table S2 [dex]')
+        ax.legend(fontsize='small', loc='upper left', bbox_to_anchor=(1.02, 1.0))
         fig.tight_layout()
         return fig
 
-    validation_plot(figure, 'oxygen_fugacity_fischer_2000k')
+    validation_plot(figure, 'oxygen_fugacity_fischer_table_s2')
 
 
 @pytest.mark.physics_invariant
@@ -103,14 +95,14 @@ def test_oxygen_fugacity_oneill_value_at_2000K_matches_published_fit():
     O'Neill & Eggins (2002, Chem. Geol. 186, 151), Table 6 on p. 163:
     `2 * (-244118 + 115.559*T - 8.474*T*ln(T)) / (ln(10) * 8.31441 * T)`.
     At T = 2000 K this evaluates to ~-7.4078. The discrimination guard
-    against Fischer is the mirror of the test above.
+    against Fischer excludes a call that takes the other buffer.
     """
     of = OxygenFugacity('oneill')
     val = of(2000.0)
     expected = -7.407823842131363
     assert val == pytest.approx(expected, rel=1e-3, abs=5e-3)
-    # Wrong-buffer guard: Fischer at 2000 K is -7.14981.
-    wrong_fischer = -7.14981
+    # Wrong-buffer guard: Fischer at 2000 K is -7.64981.
+    wrong_fischer = -7.64981
     assert abs(val - wrong_fischer) > 0.2
     # Sign and scale guards.
     assert val < 0
@@ -223,8 +215,8 @@ def test_default_fo2_model_is_shared_by_oxygen_fugacity_and_chemistry():
     the Hirschmann (2021) buffer: the bare-default OxygenFugacity matches the
     Hirschmann value at 1473 K, and a regression that flipped the default to
     Fischer or O'Neill would land more than 0.2 dex away, outside the
-    tolerance. 1473 K is chosen because Hirschmann and Fischer nearly cross
-    near 2500 K, where they could not be told apart."""
+    tolerance. 1473 K is chosen because Hirschmann and O'Neill cross near
+    1660 K, where they could not be told apart."""
     from calliope.chemistry import ModifiedKeq
     from calliope.oxygen_fugacity import DEFAULT_FO2_MODEL, OxygenFugacity
 
@@ -241,7 +233,7 @@ def test_default_fo2_model_is_shared_by_oxygen_fugacity_and_chemistry():
     default_val = OxygenFugacity()(T)
     assert default_val == pytest.approx(-11.957, abs=2e-3)
     assert default_val == pytest.approx(OxygenFugacity('hirschmann').hirschmann(T), abs=1e-12)
-    fischer_val = 6.94059 - 28.1808e3 / T
+    fischer_val = OxygenFugacity('fischer')(T)
     assert abs(default_val - fischer_val) > 0.2  # default is not Fischer
     oneill_val = OxygenFugacity('oneill')(T)
     assert abs(default_val - oneill_val) > 0.2  # default is not O'Neill
@@ -256,7 +248,7 @@ def test_oxygen_fugacity_hirschmann_value_at_1473K_matches_published_figure(vali
     O'Neill & Pownceby (1993) at log10 fO2 ~ -11.94 (read off the figure,
     so the tolerance is 0.05 dex), and their Fig. 4 shows the Table 1 fit
     sits within ~0.02 dex of that calibration at this T. The coded fit
-    gives -11.957. Fischer (-12.19) and O'Neill & Eggins (-11.70) both
+    gives -11.957. Fischer (-12.69) and O'Neill & Eggins (-11.70) both
     land more than 0.2 dex away, so a silent dispatch to either fails.
     """
     of = OxygenFugacity('hirschmann')

@@ -170,7 +170,7 @@ A box "Test details" ends each case.
 
 **Why this check exists.** A wrong coefficient of `janaf_CO`, `janaf_SO2` or `schaefer_CH4` that moves its $\log_{10} K$ by more than 0.002 dex, a wrong O$_2$ factor $\nu$, or a solve that puts a constant into the wrong reaction form, gives the wrong gas. No case above checks these 3 constants. The reaction quotient $Q$ of a reaction is the ratio of the product pressures to the reactant pressures, each to the power of its coefficient; in equilibrium it equals $K$. The test writes each reaction per mole of product. For SO$_2$, NH$_3$ and H$_2$S the code's $K$ is for 2 moles of product, so the test compares $\log_{10} Q$ with $0.5 \log_{10} K$.
 
-**What it tests.** The test uses 6 constants: `janaf_H2`, `janaf_CO`, `schaefer_CH4`, `janaf_SO2`, `janaf_NH3` and `janaf_H2S`. It uses the Fischer buffer (see the [oxygen fugacity page](oxygen_fugacity.md#fischer-buffer-at-2000-k)), which is also the buffer of the comparison with atmodeller. At 1500, 2000, 2500 and 3000 K it checks:
+**What it tests.** The test uses 6 constants: `janaf_H2`, `janaf_CO`, `schaefer_CH4`, `janaf_SO2`, `janaf_NH3` and `janaf_H2S`. It uses the Fischer buffer (see the [oxygen fugacity page](oxygen_fugacity.md#fischer-buffer-against-table-s2)), which is also the buffer of the comparison with atmodeller. At 1500, 2000, 2500 and 3000 K it checks:
 
 - the O$_2$ factor $\nu$ of each reaction, exactly;
 - $G_\mathrm{eq}$ against $10^{\log_{10} K - \nu \log_{10} f\mathrm{O_2}}$ to a relative 1e-12, and the ratio of $G_\mathrm{eq}$ at $\Delta\mathrm{IW} = +2$ and $-2$ against $10^{-4\nu}$, also to a relative 1e-12;

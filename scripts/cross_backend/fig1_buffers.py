@@ -82,7 +82,7 @@ def make_figure() -> dict:
     ax_bot.set_xlabel(r'$T$ [K]')
     ax_bot.set_ylabel(r'$\Delta\log_{10} f_{\mathrm{O}_2}$ [dex]')
     ax_bot.legend(loc='lower right')
-    panel_label(ax_bot, '(b)')
+    panel_label(ax_bot, '(b)', y=0.55)
 
     # Mark a few characteristic magma-ocean temperatures with vertical guides.
     for T_mark, label in [(1500, '1500 K'), (2000, '2000 K'), (3000, '3000 K')]:

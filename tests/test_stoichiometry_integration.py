@@ -151,7 +151,7 @@ class TestEquilibriumAtmosphereIntegration:
         target = {'H': 1e20, 'C': 1e17, 'N': 1e17, 'S': 3e17}
         result = self._run_equilibrium(target, T=2500.0, Phi=1.0, dIW=0.0)
         assert not result['fallback']
-        # Both pressure references use least squares on the log mass balances at IW+0.
+        # Hirschmann buffer; the same solve on Fischer gives 0.4722 bar, on O'Neill 0.5493
         assert result['P_surf'] == pytest.approx(0.359374, rel=1e-4)
         for e, target_kg in target.items():
             assert abs(result[f'{e}_res']) <= max(target_kg * RTOL, TRUNC_MASS), e
@@ -191,7 +191,7 @@ class TestEquilibriumAtmosphereIntegration:
             exec(example[0], namespace)
         assert capsys.readouterr().out.strip() == 'Surface pressure: 0.36 bar'
         assert not namespace['result']['fallback']
-        assert namespace['result']['fO2_model'] == 'hirschmann'  # Fischer also prints 0.36
+        assert namespace['result']['fO2_model'] == 'hirschmann'
         assert not caplog.records  # at_level('WARNING') keeps warnings and above only
 
 

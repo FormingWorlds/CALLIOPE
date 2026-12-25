@@ -10,7 +10,7 @@ installed `fwl-calliope` distribution and not part of the test suite.
 
 | File | Purpose |
 |---|---|
-| `inventories.py` | Earth BSE H / C / N / S inventory (Krijt et al. 2023 PPVII Tables 1+2); volatile-O reference derived self-consistently at Delta-IW = +3.5 (Sossi 2020) |
+| `inventories.py` | Earth BSE H / C / N / S inventory (Krijt et al. 2023 PPVII Tables 1+2); volatile-O reference derived self-consistently at Delta-IW = +3.5 (Sossi 2020) with the O'Neill & Eggins 2002 buffer |
 | `buffers.py` | Analytical IW buffer formulae: O'Neill & Eggins 2002, Fischer 2011, Hirschmann composite |
 | `runners.py` | Backend-uniform call wrappers: `run_calliope`, `run_atmodeller` |
 | `verification.py` | Pre-flight per-backend round-trip checks (callable as `python -m scripts.cross_backend.verification`) |
@@ -62,9 +62,15 @@ from scripts.cross_backend.inventories import Inventory, EARTH_BSE_KRIJT23, scal
 from scripts.cross_backend.runners import run_calliope, run_atmodeller
 
 # Build a different inventory
-mars_inv = Inventory(name='Mars (placeholder)',
-                     H=..., C=..., N=..., O=..., S=...,
-                     citation='Wanke & Dreibus 1988')
+mars_inv = Inventory(
+    name='Mars (placeholder)',
+    H=...,
+    C=...,
+    N=...,
+    O=...,
+    S=...,
+    citation='Wanke & Dreibus 1988',
+)
 
 # Run both backends
 cal = run_calliope(mars_inv, T_magma=1800.0, fO2_hint=-1.0)

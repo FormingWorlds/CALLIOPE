@@ -9,11 +9,11 @@ disagreement at the canonical Earth fiducial:
 2. Raw, Fischer: CALLIOPE with the Fischer 2011 IW buffer vs atmodeller
    default.
 3. After analytical buffer correction (Hirschmann - Fischer
-   subtracted), residual chemistry gap with default solubility maps.
+   added to the atmodeller - CALLIOPE gap), residual chemistry gap with default solubility maps.
 4. After also disabling H2 / CO / CH4 solubility in atmodeller. This
    matches CALLIOPE for H2 only, which dissolves CO and CH4.
 
-The drop from bar 1 to bar 2 is the buffer choice alone;
+The change from bar 1 to bar 2 is the buffer choice alone;
 bars 3 and 4 follow the 2 steps above. A
 horizontal line marks 0.1 dex, the per-element solver tolerance.
 
@@ -125,18 +125,15 @@ def make_figure(data: dict | None = None) -> dict:
             y = val + 0.018
         ax.text(x, y, f'{val:.2f} dex', ha='center', va='bottom', fontsize=10, color='#1a1a1a')
 
-    ax.axhline(tol, color='k', alpha=0.4, linestyle='--', linewidth=0.8)
-    # Tolerance annotation parked in the gap between bars 1 and 2,
-    # well clear of every bar label and the dashed line itself.
-    ax.text(
-        0.5,
-        tol + 0.005,
-        'per-element solver tolerance',
-        fontsize=8.5,
-        va='bottom',
-        ha='center',
-        alpha=0.6,
+    ax.axhline(
+        tol,
+        color='k',
+        alpha=0.4,
+        linestyle='--',
+        linewidth=0.8,
+        label='per-element solver tolerance',
     )
+    ax.legend(loc='upper right', frameon=False)
 
     ax.set_ylabel(
         r'$|\Delta\mathrm{IW}_{\mathrm{atm}}-\Delta\mathrm{IW}_{\mathrm{cal}}|$ [dex]'

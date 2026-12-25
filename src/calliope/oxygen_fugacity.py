@@ -68,14 +68,14 @@ class OxygenFugacity:
         return self.callmodel(T) + fO2_shift
 
     def fischer(self, T):
-        """Fischer et al. (2011) IW (FeO equation of state, EPSL 304, 496).
+        """Fischer et al. (2011, EPSL 304, 496) IW at 1 bar, log10 fO2 [bar], T in K.
 
-        Fischer et al. (2011) calculate the 1-bar Fe-FeO curve from Chase (1998)
-        (Fig. 6) and add the pressure integral of their Eq. 2; their supplement
-        (Table S2) gives a P-T polynomial. The source of this 2-term form is not
-        stated in the paper body.
+        The zero-pressure part, a0 + b0 * 1000 / T, of the P-T polynomial in their
+        supplementary Table S2. The polynomial is a fit from 5 to 200 GPa at 1000 to
+        2500 K, so at 1 bar the law lies 0.12 to 0.13 dex below the 0 GPa column of that
+        table.
         """
-        return 6.94059 - 28.1808 * 1e3 / T
+        return 6.44059 - 28.1808 * 1e3 / T
 
     def oneill(self, T):
         """O'Neill & Eggins (2002) IW"""

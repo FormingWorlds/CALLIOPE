@@ -270,11 +270,11 @@ class TestSolubilityS2_xFeO:
         test_oxygen_fugacity.
         """
         s = SolubilityS2()
-        T, pinned, fischer_value = 2500.0, 13248.67, 13085.87
+        T, pinned, fischer_value = 2500.0, 13248.67, 23270.34
         out = s(1.0, T, 0.0)
         # Regression pin: computed at default x_FeO=10.0 with Hirschmann 2021.
         assert out == pytest.approx(pinned, rel=1e-5)
-        # Wrong-buffer guard: the Fischer 2011 buffer gives 13085.87.
+        # Wrong-buffer guard: the Fischer 2011 buffer gives 23270.34.
         assert abs(out - fischer_value) > 100.0
 
         def figure():

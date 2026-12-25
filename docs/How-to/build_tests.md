@@ -101,18 +101,18 @@ Forbidden patterns flagged by the AST linter:
 A pinned numeric value alone does not discriminate the correct formula from the most plausible wrong one.
 The discrimination guard is a follow-up assertion that names the wrong formula and shows the gap is larger than the tolerance.
 
-Example from `tests/test_oxygen_fugacity.py`:
+Example for the Fischer IW buffer:
 
 ```python
-def test_oxygen_fugacity_fischer_value_at_2000K_cross_check_and_regression():
-    """At T=2000 K the coded Fischer IW expression evaluates to -7.14981.
+def test_fischer_buffer_value_at_2000K():
+    """At T=2000 K the coded Fischer IW expression evaluates to -7.64981.
 
     Discrimination: the O'Neill & Eggins 2002 buffer at the same T
-    gives -7.4078, which differs from Fischer by 0.26 dex. The pin
+    gives -7.4078, which differs from Fischer by 0.24 dex. The pin
     tolerance is 1e-4, so the wrong buffer would not pass.
     """
     fischer_2000 = OxygenFugacity('fischer')(2000.0)
-    assert fischer_2000 == pytest.approx(-7.14981, rel=1e-4)
+    assert fischer_2000 == pytest.approx(-7.64981, rel=1e-4)
 
     # Discrimination guard against the most plausible wrong formula.
     oneill_2000 = OxygenFugacity('oneill')(2000.0)
@@ -201,7 +201,7 @@ Never use `==` for floats.
 Use `pytest.approx(val, rel=1e-5)` (or `abs=...`) or `numpy.testing.assert_allclose(actual, expected, rtol=..., atol=...)`.
 
 ```python
-assert fischer_2000 == pytest.approx(-7.14981, rel=1e-4)
+assert fischer_2000 == pytest.approx(-7.64981, rel=1e-4)
 np.testing.assert_allclose(result, expected, rtol=1e-6)
 ```
 

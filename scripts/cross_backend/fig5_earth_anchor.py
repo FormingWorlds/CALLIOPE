@@ -103,13 +103,8 @@ def make_figure(data: dict | None = None) -> dict:
         zorder=2,
         label=rf'CALLIOPE (Fischer): $\Delta\mathrm{{IW}} = {data["cal_fischer_dIW"]:+.2f}$',
     )
-    # The O'Neill-buffer CALLIOPE result lands at ~+3.50 here by near-
-    # coincidence (the canonical Earth O budget was derived under
-    # O'Neill at +3.5, then re-derived under Fischer; the O'Neill
-    # backend happens to recover +3.50 also under the new Fischer-
-    # derived O budget to two decimals). Render it as a thicker
-    # long-dash stroke so it remains visible through the Sossi dotted
-    # anchor at the same x.
+    # This line lies 0.05 dex above the dotted Sossi anchor; the thick long dashes
+    # keep both visible.
     ax.axvline(
         data['cal_oneill_dIW'],
         color=COLOR_FIS,

@@ -55,7 +55,7 @@ def test_cold_start_converges_on_first_attempt(scale, T, Phi):
     assert out['dlnO_dlog10fO2'] == pytest.approx(slope, rel=1e-2)
     if T < 1600.0:  # nearly all O in H2O, CO2 and SO2: the O budget sets the offset loosely
         assert 1e-5 < out['dlnO_dlog10fO2'] < 2e-4
-        assert 8.5 < out['fO2_shift_derived'] < 10.5
+        assert 9.3 < out['fO2_shift_derived'] < 10.9
         ratio = out['fO2_shift_uncertainty'] * out['dlnO_dlog10fO2'] / SOLVE_KW['rtol']
         assert ratio == pytest.approx(2.0, abs=0.1)
 

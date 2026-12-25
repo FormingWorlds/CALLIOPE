@@ -137,8 +137,8 @@ def test_modified_keq_fO2_model_choice_changes_result():
     T = 2000.0
     g_oneill = ModifiedKeq('janaf_H2', fO2_model='oneill')(T, fO2_shift=0.0)
     g_fischer = ModifiedKeq('janaf_H2', fO2_model='fischer')(T, fO2_shift=0.0)
-    # The two buffers differ by ~0.26 dex at 2000 K; for stoich = 0.5
-    # the Geq ratio differs by ~10^0.13 ~ 1.35.
+    # The two buffers differ by ~0.24 dex at 2000 K; for stoich = 0.5
+    # the ratio of the two Geq is 10^0.12 = 1.32.
     assert g_oneill != pytest.approx(g_fischer, rel=1e-6)
     # Both must be positive and finite.
     assert g_oneill > 0 and g_fischer > 0

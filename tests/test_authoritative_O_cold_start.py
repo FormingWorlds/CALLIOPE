@@ -115,7 +115,7 @@ def test_issue_55_one_ulp_above_converges():
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)
     # oxidised root: the stoichiometric O budget puts S in SO2, so dIW is high but inside the box
-    assert 8.0 < out['fO2_shift_derived'] < 10.0
+    assert 9.3 < out['fO2_shift_derived'] < 10.9
     assert out['SO2_bar'] > 1e6 * out['S2_bar']
 
 
@@ -133,7 +133,7 @@ def test_derived_offset_independent_of_last_bit_of_gravity():
         )
         dIW.append(out['fO2_shift_derived'])
     assert np.ptp(dIW) < 1e-6
-    assert 8.0 < dIW[0] < 10.0
+    assert 9.3 < dIW[0] < 10.9
 
 
 @pytest.mark.physics_invariant
@@ -162,7 +162,7 @@ def test_maxfev_stop_accepts_search_start_inside_tolerance(monkeypatch):
     result = [out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')] + [out['fO2_shift_derived']]
     np.testing.assert_array_equal(result, starts[0])
     assert np.all(_tol_ratio(out, target) <= 1.0)
-    assert 9.0 < out['fO2_shift_derived'] < 11.0
+    assert 9.3 < out['fO2_shift_derived'] < 10.9
 
 
 @pytest.mark.physics_invariant
@@ -207,11 +207,12 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
-@pytest.mark.usefixtures('random_starts')
 def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
-    """O budget 1e3 times the base at 3000 K: buffered solves fail from +9 up, the root lies near +8.0.
+    """O budget 1e3 times the base at 3000 K, where every buffered solve above +8.75 fails.
 
-    The search halves from the failed step at +10 toward the last good offset +8 and returns that root.
+    The root lies at +8.50. The step from +8 is clipped to the O2 ceiling at +9.95 and fails, and
+    so does the first halving at +8.98. The solves at +8.49 and +8.73 succeed and bracket the root.
+    The test imposes the failures, so they do not depend on the random draws of the solver.
     """
     target = _targets(1.0)
     target['O'] *= 1e3
@@ -223,14 +224,10 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
         return found[-1]
 
     def buffered_spy(hcns, ddict, **kwargs):
-        try:
-            out = buffered(hcns, ddict, **kwargs)
-        except (RuntimeError, ArithmeticError, ValueError):
+        if ddict['fO2_shift_IW'] > 8.75:
             failed.append(ddict['fO2_shift_IW'])
-            raise
-        if out.get('fallback'):
-            failed.append(ddict['fO2_shift_IW'])
-        return out
+            raise RuntimeError('imposed failure')
+        return buffered(hcns, ddict, **kwargs)
 
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', spy)
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', buffered_spy)
@@ -242,9 +239,9 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
         **{**SOLVE_KW, 'nguess': 1},
     )
     assert len(found) == 1
-    assert found[0][4] == pytest.approx(8.0016, abs=1e-3)
-    assert failed and min(failed) > 8.25  # the search met failed solves above the root
-    assert out['fO2_shift_derived'] == pytest.approx(8.0016, abs=1e-3)
+    assert found[0][4] == pytest.approx(8.5016, abs=1e-3)
+    assert failed == pytest.approx([9.95, 8.98], abs=0.01)  # the ceiling, then 1 halving
+    assert out['fO2_shift_derived'] == pytest.approx(8.5016, abs=1e-3)
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
@@ -368,7 +365,7 @@ def test_metal_solve_passes_the_generator_to_the_draw(monkeypatch):
 def test_guess_without_offset_at_oxidised_root_converges(monkeypatch):
     """A guess with the 4 root pressures and no offset (as PROTEUS passes after its first step) converges.
 
-    The hint (+2) is 7 dex below the root, so the first attempt fails; the search then gives the
+    The hint (+2) is 7.5 dex below the root, so the first attempt fails; the search then gives the
     second attempt, which converges to the same root.
     """
     target = _targets(0.1)
