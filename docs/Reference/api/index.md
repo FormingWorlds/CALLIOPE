@@ -15,6 +15,7 @@ src/calliope/
 ├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2,H2,NobleGas}
 ├── h2_melt.py           # H2 in silicate melt: h2_ppmw, h2_mole_fraction, critical_temperature, is_miscible
 ├── real_gas.py          # real gas: fugacity_coefficients, partial_pressures, pressure_mark
+├── paper_laws.py        # solubility under high pressure: dissolved_ppmw, carbon_ppmw, pressure_of_maximum
 ├── solve.py             # equilibrium_atmosphere() and supporting functions
 ├── metal.py             # partition file reader, partition laws, named laws, metal reservoir masses
 ├── core_split.py        # split_core_mantle() core and mantle split of a bulk inventory
@@ -40,6 +41,8 @@ src/calliope/
 - [`calliope.solubility`](calliope.solubility.md) - `Solubility` base class plus eight concrete subclasses, 7 for reactive gases and 1 for the noble gases. Returns dissolved-volatile concentration in ppmw given partial pressure (and, where relevant, $T_\mathrm{magma}$, $p_\mathrm{tot}$, $\Delta\mathrm{IW}$).
 
 - [`calliope.h2_melt`](calliope.h2_melt.md) - the H$_2$ law `'basalt_gilmore26'`: H$_2$ content of the melt, critical temperature and miscibility flag. See [H$_2$ in the melt](../../Explanations/h2_melt.md).
+
+- [`calliope.paper_laws`](calliope.paper_laws.md) - the laws of `solubility_laws = 'paper'`: contents of CO$_2$, CO, CH$_4$, N$_2$ and S$_2$ with the fugacity and the volume of the gas in the melt. See [Solubility under high pressure](../../Explanations/paper_laws.md).
 
 ### Real gas
 

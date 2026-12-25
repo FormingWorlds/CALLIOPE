@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 11 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`), an iron volume table (`paleos_fe_volumes.npz`) and the densities of H$_2$ and He (`h_he_densities.npz`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 12 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`), an iron volume table (`paleos_fe_volumes.npz`) and the densities of H$_2$ and He (`h_he_densities.npz`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 
@@ -14,6 +14,7 @@ src/calliope/
 ├── solubility.py            # solubility classes of the reactive and noble gases
 ├── h2_melt.py               # H2 in silicate melt, activity model
 ├── real_gas.py              # fugacity of each gas, total pressure from fugacities
+├── paper_laws.py            # solubility laws with fugacity and volume term, for a real gas
 ├── solve.py                 # speciation, mass balance, outer solver
 ├── metal.py                 # partition file reader, partition laws, named laws, metal reservoir masses
 ├── core_split.py            # core and mantle split of a bulk inventory
@@ -70,6 +71,10 @@ The H$_2$ law `'basalt_gilmore26'`: `h2_mole_fraction` and `h2_ppmw` give the H$
 ### `real_gas.py`
 
 The gas of `gas_model = 'real'`: `fugacity_coefficients` gives $\varphi$ of every gas at a temperature and total pressure, and `partial_pressures` turns the fugacities of a solve into partial pressures. See [Real gas](real_gas.md).
+
+### `paper_laws.py`
+
+The solubility laws of `solubility_laws = 'paper'`: `dissolved_ppmw` gives the content of each gas at the partial pressures of a real gas, and `pressure_of_maximum` the pressure above which a content is held. `'linear'` uses its constants. See [Solubility under high pressure](paper_laws.md).
 
 ### `solve.py`
 

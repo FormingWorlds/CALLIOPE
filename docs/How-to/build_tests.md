@@ -149,7 +149,7 @@ The four families with one-line examples:
 | Monotonicity / symmetry | `assert log10_fO2(T=2000) < log10_fO2(T=1500)` along an isobaric buffer |
 | Pinned value with discrimination guard | (see the example above) |
 
-The ten physics sources (`chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `real_gas.py`, `solubility.py`, `solve.py`, `structure.py`) must each carry at least one such test in the matching `tests/test_<source>.py`.
+The eleven physics sources (`chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `paper_laws.py`, `real_gas.py`, `solubility.py`, `solve.py`, `structure.py`) must each carry at least one such test in the matching `tests/test_<source>.py`.
 The utility sources (`__init__.py`, `_version.py`, `constants.py`) are exempt from the invariant requirement but still subject to the anti-happy-path rules above.
 
 Structural tests (ordering, autonomy, mutation-in-place, pass-through assignment) in a physics-source test file should not carry the marker.

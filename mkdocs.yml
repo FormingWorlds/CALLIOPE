@@ -41,6 +41,7 @@ nav:
       - Solubility laws: Explanations/solubility.md
       - Hydrogen in the melt: Explanations/h2_melt.md
       - Real gas: Explanations/real_gas.md
+      - Solubility under high pressure: Explanations/paper_laws.md
       - Noble gases: Explanations/noble_gases.md
       - Oxygen fugacity: Explanations/oxygen_fugacity.md
       - Mass balance & solver: Explanations/mass_balance.md
@@ -60,6 +61,7 @@ nav:
       - Solubility: Validation/solubility.md
       - Hydrogen in the melt: Validation/h2_melt.md
       - Real gas: Validation/real_gas.md
+      - Solubility under high pressure: Validation/paper_laws.md
       - Solve: Validation/solve.md
       - Metal reservoir: Validation/metal.md
       - O and Si exchange: Validation/core_split_exchange.md
@@ -75,6 +77,7 @@ nav:
           - Solubility: Reference/api/calliope.solubility.md
           - Hydrogen in the melt: Reference/api/calliope.h2_melt.md
           - Real gas: Reference/api/calliope.real_gas.md
+          - Solubility under high pressure: Reference/api/calliope.paper_laws.md
           - Oxygen fugacity: Reference/api/calliope.oxygen_fugacity.md
           - IW buffer above 100 GPa: Reference/api/calliope.iw_pressure.md
           - Structure: Reference/api/calliope.structure.md

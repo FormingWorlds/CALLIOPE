@@ -74,6 +74,20 @@ With `'real'`, `T_magma` must lie between 700 and 6000 K (else `ValueError`), an
 
 A `p_guess` holds partial pressures with both models; with `'real'`, give those of all gases. The first state with `P_mark` 1, the first with 2 and the first with S$_2$ below 1100 K log 1 line each per Python process.
 
+### Optional: solubility laws { #optional-solubility-laws }
+
+| Key | Type | Units | Meaning |
+|---|---|---|---|
+| `solubility_laws` | str | n/a | `'partial_pressure'` (default), `'linear'` or `'paper'`. Any other value raises `ValueError` before the solve. [Solubility under high pressure](../Explanations/paper_laws.md) explains the laws and their limits. |
+
+`'linear'` works with both gas models. `'paper'` needs `gas_model = 'real'`, else it raises `ValueError`. It also raises `ValueError` as long as [its law of H$_2$O is not chosen](../Explanations/paper_laws.md#settings). With `'paper'` the result has 1 more output:
+
+| Output | Units | Meaning |
+|---|---|---|
+| `solubility_mark` | n/a | 0 where every law is inside the pressures of its data, 1 where a law is above them, 2 where a content is held at its maximum. |
+
+The first state with each mark logs 1 line per Python process that names the gases. A dissolved mass that is negative or infinite raises `RuntimeError`.
+
 ### Optional: metal reservoir
 
 These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). What the solve checks depends on `metal_mass`:

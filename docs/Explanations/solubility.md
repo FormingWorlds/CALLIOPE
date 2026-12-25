@@ -6,7 +6,7 @@ $$
 X_i^\mathrm{melt} = \alpha_i\, p_i^{\,1/\beta_i},
 $$
 
-with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$. The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$.
+with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$. The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$. The laws on this page are the default; the key `solubility_laws` selects others for a [thick atmosphere](paper_laws.md).
 
 This page lists the implemented laws, the experimental sources behind each, and the alternative compositions a user can select. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
 
@@ -41,7 +41,7 @@ $$
 X_{\mathrm{CO_2}}^\mathrm{melt}\,[\text{ppmw}] = 10^4 \cdot \frac{4400 X_{\mathrm{CO_2}}^\mathrm{melt}}{36.6 - 44 X_{\mathrm{CO_2}}^\mathrm{melt}}.
 $$
 
-The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of an ideal gas in both places. The CO and CH$_4$ laws below fall in the same way, with the total pressure. The budgets of a planet can then have [more than 1 root](mass_balance.md#more-than-one-root); above the CO$_2$ maximum the solve logs a warning.
+The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of an ideal gas in both places. The CO and CH$_4$ laws below fall in the same way, with the total pressure. The budgets of a planet can then have [more than 1 root](mass_balance.md#more-than-one-root); above the CO$_2$ maximum the solve logs a warning. The settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) have laws that never fall.
 
 The H$_2$O, CO and CH$_4$ laws have no temperature term. For H$_2$O, Bower et al. (2022)[^cite-bower2022] §2.2.1 discuss how weakly the experiments constrain it.
 
@@ -59,7 +59,7 @@ CALLIOPE uses the partial pressure of CO for $f_\mathrm{CO}$, also with a [real 
 
 Each CO molecule holds 1 carbon atom. The dissolved CO in ppmw is therefore $X_\mathrm{C} M_\mathrm{CO}/M_\mathrm{C}$, with $M$ the molar mass. This factor is 2.332.
 
-**Limit.** The fit uses experiments at 1 to 1.2 GPa. At lower pressures the result depends strongly on the choice of law. Yoshioka et al. (2019)[^cite-yoshioka2019], Eq. 6, give $X_\mathrm{C}=10^4\,10^{-5.20+0.80\log_{10} f_\mathrm{CO}}$ in ppmw C for mid-ocean ridge basalt. For pure ideal CO ($f_\mathrm{CO}=P$) from 500 to 5000 bar, the Armstrong fit gives about 3 to 4.4 times as much carbon. This ratio is an estimate of the uncertainty at these pressures.
+**Limit.** The power of $f_\mathrm{CO}$ comes from experiments at 1 to 1.2 GPa, the pressure term from a few up to 3.2 GPa. At lower pressures the result depends strongly on the choice of law. Yoshioka et al. (2019)[^cite-yoshioka2019], Eq. 6, give $X_\mathrm{C}=10^4\,10^{-5.20+0.80\log_{10} f_\mathrm{CO}}$ in ppmw C for mid-ocean ridge basalt. For pure ideal CO ($f_\mathrm{CO}=P$) from 500 to 5000 bar, the Armstrong fit gives about 3 to 4.4 times as much carbon. This ratio is an estimate of the uncertainty at these pressures.
 
 **Where this is checked.** [Carbon in mafic glasses](../Validation/solubility.md#carbon-in-mafic-glasses).
 
@@ -144,6 +144,7 @@ The laws are evaluated formally outside their calibration ranges to keep the sol
 
 ## See also
 
+- [Solubility under high pressure](paper_laws.md): the laws with the fugacity and the volume of the gas in the melt.
 - [Equilibrium chemistry](equilibrium_chemistry.md): how the gas-phase speciation feeds into the partial pressures the solubility laws then consume.
 - [Mass balance & solver](mass_balance.md): how dissolved + atmospheric masses are summed to close the elemental conservation constraints.
 - [Oxygen fugacity](oxygen_fugacity.md): the IW-buffer parameterisations that drive the $f_{\mathrm{O}_2}$ dependence in the Gaillard S$_2$ and Dasgupta N$_2$ laws.

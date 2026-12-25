@@ -7,7 +7,8 @@ By the end of it you will:
 - know how far the fugacity of a gas can lie from its pressure;
 - have switched the gas model of a solve with 1 key;
 - have seen why the real gas holds more H$_2$ and less H$_2$O;
-- know how to find a state whose fugacities are extrapolated.
+- know how to find a state whose fugacities are extrapolated;
+- have seen how much more carbon a melt holds with other solubility laws.
 
 ## Step 1: fugacity coefficients
 
@@ -150,8 +151,54 @@ gas_model 'real' at 3000 K and 8.68e+04 bar: above 5e+04 bar the fugacity coeffi
 
 No experiment on a gas reaches these pressures. The fugacities are then an estimate from the same equation. Above 400 000 bar the mark is 2, and above 1 000 000 bar a solve stops with an error.
 
+## Step 6: how much CO$_2$ the melt holds
+
+The default law of dissolved CO$_2$ takes the partial pressure. The law of the paper takes the fugacity ([explanation](../Explanations/paper_laws.md)). Compare both under pure CO$_2$ at 3000 K:
+
+```python
+from calliope import paper_laws
+from calliope.solubility import SolubilityCO2
+
+print('   bar  default    paper')
+for pressure in (1.0e2, 1.0e3, 1.0e4, 5.0e4):
+    fugacity = pressure * fugacity_coefficients(3000.0, pressure)['CO2']
+    default = SolubilityCO2()(pressure, 3000.0)
+    paper = paper_laws.carbon_ppmw('CO2', fugacity, pressure, 3000.0)
+    print(f'{pressure:6.0f} {default:8.0f} {paper:8.0f}')
+```
+
+```text
+   bar  default    paper
+   100       45       46
+  1000      417      472
+ 10000     1820     6657
+ 50000      227    89467
+```
+
+The numbers are ppmw, micrograms of CO$_2$ per gram of melt. At 100 bar both agree. At 10 000 bar the default law gives less than a third, and above 11 000 bar it falls.
+
+The key `solubility_laws` changes the laws of a solve. A solve with `'paper'` waits for its [law of water](../Explanations/paper_laws.md#settings). `'linear'` leaves out both the fugacity and the volume of the gas in the melt, and it works now. This planet has little H and much C:
+
+```python
+dry = {'H': 1.0e-4 * mantle, 'C': 5.0e-3 * mantle, 'N': 2.0e-6 * mantle, 'S': 2.0e-4 * mantle}
+for laws in ('partial_pressure', 'linear'):
+    out = equilibrium_atmosphere(
+        dry, planet | {'gas_model': 'real', 'solubility_laws': laws}, print_result=False
+    )
+    share = 100.0 * out['C_kg_liquid'] / out['C_kg_total']
+    print(f"{laws:16s} P {out['P_surf']:6.0f} bar  carbon in the melt {share:4.1f} %")
+```
+
+```text
+partial_pressure P  10815 bar  carbon in the melt 10.3 %
+linear           P   9727 bar  carbon in the melt 19.4 %
+```
+
+The melt holds nearly twice as much carbon, and the pressure is 10 % lower.
+
 ## Where next
 
+- [Solubility under high pressure](../Explanations/paper_laws.md): the 3 settings of `solubility_laws` and their limits.
 - [Real gas](../Explanations/real_gas.md): the equations, the sources and the limits.
 - [Validation](../Validation/real_gas.md): each gas against its reference equation.
 - [Hydrogen in a hot magma ocean](h2_melt.md): the H$_2$ law `'basalt_gilmore26'` that this planet uses.

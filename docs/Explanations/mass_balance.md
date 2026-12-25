@@ -92,7 +92,7 @@ $$
 p_\mathrm{max} = \frac{83.15\, T_\mathrm{magma}}{23}\ \text{bar},
 $$
 
-which is 7230 bar at 2000 K. Above it the law gives less dissolved CO$_2$ for more pressure. The CO and CH$_4$ laws fall with the total pressure: for a gas of fixed composition they have their maxima at 6993 and 5181 bar. The same carbon then fits several states, with much of it in the melt under a low pressure or nearly all of it in the gas under a high one.
+which is 7230 bar at 2000 K. Above it the law gives less dissolved CO$_2$ for more pressure. The CO and CH$_4$ laws fall with the total pressure: for a gas of fixed composition they have their maxima at 6993 and 5181 bar. This holds for the default laws; those of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) never fall. The same carbon then fits several states, with much of it in the melt under a low pressure or nearly all of it in the gas under a high one.
 
 Example: 3 fully molten planets at 2000 K that hold C and no H, N or S.
 
