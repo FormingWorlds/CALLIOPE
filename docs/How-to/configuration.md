@@ -82,7 +82,7 @@ A `p_guess` holds partial pressures with both models; with `'real'`, give those 
 
 | Key | Type | Units | Meaning |
 |---|---|---|---|
-| `solubility_laws` | str | n/a | `'partial_pressure'` (default), `'linear'` or `'paper'`. Any other value raises `ValueError` before the solve. [Solubility under high pressure](../Explanations/paper_laws.md) explains the laws and their limits. |
+| `solubility_laws` | str | n/a | `'partial_pressure'` (default): the default laws. `'linear'`: CO$_2$, CO and CH$_4$ as $c\,p^n$ without a volume term. `'paper'`: fugacity and volume term. Any other value raises `ValueError` before the solve. [Solubility under high pressure](../Explanations/paper_laws.md) explains the laws and their limits. |
 | `solubility_H2O` | str | n/a | Only with `solubility_laws = 'paper'`: `'fit_molecular'` (default) or `'fit_hydroxyl'`, the constant of the water law that is [fitted to mantle rock](../Explanations/paper_laws.md#water-in-peridotite). Any other value raises `ValueError`, and so does the key without `'paper'`. |
 
 `'linear'` works with both gas models. `'paper'` needs `gas_model = 'real'`, else it raises `ValueError`. With `'paper'` the result has 1 more output:
@@ -91,7 +91,7 @@ A `p_guess` holds partial pressures with both models; with `'real'`, give those 
 |---|---|---|
 | `solubility_mark` | n/a | 0 where the laws are inside the pressures of their data, 1 where a law is above them, 2 where a content is held at its maximum. |
 
-The mark looks at the gases that bring more than 1 % of the H, C or N of the melt. It does not look at S, so 0 does not say that the content of S is inside its data. The first state with each mark logs 1 line per Python process that names the gases. A dissolved mass that is negative or infinite raises `RuntimeError`.
+The mark looks at the gases that bring more than 1 % of the H, C or N of the melt. It does not look at S or at the temperature, so 0 does not say that these are inside the data. The first state with each mark logs 1 line per Python process that names the gases. A dissolved mass that is negative or infinite raises `RuntimeError`.
 
 ### Optional: metal reservoir
 

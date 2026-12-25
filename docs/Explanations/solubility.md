@@ -6,7 +6,7 @@ $$
 X_i^\mathrm{melt} = \alpha_i\, p_i^{\,1/\beta_i},
 $$
 
-with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE gives each law the partial pressure in its place, also with a [real gas](real_gas.md#solubility-laws). The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$. With a real gas over a melt, this choice and the missing volume term of the H$_2$O, S$_2$ and noble gas laws are the [largest known error](real_gas.md#solubility-laws). The laws on this page are the default; the key `solubility_laws` selects others for a [thick atmosphere](paper_laws.md).
+with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity. The laws on this page are the default, and take the partial pressure in its place, also with a [real gas](real_gas.md#solubility-laws). The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$. With a real gas over a melt, the partial pressure and the missing volume term of the H$_2$O, S$_2$ and noble gas laws are the [largest known error](real_gas.md#solubility-laws). The key `solubility_laws` selects other laws for a [thick atmosphere](paper_laws.md).
 
 This page lists the implemented laws, the experimental sources behind each, and the alternative compositions a user can select. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
 
@@ -41,7 +41,7 @@ $$
 X_{\mathrm{CO_2}}^\mathrm{melt}\,[\text{ppmw}] = 10^4 \cdot \frac{4400 X_{\mathrm{CO_2}}^\mathrm{melt}}{36.6 - 44 X_{\mathrm{CO_2}}^\mathrm{melt}}.
 $$
 
-The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of CO$_2$ in both places, with either gas model. The CO and CH$_4$ laws below fall in the same way, with the total pressure. The budgets of a planet can then have [more than 1 root](mass_balance.md#more-than-one-root); above the CO$_2$ maximum the solve logs a warning. The laws of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) do not fall at a fixed temperature and composition of the gas.
+The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of CO$_2$ in both places, with either gas model. The CO and CH$_4$ laws below fall in the same way, with the total pressure. The budgets of a planet can then have [more than 1 root](mass_balance.md#more-than-one-root); above the CO$_2$ maximum the solve logs a warning. The laws of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) do not fall when the pressure rises at a fixed temperature and composition of the gas.
 
 The H$_2$O, CO and CH$_4$ laws have no temperature term. For H$_2$O, Bower et al. (2022)[^cite-bower2022] §2.2.1 discuss how weakly the experiments constrain it.
 
@@ -55,11 +55,11 @@ $$
 \log_{10} X_\mathrm{C} = -0.738 + 0.876\, \log_{10} f_\mathrm{CO} - 5.44 \times 10^{-5} P.
 $$
 
-CALLIOPE uses the partial pressure of CO for $f_\mathrm{CO}$, also with a [real gas](real_gas.md#solubility-laws). At fixed fugacity, a higher total pressure lowers the solubility.
+The default law uses the partial pressure of CO for $f_\mathrm{CO}$, also with a [real gas](real_gas.md#solubility-laws). The setting [`'paper'`](paper_laws.md#settings) uses the fugacity. At fixed fugacity, a higher total pressure lowers the solubility.
 
 Each CO molecule holds 1 carbon atom. The dissolved CO in ppmw is therefore $X_\mathrm{C} M_\mathrm{CO}/M_\mathrm{C}$, with $M$ the molar mass. This factor is 2.332.
 
-**Limit.** The power of $f_\mathrm{CO}$ comes from experiments at 1 to 1.2 GPa, the pressure term from a few up to 3.2 GPa. At lower pressures the result depends strongly on the choice of law. Yoshioka et al. (2019)[^cite-yoshioka2019], Eq. 6, give $X_\mathrm{C}=10^4\,10^{-5.20+0.80\log_{10} f_\mathrm{CO}}$ in ppmw C for mid-ocean ridge basalt. For pure ideal CO ($f_\mathrm{CO}=P$) from 500 to 5000 bar, the Armstrong fit gives about 3 to 4.4 times as much carbon. This ratio is an estimate of the uncertainty at these pressures.
+**Limit.** The power of $f_\mathrm{CO}$ comes from experiments at 1 to 1.2 GPa. The pressure term also rests on a few experiments at up to 3.2 GPa. At lower pressures the result depends strongly on the choice of law. Yoshioka et al. (2019)[^cite-yoshioka2019], Eq. 6, give $X_\mathrm{C}=10^4\,10^{-5.20+0.80\log_{10} f_\mathrm{CO}}$ in ppmw C for mid-ocean ridge basalt. For pure ideal CO ($f_\mathrm{CO}=P$) from 500 to 5000 bar, the Armstrong fit gives about 3 to 4.4 times as much carbon. This ratio is an estimate of the uncertainty at these pressures.
 
 **Where this is checked.** [Carbon in mafic glasses](../Validation/solubility.md#carbon-in-mafic-glasses).
 
@@ -128,7 +128,7 @@ For H$_2$, use the setting above. For other reduced species, the [atmodeller](ht
 | H$_2$O `anorthite_diopside` | Newcombe et al. (2017)[^cite-newcombe2017] | 1623 K (1350 $^\circ$C) | 1 atm | IW-2.3 to IW+4.8 |
 | H$_2$O `lunar_glass` | Newcombe et al. (2017)[^cite-newcombe2017] | 1623 K (1350 $^\circ$C) | 1 atm | IW-3.0 to IW+4.8 |
 | CO$_2$ `basalt_dixon` (default) | Dixon et al. (1995)[^cite-dixon1995] | 1473 K (1200 $^\circ$C) | $\le$815 bar $p_\mathrm{CO_2}$ | $\sim$QFM ($\approx$ IW+3.5 to IW+5) |
-| CO `mafic_armstrong` (default) | Armstrong et al. (2015)[^cite-armstrong2015] | 1673 K (1400 $^\circ$C) | 1.2 GPa $p_\mathrm{tot}$ (1.0-1.2 GPa including Stanley et al. (2014)[^cite-stanley2014] data co-fit) | IW-3.65 to IW+1.46 |
+| CO `mafic_armstrong` (default) | Armstrong et al. (2015)[^cite-armstrong2015] | 1673 K (1400 $^\circ$C) | 1.2 GPa $p_\mathrm{tot}$ (1.0-1.2 GPa including Stanley et al. (2014)[^cite-stanley2014] data co-fit); pressure term up to 3.2 GPa | IW-3.65 to IW+1.46 |
 | CH$_4$ `basalt_ardia` (default) | Ardia et al. (2013)[^cite-ardia2013] | 1673-1723 K (1400-1450 $^\circ$C) | 0.7-3 GPa $p_\mathrm{tot}$ | IW-9.5 to IW-1.4 (IW/Si and IWC/C buffers) |
 | H$_2$ `basalt_chaudhari25` | Chaudhari et al. (2025)[^cite-chaudhari2025] | 1673 K (1400 $^\circ$C) | 0.5-2 GPa $p_\mathrm{tot}$ | Fe-FeO buffer |
 | H$_2$ `basalt_gilmore26` | Hirschmann et al. (2012)[^cite-hirschmann2012], Chaudhari et al. (2025), Gilmore & Stixrude (2026)[^cite-gilmore2026] | 1673-1723 K (basalt), 2500-3500 K (simulations) | 0.5-3 GPa (basalt), 2-10 GPa (simulations) $p_\mathrm{tot}$ | Fe-FeO, Fe-FeO-Fe$_3$C and Mo-MoO$_2$-Mo$_2$C buffers (basalt) |
@@ -140,7 +140,14 @@ The $f_{\mathrm{O}_2}$ column reports the *calibration footprint* (the range of 
 
 The Dasgupta N$_2$ and Gaillard S$_2$ rows quote the ranges that Dasgupta et al. (2022)[^cite-dasgupta2022] Equation 10 (n=137 compiled data) and Gaillard et al. (2022)[^cite-gaillard2022] Equation 10 (refit of O'Neill & Mavrogenes (2002)[^cite-oneillmavrogenes2002] plus 8 other experimental sources, n=369) report directly. The Gaillard refit data are all at 1 atm; the formula is applied at magma-ocean pressures in CALLIOPE without an explicit pressure correction. The Libourel linear regime stops at IW-1.3, below which the same paper documents a sharp transition to chemical (network-bound N$^{3-}$) dissolution with $\sim$5 orders of magnitude higher solubility; the `libourel` law in CALLIOPE captures only the oxidising-end linear regime and underestimates dissolved N below IW-1.3. The CO, CH$_4$ and Dasgupta-N$_2$ rows give the *total*-pressure range, since the Poynting and reduced-N branches depend on $p_\mathrm{tot}$ as well as the species partial pressure.
 
-The laws are evaluated formally outside their calibration ranges to keep the solver well-posed. CALLIOPE warns about it in 3 cases only: a CO$_2$ pressure above the maximum of its law, an [H$_2$ law](h2_melt.md#limits) outside its data, and a [real gas](real_gas.md#solubility-laws) over a melt. For applications outside the bracket, treat the dissolved masses as upper bounds and check sensitivity by switching solubility laws via the constructor argument.
+The laws are evaluated formally outside their calibration ranges to keep the solver well-posed. CALLIOPE warns about it in these cases only:
+
+- a CO$_2$ pressure above the maximum of its law (default laws);
+- an [H$_2$ law](h2_melt.md#limits) outside its data;
+- a [real gas](real_gas.md#solubility-laws) over a melt (default laws and `'linear'`, and with `'paper'` only for noble gases);
+- with `'paper'`, a law above the pressures of its data or held at its maximum ([`solubility_mark`](../How-to/configuration.md#optional-solubility-laws)).
+
+For applications outside the bracket, treat the dissolved masses as upper bounds and check sensitivity by switching solubility laws via the constructor argument.
 
 ## See also
 

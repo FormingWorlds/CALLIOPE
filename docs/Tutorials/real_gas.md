@@ -163,7 +163,7 @@ No experiment on a gas reaches these pressures. The fugacities are then an estim
 
 ## Step 6: how much CO$_2$ the melt holds
 
-The default law of dissolved CO$_2$ takes the partial pressure. The law of the paper takes the fugacity ([explanation](../Explanations/paper_laws.md)). Compare both under pure CO$_2$ at 3000 K:
+The default law of dissolved CO$_2$ takes the partial pressure. The law of the setting `'paper'` takes the fugacity ([explanation](../Explanations/paper_laws.md)). Compare both under pure CO$_2$ at 3000 K:
 
 ```python
 from calliope import paper_laws
@@ -187,6 +187,8 @@ for pressure in (1.0e2, 1.0e3, 1.0e4, 5.0e4):
 
 The numbers are ppmw, micrograms of CO$_2$ per gram of dry melt. `carbon_ppmw` is the formula alone. Above its maximum, 143 kbar at 3000 K, a solve [keeps the content constant](../Explanations/paper_laws.md#maximum). At 100 bar both agree. At 10 000 bar the default law gives less than a third, and above 11 000 bar it falls.
 
+## Step 7: change the laws of a solve
+
 The key `solubility_laws` changes the laws of a solve. `'linear'` leaves out both the fugacity and the volume of the gas in the melt. `'paper'` has both, also for [water](../Explanations/paper_laws.md#water) and sulfur. This planet has little H and much C:
 
 ```python
@@ -205,7 +207,11 @@ linear           P   9726 bar  carbon in the melt 19.4 %
 paper            P   9035 bar  carbon in the melt 25.2 %
 ```
 
-With `'linear'` the melt holds nearly twice as much carbon, and the pressure is 10 % lower. With `'paper'` it holds 2.4 times as much, and the pressure is 16 % lower. CALLIOPE logs 1 line, because 9 kbar is above the pressures at which the water law was measured.
+With `'linear'` the melt holds nearly twice as much carbon, and the pressure is 10 % lower. With `'paper'` it holds 2.4 times as much, and the pressure is 16 % lower. CALLIOPE logs 1 line, because 9 kbar is above the pressures at which the water law was measured:
+
+```text
+gas_model 'real' at 3000 K and 9.03e+03 bar: the solubility law is above the pressures of its data for H2O
+```
 
 ## Where next
 

@@ -126,7 +126,7 @@ Add the pressure of each included noble gas; a missing key raises `ValueError`. 
 
 ## Choosing solubility laws
 
-Choose the H$_2$ law with the key [`solubility_H2`](configuration.md#optional-h2-in-the-melt) of `ddict`. The key [`solubility_laws`](configuration.md#optional-solubility-laws) selects laws of H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$ for a [thick atmosphere](../Explanations/paper_laws.md). You can call each class of the table with another composition to compute a content, but the solve always uses the laws that these 2 keys select. The defaults are:
+A solve takes its laws from 3 keys of `ddict`. [`solubility_H2`](configuration.md#optional-h2-in-the-melt) selects the H$_2$ law. [`solubility_laws`](configuration.md#optional-solubility-laws) selects other laws of H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$ for a [thick atmosphere](../Explanations/paper_laws.md). With `'paper'`, `solubility_H2O` selects the water law. You can also call a class of the table with another composition to compute a content, but the solve does not use that choice. The defaults are:
 
 | Species | Default class | Default composition | Source |
 |---|---|---|---|

@@ -74,7 +74,7 @@ The gas of `gas_model = 'real'`: `fugacity_coefficients` gives $\varphi$ of ever
 
 ### `paper_laws.py`
 
-The solubility laws of `solubility_laws = 'paper'`: `dissolved_ppmw` gives the content of each gas at the partial pressures of a real gas, `water_ppmw` that of H$_2$O as molecules and OH, and `pressure_of_maximum` the pressure above which a content is held. `'linear'` uses its constants. See [Solubility under high pressure](paper_laws.md).
+The solubility laws of `solubility_laws = 'paper'`: `dissolved_ppmw` gives the content of H$_2$O, CO$_2$, CO, CH$_4$, N$_2$ and S$_2$ at the partial pressures of a real gas, `water_ppmw` that of H$_2$O as molecules and OH, and `pressure_of_maximum` the pressure above which a content is held. `_dissolved_mass` in `solve.py` calls it. N$_2$ and S$_2$ use the classes `SolubilityN2` and `SolubilityS2`. The setting `'linear'` uses the constants of the 3 carbon gases from this module. See [Solubility under high pressure](paper_laws.md).
 
 ### `solve.py`
 

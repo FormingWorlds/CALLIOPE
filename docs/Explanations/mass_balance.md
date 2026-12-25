@@ -88,7 +88,7 @@ This stage draws the pressures at random, solves, and takes the next draw if an 
 
 ### More than one root { #more-than-one-root }
 
-**Can 2 different atmospheres hold the same budgets?** They can on a planet that is very rich in carbon, because the laws for [dissolved CO$_2$](solubility.md#co2-law), CO and CH$_4$ have a maximum. The melt holds more CO$_2$ as $p_\mathrm{CO_2}$ rises to
+**Can 2 different atmospheres hold the same budgets?** With the default laws they can, on a planet that is very rich in carbon, because the laws for [dissolved CO$_2$](solubility.md#co2-law), CO and CH$_4$ have a maximum. The melt holds more CO$_2$ as $p_\mathrm{CO_2}$ rises to
 
 $$
 p_\mathrm{max} = \frac{83.15\, T_\mathrm{magma}}{23}\ \text{bar},
@@ -108,17 +108,19 @@ With the CO$_2$ law alone, 3 states need a melt whose weight per area, $M_\mathr
 
 ### Several states with a real gas { #several-states-real-gas }
 
-**Can a budget have several states when no law falls?** Yes, with a [real gas](real_gas.md). The laws of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) do not fall when the pressure of a gas of fixed composition rises. But pressure changes the composition. In a dense gas the fugacity of CO$_2$ grows faster than that of CO, and at a fixed $\Delta\mathrm{IW}$ the ratio of the 2 fugacities is fixed. So the gas turns CO$_2$ into CO, which dissolves less, and the melt loses carbon while the pressure rises.
+**Can a budget have several states when no law falls?** Yes, with a [real gas](real_gas.md). The laws of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) do not fall when the pressure of a gas of fixed composition rises. But pressure changes the composition. In a dense gas the fugacity of CO$_2$ grows faster than that of CO, and at a fixed $\Delta\mathrm{IW}$ the ratio of the 2 fugacities is fixed. So the gas turns CO$_2$ into CO, which dissolves less, and the melt loses carbon while the pressure rises. The same happens to hydrogen when H$_2$O turns into H$_2$.
 
 Example with `'paper'` and a real gas: a fully molten planet of $2.56 \times 10^{25}$ kg of melt, 10 240 km and 24.5 m s$^{-2}$ at 2173 K and $\Delta\mathrm{IW} = +3$ that holds $1.449 \times 10^{24}$ kg of C and no H, N or S. It has states at 95 012, 150 173 and 291 306 bar. The lowest one has the most carbon in the melt.
 
-After each solve with 1 of these 2 settings, CALLIOPE takes gases of 1 to 97 % of the pressure found, with the same ratios of the primary gases. If one of them holds more H or C than the budget, a state of lower pressure can exist, and CALLIOPE solves again from there. It repeats this until it finds none. This is a scan of 60 pressures along 1 line, not a proof that no lower state exists.
+After each solve with a real gas and 1 of these 2 settings, CALLIOPE takes 60 gases of 1 to 97 % of the pressure found, with the same ratios of the primary gases. Where the H or the C of such a gas rises above its budget, CALLIOPE solves again. If the new pressure is lower by more than 1 part in $10^4$, it takes this state and scans again below it. This is a scan along 1 line, not a proof that no lower state exists.
 
-A solve that [takes the mass of oxygen](authoritative_oxygen.md) does not need this: in 2 of these planets, a scan found 1 state only.
+A solve that [takes the mass of oxygen](authoritative_oxygen.md) does not run this scan. In 2 such planets, each mass of oxygen had 1 state only. The solve can still miss it. For the example above with its $3.195 \times 10^{24}$ kg of O at 150 173 bar, a cold start finds no state and raises `RuntimeError`, while a `p_guess` at the state works.
+
+**Where this is checked.** [Do the laws stay at their maximum?](../Validation/paper_laws.md#maximum)
 
 ### Which state CALLIOPE returns { #which-state }
 
-At a given $\Delta\mathrm{IW}$, CALLIOPE looks for the state of lowest pressure. This is the state that a small carbon budget reaches as it grows. The start in $\ln p$ looks for it in 3 steps:
+At a given $\Delta\mathrm{IW}$, CALLIOPE looks for the state of lowest pressure. This is the state that a small carbon budget reaches as it grows. With the default laws, the start in $\ln p$ looks for it in 3 steps:
 
 1. Solve with each of the 3 laws held at its maximum. The melt then holds at least the carbon of the real laws, so this state lies at or below every real one. Go on from there with the real laws. A state found in this step ends the search.
 2. If this finds no state, solve without C in the melt, a state above every real one, and go on from there with the real laws.

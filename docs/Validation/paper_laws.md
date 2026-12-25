@@ -2,9 +2,8 @@
 
 ## What this page checks
 
-This page checks the solubility laws of H$_2$O, CO$_2$, CH$_4$, CO, N$_2$ and S$_2$ with the setting `solubility_laws = 'paper'`. The [explanation](../Explanations/paper_laws.md) derives them.
-A solubility law gives the content of a gas in the melt, in ppmw (micrograms per gram of melt without its gases).
-Validation means that a test runs the code on a case where another source gives the right answer, and checks the result against a stated tolerance. Most sources here are glasses from experiments: melts that were cooled so fast that the gas stayed inside. The last 2 cases compare the laws with the default laws and with a scan of their own formula.
+This page checks the solubility laws of H$_2$O, CO$_2$, CH$_4$, CO, N$_2$ and S$_2$ with `solubility_laws = 'paper'`, which the [explanation](../Explanations/paper_laws.md) derives. A solubility law gives the content of a gas in the melt, in ppmw (micrograms per gram of melt without its gases).
+Validation means that a test runs the code on a case with a known answer and checks the result against a stated tolerance. Most answers come from glasses, melts that were cooled so fast that the gas stayed inside. The last 2 cases use the default laws and a scan of each formula.
 If a law is wrong, the melt holds the wrong mass of a gas, and the atmosphere above it has the wrong pressure.
 Each case says why the check exists, what it tests, how we know the right answer and why it matters, and a box "Test details" ends it.
 
@@ -29,13 +28,13 @@ Each case says why the check exists, what it tests, how we know the right answer
 ![H2O content of basaltic melt against pressure: the law at 1100 C, 2 wrong rules, the table of Dixon et al. and the glasses of Hamilton et al.](../assets/validation/paper_laws_h2o.svg#only-light){ width="80%" }
 ![H2O content of basaltic melt against pressure: the law at 1100 C, 2 wrong rules, the table of Dixon et al. and the glasses of Hamilton et al.](../assets/validation/paper_laws_h2o_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Both axes are logarithmic. Squares are the table of Dixon et al. and circles the glasses of Hamilton et al. The solid line is the law. The dotted line puts the volume term on all the water, and the dash-dotted line is a square root of the pressure, the form of the default law. A pass means that the solid line goes through the points. The 2 other lines pass below the circles.
+**How to read the plot.** Both axes are logarithmic. Squares are the table of Dixon et al. at 1200 °C, circles the glasses of Hamilton et al. at 1100 °C, and the triangle is the least content of Mitchell et al. at 1200 °C. All 3 lines are at 1100 °C. The solid line is the law, the dotted line puts the volume term on all the water, and the dash-dotted line is a square root of the pressure. A pass means that the solid line follows the circles; the test takes each point at its own temperature.
 
-**Known limit.** The law is 7 % below the glasses at 4 kbar and 4.5 % below them at 6 kbar. Above 6 kbar it [can hold too little water](../Explanations/paper_laws.md#limits-of-water).
+**Known limit.** The law is 7 % below the glasses at 4 kbar and 4.5 % below them at 6 kbar. Above that it [can hold too little water](../Explanations/paper_laws.md#limits-of-water): at 10 kbar it gives 0.66 of the least content that Mitchell et al. (2017)[^cite-mitchell2017] found. The test holds this known miss.
 
 ??? info "Test details"
-    - Reference: Dixon et al. (1995), Table 5; Hamilton et al. (1964), Table 3. The file `tests/validation/data/h2o_basalt.csv` lists all 25 values.
-    - Tolerance: 10 % for the glasses, 3 % for the table, plus half of the last printed digit. At 6 kbar the wrong rules must give their known miss: -37 % for the volume term on all the water, -22 % for the square root of the pressure, -21 % for the partial pressure in place of the fugacity and +81 % for no volume term.
+    - Reference: Dixon et al. (1995), Table 5; Hamilton et al. (1964), Table 3. The file `tests/validation/data/h2o_basalt.csv` lists all 25 values and that of Mitchell et al.
+    - Tolerance: 10 % for the glasses, 3 % for the table, plus half of the last printed digit. At 6 kbar the wrong rules must give their known miss: -37 % for the volume term on all the water, -22 % for the square root of the pressure, -21 % for the partial pressure in place of the fugacity and +81 % for no volume term. The ratio to the value of Mitchell et al. must be 0.66 ± 0.01.
     - Test id: `tests/test_paper_laws.py::test_h2o_law_against_the_table_of_dixon_and_the_glasses_of_hamilton`
     - Command: `pytest tests/test_paper_laws.py -k glasses_of_hamilton --validation-plots`
 
@@ -62,7 +61,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## CO$_2$ in basalt up to 15 kbar { #co2 }
 
-**Why this check exists.** At 10 kbar the fugacity of CO$_2$ is more than 5 times its pressure. A law that takes the pressure then dissolves 10 times too little.
+**Why this check exists.** At 10 kbar and 1200 °C the fugacity of CO$_2$ is more than 10 times its pressure. A law that takes the pressure then dissolves 10 times too little.
 
 **What it tests.** The code computes the CO$_2$ in a melt under pure CO$_2$ at 14 pairs of pressure and temperature, from 100 bar to 15 kbar and 1200 to 1600 °C. It takes the fugacity from the [real gas](../Explanations/real_gas.md) of CALLIOPE.
 
@@ -154,14 +153,14 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** The code computes how much the S content falls between 1 bar and the pressure of 17 glasses, 3 to 25 kbar at 1400 °C. The test compares this fall with the measured one. It also fits the volume to the glasses.
 
-**How we know the right answer.** Thomas & Wood (2026)[^cite-thomaswood2026] melted 3 rocks with a gas of known S$_2$ and O$_2$ and measured the S in the glass. The value of each rock at 1 bar comes from the fit of Boulliung & Wood in the same paper (Eq. 5). The volume in the code, 10.72 cm$^3$/mol, comes from their own fit (Eq. 14), so the test checks its use and unit, not the value on new data.
+**How we know the right answer.** Thomas & Wood (2026)[^cite-thomaswood2026] melted 3 rocks with a gas of known S$_2$ and O$_2$ and measured the S in the glass. The value of each rock at 1 bar comes from the fit of Boulliung & Wood (2023)[^cite-boulliungwood2023], which Thomas & Wood give as Eq. 5. The volume in the code, 10.72 cm$^3$/mol, comes from their own fit (Eq. 14), so the test checks its use and unit, not the value on new data.
 
 **Why it matters.** The volume decides how much S a deep magma ocean keeps. At 60 kbar the melt of 5 test planets holds 59 to 60 % of the S, and 85 to 87 % with the smaller volume.
 
 ![Change of the sulfide capacity between 1 bar and the pressure of 17 glasses, with the law and 2 other volumes](../assets/validation/paper_laws_s2.svg#only-light){ width="80%" }
 ![Change of the sulfide capacity between 1 bar and the pressure of 17 glasses, with the law and 2 other volumes](../assets/validation/paper_laws_s2_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The height is the change of $\log_{10} C_\mathrm{S}$, where the sulfide capacity $C_\mathrm{S}$ is the S content at a fixed S$_2$ and O$_2$ fugacity. Each symbol is 1 of the 3 rocks. The solid line is the law, the dashed line has 6.2 cm$^3$/mol and the dotted line has no volume. A pass means that the symbols scatter around the solid line.
+**How to read the plot.** The height is the change of $\log_{10} C_\mathrm{S}$, where the sulfide capacity $C_\mathrm{S}$ is the S content at a fixed S$_2$ and O$_2$ fugacity. The horizontal axis is the pressure in kbar. Circles are the rock without iron, squares the Icelandic basalt and triangles the rock with much iron. The solid line is the law, the dashed line has 6.2 cm$^3$/mol and the dotted line has no volume. A pass means that the symbols scatter around the solid line.
 
 ??? info "Test details"
     - Reference: Thomas & Wood (2026), Eqs. 5 and 14, and the sheet `logCS2-_lit_data` of their supplement. The file is `tests/validation/data/thomaswood2026_glasses.csv`.
@@ -171,9 +170,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## The same laws at low pressure { #low-pressure }
 
-**Why this check exists.** In a thin gas the fugacity equals the partial pressure and the volume term is 1. The laws must then give the default content. A wrong constant or unit shows here at once, for example ppmw of carbon read as ppmw of CO.
+**Why this check exists.** In a thin gas the fugacity equals the partial pressure and the volume term is 1. The laws of CO$_2$, CO, CH$_4$, N$_2$ and S$_2$ must then give the default content. A wrong constant or unit shows here at once, for example ppmw of carbon read as ppmw of CO.
 
-**What it tests.** The code compares each content with that of the default law at 2173 K under the pure gas. They must agree to 0.2 % at 10 bar and to 2 % at 100 bar. CH$_4$ has its own expected difference, because the default law has a volume term at a fixed temperature.
+**What it tests.** The code compares the content of these 5 gases with that of the default law at 2173 K under the pure gas. They must agree to 0.2 % at 10 bar and to 2 % at 100 bar. CH$_4$ has its own expected difference, because the default law has a volume term at a fixed temperature. H$_2$O is not part of this case: its law has 2 forms of water also in a thin gas, and gives 2 % less than the default at 10 bar and 6 % less at 100 bar. [Its own case](#h2o-1bar) checks it at 1 bar.
 
 **How we know the right answer.** Both laws come from the same paper and the same constants. The difference of CH$_4$ follows from its fugacity and the 2 volume terms: 0.22 % at 10 bar and 2.04 % at 100 bar.
 
@@ -194,16 +193,16 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** Each formula has a maximum and falls above it, where nobody measured. CALLIOPE keeps the content at the maximum, so it must find the right pressure.
 
-**What it tests.** The code finds the pressure of the maximum from the volume of the gas. The test finds it again with a scan of 1500 pressures at 2173 K, for H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$. Both must agree to 1.5 %, and above this pressure the content must stay constant, for a pure gas and for a mole fraction of 0.3.
+**What it tests.** The code finds the pressure of the maximum from the volume of the gas. The test finds it again with a scan of 1500 pressures at 2173 K, for H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$. Both must agree to 1.5 %, and above this pressure the content must stay constant, for a pure gas and for a mole fraction of 0.3. A second test solves planets with [several states](../Explanations/mass_balance.md#several-states-real-gas), from a cold start and from a guess at the highest state, and must find the lowest one each time.
 
 **How we know the right answer.** The maximum of a curve is where a scan of the curve is highest. This needs no other source.
 
-**Why it matters.** If a content fell, a planet with much carbon would have more atmospheres that fit its budget. A real gas can still give [several states](../Explanations/mass_balance.md#several-states-real-gas). A second test solves 6 such planets from 3 or 4 start guesses and must find the lowest state each time.
+**Why it matters.** If a content fell, a planet with much carbon would have more atmospheres that fit its budget.
 
 ![Contents of CO2, CO, CH4 and H2O over their maximum against pressure, with the falling formula as dotted lines](../assets/validation/paper_laws_maximum.svg#only-light){ width="80%" }
 ![Contents of CO2, CO, CH4 and H2O over their maximum against pressure, with the falling formula as dotted lines](../assets/validation/paper_laws_maximum_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each line is the content of 1 pure gas, divided by its largest value. S$_2$ is not in the plot. The dotted lines are the formulas without the hold. A pass means that the lines of CO$_2$, CO and CH$_4$ turn flat where their dotted lines begin to fall. Pure H$_2$O turns flat earlier, at 118 kbar, because its law stops at a mole fraction of 0.95 of whole molecules.
+**How to read the plot.** The horizontal axis is the pressure in bar, and both axes are logarithmic. Each line is the content of 1 pure gas, divided by its largest value. S$_2$ is not in the plot. The dotted lines are the formulas without the hold. A pass means that the lines of CO$_2$, CO and CH$_4$ turn flat where their dotted lines begin to fall. Pure H$_2$O turns flat earlier, at 118 kbar, because its law stops at a mole fraction of 0.95 of whole molecules.
 
 ??? info "Test details"
     - Reference: a scan of each formula from 10 to 1000 kbar at a mole fraction of 0.3.
@@ -219,3 +218,5 @@ Each case says why the check exists, what it tests, how we know the right answer
 [^cite-pan1991]: V. Pan, J. R. Holloway, R. L. Hervig, *[The pressure and temperature dependence of carbon dioxide solubility in tholeiitic basalt melts](https://doi.org/10.1016/0016-7037(91)90130-W)*, Geochimica et Cosmochimica Acta, 55, 1587-1595, 1991. [SciX](https://scixplorer.org/abs/1991GeCoA..55.1587P/abstract).
 [^cite-sossi2023]: P. A. Sossi, P. M. E. Tollan, J. Badro, D. J. Bower, *[Solubility of water in peridotite liquids and the prevalence of steam atmospheres on rocky planets](https://doi.org/10.1016/j.epsl.2022.117894)*, Earth and Planetary Science Letters, 601, 117894, 2023. [SciX](https://scixplorer.org/abs/2023E%26PSL.60117894S/abstract).
 [^cite-thomaswood2026]: R. W. Thomas, B. J. Wood, *[Sulfur speciation in silicate melts at high pressure](https://doi.org/10.1016/j.gca.2026.02.003)*, Geochimica et Cosmochimica Acta, 417, 37-51, 2026. [SciX](https://scixplorer.org/abs/2026GeCoA.417...37T/abstract).
+[^cite-mitchell2017]: A. L. Mitchell, G. A. Gaetani, J. A. O'Leary, E. H. Hauri, *[H$_2$O solubility in basalt at upper mantle conditions](https://doi.org/10.1007/s00410-017-1401-x)*, Contributions to Mineralogy and Petrology, 172, 85, 2017. [SciX](https://scixplorer.org/abs/2017CoMP..172...85M/abstract).
+[^cite-boulliungwood2023]: J. Boulliung, B. J. Wood, *[Sulfur oxidation state and solubility in silicate melts](https://doi.org/10.1007/s00410-023-02033-9)*, Contributions to Mineralogy and Petrology, 178, 56, 2023. [SciX](https://scixplorer.org/abs/2023CoMP..178...56B/abstract).
