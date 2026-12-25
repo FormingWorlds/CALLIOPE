@@ -13,6 +13,7 @@ src/calliope/
 ├── chemistry.py             # ModifiedKeq class, six redox couples
 ├── solubility.py            # solubility classes of the reactive and noble gases
 ├── h2_melt.py               # H2 in silicate melt, activity model
+├── melt_oxygen.py           # O from the silicate per S and N, S and N limits of a melt
 ├── solve.py                 # speciation, mass balance, outer solver
 ├── metal.py                 # partition file reader, partition laws, named laws, metal reservoir masses
 ├── core_split.py            # core and mantle split of a bulk inventory
@@ -65,6 +66,10 @@ See [Solubility laws](solubility.md) for the equations.
 ### `h2_melt.py`
 
 The H$_2$ law `'basalt_gilmore26'`: `h2_mole_fraction` and `h2_ppmw` give the H$_2$ content of the melt, `critical_temperature` and `is_miscible` say where gas and melt are 1 fluid. `SolubilityH2` calls `h2_ppmw`. See [H$_2$ in the melt](h2_melt.md).
+
+### `melt_oxygen.py`
+
+The settings of `ddict['melt_oxygen']` with the oxygen that each S and each nitride N of the melt sets free, and `sulfur_limit`, the largest S content of a melt. `solve.py` counts this oxygen in the O balance and compares the melt with the limits. See [Oxygen from dissolved sulfur and nitrogen](melt_oxygen.md).
 
 ### `solve.py`
 

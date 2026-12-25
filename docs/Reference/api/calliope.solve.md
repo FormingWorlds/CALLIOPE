@@ -22,7 +22,7 @@ The top of the S$_2$ draw matters for an oxygen-rich gas, where nearly all S sit
 
 ## Search of the buffer offset { #search-of-the-buffer-offset }
 
-`_warm_start_authoritative_O` finds the $\Delta\mathrm{IW}$ at which the buffered solve holds the O budget, $g = \ln(M_\mathrm{O} / M_\mathrm{O}^\mathrm{target}) = 0$. The buffered solves use `fsolve` only and at most 200 attempts each (`WARM_START_NGUESS`).
+`_warm_start_authoritative_O` finds the $\Delta\mathrm{IW}$ at which the buffered solve holds the O budget, $g = \ln[M_\mathrm{O} / (M_\mathrm{O}^\mathrm{target} + M_\mathrm{O}^\mathrm{sil})] = 0$, with $M_\mathrm{O}^\mathrm{sil}$ the [O from the silicate](../../Explanations/melt_oxygen.md). The buffered solves use `fsolve` only and at most 200 attempts each (`WARM_START_NGUESS`).
 
 A buffered solve counts as failed if it stops with a runtime, arithmetic or value error, does not close every element, holds no O, or gives a value that is not finite. No $\Delta\mathrm{IW}$ is solved twice in a search.
 
@@ -36,7 +36,7 @@ The search ends at the first of these stops:
 - No sign change in the whole range, no failed solve and no metal: `RuntimeError`, which names the O budget and the nearest $\Delta\mathrm{IW}$. The solve stops there too.
 - No sign change after a failed solve or with a metal, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
 
-At each stop after the first one, a buffered solve whose O mass meets the tolerance $\max(r_\mathrm{tol}\, m_\mathrm{O}^\mathrm{target}, 10\ \mathrm{kg})$ is the start instead.
+At each stop after the first one, a buffered solve whose O mass meets the tolerance $\max(r_\mathrm{tol}\, (M_\mathrm{O}^\mathrm{target} + M_\mathrm{O}^\mathrm{sil}), 10\ \mathrm{kg})$ is the start instead.
 
 Random draws take the 4 pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart.
 

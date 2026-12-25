@@ -52,7 +52,8 @@ The returned `result` dict carries every field that `equilibrium_atmosphere` ret
 - per element `<el>` (H, C, N, S, O): `<el>_kg_atm`, `<el>_kg_liquid`, `<el>_kg_solid`, `<el>_kg_total`, `<el>_res`;
 - element ratios in the atmosphere by mass, such as `C/O_atm`;
 - totals: `P_surf`, `M_atm`, `atm_kg_per_mol`;
-- `fO2_model`: the name of the IW buffer of the solve, which the solve evaluates at 1 bar.
+- `fO2_model`: the name of the IW buffer of the solve, which the solve evaluates at 1 bar;
+- the [oxygen from the silicate](configuration.md#optional-oxygen-from-the-silicate), `O_kg_from_silicate`, and the S and N contents of the melt with their limits. `O_kg_total` is `O_kg_atm` plus `O_kg_liquid` less `O_kg_from_silicate`.
 
 It adds 4 keys:
 
@@ -135,6 +136,7 @@ The seed fixes the draws of the random restarts; the inner `fsolve` and `trust-c
 
 ## Pitfalls
 
+- **`ValueError: target_d['O'] must be at least ...`** - the O budget is below the value with all S and N as ions in the melt, or below 0 without melt. Take the budget from the `O_kg_total` of a solve with the same `melt_oxygen` ([Much sulfur or nitrogen](melt_oxygen.md)).
 - **`KeyError: target_d is missing required element keys: ['O']`** - you forgot to include `'O'` in `target_d`. The four-element dict that `get_target_from_params` returns is the buffered-mode input; in authoritative-O mode you have to add the O budget yourself.
 - **`ValueError: fO2_hint=...` outside `[-12, +12]`** - the hint must be a finite real number in this window. The derived $\Delta\mathrm{IW}$ [can lie above it](../Explanations/authoritative_oxygen.md#range-of-iw) in an atmosphere of free O$_2$. Common values lie in $[-4, +6]$; values outside $[-12, +12]$ are rejected up front because they almost always indicate a unit confusion (e.g. passing absolute $\log_{10} f_{\mathrm{O}_2}$ instead of the IW-buffer offset).
 - **`RuntimeError: Could not find solution ... (max attempts: N)`** - none of the `N` attempts gave a root that passes the per-element test; where the cold-start search ran, its start was one of these attempts. The integer `N` is whatever `nguess` was set to ($7500$ if the entry point is called directly with defaults; $1000$ if called through the PROTEUS wrapper). The message includes the final-attempt partial pressures and $\Delta\mathrm{IW}$. The diagnostic question is whether the target O budget is physically reachable at the supplied $(H, C, N, S, T_\mathrm{magma}, \Phi_\mathrm{global})$. Bumping `nguess` rarely helps; investigate whether the upstream inventory is consistent first.

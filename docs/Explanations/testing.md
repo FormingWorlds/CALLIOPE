@@ -77,7 +77,7 @@ A unit test on any physics source must assert at least one of four invariant fam
 Tests that meet one or more of these are tagged `@pytest.mark.physics_invariant`.
 The marker is per-function, not module-level: structural tests in the same file (for example, an ordering or pass-through-assignment check) should not carry it.
 
-Physics sources in CALLIOPE are the nine files `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`.
+Physics sources in CALLIOPE are the ten files `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `melt_oxygen.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`.
 Utility sources (`__init__.py`, `_version.py`, `constants.py`) are exempt from the invariant requirement but remain subject to the anti-happy-path rules below.
 
 ## Reference-pinned validation
@@ -98,6 +98,7 @@ The current anchors:
 | `core_split.py` | Mass balance of metal and silicate: the core fraction $Dx/(1 + Dx)$ at constant $D$ | `tests/test_core_split.py::test_constant_d_gives_the_closed_form_core_fraction` |
 | `h2_melt.py` | 15 basalt runs of Hirschmann et al. (2012)[^cite-hirschmann2012] and Chaudhari et al. (2025)[^cite-chaudhari2025]; simulated phase pairs of Gilmore & Stixrude (2026)[^cite-gilmore2026] | `tests/test_h2_melt.py::test_basalt_measurements_scatter_around_the_law` and `::test_simulated_phases_lie_on_the_coexistence_curve` |
 | `iw_pressure.py` | Komabayashi (2014)[^cite-komabayashi2014] Table 3: the FeO volumes of the `sastre27` buffer | `tests/test_iw_pressure.py::test_feo_volumes_match_komabayashi_2014_table_3` |
+| `melt_oxygen.py` | O'Neill & Mavrogenes (2002)[^cite-oneillmavrogenes2002]: 133 S contents of 13 melts give 1 O per S; Libourel et al. (2003)[^cite-libourel2003] and Boulliung et al. (2020)[^cite-boulliung2020]: the N contents of 5 melts give 1.5 O per N | `tests/test_melt_oxygen.py::test_each_sulfur_takes_the_place_of_1_oxygen` and `::test_each_nitrogen_takes_the_place_of_1_5_oxygen` |
 | `metal.py` | Tagawa et al. (2021)[^cite-tagawa2021]: the H law of their Eq. 2 against the 6 runs of their SI Table 1 | `tests/test_metal.py::test_tagawa_runs_lie_within_one_sigma_of_eq2` |
 | `oxygen_fugacity.py` | IW buffer of Fischer et al. (2011)[^cite-fischer2011] (EPSL 304, 496) at 1 bar against the 0 GPa column of their supplementary Table S2 | `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar` |
 | `solubility.py` | Sossi et al. (2023)[^cite-sossi2023] peridotite H$_2$O fit; Gaillard et al. (2022)[^cite-gaillard2022] (EPSL 117255) S$_2$ fit | `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_matches_sossi_2023_fit` and `TestSolubilityS2_xFeO::test_default_call_matches_gaillard_2022_earth_mantle_value` |
@@ -116,6 +117,7 @@ Each source file in `src/calliope/` has a same-named companion in `tests/`:
 | `src/calliope/core_split.py` | `tests/test_core_split.py` |
 | `src/calliope/h2_melt.py` | `tests/test_h2_melt.py` |
 | `src/calliope/iw_pressure.py` | `tests/test_iw_pressure.py` |
+| `src/calliope/melt_oxygen.py` | `tests/test_melt_oxygen.py` |
 | `src/calliope/metal.py` | `tests/test_metal.py` |
 | `src/calliope/oxygen_fugacity.py` | `tests/test_oxygen_fugacity.py` |
 | `src/calliope/solubility.py` | `tests/test_solubility.py` |
@@ -130,6 +132,7 @@ Cross-cutting tests are the documented exception, not the rule:
 - `tests/test_authoritative_O.py`, `tests/test_authoritative_O_validation.py`, `tests/test_authoritative_O_monotonicity.py`: the authoritative-O entry point, which touches `solve.py`, `chemistry.py`, and `oxygen_fugacity.py` together.
 - `tests/test_equilibrium_paths.py`, `tests/test_partial_species.py`, `tests/test_stoichiometry.py`, `tests/test_targets.py`: solver-architecture tests that span the same three files.
 - `tests/test_metal_solve.py`, `tests/test_metal_fields.py`: the metal reservoir in the full solve and the checks of its `ddict` keys, which span `metal.py` and `solve.py`.
+- `tests/test_melt_oxygen_solve.py`, `tests/test_melt_oxygen_planets.py`, `tests/test_melt_oxygen_properties.py`: the oxygen from the silicate in the full solve, which spans `melt_oxygen.py` and `solve.py`.
 
 When a new physics source is added, its 1:1 test file is created at the same time; its cases get a section on a page of the Validation tab when the first reference-pinned test for that source lands.
 
@@ -249,3 +252,6 @@ The repository-wide rules that every PROTEUS-ecosystem submodule follows are at 
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026.
 [^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).
 [^cite-wang2018]: H. S. Wang, C. H. Lineweaver, T. R. Ireland, *[The elemental abundances (with uncertainties) of the most Earth-like planet](https://doi.org/10.1016/j.icarus.2017.08.024)*, Icarus, 299, 460-474, 2018. [SciX](https://scixplorer.org/abs/2018Icar..299..460W/abstract).
+[^cite-libourel2003]: G. Libourel, B. Marty, F. Humbert, *[Nitrogen solubility in basaltic melt. Part I. Effect of oxygen fugacity](https://doi.org/10.1016/S0016-7037(03)00259-X)*, Geochimica et Cosmochimica Acta, 67, 4123-4135, 2003. [SciX](https://scixplorer.org/abs/2003GeCoA..67.4123L/abstract).
+[^cite-boulliung2020]: J. Boulliung, E. Füri, C. Dalou, L. Tissandier, L. Zimmermann, Y. Marrocchi, *[Oxygen fugacity and melt composition controls on nitrogen solubility in silicate melts](https://doi.org/10.1016/j.gca.2020.06.020)*, Geochimica et Cosmochimica Acta, 284, 120-133, 2020. [SciX](https://scixplorer.org/abs/2020GeCoA.284..120B/abstract).
+[^cite-oneillmavrogenes2002]: H. St. C. O'Neill, J. A. Mavrogenes, *[The sulfide capacity and the sulfur content at sulfide saturation of silicate melts at 1400 °C and 1 bar](https://doi.org/10.1093/petrology/43.6.1049)*, Journal of Petrology, 43, 1049-1087, 2002. [SciX](https://scixplorer.org/abs/2002JPet...43.1049O/abstract).
