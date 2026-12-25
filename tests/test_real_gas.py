@@ -411,6 +411,29 @@ def test_fugacity_rises_with_pressure(temp, pressure):
         np.testing.assert_allclose((high - low) / (2 * h), slope, rtol=1e-4, atol=1e-4)
 
 
+BAD_NUMBERS = [
+    math.nan,
+    math.inf,
+    -1.0,
+    True,
+    np.True_,
+    '10',
+    None,
+    1.0 + 0.0j,
+    np.complex128(1j),
+]
+
+
+@pytest.mark.parametrize('bad', BAD_NUMBERS, ids=repr)
+def test_a_value_that_is_no_pressure_is_refused(bad):
+    """Pressures and fugacities must be finite real numbers >= 0, and the message names them."""
+    with pytest.raises(ValueError, match='total pressure must be a finite number >= 0 bar'):
+        fugacity_coefficients(1500.0, bad)
+    for others in ({}, {'H2O': 10.0}):
+        with pytest.raises(ValueError, match='fugacity of N2 must be a finite number >= 0 bar'):
+            partial_pressures({**others, 'N2': bad}, 1500.0)
+
+
 @pytest.mark.physics_invariant
 def test_phi_keeps_its_value_above_the_limit():
     """Above 1 Mbar, where no state is accepted, f stays finite and rises with P as in a thin gas."""
@@ -500,20 +523,23 @@ def test_partial_pressures_at_the_limits():
 
 def test_pressure_search_without_an_end_stops(monkeypatch):
     """A gas whose fugacity does not depend on the pressure has no root and gives an error."""
-    for pressure in (math.nan, -1.0):
-        with pytest.raises(ValueError, match='number >= 0 bar'):
-            fugacity_coefficients(1500.0, pressure)
     flat = np.full(len(GASES), -0.999)
     monkeypatch.setattr(real_gas, '_ln_phi_slope', lambda temp, ln_p: (0.0 * flat - ln_p, flat))
     with pytest.raises(ArithmeticError, match='no total pressure .* at 1500.0 K'):
         real_gas._ln_total_pressure(1500.0, np.ones(len(GASES)))
 
 
-@pytest.mark.parametrize('temp', [699.9, 6000.1, 0.0, -1500.0, math.nan, math.inf])
+@pytest.mark.parametrize('temp', [*BAD_NUMBERS, 699.9, 6000.1, 0.0], ids=repr)
 def test_a_temperature_outside_the_range_is_refused(temp):
-    """The message names the range and the value; the ends of the range are accepted."""
-    with pytest.raises(ValueError, match='from 700 to 6000 K, got'):
-        fugacity_coefficients(temp, 10.0)
+    """The message names the range, also for a gas without any fugacity; its ends are accepted."""
+    for call in (
+        lambda: fugacity_coefficients(temp, 10.0),
+        lambda: partial_pressures({'N2': 1.0}, temp),
+        lambda: partial_pressures({'N2': 0.0}, temp),
+        lambda: partial_pressures({}, temp),
+    ):
+        with pytest.raises(ValueError, match='T_magma from 700 to 6000 K, got'):
+            call()
     for end in (real_gas.T_MIN, real_gas.T_MAX):
         assert fugacity_coefficients(end, 1.0e4)['H2O'] > 0.0
 

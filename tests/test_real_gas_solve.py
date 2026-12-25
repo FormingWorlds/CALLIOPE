@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 
 import numpy as np
 import pytest
@@ -28,6 +29,17 @@ from calliope import real_gas
 from calliope import solve as calsolve
 from calliope.chemistry import ModifiedKeq
 from calliope.constants import volatile_species
+from calliope.oxygen_fugacity import DEFAULT_FO2_MODEL
+from calliope.solubility import (
+    SolubilityCH4,
+    SolubilityCO,
+    SolubilityCO2,
+    SolubilityH2,
+    SolubilityH2O,
+    SolubilityN2,
+    SolubilityNobleGas,
+    SolubilityS2,
+)
 from calliope.solve import (
     equilibrium_atmosphere,
     equilibrium_atmosphere_authoritative_O,
@@ -87,6 +99,12 @@ def set_s2_constants(monkeypatch):
 
     yield set_constants
     forget_tables()
+
+
+def _initial(pressures):
+    """Options of the initial partial pressures [bar]; a volatile that is not named has 0."""
+    every = dict.fromkeys(volatile_species, 0.0) | pressures
+    return {s + '_initial_bar': p for s, p in every.items()}
 
 
 NOBLE = {'He_included': 1, 'Ar_included': 1}
@@ -157,6 +175,92 @@ def test_temperature_outside_the_real_gas_range_is_refused(temp):
     assert ideal['P_surf'] > 0.0  # the range belongs to the real gas
 
 
+# Gas reactions: constant, and the power of each gas for 1 molecule of the product
+REACTIONS = {
+    'H2': ('janaf_H2', 1.0, {'H2O': 1.0}),
+    'CO': ('janaf_CO', 1.0, {'CO2': 1.0}),
+    'CH4': ('schaefer_CH4', 1.0, {'CO2': 1.0, 'H2': 2.0}),
+    'NH3': ('janaf_NH3', 0.5, {'N2': 0.5, 'H2': 1.5}),
+    'SO2': ('janaf_SO2', 0.5, {'S2': 0.5, 'O2': 1.0}),
+    'H2S': ('janaf_H2S', 0.5, {'S2': 0.5, 'H2': 1.0}),
+}
+
+
+def _reaction_misses(f, temp, shift, buffer=DEFAULT_FO2_MODEL):
+    """ln of each product in ``f`` [bar] less that of its mass action law, in logarithms."""
+    miss = {}
+    for gas, (name, power, parts) in REACTIONS.items():
+        ln_f = power * math.log(ModifiedKeq(name, buffer)(temp, shift))
+        ln_f += sum(n * math.log(f[s]) for s, n in parts.items())
+        miss[gas] = math.log(f[gas]) - ln_f
+    return miss
+
+
+@pytest.mark.physics_invariant
+@settings(derandomize=True, deadline=None, max_examples=80)
+@given(
+    exponents=st.lists(st.floats(-12.0, 5.0), min_size=4, max_size=4),
+    temp=st.floats(700.0, 6000.0),
+    shift=st.floats(-6.0, 12.0),
+    model=st.sampled_from(calsolve.GAS_MODELS),
+)
+def test_each_reaction_obeys_its_mass_action_law(exponents, temp, shift, model):
+    """The 6 products follow from the primaries with the powers of their reactions."""
+    planet = calsolve._with_fO2_model(_planet(T_magma=temp, gas_model=model), None)
+    pin = {s: 10.0**x for s, x in zip(('H2O', 'CO2', 'N2', 'S2'), exponents)}
+    gas = calsolve._gas_reactions(pin, shift, planet)
+    assert {s: gas[s] for s in pin} == pin
+    for product, miss in _reaction_misses(gas, temp, shift).items():
+        assert abs(miss) < 1e-9, product
+
+
+@pytest.mark.physics_invariant
+def test_reactions_hold_where_a_squared_fugacity_is_out_of_range():
+    """Near 1 Mbar and 700 K f of O2 is above 1e154 bar, and SO2 still has its equilibrium."""
+    planet = calsolve._with_fO2_model(_planet(T_magma=700.0, Phi_global=0.0), None)
+    per_bar = 4.0 * math.pi * planet['radius'] ** 2 / planet['gravity'] * 1e5  # kg
+    target = {'H': 1e3 * per_bar, 'C': 1e4 * per_bar, 'N': 8.6e5 * per_bar, 'S': 5e4 * per_bar}
+    out = _solve(target, {**planet, 'fO2_shift_IW': 118.0})
+    f = {s: out[s + '_fugacity_bar'] for s in volatile_species}
+    assert f['SO2'] > 1e150 and out['P_surf'] < real_gas.P_LIMIT
+    assert abs(_reaction_misses(f, 700.0, 118.0)['SO2']) < 1e-9
+
+
+def test_a_negative_trial_fugacity_forms_no_gas():
+    """A trial value below 0 of H2O, N2 or S2 gives 0 of each gas that forms from it."""
+    planet = calsolve._with_fO2_model(_planet(), None)
+    ones = dict.fromkeys(('H2O', 'CO2', 'N2', 'S2'), 1.0)
+    products = {'H2O': ('H2', 'NH3', 'H2S'), 'N2': ('NH3',), 'S2': ('SO2', 'H2S')}
+    for start, gases in products.items():
+        found = calsolve._gas_reactions({**ones, start: -1.0}, 1.0, planet)
+        assert [found[s] for s in (start, *gases)] == [0.0] * (1 + len(gases))
+        assert found['CO'] > 0.0
+
+
+@pytest.mark.physics_invariant
+def test_the_melt_holds_what_the_laws_give_for_the_partial_pressures():
+    """Each dissolved mass is that of its law at the partial pressure, not at the fugacity."""
+    options = {'solubility_H2': 'basalt_gilmore26', 'fO2_shift_IW': -1.0, **NOBLE}
+    out = _solve({**RICH, 'C': 1.0e22, 'He': 1e19, 'Ar': 1e17}, _planet(**options))
+    total, temp = out['P_surf'], 2000.0
+    laws = {
+        'H2O': SolubilityH2O(),
+        'CO2': lambda p: SolubilityCO2()(p, temp),
+        'CO': lambda p: SolubilityCO()(p, total),
+        'CH4': lambda p: SolubilityCH4()(p, total),
+        'N2': lambda p: SolubilityN2('dasgupta')(p, total, temp, -1.0),
+        'S2': lambda p: SolubilityS2(fO2_model=out['fO2_model'])(p, temp, -1.0),
+        'H2': lambda p: SolubilityH2('basalt_gilmore26')(p, total, temp),
+        'He': SolubilityNobleGas('He'),
+        'Ar': SolubilityNobleGas('Ar'),
+    }
+    assert total > 5.0e3
+    for gas, law in laws.items():
+        held = law(out[gas + '_bar']) * 1e-6 * 4.0e24  # ppmw of the melt to kg
+        assert out[gas + '_kg_liquid'] == pytest.approx(held, rel=1e-9), gas
+        assert abs(law(out[gas + '_fugacity_bar']) * 4.0e18 / held - 1.0) > 0.02, gas
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('target', [RICH, OCEAN, SULFUR], ids=['hydrogen', 'ocean', 'sulfur'])
 @pytest.mark.parametrize('shift', [-3.0, 1.0, 5.0], ids='IW{:+.0f}'.format)
@@ -173,13 +277,11 @@ def test_real_gas_closes_budgets_pressures_and_reactions(target, shift):
     phi = real_gas.fugacity_coefficients(2000.0, out['P_surf'])
     for s in p:
         assert out[s + '_fugacity_bar'] == pytest.approx(phi[s] * p[s], rel=1e-9)
-    # H2O = H2 + 0.5 O2 and CO2 = CO + 0.5 O2 on the solved buffer
-    for product, start, name in (('H2', 'H2O', 'janaf_H2'), ('CO', 'CO2', 'janaf_CO')):
-        ratio = ModifiedKeq(name, out['fO2_model'])(2000.0, shift)
-        f = [out[s + '_fugacity_bar'] for s in (product, start)]
-        assert f[0] / f[1] == pytest.approx(ratio, rel=1e-9)
-        if out['P_surf'] > 1.0e4:  # with pressures in place of f the reaction is off
-            assert abs(math.log(p[product] / p[start] / ratio)) > 0.02
+    f = {s: out[s + '_fugacity_bar'] for s in p}
+    for product, miss in _reaction_misses(f, 2000.0, shift).items():
+        assert abs(miss) < 1e-9, product
+    if out['P_surf'] > 1.0e4:  # with pressures in place of f each reaction is off
+        assert min(abs(v) for v in _reaction_misses(p, 2000.0, shift).values()) > 0.02
 
 
 @pytest.mark.physics_invariant
@@ -258,11 +360,9 @@ def test_a_full_guess_becomes_its_fugacities(exponents, temp):
     values = tuple(guess[n] for n in names)
     planet = _planet(T_magma=temp)
     start = calsolve._guess_as_unknowns(values, names, guess, planet)
-    back = real_gas.partial_pressures(
-        {s: p * f for (s, p), f in zip(guess.items(), _phi(temp, guess))}, temp
-    )
+    phi = real_gas.fugacity_coefficients(temp, sum(guess[s] for s in real_gas.GASES))
+    back = real_gas.partial_pressures({s: guess[s] * phi[s] for s in phi}, temp)
     assert start[4] == guess['fO2_shift_IW']
-    phi = dict(zip(real_gas.GASES, _phi(temp, guess)))
     for name, value in zip(names, start):
         if name != 'fO2_shift_IW':
             assert value == pytest.approx(phi[name] * guess[name], rel=1e-12)
@@ -273,10 +373,15 @@ def test_a_full_guess_becomes_its_fugacities(exponents, temp):
     )
 
 
-def _phi(temp, guess):
-    """Fugacity coefficients at the total of the pressures in ``guess``, in the order of GASES."""
-    total = sum(guess[s] for s in real_gas.GASES)
-    return list(real_gas.fugacity_coefficients(temp, total).values())
+def test_a_negative_pressure_in_the_guess_counts_as_0():
+    """phi of the start is that at the sum of the pressures above 0."""
+    guess = {'H2O': 900.0, 'CO2': 100.0, 'N2': 0.0, 'S2': 0.0, 'H2': -500.0}
+    names = ('H2O', 'CO2', 'N2', 'S2')
+    values = tuple(guess[n] for n in names)
+    start = calsolve._guess_as_unknowns(values, names, guess, _planet())
+    phi = real_gas.fugacity_coefficients(2000.0, 1000.0)
+    assert start == pytest.approx([phi[n] * guess[n] for n in names], rel=1e-12)
+    assert phi['CO2'] / real_gas.fugacity_coefficients(2000.0, 500.0)['CO2'] > 1.05
 
 
 @pytest.mark.parametrize('bad', [math.nan, math.inf, '3', True, None])
@@ -294,9 +399,7 @@ def test_target_from_pressures_leads_back_to_them(scale):
     """The budgets of given partial pressures give a solve with these partial pressures."""
     primaries = {'H2O': 600.0, 'CO2': 300.0, 'N2': 50.0, 'S2': 1.0, 'He': 20.0}
     pressures = {s: scale * p for s, p in primaries.items()}
-    initial = dict.fromkeys(volatile_species, 0.0) | pressures
-    initial = {s + '_initial_bar': p for s, p in initial.items()}
-    planet = _planet(He_included=1, fO2_shift_IW=5.0, **initial)
+    planet = _planet(He_included=1, fO2_shift_IW=5.0, **_initial(pressures))
     target = get_target_from_pressures(planet)
     out = _solve(target, planet)
     for s, p in pressures.items():
@@ -306,21 +409,61 @@ def test_target_from_pressures_leads_back_to_them(scale):
 
 def test_initial_pressures_above_the_limit_are_refused():
     """A sum above 1 Mbar has no real gas, whether the primaries or their products reach it."""
-    pressures = dict.fromkeys(volatile_species, 0.0) | {'H2O': 9.0e5}
     planet = _planet(fO2_shift_IW=-3.0)
     for bar in (9.0e5, 1.1e6):
-        pressures['H2O'] = bar
         with pytest.raises(
             RuntimeError, match='no total pressure up to the limit of 1e.06 bar'
         ):
-            get_target_from_pressures(
-                {**planet, **{s + '_initial_bar': p for s, p in pressures.items()}}
-            )
-    pressures['H2O'] = 300.0
-    target = get_target_from_pressures(
-        {**planet, **{s + '_initial_bar': p for s, p in pressures.items()}}
-    )
-    assert target['H'] > 0.0
+            get_target_from_pressures({**planet, **_initial({'H2O': bar})})
+    assert get_target_from_pressures({**planet, **_initial({'H2O': 300.0})})['H'] > 0.0
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('pressures', 'temp', 'shift'),
+    [
+        ({'H2O': 795.7}, 2000.0, -3.0),
+        ({'H2O': 2.5e5, 'CO2': 5.0e4, 'N2': 1.0, 'S2': 1.0}, 1500.0, 16.5),
+        ({'H2O': 2.5e5, 'CO2': 5.0e4, 'N2': 1.0, 'S2': 1.0}, 700.0, 32.0),
+        ({'N2': 499.90613772887394}, 700.0, -10.0),
+        ({'N2': 1.0e6}, 2000.0, -10.0),
+    ],
+    ids=['2_close_totals', 'narrow_1500_K', 'narrow_700_K', 'no_products', 'at_the_limit'],
+)
+def test_initial_pressures_have_the_lowest_total_pressure(pressures, temp, shift):
+    """The gas holds the given pressures, at the first total where its parts sum to it."""
+    planet = calsolve._with_fO2_model(_planet(T_magma=temp, fO2_shift_IW=shift), None)
+    given_p = dict.fromkeys(('H2O', 'CO2', 'N2', 'S2'), 0.0) | pressures
+    gas = get_partial_pressures(calsolve._fugacities_at(given_p, planet), planet)
+    for s, p in given_p.items():
+        assert gas[s] == pytest.approx(p, rel=1e-9), s
+    total, low = sum(gas.values()), sum(given_p.values())
+    assert total <= real_gas.P_LIMIT * (1.0 + 1e-9)
+
+    def parts(p_total):
+        phi = real_gas.fugacity_coefficients(temp, p_total)
+        f = calsolve._gas_reactions({s: p * phi[s] for s, p in given_p.items()}, shift, planet)
+        return sum(f[s] / phi[s] for s in f)
+
+    if total > low * (1.0 + 1e-6):
+        grid = np.geomspace(low, total * (1.0 - 1e-6), 2000)
+        assert all(parts(p) > p for p in grid)
+
+
+def test_initial_pressures_of_secondary_gases_alone_hold_no_budget():
+    """10 bar of H2 without H2O, CO2, N2 and S2 gives zero budgets with either gas model."""
+    for model in calsolve.GAS_MODELS:
+        planet = _planet(gas_model=model, **_initial({'H2': 10.0}))
+        assert get_target_from_pressures(planet) == {'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 0.0}
+
+
+@pytest.mark.parametrize('gas', ['H2O', 'N2', 'He'])
+@pytest.mark.parametrize('bad', [math.nan, math.inf, -1.0, '3', True, 1.0 + 0.0j])
+def test_a_bad_initial_pressure_is_named(gas, bad):
+    """A real gas refuses each primary pressure that is not a finite number >= 0."""
+    planet = _planet(He_included=1, **_initial({'CO2': 500.0, 'He': 1.0, gas: bad}))
+    with pytest.raises((ValueError, TypeError), match=f'{gas}_initial_bar'):
+        get_target_from_pressures(planet)
 
 
 def test_a_total_pressure_above_the_limit_stops_both_solves():
@@ -361,11 +504,7 @@ BIG = {'M_mantle': 4.0e25, 'gravity': 20.0, 'radius': 1.3e7}  # 10 Earth masses
     ids=['5_Mbar', '23_Mbar', 'large_melt', 'large_cool_melt'],
 )
 def test_a_budget_far_above_the_limit_is_named_too(scale, planet, metal):
-    """Budgets of 5 and 23 Mbar stop with their pressure and the limit in the first attempt.
-
-    A melt of 10 Earth masses could hold much of 5 Mbar, so there the solve has to find the
-    state; an Earth-size melt cannot, and the budgets alone give the least pressure.
-    """
+    """Budgets of 5 and 23 Mbar stop with a pressure and the limit in the first attempts."""
     target = {e: scale * m for e, m in DEEP.items()}
     planet = _planet(**planet, **metal)
     area = 4.0 * math.pi * planet['radius'] ** 2
@@ -374,21 +513,89 @@ def test_a_budget_far_above_the_limit_is_named_too(scale, planet, metal):
         lambda: _solve(target, planet, nguess=1),
         lambda: _solve_oxygen({**target, 'O': 1.0e23}, planet),
     ):
-        with pytest.raises(RuntimeError, match='total pressure of .* limit of 1e.06') as error:
+        with pytest.raises(RuntimeError, match=r'\S+ bar.* limit of 1e.06') as error:
             call()
-        found = str(error.value).split('total pressure of ')[1].removeprefix('at least ')
-        assert 0.7 * column < float(found.split()[0]) < 1.01 * column
+        found = re.search(r'(?:pressure of|weigh) (\S+) bar', str(error.value))[1]
+        assert 0.7 * column < float(found) < 1.01 * column
 
 
-def test_the_least_pressure_of_the_budgets_leaves_out_melt_and_metal():
-    """Budgets are refused before a solve only above 1 Mbar plus the mass of melt and metal."""
-    planet = _planet(**METAL)
+@pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
+def test_a_state_above_10_mbar_names_the_limit(oxygen):
+    """12 Mbar of CO2 over a melt of 17 Earth masses: more than an ideal gas may have."""
+    target = {'H': 1e20, 'C': 5.5e25, 'N': 1e20, 'S': 1e20}
+    planet = _planet(M_mantle=1.0e26, gravity=20.0, radius=1.3e7)
+    solve = _solve_oxygen if oxygen else _solve
+    target = {**target, 'O': 1.4e26} if oxygen else target
+    with pytest.raises(RuntimeError, match=r'\S+e.07 bar.* limit of 1e.06 bar'):
+        solve(target, planet, nguess=1)
+
+
+@pytest.mark.parametrize(('scale', 'refused'), [(0.95, False), (1.05, True)])
+def test_the_limit_is_1_mbar(scale, refused):
+    """A column of N2 of 0.95 Mbar is a result and one of 1.05 Mbar is not."""
+    planet = _planet(Phi_global=0.0, fO2_shift_IW=0.0)
+    per_bar = 4.0 * math.pi * planet['radius'] ** 2 / planet['gravity'] * 1e5  # kg
+    target = {'H': 0.0, 'C': 0.0, 'N': scale * 1.0e6 * per_bar, 'S': 0.0}
+    if refused:
+        with pytest.raises(RuntimeError, match='limit of 1e.06 bar'):
+            _solve(target, planet)
+    else:
+        assert _solve(target, planet)['P_surf'] == pytest.approx(scale * 1.0e6, rel=2e-3)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('target', 'planet'),
+    [
+        (
+            {**OCEAN, 'H': 1.2e25},
+            dict(T_magma=4000.0, fO2_shift_IW=-4.0, solubility_H2='basalt_gilmore26'),
+        ),
+        ({**OCEAN, 'N': 1.2e25}, {}),
+    ],
+    ids=['hydrogen', 'nitrogen'],
+)
+def test_a_melt_that_holds_more_than_its_own_mass_is_solved(target, planet):
+    """Budgets of 3 melt masses, most of them dissolved, give a state far below 1 Mbar."""
+    out = _solve(target, _planet(**planet), nguess=1)
+    for e, budget in target.items():
+        assert out[e + '_kg_atm'] + out[e + '_kg_liquid'] == pytest.approx(budget, rel=1e-5)
+    assert out['P_surf'] < 0.3 * real_gas.P_LIMIT
+    assert max(out['H_kg_liquid'], out['N_kg_liquid']) > 2.0 * 4.0e24
+
+
+@pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
+def test_a_heavy_budget_without_a_state_stops_before_the_random_starts(oxygen, monkeypatch):
+    """Without a state, budgets above 1 Mbar plus the mass of melt and metal end the solve."""
+    planet = _planet(metal_mass=1.0e24, _metal_D={})
     per_bar = 4.0 * math.pi * planet['radius'] ** 2 / planet['gravity'] * 1e5  # kg
     most = real_gas.P_LIMIT * per_bar + planet['M_mantle'] + planet['metal_mass']
-    calsolve._check_budget_weight({'H': 0.4 * most, 'C': 0.59 * most}, planet)
-    with pytest.raises(RuntimeError, match='total pressure of at least 1.0'):
-        calsolve._check_budget_weight({'H': 0.4 * most, 'C': 0.61 * most}, planet)
-    calsolve._check_budget_weight({'H': 2.0 * most}, {**planet, 'gas_model': 'ideal'})
+    draws = []
+
+    def draw(*args, **kwargs):
+        draws.append(1)
+        raise _Reached
+
+    monkeypatch.setattr(calsolve.opt, 'fsolve', lambda f, x0, **kw: (x0, {}, 5, 'stopped'))
+    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *args: np.ones(4))
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', lambda *args: np.ones(5))
+    monkeypatch.setattr(calsolve, 'get_initial_pressures', draw)
+    monkeypatch.setattr(calsolve, 'get_initial_pressures_with_fO2', draw)
+    monkeypatch.setattr(calsolve, '_checked_state', lambda *args: None)
+
+    def solve(share, **options):
+        target = {'H': 0.4 * most, 'C': (share - 0.4) * most, 'N': 0.0, 'S': 0.0}
+        call = _solve_oxygen if oxygen else _solve
+        target = {**target, 'O': 0.0} if oxygen else target
+        return call(target, {**planet, **options}, nguess=5)
+
+    with pytest.raises(_Reached):
+        solve(0.99)
+    with pytest.raises(RuntimeError, match=r'no state found, .* weigh 1.0\d* bar, .* 1e.06'):
+        solve(1.01)
+    with pytest.raises(_Reached):
+        solve(2.0, gas_model='ideal')
+    assert len(draws) == 2
 
 
 def test_marks_and_warnings_name_the_extrapolation_once(caplog):
@@ -520,7 +727,7 @@ def test_a_metal_solve_warns_and_stops_like_any_other(oxygen, caplog):
 
 @pytest.mark.physics_invariant
 def test_a_start_may_have_a_fugacity_above_the_pressure_limit(monkeypatch):
-    """At 400 kbar f of the gas is above 1e7 bar, the upper bound of an ideal pressure."""
+    """At 400 kbar f of the gas is above 1e9 bar, and the first attempt from it succeeds."""
     planet = _planet(Phi_global=0.0)
     target = {e: 20.0 * m for e, m in DEEP.items()}
     fixed = _solve(target, planet)
@@ -545,13 +752,17 @@ class _Reached(Exception):
 
 
 @pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
+@pytest.mark.parametrize('guess', [None, {'H2O': 0.0, 'CO2': 1e-11, 'N2': 5.0, 'S2': 0.0}])
 @pytest.mark.parametrize(
     ('model', 'top'), [('ideal', calsolve.P_CEILING_BAR), ('real', math.inf)]
 )
-def test_the_second_solver_bounds_pressures_but_not_fugacities(model, top, oxygen, monkeypatch):
+def test_the_second_solver_bounds_pressures_but_not_fugacities(
+    model, top, guess, oxygen, monkeypatch
+):
     """When the searches and the first solver fail, each pressure has the bound of 1e7 bar.
 
-    A fugacity has no bound, since that of 400 kbar of gas is above 1e9 bar.
+    A pressure that the guess has near 0 is bound to 1 bar. A fugacity has no bound, since
+    that of 400 kbar of gas is above 1e9 bar.
     """
 
     def second(*args, bounds, **kwargs):
@@ -564,12 +775,83 @@ def test_the_second_solver_bounds_pressures_but_not_fugacities(model, top, oxyge
     planet = _planet(gas_model=model)
     with pytest.raises(_Reached) as reached:
         if oxygen:
-            _solve_oxygen({**OCEAN, 'O': 1.0e21}, planet, nguess=3)
+            _solve_oxygen({**OCEAN, 'O': 1.0e21}, planet, nguess=3, p_guess=guess)
         else:
-            _solve(OCEAN, planet, nguess=3)
+            _solve(OCEAN, planet, nguess=3, p_guess=guess)
     bounds = reached.value.args[0]
-    assert list(bounds.ub[:4]) == [top] * 4
+    near_0 = 1.0 if guess and model == 'ideal' else top
+    assert list(bounds.ub[:4]) == [near_0, near_0, top, near_0]
     assert not any(bounds.lb[:4])
+
+
+@pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
+@pytest.mark.parametrize('model', calsolve.GAS_MODELS)
+def test_random_starts_are_pressures(model, oxygen, monkeypatch):
+    """The solver starts from phi p of the drawn pressures, so ``p_guess_max`` is a pressure."""
+    draw = (3.0e4, 1.0e3, 200.0, 5.0)
+    starts = []
+
+    def first(f, x0, **kwargs):
+        starts.append(tuple(x0))
+        return x0, {}, 5, 'stopped'
+
+    monkeypatch.setattr(calsolve.opt, 'fsolve', first)
+    monkeypatch.setattr(calsolve, '_log_pressure_start', lambda *args: None)
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', lambda *args: None)
+    monkeypatch.setattr(calsolve, 'get_initial_pressures', lambda *a, **k: draw)
+    monkeypatch.setattr(
+        calsolve, 'get_initial_pressures_with_fO2', lambda *a, **k: (*draw, 2.5)
+    )
+    solve, target = _solve, OCEAN
+    if oxygen:
+        solve, target = _solve_oxygen, {**OCEAN, 'O': 1.0e21}
+    with pytest.raises(RuntimeError, match='Could not find solution'):
+        solve(target, _planet(gas_model=model), nguess=2, opt_solver=False)
+    phi = real_gas.fugacity_coefficients(2000.0, sum(draw))
+    factor = [phi[s] if model == 'real' else 1.0 for s in ('H2O', 'CO2', 'N2', 'S2')]
+    expected = [v * f for v, f in zip(draw, factor)] + ([2.5] if oxygen else [])
+    assert len(starts) == 2 and phi['CO2'] > 5.0
+    for start in starts:
+        assert start == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_oxygen_solve_reaches_a_cold_gas_of_o2():
+    """At 700 K the offsets of a real gas reach IW+120; the solve gives back IW+90 (599 kbar)."""
+    planet = _planet(T_magma=700.0, Phi_global=0.0, fO2_shift_IW=90.0)
+    fixed = _solve(OCEAN, planet)
+    out = _solve_oxygen({**OCEAN, 'O': fixed['O_kg_total']}, planet)
+    assert fixed['O2_vmr'] > 0.99 and fixed['P_surf'] > 5.0e5
+    assert out['P_surf'] == pytest.approx(fixed['P_surf'], rel=1e-4)
+    assert out['fO2_shift_derived'] == pytest.approx(90.0, abs=1e-2)
+
+
+@pytest.mark.parametrize('temp', [1300.0, 700.0])
+def test_oxygen_above_the_limit_is_named_in_a_cold_gas(temp):
+    """O of 1.3 Mbar stops with the limit, also where the offsets reach far above IW+63."""
+    with pytest.raises(RuntimeError, match='limit of 1e.06 bar'):
+        _solve_oxygen({**OCEAN, 'O': 7.0e24}, _planet(T_magma=temp))
+
+
+def test_an_unknown_gas_model_stops_before_the_metal_is_read(monkeypatch):
+    """The refused solve leaves the warnings of the metal reservoir to the next one."""
+    monkeypatch.setattr(calsolve, '_METAL_WARNED', set())
+    for solve, target in ((_solve, OCEAN), (_solve_oxygen, {**OCEAN, 'O': 1.0e21})):
+        with pytest.raises(ValueError, match='gas_model must be one of'):
+            solve(target, _planet(**{**METAL, 'gas_model': 'Real'}))
+    assert calsolve._METAL_WARNED == set()
+
+
+@pytest.mark.parametrize('model', calsolve.GAS_MODELS)
+def test_a_missing_planet_property_is_named(model):
+    """The oxygen solve names the key that is not there, with a guess as well."""
+    guess = dict.fromkeys(('H2O', 'CO2', 'N2', 'S2'), 10.0)
+    for key in ('M_mantle', 'Phi_global', 'T_magma', 'gravity', 'radius'):
+        planet = _planet(gas_model=model)
+        del planet[key]
+        for p_guess in (None, guess):
+            with pytest.raises(KeyError, match=f'missing required key .*{key}'):
+                _solve_oxygen({**OCEAN, 'O': 1.0e21}, planet, p_guess=p_guess)
 
 
 def test_a_metal_solve_warns_of_carbon_above_its_solubility_maximum(monkeypatch, caplog):
@@ -589,11 +871,9 @@ def test_a_metal_solve_warns_of_carbon_above_its_solubility_maximum(monkeypatch,
 @pytest.mark.physics_invariant
 def test_initial_pressures_of_an_ideal_gas_stay_pressures():
     """Without a real gas the budgets are those of the given partial pressures themselves."""
-    initial = dict.fromkeys(volatile_species, 0.0) | {'H2O': 2.0e4, 'CO2': 5.0e3, 'N2': 1.0e3}
-    initial['S2'] = 10.0
-    options = {s + '_initial_bar': p for s, p in initial.items()} | {'fO2_shift_IW': 5.0}
+    pin = {'H2O': 2.0e4, 'CO2': 5.0e3, 'N2': 1.0e3, 'S2': 10.0}
+    options = _initial(pin) | {'fO2_shift_IW': 5.0}
     ideal = _planet(gas_model='ideal', **options)
-    pin = {s: initial[s] for s in ('H2O', 'CO2', 'N2', 'S2')}
     target = get_target_from_pressures(ideal)
     gas, melt = calsolve.atmosphere_mass(pin, ideal), calsolve.dissolved_mass(pin, ideal)
     for e in ('H', 'C', 'N', 'S'):
@@ -603,7 +883,7 @@ def test_initial_pressures_of_an_ideal_gas_stay_pressures():
 
 
 def test_a_state_that_breaks_its_fugacities_is_refused():
-    """A pressure changed by 1e-6, and a phi that is not finite, stop the result."""
+    """A pressure changed by 1e-6, and phi at twice the total pressure, stop the result."""
     planet = _planet()
     out = _solve(OCEAN, planet)
     pin = calsolve._solver_unknowns(out, planet)
