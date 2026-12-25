@@ -426,6 +426,20 @@ def test_the_search_takes_the_lowest_state_of_all_starts(starts, lowest, monkeyp
     assert found[0] == pytest.approx(lowest, rel=1.0e-12)
 
 
+def test_a_start_that_runs_to_infinity_ends_without_a_state(monkeypatch):
+    """The balance of 1 gas has its root at ln f = 5000; it never gets an infinite fugacity."""
+    trials = []
+
+    def balance(x, *args):
+        trials.append(x[0])
+        return [math.exp(1.0e-3 * (math.log(x[0]) - 5000.0)) - 1.0]
+
+    monkeypatch.setattr(calsolve, 'func', balance)
+    one = np.array([1.0])
+    assert calsolve._log_root(one, one, {}, {}, xtol=1.0e-6, nsolve=3000) is None
+    assert 1.0e10 < max(trials) < math.inf
+
+
 def test_the_default_laws_and_an_ideal_gas_do_not_look_for_a_lower_state(monkeypatch):
     """The scan runs for 'linear' and 'paper' with a real gas, and for nothing else."""
     calls = []
