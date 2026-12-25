@@ -107,8 +107,11 @@ def zhang_duan(temp, eps, sigma, n=700):
 
 def _is_number(value, low, high):
     """Whether ``value`` is a real number from ``low`` to ``high``, not a boolean."""
-    real = isinstance(value, numbers.Real) and not isinstance(value, bool)
-    return real and low <= value <= high
+    if not isinstance(value, float):  # float first: a solve checks 16 numbers at each step
+        value = value.item() if isinstance(value, np.generic) else value
+        if isinstance(value, bool) or not isinstance(value, numbers.Real):
+            return False
+    return low <= value <= high
 
 
 def _checked(temp, bars, name):
