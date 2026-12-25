@@ -309,13 +309,16 @@ def test_initial_pressures_above_the_limit_are_refused():
 
 def test_a_total_pressure_above_the_limit_stops_both_solves():
     """The message names the pressure and the limit of 1 Mbar; an offset above it is refused."""
-    huge = {e: 60.0 * m for e, m in DEEP.items()}
-    planet = _planet(Phi_global=0.0)
-    with pytest.raises(RuntimeError, match=r'total pressure of \S+ bar .* limit of 1e.06 bar'):
+    huge = {e: 60.0 * m for e, m in DEEP.items()}  # 1.4 Mbar, which a melt could still hold
+    planet = _planet()
+    refused = r'total pressure of \S+ bar at 2000 K is above the limit of 1e.06 bar'
+    with pytest.raises(RuntimeError, match=refused):
         _solve(huge, planet)
-    for oxygen, message in ((1.0e24, 'total pressure of'), (4.8e25, 'no state found')):
-        with pytest.raises(RuntimeError, match=rf'{message}.*limit of 1e.06 bar'):
-            _solve_oxygen({**huge, 'O': oxygen}, planet)
+    with pytest.raises(RuntimeError, match=refused):
+        _solve_oxygen({**huge, 'O': 1.0e24}, planet)
+    # O of 1.3 Mbar: the gas holds less at the offset of O2 at 1 Mbar, and the melt no O2
+    with pytest.raises(RuntimeError, match='no state found .*O2 at the limit of 1e.06 bar'):
+        _solve_oxygen({**OCEAN, 'O': 7.0e24}, _planet())
     ceiling = calsolve._fO2_shift_ceiling(planet)
     with pytest.raises(RuntimeError, match='above the limit of 1e.06 bar'):
         _solve(OCEAN, _planet(fO2_shift_IW=ceiling + 0.1))
@@ -325,20 +328,49 @@ def test_a_total_pressure_above_the_limit_stops_both_solves():
     assert ceiling - ideal == pytest.approx(math.log10(phi) - 1.0, rel=1e-9) and phi > 100.0
 
 
-@pytest.mark.parametrize('metal', [{}, METAL], ids=['no_metal', 'metal'])
-@pytest.mark.parametrize(('temp', 'scale'), [(1000.0, 200.0), (2000.0, 200.0), (3500.0, 1e3)])
-def test_a_budget_far_above_the_limit_is_named_too(temp, scale, metal):
-    """Budgets of 5 and 23 Mbar stop with the pressure and the limit, not after all attempts.
+BIG = {'M_mantle': 4.0e25, 'gravity': 20.0, 'radius': 1.3e7}  # 10 Earth masses
 
-    The gas holds almost all of the mass, so the pressure is close to the weight of the budgets.
+
+@pytest.mark.parametrize('metal', [{}, METAL], ids=['no_metal', 'metal'])
+@pytest.mark.parametrize(
+    ('scale', 'planet'),
+    [
+        (200.0, {}),
+        (1.0e3, {'T_magma': 3500.0}),
+        (400.0, BIG),
+        (400.0, {**BIG, 'T_magma': 1600.0}),
+    ],
+    ids=['5_Mbar', '23_Mbar', 'large_melt', 'large_cool_melt'],
+)
+def test_a_budget_far_above_the_limit_is_named_too(scale, planet, metal):
+    """Budgets of 5 and 23 Mbar stop with their pressure and the limit in the first attempt.
+
+    A melt of 10 Earth masses could hold much of 5 Mbar, so there the solve has to find the
+    state; an Earth-size melt cannot, and the budgets alone give the least pressure.
     """
     target = {e: scale * m for e, m in DEEP.items()}
-    planet = _planet(T_magma=temp, **metal)
-    with pytest.raises(RuntimeError, match='total pressure of .* limit of 1e.06 bar') as error:
-        _solve(target, planet, nguess=2)
-    column = sum(target.values()) * planet['gravity'] / (4.0 * math.pi * planet['radius'] ** 2)
-    found = float(str(error.value).split('total pressure of ')[1].split()[0])
-    assert found == pytest.approx(column * 1e-5, rel=0.1)
+    planet = _planet(**planet, **metal)
+    area = 4.0 * math.pi * planet['radius'] ** 2
+    column = sum(target.values()) * planet['gravity'] / area * 1e-5  # Pa to bar
+    for call in (
+        lambda: _solve(target, planet, nguess=1),
+        lambda: _solve_oxygen({**target, 'O': 1.0e23}, planet),
+    ):
+        with pytest.raises(RuntimeError, match='total pressure of .* limit of 1e.06') as error:
+            call()
+        found = str(error.value).split('total pressure of ')[1].removeprefix('at least ')
+        assert 0.7 * column < float(found.split()[0]) < 1.01 * column
+
+
+def test_the_least_pressure_of_the_budgets_leaves_out_melt_and_metal():
+    """Budgets are refused before a solve only above 1 Mbar plus the mass of melt and metal."""
+    planet = _planet(**METAL)
+    per_bar = 4.0 * math.pi * planet['radius'] ** 2 / planet['gravity'] * 1e5  # kg
+    most = real_gas.P_LIMIT * per_bar + planet['M_mantle'] + planet['metal_mass']
+    calsolve._check_budget_weight({'H': 0.4 * most, 'C': 0.59 * most}, planet)
+    with pytest.raises(RuntimeError, match='total pressure of at least 1.0'):
+        calsolve._check_budget_weight({'H': 0.4 * most, 'C': 0.61 * most}, planet)
+    calsolve._check_budget_weight({'H': 2.0 * most}, {**planet, 'gas_model': 'ideal'})
 
 
 def test_marks_and_warnings_name_the_extrapolation_once(caplog):
@@ -461,5 +493,5 @@ def test_a_state_that_breaks_its_fugacities_is_refused():
     with pytest.raises(RuntimeError, match='H2O has f'):
         calsolve._add_fugacities(broken, pin, 1.0, planet)
     with pytest.raises(RuntimeError, match='phi'):
-        calsolve._add_fugacities({**out, 'P_surf': 1.0e8}, pin, 1.0, planet)
+        calsolve._add_fugacities({**out, 'P_surf': 2.0 * out['P_surf']}, pin, 1.0, planet)
     assert np.isfinite(out['P_surf'])

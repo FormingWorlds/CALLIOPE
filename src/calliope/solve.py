@@ -796,19 +796,40 @@ def _add_fugacities(outdict, pin, fO2_shift, ddict):
     Raises
     ------
     RuntimeError
-        A gas breaks ``f = phi(T, P_surf) p`` by more than 1e-9, or its phi is not a finite
-        number above 0.
+        A gas breaks ``f = phi(T, P_surf) p`` by more than 1e-9.
     """
     if not _is_real(ddict):
         return
     phi = real_gas.fugacity_coefficients(ddict['T_magma'], outdict['P_surf'])
     for s, f in _gas_reactions(pin, fO2_shift, ddict).items():
         p = outdict[s + '_bar']
-        same = math.isclose(f, phi[s] * p, rel_tol=1e-9, abs_tol=1e-300)
-        if not (same and 0.0 < phi[s] < math.inf):
+        if not math.isclose(f, phi[s] * p, rel_tol=1e-9, abs_tol=1e-300):
             raise RuntimeError(f'{s} has f {f!r} bar, p {p!r} bar and phi {phi[s]!r}')
         outdict[s + '_fugacity_bar'] = f
     outdict['P_mark'] = real_gas.pressure_mark(outdict['P_surf'])
+
+
+def _check_budget_weight(target_d, ddict):
+    """Refuse budgets [kg] that no real gas up to ``real_gas.P_LIMIT`` can hold.
+
+    The gas weighs at least the budgets less the mass of the melt and of the metal, since each
+    of them is taken to hold at most its own mass of volatiles.
+
+    Raises
+    ------
+    RuntimeError
+        The pressure of this weight is above the limit.
+    """
+    if not _is_real(ddict):
+        return
+    held = ddict['M_mantle'] * ddict['Phi_global'] + ddict.get('metal_mass', 0.0)
+    weight = (sum(target_d.values()) - held) * ddict['gravity']  # N
+    p = weight / (4.0 * np.pi * ddict['radius'] ** 2) * 1.0e-5  # bar
+    if p > real_gas.P_LIMIT:
+        raise RuntimeError(
+            f'the budgets give a total pressure of at least {p:.4g} bar, above the limit of '
+            f"{real_gas.P_LIMIT:.0e} bar of gas_model 'real'"
+        )
 
 
 def _check_real_gas(outdict, ddict):
@@ -1433,6 +1454,7 @@ def equilibrium_atmosphere(
     elements = ('H', 'C', 'N', 'S') + active
     primaries = ('H2O', 'CO2', 'N2', 'S2') + active
     target_d, guess = _checked_inputs(target_d, elements, p_guess, primaries)
+    _check_budget_weight({e: target_d[e] for e in elements}, ddict)
     guess = _guess_as_unknowns(guess, primaries, p_guess, ddict)
 
     # Hard ub = P_CEILING_BAR is well above any realistic magma-ocean
@@ -2232,6 +2254,7 @@ def equilibrium_atmosphere_authoritative_O(
     target_d, guess = _checked_inputs(
         target_d, required_elements, p_guess, names, fO2_shift_IW=fO2_hint
     )
+    _check_budget_weight({e: target_d[e] for e in required_elements}, ddict)
     guess = _guess_as_unknowns(guess, names, p_guess, ddict)
 
     # Validate fO2_hint and the planet/state parameters consumed from

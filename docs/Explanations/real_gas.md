@@ -90,7 +90,7 @@ The mixture form is better only with constants that were fitted to the pair. Suc
 - **Temperature.** 700 to 6000 K. Outside this range a solve raises `ValueError`.
 - **Above 50 kbar.** No static experiment on a gas goes much higher (H$_2$O to 40 kbar), so $\varphi$ is extrapolated. The output `P_mark` is 1.
 - **Above 400 kbar.** The table ends and each gas keeps its volume. `P_mark` is 2.
-- **Above 1 Mbar.** The solve stops with an error that names the pressure and the limit. On an Earth-size planet such a gas has 5.2 × 10$^{24}$ kg, 0.9 Earth masses.
+- **Above 1 Mbar.** The solve stops with an error that names the pressure and the limit. On an Earth-size planet such a gas has 5.2 × 10$^{24}$ kg, 0.9 Earth masses. Budgets that weigh more than this, even after the melt and the metal have each taken up their own mass of volatiles, are refused before the solve. The error then gives the lowest pressure that is possible.
 
 ## Limits { #limits }
 

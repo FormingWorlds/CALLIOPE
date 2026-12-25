@@ -383,9 +383,22 @@ def test_fugacity_rises_with_pressure(temp, pressure):
     x, h = math.log(pressure), 1e-5
     ln_phi, slope = real_gas._ln_phi_slope(temp, x)
     assert np.all(np.isfinite(ln_phi)) and np.all(slope + 1.0 > 0.0)
-    if min(abs(x), abs(x - real_gas._X_TOP)) > h:  # the slope steps at the ends of the table
+    # the slope steps at the ends of the table and at the limit
+    if min(abs(x - end) for end in (0.0, real_gas._X_TOP, real_gas._X_LIMIT)) > h:
         low, high = (real_gas._ln_phi_slope(temp, x + d)[0] for d in (-h, h))
         np.testing.assert_allclose((high - low) / (2 * h), slope, rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.physics_invariant
+def test_phi_keeps_its_value_above_the_limit():
+    """Above 1 Mbar, where no state is accepted, f stays finite and rises with P as in a thin gas."""
+    for temp in (700.0, 2000.0, 6000.0):
+        edge, far = (list(fugacity_coefficients(temp, p).values()) for p in (1.0e6, 1.0e12))
+        assert far == edge and max(edge) < 1e300
+        below = list(fugacity_coefficients(temp, 0.99e6).values())
+        assert all(low < 0.9 * high for low, high in zip(below, edge) if high > 1e6)
+        p = partial_pressures(dict(zip(GASES, [1e200] * 16)), temp)
+        assert sum(p.values()) > real_gas.P_LIMIT
 
 
 @pytest.mark.physics_invariant

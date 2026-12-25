@@ -59,7 +59,7 @@ P_DATA = 5.0e4  # bar: just above the highest static experiments on a gas (H2O, 
 P_TOP = 4.0e5  # bar: end of the table; the volume of each gas is constant above
 P_LIMIT = 1.0e6  # bar: largest total pressure of a solve
 
-_X_TOP = math.log(P_TOP)
+_X_TOP, _X_LIMIT = math.log(P_TOP), math.log(P_LIMIT)
 _X = np.linspace(0.0, _X_TOP, 241)  # ln(P / bar) of the table, from 1 bar
 _STEP = _X[1]
 _DATA = Path(__file__).parent / 'data' / 'h_he_densities.npz'
@@ -166,11 +166,13 @@ def _table(temp):
 def _ln_phi_slope(temp, ln_p):
     """ln phi of ``GASES`` at ln(P / bar), and its derivative with ln P."""
     cubics, top, z_top = _table(temp)
+    if ln_p > _X_LIMIT:  # each solve refuses this state, but its search needs a finite phi
+        return _ln_phi_slope(temp, _X_LIMIT)[0], np.zeros(len(GASES))
     if ln_p <= 0.0:  # the first virial term: ln phi is proportional to P
         ln_phi = cubics[3, 0] * math.exp(ln_p)
         return ln_phi, ln_phi
     if ln_p >= _X_TOP:  # constant volume: Z is proportional to P
-        dx = min(ln_p - _X_TOP, 300.0)
+        dx = ln_p - _X_TOP
         ratio = math.exp(dx)
         return top + z_top * (ratio - 1.0) - dx, z_top * ratio - 1.0
     i = min(int(ln_p / _STEP), _X.size - 2)
@@ -192,7 +194,8 @@ def fugacity_coefficients(temp, pressure):
     Returns
     -------
     dict
-        ``phi = f / p`` of each of ``GASES`` [dimensionless], infinite far above ``P_LIMIT``.
+        ``phi = f / p`` of each of ``GASES`` [dimensionless]. Above ``P_LIMIT`` it keeps its
+        value there.
 
     Raises
     ------
@@ -202,8 +205,7 @@ def fugacity_coefficients(temp, pressure):
     if not pressure >= 0.0:
         raise ValueError(f'the total pressure must be a number >= 0 bar, got {pressure!r}.')
     ln_p = math.log(pressure) if pressure > 0.0 else -math.inf
-    with np.errstate(over='ignore'):
-        phi = np.exp(_ln_phi_slope(float(temp), ln_p)[0])
+    phi = np.exp(_ln_phi_slope(float(temp), ln_p)[0])
     return dict(zip(GASES, phi.tolist()))
 
 
