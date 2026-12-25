@@ -887,7 +887,10 @@ def test_the_starts_of_s2_keep_the_fugacity_of_so2_below_the_bound(monkeypatch):
 @pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
 @pytest.mark.parametrize('model', calsolve.GAS_MODELS)
 def test_random_starts_are_pressures(model, oxygen, monkeypatch):
-    """The solver starts from phi p of the drawn pressures, so ``p_guess_max`` is a pressure."""
+    """The solver starts from phi p of the drawn pressures, so ``p_guess_max`` is a pressure.
+
+    The first draw keeps the offset of the hint, a later one draws the offset too.
+    """
     draw = (3.0e4, 1.0e3, 200.0, 5.0)
     starts = []
 
@@ -900,7 +903,9 @@ def test_random_starts_are_pressures(model, oxygen, monkeypatch):
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', lambda *args: None)
     monkeypatch.setattr(calsolve, 'get_initial_pressures', lambda *a, **k: draw)
     monkeypatch.setattr(
-        calsolve, 'get_initial_pressures_with_fO2', lambda *a, **k: (*draw, 2.5)
+        calsolve,
+        'get_initial_pressures_with_fO2',
+        lambda *a, restart, **k: (*draw, 4.5 if restart else 2.5),
     )
     solve, target = _solve, OCEAN
     if oxygen:
@@ -909,10 +914,10 @@ def test_random_starts_are_pressures(model, oxygen, monkeypatch):
         solve(target, _planet(gas_model=model), nguess=2, opt_solver=False)
     phi = real_gas.fugacity_coefficients(2000.0, sum(draw))
     factor = [phi[s] if model == 'real' else 1.0 for s in ('H2O', 'CO2', 'N2', 'S2')]
-    expected = [v * f for v, f in zip(draw, factor)] + ([2.5] if oxygen else [])
+    expected = [v * f for v, f in zip(draw, factor)]
     assert len(starts) == 2 and phi['CO2'] > 5.0
-    for start in starts:
-        assert start == pytest.approx(expected, rel=1e-12)
+    for start, offset in zip(starts, (2.5, 4.5)):
+        assert start == pytest.approx([*expected, offset] if oxygen else expected, rel=1e-12)
 
 
 @pytest.mark.physics_invariant
