@@ -55,7 +55,7 @@ The setting `'linear'` leaves out both effects. They partly cancel, so it is clo
 
 - **CO$_2$ per dry melt.** Dixon et al. (1995) give the mole fraction $x$ of CO$_2$. CALLIOPE multiplies the content with the mass of the melt without its gases, so it uses $x/(1-x)$.
 - **Temperature in the volume term of CO.** Eq. 10 of Armstrong et al. (2015) has a pressure term but no $T$. Their own glasses were made at 1673 K. We read the term as $V P/(RT)$ at this temperature, which gives $V$, and then use the $T$ of the melt. We know no data that test this, and the paper says that the pressure term rests on "very few data" (p. 298). Without $T$, 7 of 92 test planets change their pressure by more than 10 %. The 2 richest in CO change by +107 % and +42 %.
-- **Volume of S.** 6.2 cm$^3$ per mol of S comes from the volumes of solid sulfides and oxides, not from a melt.
+- **Volume of S.** 6.2 cm$^3$ per mol of S is the volume difference of solid FeS and FeO, not a value from a melt. Thomas & Wood (2026)[^cite-thomaswood2026] report 10.7 cm$^3$/mol from melts at 1400 °C, between 1 bar and 25 kbar. The value decides [where the S is](#effect) in a deep magma ocean.
 - **N$_2$ takes the partial pressure.** Dasgupta et al. (2022) fitted their law to the partial pressure and the total pressure. With the fugacity it [misses their own glasses](../Validation/paper_laws.md#n2) by a typical factor of 14, in place of 1.8.
 
 ## Above the maximum { #maximum }
@@ -86,6 +86,8 @@ We solved 92 test planets at 2173 K with a real gas, and changed 1 law at a time
 
 The pressure falls, because the melt takes up more of the gas. The planets that move most have a gas of mainly CO$_2$ or CO. With `'linear'`, 17 planets move, by up to -52 %.
 
+The pressure hides the S, which is a small part of most of these gases. In 5 of the planets near 100 kbar, the melt holds 6 % of the S with the default law and 84 to 85 % with `'paper'`. With 10.7 in place of 6.2 cm$^3$/mol it holds 29 %.
+
 ## Limits { #limits }
 
 - **Temperature.** The experiments were made at 1200 to 1600 °C (CO$_2$), 1340 to 1617 °C (CO) and 1400 to 1450 °C (CH$_4$). A magma ocean at 2173 to 4000 K is hotter. Only the volume term and the fugacity know the temperature.
@@ -103,3 +105,4 @@ The pressure falls, because the melt takes up more of the gas. The planets that 
 [^cite-dixon1995]: J. E. Dixon, E. M. Stolper, J. R. Holloway, *[An experimental study of water and carbon dioxide solubilities in mid-ocean ridge basaltic liquids. Part I: Calibration and solubility models](https://doi.org/10.1093/oxfordjournals.petrology.a037267)*, Journal of Petrology, 36, 1607-1631, 1995. [SciX](https://scixplorer.org/abs/1995JPet...36.1607D/abstract).
 [^cite-gaillard2022]: F. Gaillard, F. Bernadou, M. Roskosz, M. A. Bouhifd, Y. Marrocchi, G. Iacono-Marziano, M. Moreira, B. Scaillet, G. Rogerie, *[Redox controls during magma ocean degassing](https://doi.org/10.1016/j.epsl.2021.117255)*, Earth and Planetary Science Letters, 577, 117255, 2022. [SciX](https://scixplorer.org/abs/2022E%26PSL.57717255G/abstract).
 [^cite-pan1991]: V. Pan, J. R. Holloway, R. L. Hervig, *[The pressure and temperature dependence of carbon dioxide solubility in tholeiitic basalt melts](https://doi.org/10.1016/0016-7037(91)90130-W)*, Geochimica et Cosmochimica Acta, 55, 1587-1595, 1991. [SciX](https://scixplorer.org/abs/1991GeCoA..55.1587P/abstract).
+[^cite-thomaswood2026]: R. W. Thomas, B. J. Wood, *[Sulfur speciation in silicate melts at high pressure](https://doi.org/10.1016/j.gca.2026.02.003)*, Geochimica et Cosmochimica Acta, 417, 37-51, 2026. [SciX](https://scixplorer.org/abs/2026GeCoA.417...37T/abstract).
