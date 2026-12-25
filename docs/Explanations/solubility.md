@@ -6,7 +6,7 @@ $$
 X_i^\mathrm{melt} = \alpha_i\, p_i^{\,1/\beta_i},
 $$
 
-with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity. The laws on this page are the default, and take the partial pressure in its place, also with a [real gas](real_gas.md#solubility-laws). The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$. With a real gas over a melt, the partial pressure and the missing volume term of the H$_2$O, S$_2$ and noble gas laws are the [largest known error](real_gas.md#solubility-laws). The key `solubility_laws` selects other laws for a [thick atmosphere](paper_laws.md).
+with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity. The laws on this page are the default, and take the partial pressure in place of the fugacity, also with a [real gas](real_gas.md#solubility-laws). The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$. With a real gas over a melt, the partial pressure and the missing volume term of the H$_2$O, S$_2$ and noble gas laws are the [largest known error](real_gas.md#solubility-laws). The key `solubility_laws` selects other laws for a [thick atmosphere](paper_laws.md).
 
 This page lists the implemented laws, the experimental sources behind each, and the alternative compositions a user can select. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
 
@@ -147,7 +147,7 @@ The laws are evaluated formally outside their calibration ranges to keep the sol
 - a [real gas](real_gas.md#solubility-laws) over a melt (default laws and `'linear'`, and with `'paper'` only for noble gases);
 - with `'paper'`, a law above the pressures of its data or held at its maximum ([`solubility_mark`](../How-to/configuration.md#optional-solubility-laws)).
 
-For applications outside the bracket, treat the dissolved masses as upper bounds and check sensitivity by switching solubility laws via the constructor argument.
+Outside these ranges, check how much your result depends on the law. In a solve, [`solubility_laws`](paper_laws.md#settings) and `solubility_H2` select other laws. A constructor argument changes only a content that you compute yourself.
 
 ## See also
 

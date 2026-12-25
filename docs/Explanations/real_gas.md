@@ -92,9 +92,11 @@ The mixture form is better only with constants that were fitted to the pair. Suc
 By default the [solubility laws](solubility.md) take partial pressures and the total pressure, as with the ideal gas. This leaves 2 errors:
 
 - A law that was fitted to fugacities, such as that of CO, dissolves too little of a dense gas.
-- The laws of H$_2$O, S$_2$ and the noble gases have no volume term. The gas needs room in the melt, and high pressure makes that harder, so a missing volume term dissolves too much. The default law of H$_2$O also leaves out the [whole molecules](paper_laws.md#water) that dissolve under pressure, which works the other way.
+- The laws of H$_2$O, S$_2$ and the noble gases have no volume term. The gas needs room in the melt, and high pressure makes that harder, so a missing volume term dissolves too much.
 
 The 2 errors have opposite signs and do not cancel. **This is the largest known error of a planet with a real gas over a melt**, and CALLIOPE logs 1 line per Python process that names it.
+
+For water there is also an effect of the other sign: the default law leaves out the [whole molecules](paper_laws.md#water) that dissolve under pressure.
 
 The setting `solubility_laws = 'paper'` removes most of this error. Its laws of H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$ take the fugacity and have the volume term ([Solubility under high pressure](paper_laws.md)). N$_2$ keeps the partial pressure on purpose, and the noble gases and H$_2$ keep their default laws. With noble gases CALLIOPE still logs the line for them. The setting changes the pressure of 34 of 92 test planets at 2173 K by more than 10 %, between -69 and +10 %.
 

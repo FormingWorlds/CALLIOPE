@@ -28,9 +28,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 ![H2O content of basaltic melt against pressure: the law at 1100 C, 2 wrong rules, the table of Dixon et al. and the glasses of Hamilton et al.](../assets/validation/paper_laws_h2o.svg#only-light){ width="80%" }
 ![H2O content of basaltic melt against pressure: the law at 1100 C, 2 wrong rules, the table of Dixon et al. and the glasses of Hamilton et al.](../assets/validation/paper_laws_h2o_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Both axes are logarithmic. Squares are the table of Dixon et al. at 1200 °C, circles the glasses of Hamilton et al. at 1100 °C, and the triangle is the least content of Mitchell et al. at 1200 °C. All 3 lines are at 1100 °C. The solid line is the law, the dotted line puts the volume term on all the water, and the dash-dotted line is a square root of the pressure. A pass means that the solid line follows the circles; the test takes each point at its own temperature.
+**How to read the plot.** The pressure in bar runs to the right and the H$_2$O in g per 100 g of dry melt runs up; both axes are logarithmic. Squares are the table of Dixon et al. at 1200 °C, circles the glasses of Hamilton et al. at 1100 °C, and the triangle is the least content of Mitchell et al. (2017)[^cite-mitchell2017] at 1200 °C. All 3 lines are at 1100 °C. The solid line is the law, the dotted line puts the volume term on all the water, and the dash-dotted line is a square root of the pressure. A pass means that the solid line follows the circles; the test takes each point at its own temperature.
 
-**Known limit.** The law is 7 % below the glasses at 4 kbar and 4.5 % below them at 6 kbar. Above that it [can hold too little water](../Explanations/paper_laws.md#limits-of-water): at 10 kbar it gives 0.66 of the least content that Mitchell et al. (2017)[^cite-mitchell2017] found. The test holds this known miss.
+**Known limit.** The law is 7 % below the glasses at 4 kbar and 4.5 % below them at 6 kbar. Above that it [can hold too little water](../Explanations/paper_laws.md#limits-of-water): at 10 kbar it gives 0.66 of the least content of Mitchell et al., per gram of dry melt. Per gram of the whole melt this is 14.5 % against 20.6 %. The test holds this known miss.
 
 ??? info "Test details"
     - Reference: Dixon et al. (1995), Table 5; Hamilton et al. (1964), Table 3. The file `tests/validation/data/h2o_basalt.csv` lists all 25 values and that of Mitchell et al.
@@ -172,7 +172,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** In a thin gas the fugacity equals the partial pressure and the volume term is 1. The laws of CO$_2$, CO, CH$_4$, N$_2$ and S$_2$ must then give the default content. A wrong constant or unit shows here at once, for example ppmw of carbon read as ppmw of CO.
 
-**What it tests.** The code compares the content of these 5 gases with that of the default law at 2173 K under the pure gas. They must agree to 0.2 % at 10 bar and to 2 % at 100 bar. CH$_4$ has its own expected difference, because the default law has a volume term at a fixed temperature. H$_2$O is not part of this case: its law has 2 forms of water also in a thin gas, and gives 2 % less than the default at 10 bar and 6 % less at 100 bar. [Its own case](#h2o-1bar) checks it at 1 bar.
+**What it tests.** The code compares the content of these 5 gases with that of the default law at 2173 K under the pure gas. They must agree to 0.2 % at 10 bar and to 2 % at 100 bar. CH$_4$ has its own expected difference, because the default law has a volume term at a fixed temperature. H$_2$O is not part of this case: its law counts whole molecules and OH also in a thin gas. It gives 2 % less than the default at 10 bar and 6 % less at 100 bar. [Its own case](#h2o-1bar) checks it at 1 bar.
 
 **How we know the right answer.** Both laws come from the same paper and the same constants. The difference of CH$_4$ follows from its fugacity and the 2 volume terms: 0.22 % at 10 bar and 2.04 % at 100 bar.
 
@@ -193,9 +193,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** Each formula has a maximum and falls above it, where nobody measured. CALLIOPE keeps the content at the maximum, so it must find the right pressure.
 
-**What it tests.** The code finds the pressure of the maximum from the volume of the gas. The test finds it again with a scan of 1500 pressures at 2173 K, for H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$. Both must agree to 1.5 %, and above this pressure the content must stay constant, for a pure gas and for a mole fraction of 0.3. A second test solves planets with [several states](../Explanations/mass_balance.md#several-states-real-gas), from a cold start and from a guess at the highest state, and must find the lowest one each time.
+**What it tests.** The code finds the pressure of the maximum from the volume of the gas. The test finds it again with a scan of 1500 pressures at 2173 K, for H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$. Both must agree to 1.5 %, and above this pressure the content must stay constant, for a pure gas and for a mole fraction of 0.3. A second test solves planets with [several states](../Explanations/mass_balance.md#several-states-real-gas), from a cold start and from a guess at each state. It must find the lowest one each time.
 
-**How we know the right answer.** The maximum of a curve is where a scan of the curve is highest. This needs no other source.
+**How we know the right answer.** The maximum of a curve is where a scan of the curve is highest. This needs no other source. The states of each planet of the second test come from a separate scan of the CO$_2$ and CO pressures.
 
 **Why it matters.** If a content fell, a planet with much carbon would have more atmospheres that fit its budget.
 
@@ -209,6 +209,7 @@ Each case says why the check exists, what it tests, how we know the right answer
     - Tolerance: 1.5 % on the pressure and 1e-4 on the content of the maximum. The formula at 1000 kbar must be more than 5 % below it.
     - Test id: `tests/test_paper_laws.py::test_the_law_is_held_at_the_maximum_of_a_scan`; the solve is `tests/test_paper_laws_solve.py::test_the_lowest_of_several_states_from_every_guess`
     - Command: `pytest tests/test_paper_laws.py -k maximum_of_a_scan --validation-plots`
+    - Second test: 1 part in 1000 on the pressure, `pytest tests/test_paper_laws_solve.py -k lowest_of_several_states`
 
 [^cite-ardia2013]: P. Ardia, M. M. Hirschmann, A. C. Withers, B. D. Stanley, *[Solubility of CH$_4$ in a synthetic basaltic melt, with applications to atmosphere-magma ocean-core partitioning of volatiles and to the evolution of the Martian atmosphere](https://doi.org/10.1016/j.gca.2013.03.028)*, Geochimica et Cosmochimica Acta, 114, 52-71, 2013. [SciX](https://scixplorer.org/abs/2013GeCoA.114...52A/abstract).
 [^cite-armstrong2015]: L. S. Armstrong, M. M. Hirschmann, B. D. Stanley, E. G. Falksen, S. D. Jacobsen, *[Speciation and solubility of reduced C-O-H-N volatiles in mafic melt: implications for volcanism, atmospheric evolution, and deep volatile cycles in the terrestrial planets](https://doi.org/10.1016/j.gca.2015.07.007)*, Geochimica et Cosmochimica Acta, 171, 283-302, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.171..283A/abstract).

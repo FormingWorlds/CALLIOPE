@@ -2,7 +2,7 @@
 
 **How much gas does a melt hold under a thick atmosphere?** A solubility law gives the content of a gas in the melt at a given pressure. It decides how much of each element stays in the magma ocean, and so the surface pressure.
 
-By default CALLIOPE puts the partial pressure of each gas into its [solubility law](solubility.md). Above about 1 kbar this holds too little CO$_2$, CO and CH$_4$ in the melt, and above about 5 to 8 kbar the content of these 3 gases even falls. Water differs: at 2173 K the default law holds up to 12 % too much H$_2$O below 7.6 kbar, and too little above. The key `solubility_laws` selects laws that stay close to the experiments up to the pressures where they were made.
+By default CALLIOPE puts the partial pressure of each gas into its [solubility law](solubility.md). Above about 1 kbar this holds too little CO$_2$, CO and CH$_4$ in the melt, and above about 5 to 8 kbar the content of these 3 gases even falls. Water differs: at 2173 K the default law holds up to 12 % more H$_2$O than `'paper'` below 7.6 kbar, and less above. The [other water law](#water-in-peridotite) of `'paper'` holds more than both. The key `solubility_laws` selects laws that stay close to the experiments up to the pressures where they were made.
 
 ## The 3 settings { #settings }
 
@@ -130,7 +130,7 @@ The total pressure says little about S, because S is a small part of most of the
 
 ### Open choices { #open-choices }
 
-The data leave some choices open. The same planets show how much each one matters, against `'paper'` with its defaults:
+The data leave some choices open. The same planets show how much each one matters, against `'paper'` with its defaults. The rows at 4000 K keep the oxygen mass of each planet from 2173 K:
 
 | Other choice | $T$ \[K\] | Planets whose pressure moves by more than 10 % | Largest change |
 |---|---:|---:|---:|
@@ -138,17 +138,19 @@ The data leave some choices open. The same planets show how much each one matter
 | 647 ppmw of H$_2$O at 1 bar, not 524 | 2173 | 21, all lower | -32 % |
 | volume of whole H$_2$O molecules of 10 cm$^3$/mol, not 12 | 2173 | 15, all lower | -46 % |
 | water from H$_2$, [the full term](#limits-of-water) | 2173 | 28, all lower | -64 % |
-| temperature slope of water by Thompson et al. (2025) | 4000 | 1 | |
-| older slope of Sossi et al. (2023) | 4000 | 43 of 91, all higher | +137 % |
+| temperature slope of water by Thompson et al. (2025)[^cite-thompson2025] | 4000 | 1 | -12 % |
+| temperature slope of water by Sossi et al. (2023) | 4000 | 43 of 91, all higher | +137 % |
 | [no $T$ in the volume term](#why-these-values) of CO | 2173 | 7 | +122 % |
+
+With the slope of Sossi et al. (2023), 1 of the 92 planets finds no state at 4000 K.
 
 ## Limits { #limits }
 
 ### Water { #limits-of-water }
 
-- **Water at 1 bar and temperature.** CALLIOPE keeps 524 ppmw at every temperature. The data [disagree on the change](#open-choices). If we extend the fits to 4000 K, the melt holds 6 % more water than at 2173 K after Thompson et al. (2025)[^cite-thompson2025], and half as much after Sossi et al. (2023). Nobody measured water above about 2200 K.
-- **Water from H$_2$.** Sossi et al. (2023), Eq. 11, add $183\sqrt{f_\mathrm{H_2}}$ ppmw of water from H$_2$. CALLIOPE leaves this out. This water takes its oxygen from Fe$^{3+}$ in the melt, and all Fe$^{3+}$ of the mantle is used up at about 5 bar of H$_2$. Measurements at 0.4 to 1 bar of H$_2$ by Thompson et al. (2025) allow at most about 1/7 of the term.
-- **Water and melt become 1 fluid.** Under pure H$_2$O at 100 kbar the default law gives 2.8 g of H$_2$O per gram of dry melt at 2173 K, and 9.5 g at 3000 K and above. Mibe et al. (2007)[^cite-mibe2007] saw the border between hydrous peridotite melt and water vanish at about 38 kbar and 1000 °C. Above it, a separate melt under a gas of H$_2$O is a simplification. The law stops at a mole fraction of 0.95 of whole molecules, which is this 9.5 g.
+- **Water at 1 bar and temperature.** CALLIOPE keeps 524 ppmw at every temperature. The data [disagree on the change](#open-choices). If we extend the fits to 4000 K, the melt holds 6 % more water than at 2173 K after Thompson et al. (2025), and half as much after Sossi et al. (2023). Nobody measured water above about 2200 K.
+- **Water from H$_2$.** Sossi et al. (2023), Eq. 11, add $183\sqrt{f_\mathrm{H_2}}$ ppmw of water from H$_2$. CALLIOPE leaves this out, because this water takes its oxygen from Fe$^{3+}$ in the melt. All Fe$^{3+}$ of the mantle is used up at about 5 bar of H$_2$. Measurements at 0.4 to 1 bar of H$_2$ by Thompson et al. (2025) allow at most about 1/7 of the term.
+- **Water and melt become 1 fluid.** Under pure H$_2$O at 100 kbar, `'paper'` with its default water law gives 2.8 g of H$_2$O per gram of dry melt at 2173 K, and 9.5 g at 3000 K and above. Mibe et al. (2007)[^cite-mibe2007] saw the border between hydrous peridotite melt and water vanish at about 38 kbar and 1000 °C. Above it, a separate melt under a gas of H$_2$O is a simplification. The law stops at a mole fraction of 0.95 of whole molecules, which is this 9.5 g.
 - **H$_2$O above 6 kbar.** Mitchell et al. (2017)[^cite-mitchell2017] found that basalt holds at least 20.6 % of H$_2$O by weight at 10 kbar and 1200 °C. The law with the constants of basalt gives 14.5 %. A smaller volume of the molecules would close this gap, but not at higher pressure: the same paper estimates about 40 % at 20 kbar (read from their Fig. 11), where the law gives 32 % with 12 cm$^3$/mol, 50 % with 10 and 85 % with 8. CALLIOPE keeps 12.
 
 ### All laws { #limits-of-all-laws }

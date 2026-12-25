@@ -189,7 +189,7 @@ The numbers are ppmw, micrograms of CO$_2$ per gram of dry melt. `carbon_ppmw` i
 
 ## Step 7: change the laws of a solve
 
-The key `solubility_laws` changes the laws of a solve. `'linear'` leaves out both the fugacity and the volume of the gas in the melt. `'paper'` has both, also for [water](../Explanations/paper_laws.md#water) and sulfur. This planet has little H and much C:
+The key `solubility_laws` changes the laws of a solve. `'linear'` leaves out both the fugacity and the volume of the gas in the melt. `'paper'` has both, also for [water](../Explanations/paper_laws.md#water) and sulfur. The next planet has little H (0.01 % of the mantle) and much C (0.5 %):
 
 ```python
 dry = {'H': 1.0e-4 * mantle, 'C': 5.0e-3 * mantle, 'N': 2.0e-6 * mantle, 'S': 2.0e-4 * mantle}
