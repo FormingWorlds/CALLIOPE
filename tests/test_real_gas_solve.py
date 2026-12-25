@@ -466,10 +466,14 @@ def test_initial_pressures_have_the_lowest_total_pressure(pressures, temp, shift
 
 
 def test_initial_pressures_of_secondary_gases_alone_hold_no_budget():
-    """10 bar of H2 without H2O, CO2, N2 and S2 gives zero budgets with either gas model."""
+    """10 bar of H2 without H2O, CO2, N2 and S2 adds nothing to a budget, with either model."""
     for model in calsolve.GAS_MODELS:
-        planet = _planet(gas_model=model, **_initial({'H2': 10.0}))
-        assert get_target_from_pressures(planet) == {'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 0.0}
+        planet = _planet(gas_model=model)
+        budget = get_target_from_pressures({**planet, **_initial({'H2': 10.0})})
+        assert budget == {'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 0.0}
+        water = get_target_from_pressures({**planet, **_initial({'H2O': 10.0})})
+        both = get_target_from_pressures({**planet, **_initial({'H2O': 10.0, 'H2': 10.0})})
+        assert water['H'] > 0.0 and both == water
 
 
 @pytest.mark.parametrize('gas', ['H2O', 'N2', 'He'])
