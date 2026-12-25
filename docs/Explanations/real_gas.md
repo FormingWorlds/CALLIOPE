@@ -116,7 +116,7 @@ No choice comes from a measurement on S$_2$ alone. At the boiling point (718 K) 
 
 The choice does not matter in a thin gas. At 2173 K the 3 values of $\varphi$ agree to 2 % at 146 bar. They differ by 10 % at 0.8 kbar and by 50 % at 2.8 kbar, and at 10 kbar they are 2.3, 8.4 and 3.1 in the order of the table. **Above about 1 kbar the fugacity of S$_2$ is a choice and not a measurement.**
 
-For the total pressure this matters only in a planet rich in sulfur. Of 92 test planets, 84 keep their pressure to 2 % with each choice. The [other 8](../Validation/real_gas.md#constants-of-s2) have 0.27 to 1 % of S in the mantle. With the constants of Svehla (1962) their pressure is 2 to 20 % higher; with those of the boiling point it is at most 1.7 % higher.
+For the total pressure this matters only in a planet rich in sulfur. Of 92 test planets, 84 keep their pressure to 2 % with each choice. The [other 8](../Validation/real_gas.md#constants-of-s2) have 0.26 to 1 % of S in the mantle. With the constants of Svehla (1962) their pressure is 2 to 20 % higher; with those of the boiling point it is at most 1.7 % higher.
 
 ## Range { #range }
 

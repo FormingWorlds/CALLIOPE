@@ -183,7 +183,7 @@ Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{
 |---|---:|---:|---:|
 | 4 % H and 1 % S in the mantle, IW-6 | 194 | +20.4 % | 0.0 % |
 | 1 % S in the mantle, IW+6 | 40 | +17.7 % | +1.7 % |
-| 0.27 % S and 0.43 % H in the mantle, IW+1.9 | 12 | +2.0 % | +0.3 % |
+| 0.26 % S and 0.42 % H in the mantle, IW+1.9 | 12 | +2.0 % | +0.3 % |
 | 0.47 % S in the mantle, IW+4.6 | 8.0 | +4.2 % | +1.3 % |
 | 0.47 % S in the mantle, IW+4.6, 4 smaller planets | 6.1 to 6.4 | +2.0 to +2.3 % | +0.7 to +0.8 % |
 
