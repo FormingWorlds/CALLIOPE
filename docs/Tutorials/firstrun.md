@@ -155,11 +155,12 @@ plt.show()
 
 The expected qualitative behaviour, consistent with Bower et al. (2022)[^cite-bower2022] Section 3 and Nicholls et al. (2024)[^cite-nicholls2024] Figure 6:
 
-- At $\Delta\mathrm{IW} \le -1$ (reducing), H$_2$ and CO dominate; H$_2$O and CO$_2$ collapse;
-- Around $\Delta\mathrm{IW} \approx 0$, the H$_2$O/H$_2$ and CO$_2$/CO ratios are of order unity;
-- At $\Delta\mathrm{IW} \ge +2$ (oxidising), H$_2$O and CO$_2$ dominate; H$_2$ and CO are sub-percent.
+- At $\Delta\mathrm{IW} \le -1$ (reducing), CO and H$_2$ exceed CO$_2$ and H$_2$O; H$_2$ is the main gas at IW-3;
+- Around $\Delta\mathrm{IW} \approx 0$, the H$_2$O/H$_2$ ratio is of order unity (1.1), and CO$_2$/CO is 0.2;
+- At $\Delta\mathrm{IW} = +2$, CO$_2$ (35 %), SO$_2$ (27 %) and CO (19 %) are the main gases, and H$_2$ is below 1 %;
+- At $\Delta\mathrm{IW} \ge +3$, SO$_2$ dominates (86 % at IW+3, 95 % at IW+4), because the melt dissolves less sulfur as the gas gets more oxidised. The surface pressure rises with it, from 14 bar at IW+2 to 296 bar at IW+4.
 
-S$_2$ stays roughly constant (inventory-controlled), while SO$_2$ rises and H$_2$S falls with increasing $\Delta\mathrm{IW}$.
+S$_2$ rises with $\Delta\mathrm{IW}$ to 0.11 bar at IW+3 and falls above it. H$_2$S stays near $1.2 \times 10^{-3}$ bar up to IW+2 and falls above it.
 
 ## Carbon in dissolved CO
 

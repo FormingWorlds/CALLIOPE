@@ -105,7 +105,7 @@ $$
 
 ## Speciation tree
 
-`get_partial_pressures(pin, ddict)` in `solve.py` walks the eleven species in this order, with each species conditional on its `_included` flag:
+`get_partial_pressures(pin, ddict)` in `solve.py` walks the eleven species in this order, with each secondary species except O$_2$ conditional on its `_included` flag (the 4 primaries and O$_2$ are always there):
 
 | Step | Species | Source | Formula |
 |---|---|---|---|

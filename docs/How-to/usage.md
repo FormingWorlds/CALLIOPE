@@ -86,7 +86,9 @@ target = get_target_from_pressures(ddict)
 result = equilibrium_atmosphere(target, ddict, print_result=True)
 ```
 
-`get_target_from_pressures()` computes the implied total elemental masses by summing atmospheric column mass (Bower et al. (2019)[^cite-bower2019] Eq. 2) and dissolved mass (Henry's law) across every included species at the prescribed initial pressures.
+`get_target_from_pressures()` reads the initial pressures of H$_2$O, CO$_2$, N$_2$, S$_2$ and the noble gases. The chemistry gives the pressures of the other gases in equilibrium with them at `fO2_shift_IW`. The function then sums the atmospheric column mass (Bower et al. (2019)[^cite-bower2019] Eq. 2) and the dissolved mass (Henry's law) of all these gases.
+
+So the total pressure of the solve is higher than the sum that you set: the pressures above add up to 321 bar, and the solve gives 1061 bar, because it adds CO and H$_2$. An `_initial_bar` of another gas, such as H$_2$ or CO, changes nothing.
 
 ## Pattern 3 - add a metal reservoir
 
@@ -126,7 +128,7 @@ Add the pressure of each included noble gas; a missing key raises `ValueError`. 
 
 ## Choosing solubility laws
 
-Choose the H$_2$ law with the key [`solubility_H2`](configuration.md#optional-h2-in-the-melt) of `ddict`. To override the default law of another species, instantiate the law explicitly and pass it through your own wrapper rather than calling `equilibrium_atmosphere()` directly. The defaults are:
+Choose the H$_2$ law with the key [`solubility_H2`](configuration.md#optional-h2-in-the-melt) of `ddict`. For every other species the solve always uses the law of this table; no setting changes it:
 
 | Species | Default class | Default composition | Source |
 |---|---|---|---|
@@ -138,7 +140,7 @@ Choose the H$_2$ law with the key [`solubility_H2`](configuration.md#optional-h2
 | S$_2$ | `SolubilityS2` | `gaillard` | Gaillard et al. (2022)[^cite-gaillard2022] |
 | H$_2$ | `SolubilityH2` | `none` | [H$_2$ in the melt](../Explanations/h2_melt.md) |
 
-Alternative compositions (e.g. `SolubilityH2O('basalt_dixon')`, `SolubilityH2O('lunar_glass')`) are documented in the [API reference](../Reference/api/calliope.solubility.md) and discussed in [Solubility laws](../Explanations/solubility.md).
+Alternative compositions (e.g. `SolubilityH2O('basalt_dixon')`, `SolubilityH2O('lunar_glass')`) return the dissolved ppmw when you call them with a pressure, but no solve uses them. They are documented in the [API reference](../Reference/api/calliope.solubility.md) and discussed in [Solubility laws](../Explanations/solubility.md).
 
 The CO law returns the mass of dissolved CO, not of its carbon. For pure ideal CO at 1000 bar, `SolubilityCO()(1000.0, 1000.0)` gives 159.71 ppmw CO, which holds 68.49 ppmw C. The [worked example](../Tutorials/firstrun.md#carbon-in-dissolved-co) shows the conversion. Below about 1 GPa the law is an extrapolation ([limits of the fit](../Explanations/solubility.md#co-law)).
 

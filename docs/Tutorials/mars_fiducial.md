@@ -121,7 +121,14 @@ The figure makes one pedagogical point cleanly: at fixed redox and temperature, 
 
 This is the right intuition to carry into more sophisticated planetary work. A genuinely different *composition* (different C / H, different volatile-element fractionation, a depleted N or S budget) will shift the dominant species and break the parallel-bar pattern. A genuinely different *structure* (Mars-mass body with Earth-mass mantle, or a Venus-mass body with Mars-fraction volatiles) will shift the surface pressure without shifting the speciation. The two effects separate cleanly because CALLIOPE's chemistry depends on element budgets, not on how those budgets were divided among Earth-mass and Mars-mass bodies.
 
-A third change, and the one likely most relevant to real Mars work, would substantially break the parallel-bar pattern: *the mantle redox state*. The shergottite parent-melt estimate of Mars's upper-mantle $f_{\mathrm{O}_2}$ from Wadhwa (2001)[^cite-wadhwa2001] spans roughly $\Delta\mathrm{IW} \approx -1$ to $\Delta\mathrm{IW} \approx +2$, more reducing than the Sossi et al. (2020)[^cite-sossi2020] $\Delta\mathrm{IW} = +3.5$ Earth upper-mantle anchor used in this tutorial. The [Speciation phase diagram](phase_diagram.md) tutorial shows that at $\Delta\mathrm{IW} \lesssim +2$ the dominant species at this temperature flips from CO$_2$ to CO, and that H$_2$O and CO$_2$ drop sharply below the CO / H$_2$ pair. A Mars run that takes the petrologically motivated $\Delta\mathrm{IW} \sim +1$ instead of the $\Delta\mathrm{IW} = +0.5$ used here would therefore see substantially less H$_2$O and a much more reducing atmosphere overall, separately from the planetary-structure scaling explored on this page.
+A third change, and the one likely most relevant to real Mars work, would substantially break the parallel-bar pattern: *the mantle redox state*. The shergottite parent-melt estimate of Mars's upper-mantle $f_{\mathrm{O}_2}$ from Wadhwa (2001)[^cite-wadhwa2001] spans roughly $\Delta\mathrm{IW} \approx -1$ to $\Delta\mathrm{IW} \approx +2$, more reducing than the Sossi et al. (2020)[^cite-sossi2020] $\Delta\mathrm{IW} = +3.5$ for Earth's upper mantle. The [Speciation phase diagram](phase_diagram.md) tutorial shows that the dominant species at this temperature changes from CO$_2$ to CO between IW+2 and IW+1. The table gives the Mars run of this page at other values in that range; every other input is the same. CO$_2$ and H$_2$ change most, and H$_2$O stays near 4 bar, because nearly all of the H$_2$O is in the melt.
+
+| $\Delta\mathrm{IW}$ | $P_\mathrm{surf}$ \[bar\] | CO \[bar\] | CO$_2$ \[bar\] | H$_2$O \[bar\] | H$_2$ \[bar\] |
+|---|---|---|---|---|---|
+| $-1$ | 203.5 | 178 | 10.4 | 3.60 | 10.1 |
+| $+0.5$ (this page) | 222.7 | 162 | 53.4 | 3.93 | 1.96 |
+| $+1$ | 235.3 | 144 | 84.5 | 3.96 | 1.11 |
+| $+2$ | 269.1 | 91.1 | 169 | 4.00 | 0.356 |
 
 ## Where to go next
 

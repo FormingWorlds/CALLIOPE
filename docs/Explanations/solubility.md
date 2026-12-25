@@ -8,7 +8,7 @@ $$
 
 with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$. The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$.
 
-This page lists the implemented laws, the experimental sources behind each, and the alternative compositions a user can select. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
+This page lists the implemented laws, the experimental sources behind each, and the alternative compositions. The solve always uses the default law of each species, except for H$_2$, whose law the key `solubility_H2` selects. The alternative compositions are only for a direct call of the law, for example `SolubilityH2O('basalt_dixon')(p_H2O)`. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
 
 ## Per-species inventory
 
@@ -140,7 +140,7 @@ The $f_{\mathrm{O}_2}$ column reports the *calibration footprint* (the range of 
 
 The Dasgupta N$_2$ and Gaillard S$_2$ rows quote the ranges that Dasgupta et al. (2022)[^cite-dasgupta2022] Equation 10 (n=137 compiled data) and Gaillard et al. (2022)[^cite-gaillard2022] Equation 10 (refit of O'Neill & Mavrogenes (2002)[^cite-oneillmavrogenes2002] plus 8 other experimental sources, n=369) report directly. The Gaillard refit data are all at 1 atm; the formula is applied at magma-ocean pressures in CALLIOPE without an explicit pressure correction. The Libourel linear regime stops at IW-1.3, below which the same paper documents a sharp transition to chemical (network-bound N$^{3-}$) dissolution with $\sim$5 orders of magnitude higher solubility; the `libourel` law in CALLIOPE captures only the oxidising-end linear regime and underestimates dissolved N below IW-1.3. The CO, CH$_4$ and Dasgupta-N$_2$ rows give the *total*-pressure range, since the Poynting and reduced-N branches depend on $p_\mathrm{tot}$ as well as the species partial pressure.
 
-The laws are evaluated formally outside their calibration ranges to keep the solver well-posed. CALLIOPE warns about it in 2 cases only: a CO$_2$ pressure above the maximum of its law, and an [H$_2$ law](h2_melt.md#limits) outside its data. For applications outside the bracket, treat the dissolved masses as upper bounds and check sensitivity by switching solubility laws via the constructor argument.
+The laws are evaluated formally outside their calibration ranges to keep the solver well-posed. CALLIOPE warns about it in 2 cases only: a CO$_2$ pressure above the maximum of its law, and an [H$_2$ law](h2_melt.md#limits) outside its data. For applications outside the bracket, treat the dissolved masses as upper bounds and compare the laws by a direct call at the solved pressures; a solve cannot switch them.
 
 ## See also
 
