@@ -563,6 +563,15 @@ def test_the_limit_is_1_mbar(scale, refused):
         assert _solve(target, planet)['P_surf'] == pytest.approx(scale * 1.0e6, rel=2e-3)
 
 
+def test_a_state_at_the_limit_does_not_fail_for_its_last_digits():
+    """The total pressure may lie above 1 Mbar by less than 1e-6 of it."""
+    state = {'P_surf': real_gas.P_LIMIT * (1.0 + 5.0e-7), 'P_mark': 2, 'S2_bar': 0.0}
+    assert calsolve._check_real_gas(state, _planet()) is None
+    state['P_surf'] = real_gas.P_LIMIT * (1.0 + 2.0e-6)
+    with pytest.raises(RuntimeError, match='above the limit of 1e.06 bar'):
+        calsolve._check_real_gas(state, _planet())
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('target', 'planet'),
@@ -587,9 +596,9 @@ def test_a_melt_that_holds_more_than_its_own_mass_is_solved(target, planet):
 @pytest.mark.parametrize('oxygen', [False, True], ids=['fixed_fO2', 'oxygen_budget'])
 def test_a_heavy_budget_without_a_state_stops_before_the_random_starts(oxygen, monkeypatch):
     """Without a state, budgets above 1 Mbar plus the mass of melt and metal end the solve."""
-    planet = _planet(metal_mass=1.0e24, _metal_D={})
+    planet = _planet(metal_mass=1.0e24, _metal_D={}, Phi_global=0.5)
     per_bar = 4.0 * math.pi * planet['radius'] ** 2 / planet['gravity'] * 1e5  # kg
-    most = real_gas.P_LIMIT * per_bar + planet['M_mantle'] + planet['metal_mass']
+    most = real_gas.P_LIMIT * per_bar + 0.5 * planet['M_mantle'] + planet['metal_mass']
     draws = []
 
     def draw(*args, **kwargs):
