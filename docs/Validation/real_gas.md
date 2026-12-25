@@ -26,7 +26,7 @@ Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{
 
 **What it tests.** The code computes the fugacity at 1200, 1600 and 2000 K, for CO$_2$ up to 8 kbar and for H$_2$O up to 10 kbar. It must agree to 0.10 and 0.07 in $\ln f$. The largest differences are 0.074 and 0.054.
 
-**How we know the right answer.** Span & Wagner (1996)[^cite-spanwagner1996] and Wagner & Pruß (2002)[^cite-wagnerpruss2002] give the reference equations. Their authors allow them up to 2000 K and to the pressures of this test, beyond the measurements behind them.
+**How we know the right answer.** Span & Wagner (1996)[^cite-spanwagner1996] and Wagner & Pruß (2002)[^cite-wagnerpruss2002] give the reference equations, to 1100 K and 8 kbar for CO$_2$ and to 1273 K and 10 kbar for H$_2$O. The test follows them to 2000 K. For H$_2$O, Wagner & Pruß found that the density of the equation behaves reasonably up to about 5000 K and 1000 kbar (p. 432).
 
 **Why it matters.** An error of 0.1 in $\ln f$ of CO$_2$ is an error of 10 % in its pressure.
 
@@ -70,7 +70,7 @@ Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{
 
 **What it tests.** N$_2$ at 1000, 1500 and 2000 K to 0.06 in $\ln f$ up to 10 kbar and to 0.25 up to 20 kbar; CO and CH$_4$ at 1500 and 2000 K up to 10 kbar to 0.12. The largest differences are 0.042, 0.204, 0.052 and 0.100.
 
-**How we know the right answer.** Span et al. (2000)[^cite-span2000] give N$_2$ to 22 kbar and allow 2000 K. Lemmon & Span (2006)[^cite-lemmonspan2006] give CO to 500 K and 1 kbar, and Setzmann & Wagner (1991)[^cite-setzmannwagner1991] CH$_4$ to 625 K and 10 kbar. The test follows the last 2 far beyond their range, so it shows that 2 equations agree and is not a measurement.
+**How we know the right answer.** Span et al. (2000)[^cite-span2000] give N$_2$ to 1000 K and 22 kbar. Lemmon & Span (2006)[^cite-lemmonspan2006] give CO to 500 K and 1 kbar, and Setzmann & Wagner (1991)[^cite-setzmannwagner1991] CH$_4$ to 625 K and 10 kbar. The test follows all 3 beyond these temperatures, and CO and CH$_4$ far beyond, so for these 2 it shows that 2 equations agree and is not a measurement.
 
 **Why it matters.** CO and CH$_4$ hold the carbon of a reduced planet.
 
@@ -112,7 +112,7 @@ Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{
 
 **What it tests.** Each gas at 1200, 1500 and 2000 K up to 10 kbar to 0.10 in $\ln f$. The largest differences are 0.029, 0.083 and 0.039.
 
-**How we know the right answer.** Tegeler et al. (1999)[^cite-tegeler1999] give Ar to 10 kbar and allow 2000 K. Lemmon & Span (2006) give Kr to 750 K and 2 kbar and Xe to 750 K and 7 kbar.
+**How we know the right answer.** Tegeler et al. (1999)[^cite-tegeler1999] give Ar to 700 K and 10 kbar. Lemmon & Span (2006) give Kr to 750 K and 2 kbar and Xe to 750 K and 7 kbar.
 
 **Why it matters.** These constants set the output `<gas>_fugacity_bar`, and a planet whose gas is mainly He or Ar has its total pressure from the same rule. They do not change how much of a noble gas the melt holds: a noble gas does not react, and its [solubility law takes the partial pressure](../Explanations/real_gas.md#solubility-laws).
 
@@ -121,7 +121,7 @@ Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{
 
 **How to read the plot.** See [above](#how-to-read) for the axes. A pass means that the lines from 1200 K up stay between the dashed lines at ±0.10.
 
-**Known limit.** At 1000 K, below the range of the case, Kr differs by -0.11 at 10 kbar. Its reference equation is 5 times above its largest measured pressure there.
+**Known limit.** At 1000 K, below the range of the case, Kr differs by -0.11 at 10 kbar. This is 5 times the largest pressure of the range of its reference equation.
 
 ??? info "Test details"
     - Reference: Ar: Tegeler et al. (1999). Kr and Xe: Lemmon & Span (2006).
@@ -135,7 +135,7 @@ Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{
 
 **What it tests.** Each gas at 1000, 1500 and 2000 K to 0.08 in $\ln f$: O$_2$ up to 800 bar, SO$_2$ up to 1 kbar and H$_2$S up to 1.7 kbar. The largest differences are 0.025, 0.053 and 0.045.
 
-**How we know the right answer.** Schmidt & Wagner (1985)[^cite-schmidtwagner1985] give O$_2$, Gao et al. (2016)[^cite-gao2016] SO$_2$ to 525 K and 350 bar, and Lemmon & Span (2006) H$_2$S to 760 K and 1.7 kbar.
+**How we know the right answer.** Schmidt & Wagner (1985)[^cite-schmidtwagner1985] give O$_2$ to 300 K and 818 bar, Gao et al. (2016)[^cite-gao2016] SO$_2$ to 525 K and 350 bar, and Lemmon & Span (2006) H$_2$S to 760 K and 1.7 kbar. The test follows all 3 beyond these temperatures, and SO$_2$ to almost 3 times this pressure.
 
 **Why it matters.** SO$_2$ is the main gas of an oxidised, sulfur-rich planet.
 
