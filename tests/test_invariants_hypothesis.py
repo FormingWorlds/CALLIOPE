@@ -189,7 +189,7 @@ def test_oneill_finite_over_bounds(T, dIW):
 def test_oneill_fischer_disagree_by_less_than_dex(T):
     """Within the 1800-2200 K window (overlap of the two
     calibrations) the O'Neill and Fischer buffers agree to within
-    1 log10 unit, consistent with the doc claim."""
+    1 log10 unit."""
     oneill_val = OxygenFugacity('oneill')(T, 0.0)
     fischer_val = OxygenFugacity('fischer')(T, 0.0)
     diff = abs(oneill_val - fischer_val)

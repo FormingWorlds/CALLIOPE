@@ -115,7 +115,7 @@ def test_issue_55_one_ulp_above_converges():
     )
     assert np.all(_tol_ratio(out, target) <= 1.0)
     # oxidised root: the stoichiometric O budget puts S in SO2, so dIW is high but inside the box
-    assert 8.0 < out['fO2_shift_derived'] < 10.0
+    assert 9.3 < out['fO2_shift_derived'] < 10.9
     assert out['SO2_bar'] > 1e6 * out['S2_bar']
 
 
@@ -133,7 +133,7 @@ def test_derived_offset_independent_of_last_bit_of_gravity():
         )
         dIW.append(out['fO2_shift_derived'])
     assert np.ptp(dIW) < 1e-6
-    assert 8.0 < dIW[0] < 10.0
+    assert 9.3 < dIW[0] < 10.9
 
 
 @pytest.mark.physics_invariant
@@ -162,7 +162,7 @@ def test_maxfev_stop_accepts_search_start_inside_tolerance(monkeypatch):
     result = [out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')] + [out['fO2_shift_derived']]
     np.testing.assert_array_equal(result, starts[0])
     assert np.all(_tol_ratio(out, target) <= 1.0)
-    assert 9.0 < out['fO2_shift_derived'] < 11.0
+    assert 9.3 < out['fO2_shift_derived'] < 10.9
 
 
 @pytest.mark.physics_invariant
@@ -368,7 +368,7 @@ def test_metal_solve_passes_the_generator_to_the_draw(monkeypatch):
 def test_guess_without_offset_at_oxidised_root_converges(monkeypatch):
     """A guess with the 4 root pressures and no offset (as PROTEUS passes after its first step) converges.
 
-    The hint (+2) is 7 dex below the root, so the first attempt fails; the search then gives the
+    The hint (+2) is 7.5 dex below the root, so the first attempt fails; the search then gives the
     second attempt, which converges to the same root.
     """
     target = _targets(0.1)
