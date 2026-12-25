@@ -355,13 +355,13 @@ def test_authoritative_o_reports_the_shift_against_the_chosen_buffer():
 @pytest.mark.physics_invariant
 def test_authoritative_o_dissolved_n_follows_the_shift_on_each_buffer():
     """At 3000 K and IW-2 the Hirschmann (2021) and Fischer (2011) buffers sit
-    0.954 and 1.063 dex above O'Neill & Eggins (2002). The same O budget then
+    0.954 and 0.563 dex above O'Neill & Eggins (2002). The same O budget then
     gives nearly the same absolute fO2 (within 0.03 dex) on all three buffers,
     but a shift lower by about the offset. The Dasgupta N2 law takes that shift
     as its Delta-IW, so its reduced-N term grows and the melt holds 3.6x
-    (Hirschmann) and 4.1x (Fischer) the N it holds on O'Neill: 2.47e18 and
-    2.81e18 kg against 6.91e17 kg of the 8e18 kg budget, with P_surf 2.9 and
-    3.4 % lower. Every element still closes on every buffer.
+    (Hirschmann) and 2.2x (Fischer) the N it holds on O'Neill: 2.47e18 and
+    1.49e18 kg against 6.91e17 kg of the 8e18 kg budget, with P_surf 2.9 and
+    1.3 % lower. Every element still closes on every buffer.
     """
     from calliope.oxygen_fugacity import OxygenFugacity
 
@@ -389,7 +389,7 @@ def test_authoritative_o_dissolved_n_follows_the_shift_on_each_buffer():
     ref = runs['oneill']
     assert ref['fO2_shift_derived'] == pytest.approx(dIW, abs=1e-4)
     assert ref['N2_kg_liquid'] == pytest.approx(6.91e17, rel=1e-2)
-    expected = {'hirschmann': (2.47e18, 0.971), 'fischer': (2.81e18, 0.966)}
+    expected = {'hirschmann': (2.47e18, 0.971), 'fischer': (1.493e18, 0.987)}
     for m, r in runs.items():
         for e in 'HCNS':
             assert abs(r[e + '_res']) <= 1e-5 * target[e] + 1e10, (m, e)
@@ -403,7 +403,7 @@ def test_authoritative_o_dissolved_n_follows_the_shift_on_each_buffer():
         assert r['N2_kg_liquid'] == pytest.approx(n_liq, rel=1e-2), m
         assert r['P_surf'] / ref['P_surf'] == pytest.approx(p_ratio, rel=1e-3), m
         # Guard: a buffer-converted N2 law would keep the O'Neill N within 1e-3.
-        assert r['N2_kg_liquid'] / ref['N2_kg_liquid'] > 3.0, m
+        assert r['N2_kg_liquid'] / ref['N2_kg_liquid'] > 2.0, m
     assert OxygenFugacity()(T) - OxygenFugacity('oneill')(T) == pytest.approx(0.954, abs=2e-3)
 
 

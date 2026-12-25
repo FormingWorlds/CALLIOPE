@@ -157,7 +157,7 @@ The CI does not run this comparison. The budgets are those of H, C, N, S and O o
 **Why this check exists.** If the 2 codes give different gases for the same planet, a run changes when you change the code. This case finds a change in either code that moves the 2 apart.
 
 **What it tests.** 72 cases with gas only, of a planet of 5.972e24 kg with a radius of 6335 km, a core mass fraction of 0.325 and no melt.
-The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Earth ocean of water (`ocean_moles` in `constants.py`), the same mass of C and of S, and half that mass of N. The cases are 3 inventories (0.1, 1 and 10 times the reference) at 4 temperatures (1500, 2000, 2500 and 3000 K). For 60 cases both codes get the same $f\mathrm{O_2}$, at $\Delta\mathrm{IW}$ = -4, -2, 0, +2 and +4 of the [Fischer buffer](oxygen_fugacity.md#fischer-buffer-at-2000-k). The other 12 cases give both codes an O budget. For each case the test requires:
+The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Earth ocean of water (`ocean_moles` in `constants.py`), the same mass of C and of S, and half that mass of N. The cases are 3 inventories (0.1, 1 and 10 times the reference) at 4 temperatures (1500, 2000, 2500 and 3000 K). For 60 cases both codes get the same $f\mathrm{O_2}$, at $\Delta\mathrm{IW}$ = -4, -2, 0, +2 and +4 of the [Fischer buffer](oxygen_fugacity.md#fischer-buffer-against-table-s2). The other 12 cases give both codes an O budget. For each case the test requires:
 
 - that atmodeller converges in every case;
 - in the 60 buffered cases, that the gas of CALLIOPE holds each element budget to 1e-5 of the largest budget plus 1e10 kg plus 10 kg;
@@ -204,7 +204,7 @@ The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Eart
 - `src/calliope/solve.py`: the 2 solves.
 - [Mass balance & solver](../Explanations/mass_balance.md#solver): the explanation page of the buffered solve and its start.
 - [Authoritative oxygen](../Explanations/authoritative_oxygen.md): the explanation page of the authoritative-O solve.
-- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer against atmodeller with the Hirschmann buffer at the Earth case. The figures of that page show a residual of 0.16 dex in $\Delta\mathrm{IW}$; they come from an earlier version of CALLIOPE.
+- [Cross-code comparison](../Explanations/cross_backend_comparison.md): CALLIOPE with the Fischer buffer against atmodeller with the Hirschmann buffer at the Earth case, with a difference of 0.72 dex in $\Delta\mathrm{IW}$, of which 0.60 dex is the buffer.
 
 ## References
 

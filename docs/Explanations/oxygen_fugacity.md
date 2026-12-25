@@ -22,7 +22,7 @@ which fixes a single curve $\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T)$ in $T$-$f
 
 ### Hirschmann (2021)[^cite-hirschmann2021], `hirschmann` (default)
 
-An empirical fit to a thermodynamic model of iron coexisting with wüstite of equilibrium stoichiometry $\mathrm{Fe}_{1-y}\mathrm{O}$, valid from 1000 to 3000 K and from 1 bar to 100 GPa. Hirschmann (2021)[^cite-hirschmann2021] finds that the IW buffer computed from the JANAF properties of stoichiometric FeO is too reducing, by 1.1 dex at 1000 K and 0.2 dex at 3000 K. That comparison is against JANAF itself, not against the two-parameter `fischer` fit coded below: at 1 bar the Hirschmann fit sits $0.42$ dex above `fischer` at 1000 K and $0.11$ dex below it at 3000 K. The fit (their Table 1) is
+An empirical fit to a thermodynamic model of iron coexisting with wüstite of equilibrium stoichiometry $\mathrm{Fe}_{1-y}\mathrm{O}$, valid from 1000 to 3000 K and from 1 bar to 100 GPa. Hirschmann (2021)[^cite-hirschmann2021] finds that the IW buffer computed from the JANAF properties of stoichiometric FeO is too reducing, by 1.1 dex at 1000 K and 0.2 dex at 3000 K. The `fischer` law below rests on JANAF properties too: at 1 bar the Hirschmann fit lies $0.92$ dex above it at 1000 K and $0.39$ dex above it at 3000 K. The fit (their Table 1) is
 
 $$
 \log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T, P) = a + b\,T + c\,T \ln T + \frac{d}{T},
@@ -35,10 +35,10 @@ Implemented as `OxygenFugacity.hirschmann(T, P_bar=1.0)`. The `OxygenFugacity('h
 
 ### Fischer et al. (2011)[^cite-fischer2011], `fischer`
 
-A simpler two-parameter fit of the 1-bar IW buffer. Fischer et al. (2011)[^cite-fischer2011] calculate the 1-bar Fe-FeO curve of their Fig. 6 from Chase (1998)[^cite-chase1998] and give a P-T polynomial in their supplement (Table S2); the source of this 2-term form is not stated in the paper body, and no independent pin of it exists in the test data. Fischer's own high-pressure measurements ($\le$200 GPa) extend the buffer to deep-mantle conditions but are not used by CALLIOPE.
+The 1 bar part of a P-T polynomial. Fischer et al. (2011)[^cite-fischer2011] calculate the 1 bar Fe-FeO curve of their Fig. 6 from Chase (1998)[^cite-chase1998] and add the pressure integral of their Eq. 2. Their supplementary Table S2 lists the result from 1000 to 2500 K and 0 to 200 GPa, with a polynomial fitted from 5 to 200 GPa. CALLIOPE uses the terms of this polynomial without pressure, so its value at 1 bar lies 0.12 to 0.13 dex below the 0 GPa column of the table ([validation case](../Validation/oxygen_fugacity.md#fischer-buffer-against-table-s2)). The pressure terms are not in CALLIOPE.
 
 $$
-\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) = 6.94059 - \frac{28180.8}{T}.
+\log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) = 6.44059 - \frac{28180.8}{T}.
 $$
 
 Implemented as `OxygenFugacity.fischer(T)`.
@@ -54,7 +54,7 @@ $$
 with $R = 8.31441$ J K$^{-1}$ mol$^{-1}$. Bower et al. (2022)[^cite-bower2022] adopted this as the "IW buffer to which $f_{\mathrm{O}_2}$ is referenced". CALLIOPE retains it under the model name `oneill` (function `OxygenFugacity.oneill(T)` in `oxygen_fugacity.py`); keep it as the choice when you need to reproduce results from the older literature line.
 
 !!! note "Choice of buffer"
-    CALLIOPE defaults to Hirschmann (2021) because it accounts for the variable stoichiometry of wüstite, which the JANAF-based stoichiometric-FeO fits do not, and because it is the calibration that atmodeller's Hirschmann composite uses above 1000 K. At 1 bar the three buffers differ as follows: Hirschmann is $0.23$ dex more oxidising than Fischer at $T = 1500$ K, $0.10$ dex at 2000 K, within $0.01$ dex near 2500 K, and $0.11$ dex more reducing at 3000 K. Against O'Neill, Hirschmann is $0.22$ dex more reducing at 1500 K, $0.35$ dex more oxidising at 2000 K, and $0.95$ dex more oxidising at 3000 K. The choice therefore matters at the few-tenths-of-a-dex level for inferred partial pressures across most of the magma-ocean range. Fischer and O'Neill are available as `OxygenFugacity('fischer')` and `OxygenFugacity('oneill')`, or as `fO2_model='fischer'` and `fO2_model='oneill'` on a solve. See [Backend comparison](cross_backend_comparison.md) for the cross-backend comparison.
+    CALLIOPE defaults to Hirschmann (2021) because it accounts for the variable stoichiometry of wüstite, which the JANAF-based stoichiometric-FeO fits do not, and because it is the calibration that atmodeller's Hirschmann composite uses above 1000 K. At 1 bar the three buffers differ as follows: Hirschmann is more oxidising than Fischer from 1000 to 3000 K, the range of its calibration, by $0.73$ dex at $T = 1500$ K, $0.60$ dex at 2000 K, $0.49$ dex at 2500 K and $0.39$ dex at 3000 K; the two curves cross near 5017 K, and above it Hirschmann is more reducing. Against O'Neill, Hirschmann is $0.22$ dex more reducing at 1500 K, $0.35$ dex more oxidising at 2000 K, and $0.95$ dex more oxidising at 3000 K. The choice therefore matters at a level of a few tenths of a dex up to about 1 dex for inferred partial pressures across most of the magma-ocean range. Fischer and O'Neill are available as `OxygenFugacity('fischer')` and `OxygenFugacity('oneill')`, or as `fO2_model='fischer'` and `fO2_model='oneill'` on a solve. See [Backend comparison](cross_backend_comparison.md) for the cross-backend comparison.
 
 ## The IW buffer below the wüstite stability limit
 

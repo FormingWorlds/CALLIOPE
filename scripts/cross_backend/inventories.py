@@ -60,10 +60,10 @@ EARTH_HCNS_KRIJT23 = {
 }
 
 
-# O of gas and melt at IW+3.5 and 2000 K with the Fischer 2011 buffer (1.241e22 kg with O'Neill
-# 2002), from `derive_earth_volatile_O()` with the CO law in ppmw C. The stored comparison uses
-# this value; `derive_earth_volatile_O()` gives 1.257e22 kg with the CO law in ppmw CO.
-EARTH_VOLATILE_O_REF_KG = 1.260e22
+# Earth's volatile O at the Sossi 2020 Delta-IW = +3.5, T = 2000 K state.
+# The stored atmodeller results use this value; `derive_earth_volatile_O()` (EARTH_HCNS_KRIJT23,
+# O'Neill 2002 IW buffer) gives 1.237e22 kg.
+EARTH_VOLATILE_O_REF_KG = 1.241e22
 
 
 EARTH_BSE_KRIJT23 = Inventory(
@@ -112,7 +112,7 @@ def derive_earth_volatile_O(T_magma: float = 2000.0, dIW: float = 3.5) -> float:
             ddict,
             hide_warnings=True,
             print_result=False,
-            fO2_model='fischer',
+            fO2_model='oneill',
         )
     return float(out['O_kg_total'])
 
