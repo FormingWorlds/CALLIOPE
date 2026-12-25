@@ -2,6 +2,8 @@
 
 CALLIOPE assumes the gas phase above the magma ocean is in instantaneous chemical equilibrium at the surface temperature $T = T_\mathrm{magma}$ and at the oxygen fugacity $f_{\mathrm{O}_2}$ set by the magma redox state (see [Oxygen fugacity](oxygen_fugacity.md)). This page documents the six redox couples that produce the seven secondary species from the four primary unknowns.
 
+**With a real gas** (`gas_model = 'real'`), the reactions relate fugacities and not partial pressures. Read each $p$ in the equations of this page as a fugacity. CALLIOPE turns the fugacities into partial pressures after the reactions ([Real gas](real_gas.md#what-the-solve-does)).
+
 ## The modified equilibrium constant
 
 For a generic gas-phase reaction with stoichiometric form
@@ -134,6 +136,7 @@ For application contexts that require Cl-bearing species or condensation, the [a
 - [Oxygen fugacity](oxygen_fugacity.md): how the IW buffer enters the modified equilibrium constants
 - [Mass balance & solver](mass_balance.md): how the four primary partial pressures are determined from the elemental conservation constraints
 - [Solubility laws](solubility.md): how the dissolved-volatile masses close the system
+- [Real gas](real_gas.md): fugacities in place of partial pressures
 
 [^cite-bower2022]: D. J. Bower, K. Hakim, P. A. Sossi, P. Sanan, *[Retention of water in terrestrial magma oceans and carbon-rich early atmospheres](https://doi.org/10.3847/PSJ/ac5fb1)*, The Planetary Science Journal, 3, 93, 2022. [SciX](https://scixplorer.org/abs/2022PSJ.....3...93B/abstract).
 [^cite-bower2025]: D. J. Bower, M. A. Thompson, K. Hakim, M. Tian, P. A. Sossi, *[Diversity of low-mass planet atmospheres in the C-H-O-N-S-Cl system with interior dissolution, nonideality, and condensation: application to TRAPPIST-1e and sub-Neptunes](https://doi.org/10.3847/1538-4357/ae1479)*, The Astrophysical Journal, 995, 59, 2025. [SciX](https://scixplorer.org/abs/2025ApJ...995...59B/abstract).

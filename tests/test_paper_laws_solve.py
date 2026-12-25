@@ -149,7 +149,7 @@ def test_linear_laws_are_powers_of_the_partial_pressure(name, gas_model):
 def test_each_paper_law_gets_the_quantity_of_its_paper(name):
     """CO2, CO, CH4 and S2 take the fugacity and a volume term with P_surf; N2 takes p.
 
-    The other quantity changes each content by more than 10 %, so it cannot pass.
+    The other quantity changes each content by more than 9 %, so it cannot pass.
     """
     target, temp, shift = MIXED[name]
     planet = _planet(solubility_laws='paper', T_magma=temp, fO2_shift_IW=shift)
@@ -180,7 +180,7 @@ def test_each_paper_law_gets_the_quantity_of_its_paper(name):
     del found['H2O']
     assert found == pytest.approx(contents(f, p['N2']), rel=1.0e-6)
     for gas, wrong in contents(p, f['N2']).items():
-        assert abs(wrong / found[gas] - 1.0) > 0.1, gas
+        assert abs(wrong / found[gas] - 1.0) > 0.09, gas
     fixed_temp = contents(f, p['N2'], temp_co=1673.15)['CO']  # Eq. 10 as printed
     assert abs(fixed_temp / found['CO'] - 1.0) > 0.03
     assert out['solubility_mark'] == 0

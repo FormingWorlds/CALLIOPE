@@ -85,7 +85,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** The fit is compared at 72 states, 1400 to 5000 K and 50 to 32 000 bar, with the published equation of state, after the split molecules are taken out of it.
 
-**How we know the right answer.** The table of Chabrier et al. (2019)[^cite-chabrier2019] comes from atmodeller, which names it `H2_chabrier21`. The share of split molecules follows from the thermodynamic data of H and H$_2$ in atmodeller. CALLIOPE uses neither at run time.
+**How we know the right answer.** atmodeller holds the table of Chabrier et al. (2019)[^cite-chabrier2019] under the name `H2_chabrier21`, and the test reads it from there. The share of split molecules follows from the thermodynamic data of H and H$_2$ in atmodeller. CALLIOPE uses neither at run time.
 
 **Why it matters.** At 1673 K and 2 GPa the fugacity is about 5 times the pressure.
 

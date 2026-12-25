@@ -850,7 +850,13 @@ def test_candidate_that_is_not_finite_and_real_is_refused(bad):
 
     def judge(x):
         return calsolve._checked_state(
-            x, slice(None), [], lambda x: np.zeros(2), lambda r: True, lambda x: {'CO2': 1.0}
+            x,
+            slice(None),
+            [],
+            lambda x: np.zeros(2),
+            lambda r: True,
+            lambda x: {'CO2': 1.0},
+            1e7,
         )
 
     state, resid = judge([1.0, 2.0])

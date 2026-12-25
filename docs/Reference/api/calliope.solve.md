@@ -34,7 +34,7 @@ The search ends at the first of these stops:
 
 - $|g| < 10^{-3}$ `rtol` (`WARM_START_LN_O_RTOL`): this buffered solve is the start.
 - No sign change in the whole range, no failed solve and no metal: `RuntimeError`, which names the O budget and the nearest $\Delta\mathrm{IW}$. The solve stops there too.
-- No sign change after a failed solve or with a metal, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
+- No sign change after a failed solve or with a metal, 40 buffered solves (`WARM_START_MAX_SOLVES`; 100 for a real gas, `WARM_START_MAX_SOLVES_REAL`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
 
 At each stop after the first one, a buffered solve whose O mass meets the tolerance $\max(r_\mathrm{tol}\, m_\mathrm{O}^\mathrm{target}, 10\ \mathrm{kg})$ is the start instead.
 

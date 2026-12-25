@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import math
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -184,6 +185,26 @@ def _plot_misses(validation_plot, name, group):
     validation_plot(figure, name)
 
 
+def _plot_difference(validation_plot, name, lines, tolerance, ylabel):
+    """Plot ``lines``, a dict of (P [bar], difference, format) by label, between +-tolerance."""
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(7.0, 3.8), layout='constrained')
+        for label, (pressure, difference, style) in lines.items():
+            ax.plot(pressure, difference, style, label=label)
+        for sign in (-1.0, 1.0):
+            ax.axhline(sign * tolerance, ls='--', lw=1.0, color=plt.rcParams['axes.edgecolor'])
+        limit = 1.25 * tolerance
+        ax.set(xscale='log', xlabel='Pressure [bar]', ylabel=ylabel, ylim=(-limit, limit))
+        ax.minorticks_off()
+        fig.legend(loc='outside right upper')
+        return fig
+
+    validation_plot(figure, name)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('group', CASES)
@@ -206,7 +227,7 @@ def test_fugacity_matches_the_reference_equation(group, validation_plot):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_co2_matches_the_model_of_dixon_1995():
+def test_co2_matches_the_model_of_dixon_1995(validation_plot):
     """ln f of CO2 at 1473 K lies within 0.10 of Table 5 of Dixon et al. (1995), 0.1-5 kbar.
 
     Reference: https://doi.org/10.1093/oxfordjournals.petrology.a037267, a modified
@@ -215,10 +236,13 @@ def test_co2_matches_the_model_of_dixon_1995():
     table = {100: 102, 500: 557, 1000: 1240, 2000: 3130, 3000: 5920, 4000: 10000, 5000: 15850}
     p = np.array(list(table), dtype=float)
     reference = np.log(np.array(list(table.values())) / p)
-    assert np.abs(_model('CO2', 1473.15, p) - reference).max() < 0.10
+    difference = _model('CO2', 1473.15, p) - reference
+    assert np.abs(difference).max() < 0.10
     assert reference[-1] > 1.1
     # f in place of phi, or phi at the pressure in kbar, misses the lowest row by far
     assert abs(_model('CO2', 1473.15, p / 1e3)[-1] - reference[-1]) > 1.0
+    lines = {'CO$_2$, 1473 K': (p, difference, 'o')}
+    _plot_difference(validation_plot, 'real_gas_co2_dixon', lines, 0.10, 'ln(f / f of Dixon)')
 
 
 def test_the_1998_table_of_co2_gives_this_equation():
@@ -273,31 +297,89 @@ def test_water_volumes_match_the_table_of_the_equation(validation_plot):
     validation_plot(figure, 'real_gas_h2o_volume')
 
 
+# eps/k [K] and sigma [1e-10 m] of S2 with a wrong size or a wrong energy
+S2_OTHER = {'Svehla (1962)': (847.0, 4.519), 'boiling point': (847.0, 3.9)}
+S2_CRITICAL = 1313.0, 158.0, 182.1  # T [K], V [cm3/mol], P [bar] (179.7 atm)
+
+
+def _critical_point(eps, sigma):
+    """T [K], V [cm3/mol] and P [bar] where the isotherm first rises without a maximum."""
+    low, high = 1.0 * eps, 1.6 * eps
+    while high - low > 1.0e-3:
+        temp = 0.5 * (low + high)
+        gas_only = real_gas.zhang_duan(temp, eps, sigma, n=8000)[0][-1] > 1.0e4
+        low, high = (low, temp) if gas_only else (temp, high)
+    pressure, _, _, volume = real_gas.zhang_duan(high, eps, sigma, n=8000)
+    flat = int(np.argmin(np.diff(np.log(pressure[volume > 0.3 * sigma**3]))))
+    return high, volume[flat], pressure[flat]
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_h2_agrees_with_the_fit_of_the_h2_solubility_law():
+def test_the_constants_of_s2_give_the_critical_point_of_sulfur(validation_plot):
+    """The equation has the critical point of S2 within 3 % in T, 1 % in V and 5 % in P.
+
+    Reference: Rau et al. (1973a), https://doi.org/10.1016/s0021-9614(73)80089-8. T and V fix
+    the 2 constants, so the pressure is the check: other constants miss it by more than 10 %.
+    """
+    miss = np.array(_critical_point(*PAIR['S2'])) / S2_CRITICAL - 1.0
+    assert np.all(np.abs(miss) < [0.03, 0.01, 0.05]), miss
+    for constants in S2_OTHER.values():
+        wrong = np.array(_critical_point(*constants)) / S2_CRITICAL - 1.0
+        assert abs(wrong[0]) > 0.1 and abs(wrong[2]) > 0.1
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(7.0, 3.8), layout='constrained')
+        for name, constants in {'CALLIOPE': PAIR['S2'], **S2_OTHER}.items():
+            temp = _critical_point(*constants)[0]
+            pressure, _, _, volume = real_gas.zhang_duan(temp, *constants, n=3000)
+            shown = (volume > 60.0) & (volume < 1.0e3) & (pressure < 330.0)
+            ax.plot(volume[shown], pressure[shown], label=f'{name}, {temp:.0f} K')
+        ax.plot(*S2_CRITICAL[1:], 'o', color='C3', label='measured, 1313 K')
+        ax.set(
+            xscale='log',
+            xlabel='Molar volume [cm$^3$/mol]',
+            ylabel='Pressure [bar]',
+            ylim=(0, 340),
+        )
+        ax.set_xticks([100, 200, 500, 1000], ['100', '200', '500', '1000'])
+        ax.minorticks_off()
+        fig.legend(loc='outside right upper')
+        return fig
+
+    validation_plot(figure, 'real_gas_s2_critical_point')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_h2_agrees_with_the_fit_of_the_h2_solubility_law(validation_plot):
     """The polynomial of `calliope.h2_melt` and this module agree in ln phi of H2 to 0.05.
 
     Both come from the density table of Chabrier et al. (2019) by separate integrations; the
     polynomial covers 1400-5000 K and 50 bar to 32 kbar.
     """
-    p = np.geomspace(50.0, 3.2e4, 30)
+    p, lines = np.geomspace(50.0, 3.2e4, 30), {}
     for temp in (1500.0, 2000.0, 3000.0, 4000.0):
         fit = np.array([h2_melt._ln_phi(v, temp) for v in p])
-        assert np.abs(_model('H2', temp, p) - fit).max() < 0.05, temp
+        difference = _model('H2', temp, p) - fit
+        assert np.abs(difference).max() < 0.05, temp
         assert np.abs(fit).max() > 0.4  # the ideal gas is far outside
+        lines[f'{temp:.0f} K'] = (p, difference, '-')
+    _plot_difference(validation_plot, 'real_gas_h2_fit', lines, 0.05, 'Difference in ln phi')
 
 
 # ln phi of H2O, CO2, CH4, S2, H2 and He at (T [K], P [bar]), from a derivation and a script
 # that share no code with the module: a root search in the density and Gauss-Legendre sums
 SECOND_DERIVATION = {
-    (1500.0, 1.0e3): (-0.00468821, 0.215730, 0.224453, -0.514655, 0.105463, 0.0854123),
-    (1500.0, 2.0e4): (1.63138, 4.74535, 4.47452, 3.52247, 1.87053, 1.38006),
-    (2500.0, 1.0e5): (6.05231, 12.6336, 11.7725, 13.7848, 4.09191, 2.82762),
-    (4000.0, 1.0): (3.57474e-05, 9.30700e-05, 8.75811e-05, 5.96880e-05, 0.0, 0.0),
-    (4000.0, 1.0e5): (3.99117, 8.43312, 7.87213, 9.06838, 2.33676, 1.60860),
-    (3000.0, 3.9e5): (17.2992, 33.0613, 30.7669, 38.5439, 8.95562, 6.44875),
-    (3000.0, 8.0e5): (33.0101, 60.7935, 56.4836, 72.8498, 15.6107, 11.6845),
+    (1500.0, 1.0e3): (-0.00468821, 0.215730, 0.224453, -0.925075, 0.105463, 0.0854123),
+    (1500.0, 2.0e4): (1.63138, 4.74535, 4.47452, 2.76725, 1.87053, 1.38006),
+    (2500.0, 1.0e5): (6.05231, 12.6336, 11.7725, 13.7071, 4.09191, 2.82762),
+    (4000.0, 1.0): (3.57474e-05, 9.30700e-05, 8.75811e-05, 4.14940e-05, 0.0, 0.0),
+    (4000.0, 1.0e5): (3.99117, 8.43312, 7.87213, 9.06481, 2.33676, 1.60860),
+    (3000.0, 3.9e5): (17.2992, 33.0613, 30.7669, 39.2167, 8.95562, 6.44875),
+    (3000.0, 8.0e5): (33.0101, 60.7935, 56.4836, 74.5360, 15.6107, 11.6845),
 }
 
 
@@ -386,6 +468,19 @@ def test_h2_and_he_are_computed_in_double_precision():
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('temp', [1000.0, 1100.0])
+def test_an_isotherm_ends_at_its_first_maximum(temp):
+    """Below the critical temperature the gas ends where its pressure is highest."""
+    pressure, _, _, volume = real_gas.zhang_duan(temp, *PAIR['S2'])
+    fine_pressure, _, _, fine_volume = real_gas.zhang_duan(temp, *PAIR['S2'], n=70_000)
+    assert np.all(np.diff(pressure) > 0.0)
+    assert pressure[-1] == pytest.approx(fine_pressure[-1], rel=1.0e-3)
+    # an end that is 1 or 2 points early is 1.5 or 2.5 steps away at 1100 K
+    step = math.log(volume[0] / volume[1])
+    assert abs(math.log(volume[-1] / fine_volume[-1])) < 0.6 * step
+
+
+@pytest.mark.physics_invariant
 def test_table_equals_the_isotherm_between_its_points():
     """The cubics in ln P give ln phi of the equation to 1e-5, from 1 bar to 400 kbar."""
     p = np.geomspace(1.0, real_gas.P_TOP, 173)
@@ -411,6 +506,41 @@ def test_fugacity_rises_with_pressure(temp, pressure):
         np.testing.assert_allclose((high - low) / (2 * h), slope, rtol=1e-4, atol=1e-4)
 
 
+BAD_NUMBERS = [
+    math.nan,
+    math.inf,
+    -1.0,
+    True,
+    np.True_,
+    '10',
+    None,
+    1.0 + 0.0j,
+    np.complex128(1j),
+    np.float32(np.inf),
+    10**400,
+]
+
+
+@pytest.mark.parametrize('bad', BAD_NUMBERS, ids=repr)
+def test_a_value_that_is_no_pressure_is_refused(bad):
+    """Pressures and fugacities must be finite real numbers >= 0, and the message names them."""
+    with pytest.raises(ValueError, match='total pressure must be a finite number >= 0 bar'):
+        fugacity_coefficients(1500.0, bad)
+    for others in ({}, {'H2O': 10.0}):
+        with pytest.raises(ValueError, match='fugacity of N2 must be a finite number >= 0 bar'):
+            partial_pressures({**others, 'N2': bad}, 1500.0)
+
+
+def test_a_single_precision_pressure_is_a_pressure():
+    """A numpy float32 gives the result of the float, without a warning of numpy."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        phi = fugacity_coefficients(1500.0, np.float32(5000.0))
+        found = partial_pressures({'N2': np.float32(5000.0)}, np.float32(1500.0))
+    assert phi == fugacity_coefficients(1500.0, 5000.0)
+    assert found == partial_pressures({'N2': 5000.0}, 1500.0) and 0.0 < found['N2'] < 5000.0
+
+
 @pytest.mark.physics_invariant
 def test_phi_keeps_its_value_above_the_limit():
     """Above 1 Mbar, where no state is accepted, f stays finite and rises with P as in a thin gas."""
@@ -434,6 +564,8 @@ def test_fugacity_is_continuous_at_the_ends_of_the_table():
         np.testing.assert_allclose(z[1], 2.0 * z[0], rtol=1e-9)  # Z = P V / (R T)
         low = [real_gas._ln_phi_slope(temp, math.log(p))[0] for p in (0.01, 0.1)]
         np.testing.assert_allclose(low[1], 10.0 * low[0], rtol=1e-9)
+        thin = np.log(list(fugacity_coefficients(temp, 0.01).values()))
+        np.testing.assert_allclose(thin, low[0], rtol=1e-6)
         assert np.abs(low[1]).max() < 1e-3
 
 
@@ -500,35 +632,38 @@ def test_partial_pressures_at_the_limits():
 
 def test_pressure_search_without_an_end_stops(monkeypatch):
     """A gas whose fugacity does not depend on the pressure has no root and gives an error."""
-    for pressure in (math.nan, -1.0):
-        with pytest.raises(ValueError, match='number >= 0 bar'):
-            fugacity_coefficients(1500.0, pressure)
     flat = np.full(len(GASES), -0.999)
     monkeypatch.setattr(real_gas, '_ln_phi_slope', lambda temp, ln_p: (0.0 * flat - ln_p, flat))
     with pytest.raises(ArithmeticError, match='no total pressure .* at 1500.0 K'):
         real_gas._ln_total_pressure(1500.0, np.ones(len(GASES)))
 
 
-@pytest.mark.parametrize('temp', [699.9, 6000.1, 0.0, -1500.0, math.nan, math.inf])
+@pytest.mark.parametrize('temp', [*BAD_NUMBERS, 699.9, 6000.1, 0.0], ids=repr)
 def test_a_temperature_outside_the_range_is_refused(temp):
-    """The message names the range and the value; the ends of the range are accepted."""
-    with pytest.raises(ValueError, match='from 700 to 6000 K, got'):
-        fugacity_coefficients(temp, 10.0)
+    """The message names the range, also for a gas without any fugacity; its ends are accepted."""
+    for call in (
+        lambda: fugacity_coefficients(temp, 10.0),
+        lambda: partial_pressures({'N2': 1.0}, temp),
+        lambda: partial_pressures({'N2': 0.0}, temp),
+        lambda: partial_pressures({}, temp),
+    ):
+        with pytest.raises(ValueError, match='T_magma from 700 to 6000 K, got'):
+            call()
     for end in (real_gas.T_MIN, real_gas.T_MAX):
         assert fugacity_coefficients(end, 1.0e4)['H2O'] > 0.0
 
 
 @pytest.mark.physics_invariant
-def test_sulfur_keeps_its_value_below_1100_k(monkeypatch):
-    """phi of S2 is that at 1100 K at lower temperatures, where its isotherm has a liquid."""
-    cold, edge = (fugacity_coefficients(t, 2.0e3) for t in (800.0, 1100.0))
+def test_sulfur_keeps_its_value_below_1300_k(monkeypatch):
+    """phi of S2 is that at 1300 K at lower temperatures, where its isotherm has a liquid."""
+    cold, edge = (fugacity_coefficients(t, 2.0e3) for t in (800.0, 1300.0))
     assert cold['S2'] == pytest.approx(edge['S2'], rel=1e-12)
-    assert abs(fugacity_coefficients(1110.0, 2.0e3)['S2'] / edge['S2'] - 1.0) > 1e-3
+    assert abs(fugacity_coefficients(1310.0, 2.0e3)['S2'] / edge['S2'] - 1.0) > 1e-3
     assert cold['H2O'] < 0.9 * edge['H2O']
     monkeypatch.setattr(real_gas, 'T_MIN_S2', 0.0)
     real_gas._table.cache_clear()
     with pytest.raises(ValueError, match='S2 has no single gas phase'):
-        fugacity_coefficients(1000.0, 10.0)
+        fugacity_coefficients(1280.0, 10.0)
     real_gas._table.cache_clear()
 
 

@@ -963,7 +963,7 @@ def _polish_check(residual, tol=_POLISH_TOL, p_max=max):
         return np.amax(r[:4]) <= _POLISH_GATE and np.all(r[4:] <= tol[4:])
 
     return lambda x: solve_mod._checked_state(
-        x, slice(None), [], residual, closes, lambda x: {'max': p_max(x)}
+        x, slice(None), [], residual, closes, lambda x: {'max': p_max(x)}, 1.0e7
     )
 
 

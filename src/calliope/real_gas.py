@@ -12,6 +12,8 @@ https://doi.org/10.3847/1538-4357/aaf99f. Pressures are in bar, temperatures in 
 from __future__ import annotations
 
 import math
+import numbers
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,8 +35,8 @@ PAIR = {
     'O2': (124.5, 3.36),
     # Svehla (1962), NASA TR R-132
     'SO2': (335.4, 4.112),
-    # eps/k of Svehla (1962); sigma from the critical volume of sulfur, Rau et al. (1973)
-    'S2': (847.0, 3.9),
+    # from the critical temperature and volume of sulfur, Rau et al. (1973a)
+    'S2': (1000.0, 3.906),
     # fitted to the reference equation of state of the gas inside its measured range
     'N2': (93.1, 3.639),  # Span et al. (2000), 500-1000 K, 0.5-22 kbar
     'NH3': (317.0, 3.265),  # Gao et al. (2023), 600-725 K, 0.5-10 kbar
@@ -54,8 +56,8 @@ ZD09 = (
 )
 EPS_CH4, SIGMA_CH4 = PAIR['CH4']  # the reference gas of the equation
 
-T_MIN, T_MAX = 700.0, 6000.0  # K: one gas phase at the low end, H2 molecules at the high end
-T_MIN_S2 = 1100.0  # K: below 1088 K the equation gives S2 a liquid; phi is held there
+T_MIN, T_MAX = 700.0, 6000.0  # K: 1 gas phase at the low end; H2 and He tables to 6310 K
+T_MIN_S2 = 1300.0  # K: below 1283 K the equation gives S2 a liquid; phi is held there
 P_DATA = 5.0e4  # bar: just above the highest static experiments on a gas (H2O, 40 kbar)
 P_TOP = 4.0e5  # bar: end of the table; the volume of each gas is constant above
 P_LIMIT = 1.0e6  # bar: largest total pressure of a solve
@@ -104,8 +106,31 @@ def zhang_duan(temp, eps, sigma, n=700):
     return pressure, z - 1.0 - np.log(z) + s1, z, volume
 
 
+def _is_number(value, low, high):
+    """Whether ``value`` is a real number from ``low`` to ``high``, not a boolean."""
+    if not isinstance(value, float):  # float first: a solve checks 16 numbers at each step
+        value = value.item() if isinstance(value, np.generic) else value
+        if isinstance(value, bool) or not isinstance(value, numbers.Real):
+            return False
+    return low <= value <= high
+
+
+def _checked(temp, bars, name):
+    """``temp`` [K] and ``bars`` [bar] by gas as floats; ValueError with ``name`` of a bad one."""
+    if not _is_number(temp, T_MIN, T_MAX):
+        raise ValueError(
+            f"gas_model 'real' covers T_magma from {T_MIN:.0f} to {T_MAX:.0f} K, got {temp!r}."
+        )
+    for gas, value in bars.items():
+        if not _is_number(value, 0.0, sys.float_info.max):
+            raise ValueError(
+                f'the {name}{gas} must be a finite number >= 0 bar, got {value!r}.'
+            )
+    return float(temp), {gas: float(value) for gas, value in bars.items()}
+
+
 def _molecule_share(k, pressure):
-    """Mole fraction of H2 in an ideal gas of H2 and H, with ``k = p_H^2 / p_H2`` [bar]."""
+    """Mole fraction of H2 in an ideal gas of H2 and H, with ``k = p_H^2 / p_H2`` > 0 [bar]."""
     return 1.0 - 2.0 * k / (np.sqrt(k * k + 4.0 * k * pressure) + k)
 
 
@@ -133,6 +158,7 @@ def _light_splines():
         density = {gas: np.exp(data['ln_rho_' + gas].astype(float)) for gas in ('H2', 'He')}
     splines = {}
     for gas, rho in density.items():
+        # Z = P M / (R T rho): 1 bar cm3/g is 0.1 J/g, and molar_mass is in kg/mol
         z = 0.1 * np.exp(ln_p) * molar_mass[gas] * 1.0e3 / (R_gas * np.exp(ln_t)[:, None] * rho)
         rows = [_light_ln_phi(row, ln_p, gas == 'H2') for row in z]
         splines[gas] = CubicSpline(ln_t, rows)
@@ -145,10 +171,6 @@ def _table(temp):
 
     Kept, since all residuals of a solve are at 1 temperature.
     """
-    if not T_MIN <= temp <= T_MAX:
-        raise ValueError(
-            f"gas_model 'real' covers T_magma from {T_MIN:.0f} to {T_MAX:.0f} K, got {temp!r}."
-        )
     values, slopes = np.empty((2, len(GASES), _X.size))
     for i, gas in enumerate(GASES):
         if gas in PAIR:
@@ -190,7 +212,7 @@ def fugacity_coefficients(temp, pressure):
     temp : float
         Temperature [K], ``T_MIN`` to ``T_MAX``.
     pressure : float
-        Total pressure [bar], >= 0.
+        Total pressure [bar], finite and >= 0.
 
     Returns
     -------
@@ -201,12 +223,11 @@ def fugacity_coefficients(temp, pressure):
     Raises
     ------
     ValueError
-        ``temp`` is outside its range, or ``pressure`` is negative or not a number.
+        ``temp`` or ``pressure`` is not a real number of its range.
     """
-    if not pressure >= 0.0:
-        raise ValueError(f'the total pressure must be a number >= 0 bar, got {pressure!r}.')
-    ln_p = math.log(pressure) if pressure > 0.0 else -math.inf
-    phi = np.exp(_ln_phi_slope(float(temp), ln_p)[0])
+    temp, bars = _checked(temp, {'pressure': pressure}, 'total ')
+    ln_p = math.log(bars['pressure']) if bars['pressure'] > 0.0 else -math.inf
+    phi = np.exp(_ln_phi_slope(temp, ln_p)[0])
     return dict(zip(GASES, phi.tolist()))
 
 
@@ -284,8 +305,14 @@ def partial_pressures(fugacities, temp):
     -------
     dict
         Partial pressures [bar] with the keys of ``fugacities``.
+
+    Raises
+    ------
+    ValueError
+        ``temp`` or a fugacity is not a real number of its range.
     """
-    found = _pressures(float(temp), tuple(float(fugacities.get(s, 0.0)) for s in GASES))
+    temp, fugacities = _checked(temp, fugacities, 'fugacity of ')
+    found = _pressures(temp, tuple(fugacities.get(s, 0.0) for s in GASES))
     pressures = dict(zip(GASES, found))
     return {s: pressures[s] for s in fugacities}
 

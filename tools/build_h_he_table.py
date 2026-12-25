@@ -10,6 +10,11 @@ freezes at 631 K); it is filled by linear interpolation in log P.
 Usage:
     python tools/build_h_he_table.py --tables /path/to/tables
     python tools/build_h_he_table.py --tables /path/to/tables --out x.npz  # elsewhere
+
+The tables are in `DirEOS2019.tar.gz` at https://perso.ens-lyon.fr/gilles.chabrier/DirEOS/,
+version v1 of February 2019. SHA-256:
+    TABLE_H_TP_v1   0215333ff5d727e9059dc474ef2b615e3dee62af5a16a2dab037ee181a2ff892
+    TABLE_HE_TP_v1  fae4720798f6189f5d10020a996c264b72d72406be40b15175a0b9799efc932b
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ OUT = Path(__file__).resolve().parents[1] / 'src' / 'calliope' / 'data' / 'h_he_
 TABLES = {'H2': 'TABLE_H_TP_v1', 'He': 'TABLE_HE_TP_v1'}
 LOG_T = 2.8, 3.8  # log10 T [K]: 631 to 6310 K
 LOG_P = -4.0, 1.65  # log10 P [GPa]: 1 bar to 447 kbar
+LOG_STEP = 0.05  # step of both axes of the tables
 BAR_PER_GPA = 1.0e4
 MISSING = -9.0  # log10 rho of a point without a value
 
@@ -61,7 +67,8 @@ def cut(path):
     Raises
     ------
     SystemExit
-        The rows are not a full grid, or the grid does not reach a limit of the cut.
+        The rows are not a full grid, the grid misses a limit or a value of the cut, or a
+        density is not finite or does not rise with the pressure.
     """
     t, p, rho = np.loadtxt(path, comments='#', usecols=(0, 1, 2)).T
     log_t, log_p = np.unique(t), np.unique(p)
@@ -73,14 +80,16 @@ def cut(path):
         inside = (axis > low - 1e-6) & (axis < high + 1e-6)
         if not (inside.any() and np.allclose(axis[inside][[0, -1]], (low, high))):
             raise SystemExit(f'{path}: the {name} axis does not hold {low} and {high}')
+        if not np.allclose(np.diff(axis[inside]), LOG_STEP):
+            raise SystemExit(f'{path}: the {name} axis has a gap')
         keep.append(inside)
-    log_t, log_p, rho = (
-        log_t[keep[0]],
-        log_p[keep[1]],
-        rho.reshape(grid[0].shape)[np.ix_(*keep)],
-    )
+    log_t, log_p = log_t[keep[0]], log_p[keep[1]]
+    rho = rho.reshape(grid[0].shape)[np.ix_(*keep)]
     print(f'{path.name}: {np.count_nonzero(rho == MISSING)} missing densities filled')
-    return log_t, log_p, np.array([fill(log_p, row) for row in rho])
+    rho = np.array([fill(log_p, row) for row in rho])
+    if not (np.isfinite(rho).all() and np.all(np.diff(rho, axis=1) > 0.0)):
+        raise SystemExit(f'{path}: no finite densities that rise with the pressure')
+    return log_t, log_p, rho
 
 
 def main(argv=None):
@@ -90,9 +99,7 @@ def main(argv=None):
     parser.add_argument('--out', type=Path, default=OUT, help='output file')
     args = parser.parse_args(argv)
     cuts = {gas: cut(args.tables / name) for gas, name in TABLES.items()}
-    (log_t, log_p, _), (t_he, p_he, _) = cuts.values()
-    if not (np.array_equal(log_t, t_he) and np.array_equal(log_p, p_he)):
-        raise SystemExit('the 2 tables have different axes')
+    log_t, log_p, _ = cuts['H2']  # those of He are equal: cut() checks the ends and the step
     ln10 = np.log(10.0)
     np.savez_compressed(
         args.out,
