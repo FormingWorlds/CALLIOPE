@@ -342,6 +342,7 @@ def _log_root(x, target, ddict, target_d, xtol, nsolve):
     ``target`` [kg] in the order of ``func``: a trace then weighs as much as the main gas.
     """
     held = (x > 0.0) & (target > 0.0)
+    limits, no_budget = np.finfo(float), dict.fromkeys(target_d, 0.0)
 
     def fugacities(ln_f):
         full = np.zeros(x.size)
@@ -352,8 +353,8 @@ def _log_root(x, target, ddict, target_d, xtol, nsolve):
         trial = fugacities(ln_f)
         if not np.isfinite(trial).all():  # ends this solve; the next start follows
             raise FloatingPointError('trial fugacity is not finite')
-        ratio = 1.0 + np.asarray(func(trial, ddict, target_d))[held] / target[held]
-        return np.log(np.maximum(ratio, np.finfo(float).tiny))
+        mass = np.asarray(func(trial, ddict, no_budget))  # keeps a mass far below the budget
+        return np.log(np.clip(mass[held] / target[held], limits.tiny, limits.max))
 
     options = {'xtol': xtol, 'maxfev': nsolve, 'factor': LOG_START_FACTOR}
     try:
@@ -946,7 +947,7 @@ def _beyond_the_laws(outdict, ddict):
     constants = paper_laws.water_constants(_h2o_law(ddict))
     top_fraction = 1.0e-6 * paper_laws.water_ppmw(math.inf, 1.0, temp, constants)
     top_kg = (1.0 - 1.0e-9) * top_fraction * ddict['M_mantle'] * ddict['Phi_global']
-    if outdict['H2O_kg_liquid'] > top_kg:
+    if 'H2O' in used and outdict['H2O_kg_liquid'] > top_kg:
         at_maximum.add('H2O')
     ends = paper_laws.DATA_END
     return {
