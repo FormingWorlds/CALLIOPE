@@ -70,7 +70,7 @@ Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{
 
 **What it tests.** N$_2$ at 1000, 1500 and 2000 K to 0.06 in $\ln f$ up to 10 kbar and to 0.25 up to 20 kbar; CO and CH$_4$ at 1500 and 2000 K up to 10 kbar to 0.12. The largest differences are 0.042, 0.204, 0.052 and 0.100.
 
-**How we know the right answer.** Span et al. (2000)[^cite-span2000] give N$_2$ to 1000 K and 22 kbar. Lemmon & Span (2006)[^cite-lemmonspan2006] give CO to 500 K and 1 kbar, and Setzmann & Wagner (1991)[^cite-setzmannwagner1991] CH$_4$ to 625 K and 10 kbar. The test follows all 3 beyond these temperatures, and CO and CH$_4$ far beyond, so for these 2 it shows that 2 equations agree and is not a measurement.
+**How we know the right answer.** Span et al. (2000)[^cite-span2000] give N$_2$ to 1000 K and 22 kbar. Lemmon & Span (2006)[^cite-lemmonspan2006] give CO to 500 K and 1 kbar, and Setzmann & Wagner (1991)[^cite-setzmannwagner1991] CH$_4$ to 625 K and 10 kbar. The test follows all 3 beyond these temperatures, and CO and CH$_4$ far beyond, so for these 2 it shows that 2 equations agree and is not a measurement. Lemmon & Span write that their equation of CO should not be used above 1 kbar (p. 832). The hot CO of this test stays below 25 mol/L, less than the 28 mol/L of CO at 1 kbar and 150 K, so the test goes beyond their temperatures but not beyond their densities.
 
 **Why it matters.** CO and CH$_4$ hold the carbon of a reduced planet.
 
