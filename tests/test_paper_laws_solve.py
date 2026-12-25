@@ -89,6 +89,28 @@ def test_partial_pressure_is_the_default_with_the_same_numbers(gas_model):
     assert abs(linear['CO2_kg_liquid'] / first['CO2_kg_liquid'] - 1.0) > 0.01
 
 
+def test_the_default_carbon_laws_stay_at_their_maximum():
+    """With ``hold_carbon`` a gas 3 times above the maximum of a law gives the largest content.
+
+    Without it the laws fall there, and a gas that is not included has no content.
+    """
+    planet = _planet(CO_included=1, CH4_included=0)
+    tops = {
+        'CO2': calsolve.SolubilityCO2().pressure_of_maximum(planet['T_magma']),
+        'CO': calsolve.SolubilityCO().pressure_of_maximum(),
+    }
+    for gas, top in tops.items():
+
+        def content(total, hold):
+            gases = dict.fromkeys(('CO2', 'CO', 'CH4'), 0.1 * total) | {gas: total}
+            return calsolve._carbon_of_partial_pressures(gases, total, planet, hold)
+
+        largest = content(top, True)[gas]
+        assert content(3.0 * top, True)[gas] == pytest.approx(largest, rel=1.0e-12), gas
+        assert content(3.0 * top, False)[gas] < 0.9 * largest, gas
+        assert content(3.0 * top, True)['CH4'] == 0.0
+
+
 def _entry_points(planet):
     """The 3 functions that read the laws, each as a call without arguments."""
     return (
