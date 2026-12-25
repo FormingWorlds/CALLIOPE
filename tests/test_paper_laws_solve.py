@@ -88,6 +88,15 @@ def test_partial_pressure_is_the_default_with_the_same_numbers(gas_model):
     assert abs(linear['CO2_kg_liquid'] / first['CO2_kg_liquid'] - 1.0) > 0.01
 
 
+def _entry_points(planet):
+    """The 3 functions that read the laws, each as a call without arguments."""
+    return (
+        lambda: _solve(OCEAN, planet, nguess=1),
+        lambda: _solve_oxygen({**OCEAN, 'O': 1e21}, planet),
+        lambda: get_target_from_pressures(planet),
+    )
+
+
 @settings(derandomize=True, deadline=None, max_examples=60)
 @given(
     value=st.none()
@@ -103,22 +112,9 @@ def test_any_other_name_of_the_laws_is_refused(value):
     planet = _planet(
         solubility_laws=value, **{s + '_initial_bar': 1.0 for s in volatile_species}
     )
-    for call in (
-        lambda: _solve(OCEAN, planet),
-        lambda: _solve_oxygen({**OCEAN, 'O': 1e21}, planet),
-        lambda: get_target_from_pressures(planet),
-    ):
+    for call in _entry_points(planet):
         with pytest.raises(ValueError, match='solubility_laws must be one of'):
             call()
-
-
-def _entry_points(planet):
-    """The 3 functions that read the laws, each as a call without arguments."""
-    return (
-        lambda: _solve(OCEAN, planet, nguess=1),
-        lambda: _solve_oxygen({**OCEAN, 'O': 1e21}, planet),
-        lambda: get_target_from_pressures(planet),
-    )
 
 
 @pytest.mark.parametrize(
@@ -282,22 +278,107 @@ SEVERAL = {
 }
 
 
+def _several(name):
+    """Planet, carbon budget [kg] and pressures [bar] of all its states, for a row of ``SEVERAL``."""
+    mass, radius, gravity, temp, shift, carbon, *states = SEVERAL[name]
+    planet = _planet(solubility_laws=name.split()[0], M_mantle=mass, radius=radius)
+    return planet | dict(gravity=gravity, T_magma=temp, fO2_shift_IW=shift), carbon, states
+
+
+def _guesses(states):
+    """Guesses [bar] with the pressure of each carbon state, half of it CO2 and half CO."""
+    empty = dict.fromkeys(volatile_species, 0.0)
+    return [{**empty, 'CO2': 0.5 * p, 'CO': 0.5 * p} for p in states]
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('name', SEVERAL)
 def test_the_lowest_of_several_states_from_every_guess(name):
     """A carbon budget with 2 or 3 states gives the one of the lowest pressure."""
-    mass, radius, gravity, temp, shift, carbon, *states = SEVERAL[name]
-    planet = _planet(solubility_laws=name.split()[0], M_mantle=mass, radius=radius)
-    planet |= dict(gravity=gravity, T_magma=temp, fO2_shift_IW=shift)
+    planet, carbon, states = _several(name)
     target = {'H': 0.0, 'C': carbon, 'N': 0.0, 'S': 0.0}
-    empty = dict.fromkeys(volatile_species, 0.0)
-    # Start guesses with the pressure of each state, and CO2 near half of it
-    guesses = [{**empty, 'CO2': 0.5 * p, 'CO': 0.5 * p} for p in states]
-    for options in ({}, *(dict(p_guess=g, nguess=1) for g in guesses)):
+    for options in ({}, *(dict(p_guess=g, nguess=1) for g in _guesses(states))):
         out = _solve(target, planet, **options)
         _assert_closed(out, {'C': carbon})
         assert out['P_surf'] == pytest.approx(states[0], rel=1.0e-3)
         assert out['P_surf'] < 0.95 * min(states[1:])
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('name', SEVERAL)
+def test_a_step_from_the_highest_state_goes_to_the_lowest(name):
+    """The high state of a budget with traces, given as the guess, is replaced by the lowest.
+
+    The budgets are the masses of a state with the CO2 fugacity of the highest state of the
+    carbon and 1 bar of H2O, N2 and S2, so that state holds them exactly.
+    """
+    planet, carbon, states = _several(name)
+    planet['fO2_model'] = 'hirschmann'
+
+    def excess(ln_f):
+        return sum(calsolve.get_partial_pressures(gases(ln_f), planet).values()) - states[-1]
+
+    def gases(ln_f):
+        return {'H2O': 1.0, 'CO2': math.exp(ln_f), 'N2': 1.0, 'S2': 1.0}
+
+    high = gases(brentq(excess, 0.0, 150.0, xtol=1.0e-12))
+    elements = ('H', 'C', 'N', 'S')
+    masses = calsolve.func(list(high.values()), planet, dict.fromkeys(elements, 0.0))
+    target = dict(zip(elements, map(float, masses)))
+    assert target['C'] == pytest.approx(carbon, rel=1.0e-3)
+    guess = calsolve.get_partial_pressures(high, planet)
+    for options in ({}, dict(p_guess=guess, nguess=1)):
+        out = _solve(target, planet, **options)
+        _assert_closed(out, target)
+        assert out['P_surf'] == pytest.approx(states[0], rel=5.0e-3)
+
+
+@pytest.mark.physics_invariant
+def test_the_lowest_state_of_a_hydrogen_budget():
+    """H2O turns into H2 under pressure, so H alone can have 2 states: 19 kbar and 320 kbar."""
+    planet = _planet(solubility_laws='paper', M_mantle=1.5e26, radius=1.5e7, gravity=65.0)
+    planet |= dict(T_magma=2173.0, fO2_shift_IW=3.0)
+    target = {'H': 1.5883694853145023e24, 'C': 0.0, 'N': 0.0, 'S': 0.0}
+    guess = {**dict.fromkeys(volatile_species, 0.0), 'H2O': 2707.583, 'H2': 317292.417}
+    out = _solve(target, planet, p_guess=guess, nguess=1)
+    _assert_closed(out, target)
+    assert out['P_surf'] == pytest.approx(19027.8, rel=1.0e-4)
+
+
+@pytest.mark.physics_invariant
+def test_a_state_equal_to_round_off_is_no_lower_state(monkeypatch):
+    """A state is searched again only when its pressure is lower by more than 1e-4."""
+    planet, carbon, states = _several('paper 95 kbar')
+    calls = []
+    scan = calsolve._starts_of_lower_states
+
+    def counted(sol, primaries, ddict, target_d):
+        p = calsolve.get_partial_pressures(dict(zip(primaries, sol)), ddict)
+        calls.append(calsolve.get_total_pressure(p))
+        return scan(sol, primaries, ddict, target_d)
+
+    monkeypatch.setattr(calsolve, '_starts_of_lower_states', counted)
+    target = {'H': 0.0, 'C': carbon, 'N': 0.0, 'S': 0.0}
+    out = _solve(target, planet, p_guess=_guesses(states)[-1], nguess=1)
+    assert out['P_surf'] == pytest.approx(states[0], rel=1.0e-3)
+    assert 2 <= len(calls) <= 3
+    assert all(low < high * (1.0 - 1.0e-4) for high, low in zip(calls, calls[1:]))
+
+
+def test_the_default_laws_and_an_ideal_gas_do_not_look_for_a_lower_state(monkeypatch):
+    """The scan runs for 'linear' and 'paper' with a real gas, and for nothing else."""
+    calls = []
+    monkeypatch.setattr(calsolve, '_lowest_state', lambda sol, *a, **k: calls.append(1) or sol)
+    counts = []
+    for options in (
+        dict(solubility_laws='partial_pressure'),
+        dict(solubility_laws='linear', gas_model='ideal'),
+        dict(solubility_laws='linear'),
+        dict(solubility_laws='paper'),
+    ):
+        _solve(OCEAN, _planet(**options))
+        counts.append(len(calls))
+    assert counts == [0, 0, 1, 2]
 
 
 @pytest.mark.parametrize('gas_model', ['ideal', 'real'])
@@ -331,6 +412,60 @@ def test_the_mark_and_the_warnings_name_the_gases_once(caplog):
     assert frozen['solubility_mark'] == 0
 
 
+def test_fit_molecular_is_the_default_water_law():
+    """Without ``solubility_H2O`` all 3 entry points give the numbers of 'fit_molecular'."""
+    pressures = {s + '_initial_bar': 100.0 for s in volatile_species}
+    planet = _planet(solubility_laws='paper', **pressures)
+    results = []
+    for options in (
+        {},
+        dict(solubility_H2O='fit_molecular'),
+        dict(solubility_H2O='fit_hydroxyl'),
+    ):
+        named = {**planet, **options}
+        fixed = _solve(RICH, named)
+        budgets = {**RICH, 'O': 5.0e21}
+        results.append((fixed, _solve_oxygen(budgets, named), get_target_from_pressures(named)))
+    assert results[0] == results[1]
+    for default, other, key in zip(results[0], results[2], ('P_surf', 'P_surf', 'H')):
+        assert abs(other[key] / default[key] - 1.0) > 5.0e-4
+
+
+# Highest pressure [bar] of the experiments: Hamilton 1964, Pan 1991, Stanley 2014, Ardia 2013,
+# Dasgupta 2022
+ENDS = {'H2O': 6.1e3, 'CO2': 1.5e4, 'CO': 3.2e4, 'CH4': 3.0e4, 'N2': 8.2e4}
+
+
+@pytest.mark.parametrize('gas', ENDS)
+def test_the_mark_starts_at_the_end_of_the_data_and_at_the_maximum(gas):
+    """1 % below the end of the data there is no mark, 1 % above it mark 1; then mark 2."""
+    planet = _planet(solubility_laws='paper', T_magma=2173.0)
+    state = {s + '_mol_liquid': 0.0 for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
+    state |= {gas + '_mol_liquid': 1.0, 'H2O_kg_liquid': 0.0}
+
+    def marks(pressure):
+        return calsolve._beyond_the_laws({**state, 'P_surf': pressure}, planet)
+
+    assert marks(0.99 * ENDS[gas]) == {1: [], 2: []}
+    assert marks(1.01 * ENDS[gas]) == {1: [gas], 2: []}
+    top = {'H2O': 1.565e5, 'CO2': 1.09e5, 'CO': 1.29e5, 'CH4': 4.9e4, 'N2': None}[gas]
+    if top is None:  # the law of N2 has no maximum
+        assert marks(9.0e5) == {1: [gas], 2: []}
+    else:
+        assert marks(0.98 * top) == {1: [gas], 2: []}
+        assert marks(1.02 * top) == {1: [gas], 2: [gas]}
+
+
+def test_the_mark_counts_the_h2_of_the_melt():
+    """H2O with less than 1 % of the H of the melt, next to H2, does not set the mark."""
+    planet = _planet(solubility_laws='paper')
+    mol = {s + '_mol_liquid': 0.0 for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
+    for h2, gases in ((98.0, ['H2O']), (100.0, [])):  # H atoms: 2 of 198 and 2 of 202
+        state = {**mol, 'H2O_mol_liquid': 1.0, 'H2_mol_liquid': h2}
+        state |= {'H2O_kg_liquid': 1.0, 'P_surf': 7.0e3}
+        assert calsolve._beyond_the_laws(state, planet) == {1: gases, 2: []}, h2
+
+
 def test_the_mark_of_a_gas_of_nitrogen_and_of_water_at_its_largest_content():
     """N2 counts without H and C; H2O at the largest content of its law gives mark 2."""
     planet = _planet(solubility_laws='paper')
@@ -338,8 +473,10 @@ def test_the_mark_of_a_gas_of_nitrogen_and_of_water_at_its_largest_content():
     assert out['P_surf'] > 8.2e4
     assert out['solubility_mark'] == 1
     masses = {s + '_mol_liquid': 0.0 for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
-    top = 1.0e-6 * planet['M_mantle'] * 9.4522324e6  # 95 % molecular H2O
-    for part, gases in ((1.0, ['H2O']), (0.99, [])):
+    top = (
+        1.0e-6 * planet['M_mantle'] * 9.4522324e6
+    )  # 95 % molecular H2O; the factor has 8 digits
+    for part, gases in ((1.0 + 1.0e-6, ['H2O']), (0.9999, [])):
         state = {**masses, 'H2O_mol_liquid': 1.0, 'H2O_kg_liquid': part * top, 'P_surf': 9e4}
         assert calsolve._beyond_the_laws(state, planet) == {1: ['H2O'], 2: gases}, part
 
@@ -357,16 +494,46 @@ def test_the_warning_names_the_carbon_gases_with_the_linear_laws(caplog):
     assert ['3 carbon gases' in t for t in texts['partial_pressure']] == [False]
 
 
+def test_the_paper_laws_warn_for_a_noble_gas_only(caplog):
+    """A noble gas keeps the law of its partial pressure with 'paper', and the log says so."""
+    planet = _planet(solubility_laws='paper')
+    counts = []
+    for options, target in (({}, RICH), ({'He_included': 1}, {**RICH, 'He': 1.0e17})):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+            _solve(target, {**planet, **options})
+        counts.append([t for t in caplog.messages if 'have no volume term' in t])
+    assert counts[0] == []
+    assert ['laws of the noble gases take partial pressures' in t for t in counts[1]] == [True]
+
+
 @pytest.mark.parametrize('melt', [-1.0, math.nan, math.inf])
-def test_a_dissolved_content_that_is_no_content_stops_every_solve(melt, monkeypatch):
-    """A negative, undefined or infinite content of the melt raises and gives no state."""
-    monkeypatch.setattr('calliope.paper_laws.water_ppmw', lambda *args: melt)
+def test_a_dissolved_content_that_is_no_content_is_refused(melt, monkeypatch):
+    """A negative, undefined or infinite content of the melt is no result.
+
+    A solve finds no root with it or ends at the check of the masses, which is tested alone.
+    """
     pressures = {s + '_initial_bar': 1.0 for s in volatile_species}
-    for call in _entry_points(_planet(solubility_laws='paper', **pressures)):
-        with pytest.raises((RuntimeError, ValueError)):
-            call()
+    planet = _planet(solubility_laws='paper', **pressures)
     with pytest.raises(RuntimeError, match='no real mass'):
-        get_target_from_pressures(_planet(solubility_laws='paper', **pressures))
+        calsolve._check_melt({'CO2': 1.0, 'H2O': melt}, planet)
+    calsolve._check_melt({'CO2': 1.0, 'H2O': 0.0}, planet)
+    monkeypatch.setattr('calliope.paper_laws.water_ppmw', lambda *args: melt)
+    with pytest.raises(RuntimeError, match='no real mass'):
+        get_target_from_pressures(planet)
+
+
+def test_both_solves_check_the_masses_of_the_melt(monkeypatch):
+    """From the state itself as the guess, each solve checks its masses once."""
+    planet = _planet(solubility_laws='paper')
+    held = _solve(OCEAN, planet)
+    guess = {s: held[s + '_bar'] for s in volatile_species}
+    calls = []
+    monkeypatch.setattr(calsolve, '_check_melt', lambda masses, ddict: calls.append(masses))
+    _solve(OCEAN, planet, p_guess=guess)
+    budgets = {**OCEAN, 'O': held['O_kg_total']}
+    _solve_oxygen(budgets, planet, p_guess={**guess, 'fO2_shift_IW': 1.0})
+    assert [c['H2O'] for c in calls] == pytest.approx([held['H2O_kg_liquid']] * 2, rel=1e-4)
 
 
 def test_only_the_laws_that_fall_warn_above_the_co2_maximum(caplog):

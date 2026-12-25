@@ -3,9 +3,10 @@
 - Reference pins: the laws of H2O, CO2, CH4, CO and N2 and the volume of S against the
   glasses and tables of their papers, each with a wrong rule that the same limit refuses.
 - H2O: 32 values of a second calculation, and the OH equation over all contents.
-- Low pressure: each law tends to the law of the partial pressure.
+- Low pressure: each law but that of H2O tends to the law of the partial pressure.
 - Monotonicity: no content falls when the total pressure of a fixed composition rises.
 - Limits: the pressure of each maximum is that of a scan, and an empty gas dissolves nothing.
+- Error contract: names, pressures, temperatures and volumes outside their domain raise.
 
 Commands: docs/How-to/build_tests.md.
 """
@@ -29,6 +30,7 @@ from calliope.solubility import (
     SolubilityCH4,
     SolubilityCO,
     SolubilityCO2,
+    SolubilityH2O,
     SolubilityN2,
     SolubilityS2,
 )
@@ -37,6 +39,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 DATA = Path(__file__).parent / 'validation' / 'data'
 R = 83.14462618  # bar cm3 / (mol K)
+GASES = ('H2O', 'CO2', 'CO', 'CH4', 'S2', 'N2')
 
 
 def _rows(name):
@@ -61,25 +64,34 @@ def _phi(gas, temp, pressure):
 
 def _dissolved(temp, pressure, **fractions):
     """Contents [ppmw] under a gas of these mole fractions at IW."""
-    p = {**dict.fromkeys(('H2O', 'CO2', 'CO', 'CH4', 'N2', 'S2'), 0.0)}
-    p.update({gas: x * pressure for gas, x in fractions.items()})
+    p = dict.fromkeys(GASES, 0.0) | {gas: x * pressure for gas, x in fractions.items()}
     return paper_laws.dissolved_ppmw(p, pressure, temp, 0.0, 'hirschmann')
+
+
+def _axes():
+    """Figure and axes of the size of the validation plots."""
+    import matplotlib.pyplot as plt
+
+    return plt.subplots(figsize=(6.6, 4.8))
+
+
+def _legend_above(fig, ax, columns):
+    """``fig`` with the legend of ``ax`` above the axes."""
+    ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=columns, fontsize=9)
+    fig.tight_layout()
+    return fig
 
 
 def _calculated_against_measured(measured, right, wrong, unit, labels):
     """Figure of measured contents against those of a right and a wrong rule."""
-    import matplotlib.pyplot as plt
-
-    fig, ax = plt.subplots(figsize=(6.6, 4.8))
+    fig, ax = _axes()
     every = np.concatenate([measured, right, wrong])
     ends = [0.7 * every.min(), 1.4 * every.max()]
     ax.plot(ends, ends, ':', label='Equal')
     ax.plot(right, measured, 'o', mfc='none', label=labels[0])
     ax.plot(wrong, measured, 'x', label=labels[1])
     ax.set(xscale='log', yscale='log', xlabel=f'Law {unit}', ylabel=f'Measured {unit}')
-    ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=3, fontsize=9)
-    fig.tight_layout()
-    return fig
+    return _legend_above(fig, ax, 3)
 
 
 BASALT = (3.28e-5, 0.403)  # molecular H2O at 1 bar, constant a of OH: Dixon et al. (1995)
@@ -90,8 +102,12 @@ BASALT = (3.28e-5, 0.403)  # molecular H2O at 1 bar, constant a of OH: Dixon et 
 def test_h2o_law_against_the_table_of_dixon_and_the_glasses_of_hamilton(
     validation_plot, legend_clear
 ):
-    """Pure H2O over basalt to 6 kbar: the table within 3 % (rounding added), glasses 10 %."""
-    rows = _rows('h2o_basalt.csv')
+    """Pure H2O over basalt to 6 kbar: the table within 3 % (rounding added), glasses 10 %.
+
+    The last row is a measured lower limit at 10 kbar. The law gives 0.66 of it, a known miss.
+    """
+    *rows, minimum = _rows('h2o_basalt.csv')
+    assert minimum['source'] == 'minimum'
     p, celsius, wet = (np.array([r[k] for r in rows]) for k in ('P_bar', 'T_C', 'H2O_wt'))
     table = np.array([r['source'] == 'model' for r in rows])
     assert (table.sum(), (~table).sum()) == (19, 6)
@@ -106,6 +122,10 @@ def test_h2o_law_against_the_table_of_dixon_and_the_glasses_of_hamilton(
     off = law(fugacity, p, temp) / measured - 1.0
     assert np.all(np.abs(off[table]) <= 0.03 + 0.005 / wet[table]), off
     assert np.all(np.abs(off[~table]) <= 0.10), off
+    least = 100.0 * minimum['H2O_wt'] / (100.0 - minimum['H2O_wt'])
+    top, hot = minimum['P_bar'], minimum['T_C'] + 273.15
+    at_10_kbar = law([top * _phi('H2O', hot, top)], [top], [hot])[0]
+    assert at_10_kbar / least == pytest.approx(0.66, abs=0.01)
     root = measured[np.isclose(p, 100.0) & table] * np.sqrt(np.array([p, fugacity]) / 100.0)
     volume = np.exp(-6.0 * (p - 100.0) / (R * temp))  # half of 12 cm3/mol, for a root of f
     wrong = {
@@ -119,23 +139,20 @@ def test_h2o_law_against_the_table_of_dixon_and_the_glasses_of_hamilton(
 
     def figure():
         """Law at 1100 C, the points and 2 wrong rules."""
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.6, 4.8))
-        x = np.geomspace(1.0, 7.0e3, 40)
+        fig, ax = _axes()
+        x = np.geomspace(1.0, 1.1e4, 14)
         at = np.full_like(x, 1373.15)
         f = np.array([q * _phi('H2O', 1373.15, q) for q in x])
-        ax.plot(x, law(f, x, at), label='Law, 1100 °C')
+        ax.plot(x, law(f, x, at), label='Law')
         on_all = 0.1030 * np.sqrt(f) * np.exp(-6.0 * (x - 100.0) / (R * at))
-        ax.plot(x, on_all, ':', label='Volume term on all H$_2$O')
-        ax.plot(x, 0.1030 * np.sqrt(x), '-.', label='Root of the pressure')
-        ax.plot(p[table], measured[table], 's', mfc='none', label='Dixon, 1200 °C')
-        ax.plot(p[~table], measured[~table], 'o', label='Hamilton, 1100 °C')
+        ax.plot(x, on_all, ':', label='Volume term, all H$_2$O')
+        ax.plot(x, 0.1030 * np.sqrt(x), '-.', label='Root of pressure')
+        ax.plot(p[table], measured[table], 's', mfc='none', label='Dixon')
+        ax.plot(p[~table], measured[~table], 'o', label='Hamilton')
+        ax.plot(top, least, '^', label='Mitchell, at least')
         ax.set(xscale='log', yscale='log', xlabel='Pressure [bar]')
         ax.set_ylabel(r'H$_2$O [g per 100 g of dry melt]')
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=2, fontsize=9)
-        fig.tight_layout()
-        return fig
+        return _legend_above(fig, ax, 2)
 
     legend_clear(figure())
     validation_plot(figure, 'paper_laws_h2o')
@@ -165,9 +182,7 @@ def test_h2o_over_peridotite_against_the_beads_of_sossi(validation_plot, legend_
 
     def figure():
         """Measured H2O against the law with the constants of peridotite and of basalt."""
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.6, 4.8))
+        fig, ax = _axes()
         x = np.geomspace(4.0e-5, 0.03, 30)
         for constants, style, label in (
             (paper_laws.water_constants('fit_molecular'), '-', 'Law, peridotite'),
@@ -178,9 +193,7 @@ def test_h2o_over_peridotite_against_the_beads_of_sossi(validation_plot, legend_
         ax.errorbar(f, measured, error, fmt='o', mfc='none', label='Sossi')
         ax.set(xscale='log', yscale='log', xlabel=r'H$_2$O fugacity [bar]')
         ax.set_ylabel(r'H$_2$O [ppmw]')
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=3, fontsize=9)
-        fig.tight_layout()
-        return fig
+        return _legend_above(fig, ax, 3)
 
     legend_clear(figure())
     validation_plot(figure, 'paper_laws_h2o_1bar')
@@ -215,6 +228,7 @@ def test_h2o_law_against_a_second_calculation(law, at_1_bar):
     assert other != pytest.approx(constants, rel=0.05)
 
 
+@pytest.mark.physics_invariant
 @settings(derandomize=True, deadline=None, max_examples=300)
 @given(
     exponent=st.floats(-300.0, math.log10(0.95)),
@@ -233,6 +247,7 @@ def test_oh_satisfies_its_equation_and_the_total_rises(exponent, factor, a):
     assert more + 0.5 * y >= m + 0.5 * x
 
 
+@pytest.mark.physics_invariant
 def test_h2o_has_a_largest_content():
     """No content at a fugacity of 0; above a mole fraction of 0.95 it stays constant."""
     constants = paper_laws.water_constants('fit_molecular')
@@ -280,9 +295,7 @@ def test_volume_of_s_against_the_glasses_of_thomas_and_wood(validation_plot, leg
 
     def figure():
         """Change of the sulfide capacity with P/T: glasses, law and 2 other volumes."""
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.6, 4.8))
+        fig, ax = _axes()
         order = np.argsort(p)
         ax.plot(p[order] / 1e3, law()[order], label='Law, 10.72 cm$^3$/mol')
         ax.plot(p[order] / 1e3, law(6.2)[order], '--', label='6.2 cm$^3$/mol')
@@ -296,9 +309,7 @@ def test_volume_of_s_against_the_glasses_of_thomas_and_wood(validation_plot, leg
             on = (iron > low) & (iron <= high)
             ax.plot(p[on] / 1e3, change[on], mark, mfc='none', label=name)
         ax.set(xlabel='Pressure [kbar]', ylabel=r'Change of log$_{10}$ $C_\mathrm{S}$')
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=2, fontsize=9)
-        fig.tight_layout()
-        return fig
+        return _legend_above(fig, ax, 2)
 
     legend_clear(figure())
     validation_plot(figure, 'paper_laws_s2')
@@ -332,9 +343,7 @@ def test_co2_law_against_the_tables_and_the_glasses(validation_plot, legend_clea
 
     def figure():
         """Law at 2 temperatures, the points and 2 wrong rules."""
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.6, 4.8))
+        fig, ax = _axes()
         x = np.geomspace(100.0, 1.5e4, 30)
         f = np.array([q * _phi('CO2', 1473.15, q) for q in x])
         at = np.full_like(x, 1473.15)
@@ -349,9 +358,7 @@ def test_co2_law_against_the_tables_and_the_glasses(validation_plot, legend_clea
             bars = limit[on] * content[on]
             ax.errorbar(p[on], content[on], bars, fmt=mark, mfc='none', label=name)
         ax.set(xscale='log', yscale='log', xlabel='Pressure [bar]', ylabel=r'CO$_2$ [ppmw]')
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=2, fontsize=9)
-        fig.tight_layout()
-        return fig
+        return _legend_above(fig, ax, 2)
 
     legend_clear(figure())
     validation_plot(figure, 'paper_laws_co2')
@@ -449,7 +456,7 @@ def test_n2_law_takes_the_pressure_and_not_the_fugacity(validation_plot, legend_
     validation_plot(figure, 'paper_laws_n2')
 
 
-TODAY = {
+DEFAULT_LAWS = {
     'CO2': lambda p, t: SolubilityCO2()(p, t),
     'CO': lambda p, t: SolubilityCO()(p, p),
     'CH4': lambda p, t: SolubilityCH4()(p, p),
@@ -458,16 +465,16 @@ TODAY = {
 }
 
 
-def _above_today(gas, temp, pressure):
+def _above_default(gas, temp, pressure):
     """Content of a pure gas over that of the law of its partial pressure, minus 1."""
-    today = TODAY[gas](pressure, temp)
-    return _dissolved(temp, pressure, **{gas: 1.0})[gas] / float(today) - 1.0
+    default = DEFAULT_LAWS[gas](pressure, temp)
+    return _dissolved(temp, pressure, **{gas: 1.0})[gas] / float(default) - 1.0
 
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_low_pressure_gives_the_laws_of_the_partial_pressure(validation_plot, legend_clear):
-    """At 2173 K the laws agree to 0.2 % at 10 bar and to 2 % at 100 bar.
+    """At 2173 K 5 laws agree to 0.2 % at 10 bar and to 2 % at 100 bar; H2O has another form.
 
     CH4 deviates by phi exp(-26.85 (P - 1) / (R T)) / exp(-1.93e-4 P) - 1: its limit is 0.2 %
     around this value.
@@ -476,37 +483,30 @@ def test_low_pressure_gives_the_laws_of_the_partial_pressure(validation_plot, le
     limits = {10.0: 0.002, 100.0: 0.02}
     for p, limit in limits.items():
         volume = -26.85 * (p - 1.0) / (R * temp) + 1.93e-4 * p
-        expected = dict.fromkeys(TODAY, 0.0)
+        expected = dict.fromkeys(DEFAULT_LAWS, 0.0)
         expected['CH4'] = _phi('CH4', temp, p) * math.exp(volume) - 1.0
         for gas, center in expected.items():
             allowed = 0.002 if gas == 'CH4' else limit
-            assert abs(_above_today(gas, temp, p) - center) <= allowed, (gas, p)
+            assert abs(_above_default(gas, temp, p) - center) <= allowed, (gas, p)
     assert expected['CH4'] > 0.02  # so the common limit would refuse CH4 at 100 bar
     no_volume = _phi('CO2', temp, 100.0) * math.exp(23.0 * 99.0 / (R * temp)) - 1.0
     assert no_volume > 0.02  # as CO2 without the volume term of its law
 
     def figure():
         """Deviation of each gas from the law of its partial pressure, with the 2 limits."""
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.6, 4.8))
+        fig, ax = _axes()
         x = np.geomspace(5.0, 150.0, 40)
         names = {'CO2': 'CO$_2$', 'CH4': 'CH$_4$', 'N2': 'N$_2$', 'S2': 'S$_2$'}
-        for gas, style in zip(TODAY, ('-', '--', '-.', ':', '-')):
-            y = [100.0 * _above_today(gas, temp, p) for p in x]
+        for gas, style in zip(DEFAULT_LAWS, ('-', '--', '-.', ':', '-')):
+            y = [100.0 * _above_default(gas, temp, p) for p in x]
             ax.plot(x, y, style, label=names.get(gas, gas))
         for p, limit in limits.items():
             ax.errorbar([p], [0.0], [100.0 * limit], fmt='none', capsize=5, ecolor='grey')
         ax.set(xscale='log', xlabel='Pressure [bar]', ylabel='Difference [%]')
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=5, fontsize=9)
-        fig.tight_layout()
-        return fig
+        return _legend_above(fig, ax, 5)
 
     legend_clear(figure())
     validation_plot(figure, 'paper_laws_low_pressure')
-
-
-GASES = ('H2O', 'CO2', 'CO', 'CH4', 'S2', 'N2')
 
 
 @pytest.mark.physics_invariant
@@ -552,9 +552,7 @@ def test_the_law_is_held_at_the_maximum_of_a_scan(validation_plot, legend_clear)
 
     def figure():
         """Contents of 4 gases with and without the hold, over the maximum."""
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.6, 4.8))
+        fig, ax = _axes()
         x = np.geomspace(1.0e3, 1.0e6, 120)
         styles = {'CO2': ('CO$_2$', '-'), 'CO': ('CO', '--'), 'CH4': ('CH$_4$', '-.')}
         styles['H2O'] = ('H$_2$O', '-')
@@ -567,9 +565,7 @@ def test_the_law_is_held_at_the_maximum_of_a_scan(validation_plot, legend_clear)
         ax.plot([], [], ':', color='grey', label='No hold')
         ax.set(xscale='log', yscale='log', ylim=(1e-3, 2.0))
         ax.set(xlabel='Pressure [bar]', ylabel='Content / its maximum')
-        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=5, fontsize=9)
-        fig.tight_layout()
-        return fig
+        return _legend_above(fig, ax, 5)
 
     legend_clear(figure())
     validation_plot(figure, 'paper_laws_maximum')
@@ -587,6 +583,7 @@ def test_pressure_at_volume_is_where_the_gas_has_this_volume(gas, volume):
     assert real_gas.pressure_at_volume(gas, temp, 1.0) == real_gas.P_LIMIT
 
 
+@pytest.mark.physics_invariant
 def test_an_empty_gas_dissolves_nothing_and_a_trace_stays_finite():
     """Every content is 0 at a pressure of 0; at 1e-300 bar all are finite."""
     empty = _dissolved(2000.0, 0.0)
@@ -596,6 +593,7 @@ def test_an_empty_gas_dissolves_nothing_and_a_trace_stays_finite():
     assert all(0.0 <= c < 1.0 for c in trace.values())
 
 
+@pytest.mark.physics_invariant
 def test_a_trace_above_the_maximum_and_a_negative_pressure():
     """1e-320 bar of S2 at 900 kbar dissolves; a total pressure below 0 is refused."""
     p = {**dict.fromkeys(GASES, 0.0), 'S2': 1.0e-320}
@@ -614,9 +612,97 @@ def test_co2_content_is_per_dry_melt():
     assert paper_laws.carbon_ppmw('CO2', 1.1 / 3.8e-7, 1.0, 2000.0) == math.inf
 
 
-@pytest.mark.parametrize('volume', [0.0, -1.0, math.nan, math.inf])
+FITS = ('fit_molecular', 'fit_hydroxyl')
+
+
+@pytest.mark.physics_invariant
+@settings(derandomize=True, deadline=None, max_examples=200)
+@given(mantissa=st.integers(1, 10**9), exponent=st.integers(-324, -290))
+def test_a_trace_of_h2o_dissolves_as_the_root_of_its_fugacity(mantissa, exponent):
+    """Down to the smallest float the OH holds sqrt(m exp(-a)) and nothing divides by 0."""
+    m = float(f'{mantissa}e{exponent}')
+    for law in FITS:
+        a = paper_laws.water_constants(law)[1]
+        found = paper_laws.hydroxyl(m, a)
+        assert found == pytest.approx(math.sqrt(m) * math.exp(-0.5 * a), rel=1.0e-9)
+
+
+@pytest.mark.parametrize('molecular', [1.0, 1.1, math.nan, math.inf])
+def test_a_melt_of_whole_h2o_molecules_is_refused(molecular):
+    """``hydroxyl`` needs a mole fraction below 1."""
+    with pytest.raises(ValueError, match='mole fraction'):
+        paper_laws.hydroxyl(molecular)
+
+
+@pytest.mark.parametrize('law', ['dixon', 'fit_Molecular', None, True, 1, ['fit_molecular']])
+def test_an_unknown_water_law_is_refused(law):
+    """A name that is none of the 2 laws raises, also for an empty gas."""
+    name = law if not isinstance(law, list) else tuple(law)  # a list cannot reach the cache
+    with pytest.raises(ValueError, match='law of H2O'):
+        paper_laws.water_constants(name)
+    empty = dict.fromkeys(GASES, 0.0)
+    with pytest.raises(ValueError, match='law of H2O'):
+        paper_laws.dissolved_ppmw(empty, 0.0, 2000.0, 0.0, 'hirschmann', h2o_law=name)
+
+
+@settings(derandomize=True, deadline=None, max_examples=200)
+@given(st.floats() | st.floats(1.0e-6, 1.0e5) | st.booleans())
+def test_the_fits_give_back_their_content_at_1_bar_or_refuse_it(content):
+    """A content that a fit accepts is what the law gives at 1 bar; the others raise.
+
+    The molecules of basalt alone are 16.15 ppmw, so 'fit_hydroxyl' needs more than that.
+    """
+    lowest = {'fit_molecular': 0.0, 'fit_hydroxyl': 3.28e-5 * 1.0e9 * 0.018015 / 36.594}
+    for law, low in lowest.items():
+        if not isinstance(content, bool) and low * 1.001 < content < math.inf:
+            if content <= 1.0e5:
+                constants = paper_laws.water_constants(law, content)
+                assert paper_laws.water_ppmw(1.0, 1.0, 2000.0, constants) == pytest.approx(
+                    content, rel=1.0e-6
+                )
+        elif not low <= content <= low * 1.001 or isinstance(content, bool):
+            with pytest.raises(ValueError, match='at 1 bar'):
+                paper_laws.water_constants(law, content)
+
+
+BAD_NUMBERS = (-0.1, math.nan, math.inf, True, None, '1', 1j)
+
+
+@pytest.mark.parametrize('value', BAD_NUMBERS)
+@pytest.mark.parametrize('gas', [*GASES, 'total'])
+def test_a_pressure_that_is_no_pressure_is_refused(gas, value):
+    """Each partial pressure and the total pressure must be a finite number >= 0."""
+    p, total = dict.fromkeys(GASES, 1.0), 1000.0
+    if gas == 'total':
+        total = value
+    else:
+        p[gas] = value
+    with pytest.raises(ValueError, match='must be a finite number >= 0 bar'):
+        paper_laws.dissolved_ppmw(p, total, 2173.0, 0.0, 'hirschmann')
+
+
+@pytest.mark.parametrize('temp', [-500.0, 0.0, 699.0, 6100.0, math.nan, True, None])
+def test_a_temperature_outside_the_real_gas_is_refused(temp):
+    """The laws and ``pressure_at_volume`` have the range of the real gas, also without gas."""
+    with pytest.raises(ValueError, match='covers T_magma from'):
+        paper_laws.dissolved_ppmw(dict.fromkeys(GASES, 0.0), 0.0, temp, 0.0, 'hirschmann')
+    with pytest.raises(ValueError, match='covers T_magma from'):
+        real_gas.pressure_at_volume('CO2', temp, 23.0)
+
+
+def test_all_settings_read_1_value_of_h2o_at_1_bar():
+    """The default law and the 2 fits of 'paper' give the same content at 1 bar."""
+    default = SolubilityH2O()(1.0)
+    assert default == 524.0
+    for law in FITS:
+        constants = paper_laws.water_constants(law)
+        assert paper_laws.water_ppmw(1.0, 1.0, 2173.0, constants) == pytest.approx(default)
+
+
+@pytest.mark.parametrize('volume', [0.0, -1.0, math.nan, math.inf, True, None, '23', 1j])
 def test_a_volume_that_is_no_volume_is_refused(volume):
     """``pressure_at_volume`` takes a finite volume > 0 and finds large ones below 1 bar."""
+    assert real_gas.pressure_at_volume('CO2', 2000.0, 1.0) == real_gas.P_LIMIT  # equal to True
     with pytest.raises(ValueError, match='volume must be a finite number'):
         real_gas.pressure_at_volume('CO2', 2000.0, volume)
     thin = real_gas.pressure_at_volume('CO2', 2000.0, 1.0e7)
