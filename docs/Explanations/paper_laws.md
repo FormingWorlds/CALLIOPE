@@ -2,7 +2,7 @@
 
 **How much gas does a melt hold under a thick atmosphere?** A solubility law gives the content of a gas in the melt at a given pressure. It decides how much of each element stays in the magma ocean, and so the surface pressure.
 
-By default CALLIOPE puts the partial pressure of each gas into its [solubility law](solubility.md). Above about 1 kbar this holds too little CO$_2$, CO and CH$_4$ in the melt, and above about 5 to 8 kbar the content of these 3 gases even falls. Water differs: at 2173 K the default law holds up to 12 % more H$_2$O than `'paper'` below 7.6 kbar, and less above. The [other water law](#water-in-peridotite) of `'paper'` holds more than both. The key `solubility_laws` selects laws that stay close to the experiments up to the pressures where they were made.
+By default CALLIOPE puts the partial pressure of each gas into its [solubility law](solubility.md). Above about 1 kbar this holds too little CO$_2$, CO and CH$_4$ in the melt, and above about 5 to 8 kbar the content of these 3 gases even falls. Water differs: at 2173 K the default law holds up to 12 % more H$_2$O than `'paper'` between 1 bar and 7.6 kbar, and less above. The [other water law](#water-in-peridotite) of `'paper'` holds more than both between 1 bar and 117 kbar. The key `solubility_laws` selects laws that stay close to the experiments up to the pressures where they were made.
 
 ## The 3 settings { #settings }
 

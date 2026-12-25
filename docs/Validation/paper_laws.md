@@ -172,7 +172,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** In a thin gas the fugacity equals the partial pressure and the volume term is 1. The laws of CO$_2$, CO, CH$_4$, N$_2$ and S$_2$ must then give the default content. A wrong constant or unit shows here at once, for example ppmw of carbon read as ppmw of CO.
 
-**What it tests.** The code compares the content of these 5 gases with that of the default law at 2173 K under the pure gas. They must agree to 0.2 % at 10 bar and to 2 % at 100 bar. CH$_4$ has its own expected difference, because the default law has a volume term at a fixed temperature. H$_2$O is not part of this case: its law counts whole molecules and OH also in a thin gas. It gives 2 % less than the default at 10 bar and 6 % less at 100 bar. [Its own case](#h2o-1bar) checks it at 1 bar.
+**What it tests.** The code compares the content of these 5 gases with that of the default law at 2173 K under the pure gas. They must agree to 0.2 % at 10 bar and to 2 % at 100 bar. CH$_4$ has its own expected difference, because the default law has a volume term at a fixed temperature. H$_2$O is not part of this case: its law counts whole molecules and OH also in a thin gas. With `'fit_molecular'` it gives 2 % less than the default at 10 bar and 6 % less at 100 bar, and with `'fit_hydroxyl'` 3 % and 16 % more. [Its own case](#h2o-1bar) checks it at 1 bar.
 
 **How we know the right answer.** Both laws come from the same paper and the same constants. The difference of CH$_4$ follows from its fugacity and the 2 volume terms: 0.22 % at 10 bar and 2.04 % at 100 bar.
 

@@ -74,7 +74,7 @@ With `'real'`, `T_magma` must lie between 700 and 6000 K (else `ValueError`), an
 
 A `p_guess` holds partial pressures with both models; with `'real'`, give those of all gases. CALLIOPE logs 1 line per Python process for each of these states:
 
-- the first over a melt where a [solubility law](../Explanations/real_gas.md#solubility-laws) takes partial pressures and has no volume term. With `'partial_pressure'` these are the laws of H$_2$O, S$_2$ and the noble gases, and with `'linear'` also those of CO$_2$, CO and CH$_4$. With `'paper'` the line comes only if a noble gas is included;
+- for each value of `solubility_laws`, the first over a melt where a [solubility law](../Explanations/real_gas.md#solubility-laws) takes partial pressures and has no volume term. With `'partial_pressure'` these are the laws of H$_2$O, S$_2$ and the noble gases, and with `'linear'` also those of CO$_2$, CO and CH$_4$. With `'paper'` the line comes only if a noble gas is included;
 - the first with `P_mark` 1, and the first with `P_mark` 2;
 - the first with S$_2$ below 1300 K.
 
