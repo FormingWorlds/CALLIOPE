@@ -140,13 +140,35 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Each panel is 1 gas and each line 1 temperature. The height is $\ln(f/f_\mathrm{ref})$, the natural logarithm of the fugacity in CALLIOPE over that of the reference: 0 is perfect agreement, 0.1 is 10 %. The dashed lines at ±0.08 are the tolerance. A pass means that the lines stay between them.
 
-**Known limit.** Nothing tests SO$_2$, O$_2$ and H$_2$S above these pressures, and S$_2$ has no reference equation at all.
+**Known limit.** Nothing tests SO$_2$, O$_2$ and H$_2$S above these pressures, and S$_2$ has no reference equation at all; the [next case](#constants-of-s2) measures what that costs.
 
 ??? info "Test details"
     - Reference: Schmidt & Wagner (1985), Gao et al. (2016), Lemmon & Span (2006).
     - Tolerance: 0.08 in $\ln f$; the ideal gas must miss it at each temperature.
     - Test id: `tests/test_real_gas.py::test_fugacity_matches_the_reference_equation[o2_so2_h2s]`
     - Command: `pytest "tests/test_real_gas.py::test_fugacity_matches_the_reference_equation[o2_so2_h2s]"`
+
+## S$_2$ with other constants: 3 planets miss the limit { #constants-of-s2 }
+
+**Why this check exists.** No measurement fixes the 2 constants of S$_2$ above 146 bar. The [explanation](../Explanations/real_gas.md#constants-of-s2) names 3 ways to choose them. If the choice changed many planets, no result with sulfur would be safe.
+
+**What it tests.** We solve 92 test planets at 2173 K with each choice. The limit is a change of 2 % in the total pressure. **89 planets keep it, 3 miss it.** The test holds these 3 and pins the size of each miss:
+
+| Planet | $P$ \[kbar\] | Constants of Svehla (1962) | Critical point |
+|---|---:|---:|---:|
+| 4 % H and 1 % S in the mantle, IW-6 | 194 | +20.5 % | 0.0 % |
+| 1 % S in the mantle, IW+6 | 40 | +15.7 % | -1.7 % |
+| 0.47 % S in the mantle, IW+4.6 | 8.1 | +2.9 % | -1.2 % |
+
+**How we know the right answer.** We do not. This case measures how much the answer depends on a choice that no measurement decides.
+
+**Why it matters.** Take the pressure of a planet with about 1 % of S in its mantle as uncertain by up to 20 %.
+
+??? info "Test details"
+    - Reference: none; Svehla (1962) and Rau et al. (1973)[^cite-rau1973] give the 2 other sets of constants.
+    - Limit: 2 % in the total pressure. It is missed, so the test pins the 6 changes to 0.1 % and asserts that Svehla's are above the limit.
+    - Test id: `tests/test_real_gas_solve.py::test_constants_of_s2_miss_the_limit_of_2_percent`
+    - Command: `pytest tests/test_real_gas_solve.py -k constants_of_s2`
 
 ## Volume of water up to 40 kbar { #volume-of-water }
 
@@ -219,6 +241,7 @@ These tests have no outside source and so no plot. They run in the unit and smok
 [^cite-leachman2009]: J. W. Leachman, R. T. Jacobsen, S. G. Penoncello, E. W. Lemmon, *[Fundamental equations of state for parahydrogen, normal hydrogen, and orthohydrogen](https://doi.org/10.1063/1.3160306)*, Journal of Physical and Chemical Reference Data, 38, 721-748, 2009. [SciX](https://scixplorer.org/abs/2009JPCRD..38..721L/abstract).
 [^cite-lemmonspan2006]: E. W. Lemmon, R. Span, *[Short fundamental equations of state for 20 industrial fluids](https://doi.org/10.1021/je050186n)*, Journal of Chemical & Engineering Data, 51, 785-850, 2006.
 [^cite-ortizvega2023]: D. O. Ortiz Vega, K. R. Hall, J. C. Holste, A. H. Harvey, E. W. Lemmon, *[An equation of state for the thermodynamic properties of helium](https://doi.org/10.6028/NIST.IR.8474)*, NIST Interagency Report 8474, 2023.
+[^cite-rau1973]: H. Rau, T. R. N. Kutty, J. R. F. Guedes de Carvalho, *[High temperature saturated vapour pressure of sulphur and the estimation of its critical quantities](https://doi.org/10.1016/s0021-9614(73)80089-8)*, The Journal of Chemical Thermodynamics, 5, 291-302, 1973.
 [^cite-schmidtwagner1985]: R. Schmidt, W. Wagner, *[A new form of the equation of state for pure substances and its application to oxygen](https://doi.org/10.1016/0378-3812(85)87016-3)*, Fluid Phase Equilibria, 19, 175-200, 1985. [SciX](https://scixplorer.org/abs/1985FlPEq..19..175S/abstract).
 [^cite-setzmannwagner1991]: U. Setzmann, W. Wagner, *[A new equation of state and tables of thermodynamic properties for methane covering the range from the melting line to 625 K at pressures up to 1000 MPa](https://doi.org/10.1063/1.555898)*, Journal of Physical and Chemical Reference Data, 20, 1061-1155, 1991. [SciX](https://scixplorer.org/abs/1991JPCRD..20.1061S/abstract).
 [^cite-span2000]: R. Span, E. W. Lemmon, R. T. Jacobsen, W. Wagner, A. Yokozeki, *[A reference equation of state for the thermodynamic properties of nitrogen for temperatures from 63.151 to 1000 K and pressures to 2200 MPa](https://doi.org/10.1063/1.1349047)*, Journal of Physical and Chemical Reference Data, 29, 1361-1433, 2000. [SciX](https://scixplorer.org/abs/2000JPCRD..29.1361S/abstract).

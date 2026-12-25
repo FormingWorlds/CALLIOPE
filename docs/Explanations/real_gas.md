@@ -39,7 +39,7 @@ The unknowns of a solve are the pressures of H$_2$O, CO$_2$, N$_2$, S$_2$ and th
     Each term falls when $P$ rises, so there is exactly 1 root.
 3. The partial pressures are $p_i = f_i/\varphi_i(T, P)$. They sum to $P$, and they set the mass of the gas.
 
-The [solubility laws](solubility.md) still take partial pressures and the total pressure, as with the ideal gas. A law that was fitted to fugacities, such as that of CO, therefore dissolves too little of a dense gas.
+The [solubility laws](solubility.md) still take partial pressures and the total pressure, as with the ideal gas. A law that was fitted to fugacities, such as that of CO, therefore dissolves too little of a dense gas. The laws of H$_2$O and S$_2$ also have no volume term: the gas needs room in the melt, and high pressure makes that harder. These 2 errors have opposite signs and do not cancel. In a trial with laws that take the fugacity and have the volume term, the pressure of 35 of 92 test planets at 2173 K changes by more than 10 %, between -68 and +9 %. **This is the largest known error of a planet with a real gas over a melt**, and CALLIOPE logs 1 line per Python process that names it.
 
 You give start values as partial pressures with both models. Give those of all gases, not only of the 4 primary ones: CALLIOPE needs the total pressure to turn them into fugacities.
 
@@ -73,7 +73,7 @@ CALLIOPE leaves these atoms out.
 
 ## Mixtures { #mixtures }
 
-The rule $f_i = \varphi_i\,x_i P$ with $\varphi_i$ of the **pure** gas is the rule of Lewis and Randall. It says that a molecule in a mixture feels its neighbours as if they were of its own kind. **This is the largest known error of the total pressure.** Zhang & Duan (2009) also give a form for mixtures (their Eqs. 12 to 16). In 92 test planets at 2173 K it moves the total pressure by -6.8 to +7.9 %, and by more than 5 % in 12 of them. The 12 largest changes are all in gases with at least 14 % of He.
+The rule $f_i = \varphi_i\,x_i P$ with $\varphi_i$ of the **pure** gas is the rule of Lewis and Randall. It says that a molecule in a mixture feels its neighbours as if they were of its own kind. **This is the largest known error of the gas itself.** Zhang & Duan (2009) also give a form for mixtures (their Eqs. 12 to 16). In 92 test planets at 2173 K it moves the total pressure by -6.8 to +7.9 %, and by more than 5 % in 12 of them. The 12 largest changes are all in gases with at least 14 % of He.
 
 Which of the 2 is closer to nature? Aranovich & Newton (1999)[^cite-aranovichnewton1999] measured the activity of H$_2$O and CO$_2$ in their mixture at 600 to 1000 °C and 6 to 14 kbar. The activity is the fugacity over that of the pure gas at the same $P$, so the rule of Lewis and Randall says that it equals $x_i$.
 
@@ -84,6 +84,22 @@ Which of the 2 is closer to nature? Aranovich & Newton (1999)[^cite-aranovichnew
 | Mixture form, 2 constants fitted to H$_2$O-CO$_2$ by Zhang & Duan (2009), Table 7 | 0.17 |
 
 The mixture form is better only with constants that were fitted to the pair. Such constants exist for H$_2$O-CO$_2$ and H$_2$O-CH$_4$, not for H$_2$ or He. The 2 fitted pairs change the pressure of the 92 planets by at most 0.3 %, because the hot gas over a magma ocean mixes almost ideally: at 2000 K and 10 kbar the form gives a correction of 2 % for H$_2$O-CO$_2$. CALLIOPE keeps the simple rule.
+
+## Constants of S$_2$ { #constants-of-s2 }
+
+Nobody measured pure, dense S$_2$ gas. The nearest data are densities of sulfur vapour, a mixture of S$_2$ to S$_8$, up to 146 bar at 1273 K (Rau et al. (1973b)[^cite-rau1973b]). There are 3 ways to choose the 2 constants:
+
+| Choice | $\varepsilon/k$ \[K\] | $\sigma$ \[10$^{-10}$ m\] | What it rests on | Density of the vapour above 80 atm |
+|---|---:|---:|---|---:|
+| CALLIOPE | 847 | 3.9 | $\varepsilon$: 1.18 times the boiling point of liquid sulfur; $\sigma$: critical volume | 12 % too low |
+| Svehla (1962) | 847 | 4.519 | $\varepsilon$: the same; $\sigma$: a rule for the radius of the atom | 6 % too low |
+| Critical point | 1000 | 3.906 | critical temperature (1313 K) and critical volume of Rau et al. (1973) | 3 % too low |
+
+None of them comes from a measurement on S$_2$ alone. At the boiling point of liquid sulfur (718 K) the vapour is mainly S$_6$ to S$_8$. Near the critical point more than half of the molecules are S$_2$, and the average molecule has 2.8 atoms. The last column fits the amounts of S$_2$ to S$_8$ again for each choice, and gives all of them the same $\varphi$, as Rau et al. do.
+
+The choice does not matter in a thin gas. At 2173 K the 3 values of $\varphi$ agree to 2 % at 146 bar. They differ by 10 % at 0.8 kbar and by 50 % at 2.8 kbar, and at 10 kbar they are 3.1, 8.4 and 2.3. **Above about 1 kbar the fugacity of S$_2$ is a choice and not a measurement.**
+
+For the total pressure this matters only in a planet rich in sulfur. Of 92 test planets, 89 keep their pressure to 2 % with each choice. The [other 3](../Validation/real_gas.md#constants-of-s2) have 0.5 to 1 % of S in the mantle, and their pressure moves by -1.7 to +20.5 %.
 
 ## Range { #range }
 
@@ -96,7 +112,8 @@ The mixture form is better only with constants that were fitted to the pair. Suc
 
 - **Cold H$_2$ and He.** At 1000 K the fugacity of H$_2$ is 24 % too low at 20 kbar, and that of He 23 % too high at 10 kbar. From 1500 K up both agree to 0.15 in $\ln f$.
 - **Cold sulfur.** Below 1088 K the equation gives S$_2$ a liquid, so CALLIOPE uses $\varphi$ of S$_2$ at 1100 K for lower temperatures and logs 1 line per Python process. A choice of 1200 K changes the total pressure by less than 0.01 % and the oxygen fugacity by at most 0.26 log units, in 460 states of 92 frozen planets at 700 to 1099 K.
-- **Constants of S$_2$.** No measurement of dense S$_2$ gas exists. With $\sigma$ of Svehla (1962), 89 of the 92 planets keep their pressure to 2 %. In the other 3 the gas is rich in sulfur, and the pressure rises by 3, 16 and 20 %.
+- **Mixtures.** The rule of Lewis and Randall has a typical error of 0.40 in $\ln f$ in H$_2$O-CO$_2$ at 6 to 14 kbar, a factor of 1.5. The mixture form moves the total pressure of the 92 planets by -6.8 to +7.9 % ([Mixtures](#mixtures)).
+- **Constants of S$_2$.** Above 146 bar no measurement fixes the fugacity of S$_2$ ([below](#constants-of-s2)).
 - **The iron-wüstite buffer stays at 1 bar.** `fO2_shift_IW` counts from the buffer at 1 bar, as with the ideal gas. Under pressure the buffer rises, by 0.29 log units at 10 kbar and 2.8 at 100 kbar at 2000 K (Hirschmann (2021)[^cite-hirschmann2021]). At 100 kbar this rise would lower H$_2$/H$_2$O by a factor of 26 at the same offset from the buffer, while $\varphi$ raises it by a factor of 8. Keep this in mind when you set `fO2_shift_IW` for a thick atmosphere. A solve that [takes the mass of oxygen](authoritative_oxygen.md) is not affected, since the oxygen fugacity is then a result.
 - **No condensation.** Water, graphite and sulfur never leave the gas, whatever the pressure.
 
@@ -107,5 +124,6 @@ The mixture form is better only with constants that were fitted to the pair. Suc
 [^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
 [^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: a revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
 [^cite-rau1973]: H. Rau, T. R. N. Kutty, J. R. F. Guedes de Carvalho, *[High temperature saturated vapour pressure of sulphur and the estimation of its critical quantities](https://doi.org/10.1016/s0021-9614(73)80089-8)*, The Journal of Chemical Thermodynamics, 5, 291-302, 1973.
+[^cite-rau1973b]: H. Rau, T. R. N. Kutty, J. R. F. Guedes de Carvalho, *[Thermodynamics of sulphur vapour](https://doi.org/10.1016/s0021-9614(73)80045-x)*, The Journal of Chemical Thermodynamics, 5, 833-844, 1973.
 [^cite-svehla1962]: R. A. Svehla, *Estimated viscosities and thermal conductivities of gases at high temperatures*, NASA Technical Report R-132, 1962.
 [^cite-zhangduan2009]: C. Zhang, Z. Duan, *[A model for C-O-H fluid in the Earth's mantle](https://doi.org/10.1016/j.gca.2009.01.021)*, Geochimica et Cosmochimica Acta, 73, 2089-2102, 2009. [SciX](https://scixplorer.org/abs/2009GeCoA..73.2089Z/abstract).
