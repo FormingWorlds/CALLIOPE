@@ -41,7 +41,7 @@ $$
 X_{\mathrm{CO_2}}^\mathrm{melt}\,[\text{ppmw}] = 10^4 \cdot \frac{4400 X_{\mathrm{CO_2}}^\mathrm{melt}}{36.6 - 44 X_{\mathrm{CO_2}}^\mathrm{melt}}.
 $$
 
-The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of CO$_2$ in both places, with either gas model. The CO and CH$_4$ laws below fall in the same way, with the total pressure. The budgets of a planet can then have [more than 1 root](mass_balance.md#more-than-one-root); above the CO$_2$ maximum the solve logs a warning. The settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) have laws that never fall.
+The exponential makes the law fall above $p_\mathrm{CO_2} = 83.15\, T_\mathrm{magma} / 23$ bar (7230 bar at 2000 K), far above the 815 bar of the experiments. Dixon et al. (1995)[^cite-dixon1995] write the law with the CO$_2$ fugacity and the total pressure (their Eq. 6); CALLIOPE puts the partial pressure of CO$_2$ in both places, with either gas model. The CO and CH$_4$ laws below fall in the same way, with the total pressure. The budgets of a planet can then have [more than 1 root](mass_balance.md#more-than-one-root); above the CO$_2$ maximum the solve logs a warning. The laws of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) do not fall at a fixed temperature and composition of the gas.
 
 The H$_2$O, CO and CH$_4$ laws have no temperature term. For H$_2$O, Bower et al. (2022)[^cite-bower2022] §2.2.1 discuss how weakly the experiments constrain it.
 

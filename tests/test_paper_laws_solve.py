@@ -236,13 +236,13 @@ def test_each_paper_law_gets_the_quantity_of_its_paper(name, law):
     assert abs(fixed_temp / found['CO'] - 1.0) > 0.03
     other = SolubilityS2(fO2_model='hirschmann')(f['S2'], temp, shift)
     assert abs(other / SolubilityS2(fO2_model='oneill')(f['S2'], temp, shift) - 1.0) > 0.01
-    assert out['solubility_mark'] == 0
+    assert out['solubility_mark'] == (total > 6.1e3)  # the data of H2O end first
     budgets = {**target, 'O': out['O_kg_total']}
     back = _solve_oxygen(budgets, planet)
     _assert_closed(back, budgets)
     assert back['fO2_shift_derived'] == pytest.approx(shift, abs=1.0e-3)
     assert back['P_surf'] == pytest.approx(out['P_surf'], rel=1.0e-4)
-    assert back['solubility_mark'] == 0
+    assert back['solubility_mark'] == out['solubility_mark']
 
 
 @pytest.mark.physics_invariant

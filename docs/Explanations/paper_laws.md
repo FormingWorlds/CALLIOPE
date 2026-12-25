@@ -1,19 +1,16 @@
 # Solubility under high pressure
 
-**How much gas does a melt hold under a thick atmosphere?** By default CALLIOPE puts the partial pressure of each gas into its [solubility law](solubility.md). Above about 1 kbar this holds too little CO$_2$, CO and CH$_4$ in the melt, and above about 5 to 8 kbar the content even falls. The key `solubility_laws` selects laws that stay close to the experiments up to the pressures where they were made.
+**How much gas does a melt hold under a thick atmosphere?** By default CALLIOPE puts the partial pressure of each gas into its [solubility law](solubility.md). Above about 1 kbar this holds too little H$_2$O, CO$_2$, CO and CH$_4$ in the melt, and above about 5 to 8 kbar the content of the 3 carbon gases even falls. The key `solubility_laws` selects laws that stay close to the experiments up to the pressures where they were made.
 
 ## The 3 settings { #settings }
 
-| `solubility_laws` | CO$_2$, CO, CH$_4$ | S$_2$ | Gas model |
-|---|---|---|---|
-| `'partial_pressure'` (default) | laws of the [previous page](solubility.md), with partial pressures | no volume term | both |
-| `'linear'` | $c\,p^n$, no volume term | as the default | both |
-| `'paper'` | $c\,f^n$ with a volume term, as in the papers | $f$ and a volume term | [real gas](real_gas.md) only |
+| `solubility_laws` | H$_2$O | CO$_2$, CO, CH$_4$ | S$_2$ | Gas model |
+|---|---|---|---|---|
+| `'partial_pressure'` (default) | $524\sqrt{p}$ | laws of the [previous page](solubility.md), with partial pressures | no volume term | both |
+| `'linear'` | as the default | $c\,p^n$, no volume term | as the default | both |
+| `'paper'` | molecules and OH, with the fugacity | $c\,f^n$ with a volume term, as in the papers | $f$ and a volume term | [real gas](real_gas.md) only |
 
 N$_2$ has the same law with all 3. H$_2$ keeps the law of [its own key](h2_melt.md).
-
-!!! warning "The law of water is not chosen yet"
-    With `'paper'` a solve raises `ValueError`, because the law of H$_2$O for this setting is not decided. The laws of the other 5 gases are in the module [`calliope.paper_laws`](../Reference/api/calliope.paper_laws.md) and you can call them there.
 
 ## Fugacity and volume { #fugacity-and-volume }
 
@@ -22,13 +19,13 @@ High pressure does 2 things to a gas over a melt.
 1. **It pushes the gas in.** The melt responds to the [fugacity](real_gas.md#pressure-and-fugacity) $f$, the pressure that an ideal gas would need to push as hard. In a dense gas $f$ is larger than the partial pressure $p$. Pure CO$_2$ at 2173 K and 10 kbar has $f = 5.7\,p$.
 2. **It costs room.** A dissolved molecule fills a volume $V$ in the melt. The higher the pressure, the more work this takes.
 
-Both together give the content $X$ of the melt \[ppmw, micrograms per gram of dry melt\]:
+Both together give the content $X$ of CO, CH$_4$ and S$_2$ \[ppmw, micrograms per gram of dry melt\]:
 
 $$
 X = c\, f^{\,n} \exp\left(-\frac{V\,(P - 1\ \mathrm{bar})}{R\,T}\right),
 $$
 
-with $P$ the total pressure \[bar\], $T$ the temperature \[K\], $R$ = 83.14 bar cm$^3$ mol$^{-1}$ K$^{-1}$, and $c$ and $n$ constants of the gas. The default laws of CO$_2$, CO and CH$_4$ have the exponential but not the fugacity. They count the cost and leave out the push, so they fall too early.
+with $P$ the total pressure \[bar\], $T$ the temperature \[K\], $R$ = 83.14 bar cm$^3$ mol$^{-1}$ K$^{-1}$, and $c$ and $n$ constants of the gas. CO$_2$ has the same law for its mole fraction, and [H$_2$O](#water) for its molecules. The default laws of CO$_2$, CO and CH$_4$ have the exponential but not the fugacity. They count the cost and leave out the push, so they fall too early.
 
 This is pure CO$_2$ at 2173 K, in ppmw:
 
@@ -41,57 +38,109 @@ This is pure CO$_2$ at 2173 K, in ppmw:
 
 The setting `'linear'` leaves out both effects. They partly cancel, so it is closer to `'paper'` than the default is, and it needs no real gas. It is a simple law without a source above 1 kbar.
 
+## Water { #water }
+
+**Why does water need its own law?** H$_2$O dissolves in 2 forms. Some molecules stay whole. Others react with an oxygen of the melt and give 2 OH groups:
+
+$$
+\mathrm{H_2O + O = 2\,OH}.
+$$
+
+At 1 bar almost all the water is OH, and its content follows $\sqrt{f}$. This is the default law. Under pressure the melt fills with whole molecules, whose content follows $f$ itself. At 10 kbar and 2173 K they are 63 % of the water under pure H$_2$O.
+
+Dixon et al. (1995)[^cite-dixon1995] measured both forms in basalt glass. Their model has 2 steps. The mole fraction $m$ of the molecules is
+
+$$
+m = K f \exp\left(-\frac{V\,(P - 1\ \mathrm{bar})}{R\,T}\right), \qquad V = 12\ \mathrm{cm^3/mol},
+$$
+
+and the mole fraction $x$ of OH is in balance with it:
+
+$$
+\ln\frac{x^2}{m\,(1 - m - x)} = -(a + 15.333\,x + 10.894\,m).
+$$
+
+The melt then holds $m + x/2$ mol of H$_2$O per mol of oxygen. The volume of 12 cm$^3$/mol belongs to the molecules alone. A law that puts it on all the water gives 37 % too little at 6 kbar, and [the test](../Validation/paper_laws.md#h2o) refuses it.
+
+### From basalt to mantle rock { #water-in-peridotite }
+
+Dixon et al. (1995) give $K = 3.28 \times 10^{-5}$ bar$^{-1}$ and $a = 0.403$ for basalt. A magma ocean is made of mantle rock (peridotite), and Sossi et al. (2023)[^cite-sossi2023] measured 524 ppmw at 1 bar in it, about half as much. So 1 of the 2 constants must change. The key `solubility_H2O` selects which one:
+
+| `solubility_H2O` | Changed for peridotite | Kept from basalt | H$_2$O at 10 kbar, 2173 K \[ppmw\] |
+|---|---|---|---:|
+| `'fit_molecular'` (default) | $K = 6.91 \times 10^{-6}$ bar$^{-1}$ | $a = 0.403$ | 55 500 |
+| `'fit_hydroxyl'` | $a = 2.01$ | $K = 3.28 \times 10^{-5}$ bar$^{-1}$ | 226 000 |
+
+Both give 524 ppmw at 1 bar, and no experiment on molten peridotite under high pressure tells them apart. They differ by a factor of 4 at 10 kbar, because the default lowers the molecules too. With `'fit_hydroxyl'` 29 of 92 test planets change their pressure by more than 10 %, by up to -52 %.
+
+**The value at 1 bar.** The content of Sossi et al. (2023) rests on how strongly OH absorbs infrared light in the glass. With the coefficient of basalt glass, 6.3 m$^2$/mol, it is 524 ppmw. With their preliminary value for peridotite glass, 5.1 m$^2$/mol, it is 647 ppmw. CALLIOPE uses 524 ppmw in all settings. With 647 ppmw, 21 of 92 test planets have a pressure that is more than 10 % lower, by up to 32 %.
+
 ## The constants { #constants }
 
 | Gas | $c$ \[ppmw bar$^{-n}$\] | $n$ | $V$ \[cm$^3$/mol\] | Source |
 |---|---:|---:|---:|---|
-| CO$_2$ | 0.457 | 1 | 23 | Dixon et al. (1995)[^cite-dixon1995], Eq. 6; $V$ measured by Pan et al. (1991)[^cite-pan1991] |
+| H$_2$O | [2 forms](#water) | 1 | 12 | Dixon et al. (1995), Eq. 2 and Table 5; Sossi et al. (2023), Eq. 11 |
+| CO$_2$ | 0.457 | 1 | 23 | Dixon et al. (1995), Eq. 6; $V$ measured by Pan et al. (1991)[^cite-pan1991] |
 | CO | 0.426 | 0.876 | 17.4 | Armstrong et al. (2015)[^cite-armstrong2015], Eq. 10 |
 | CH$_4$ | 0.0138 | 1 | 26.85 | Ardia et al. (2013)[^cite-ardia2013], Eqs. 7a and 8 |
-| S$_2$ | Gaillard et al. (2022)[^cite-gaillard2022], Eq. 10 | 0.5 | 10.72 | $V$: Thomas & Wood (2026)[^cite-thomaswood2026], abstract |
+| S$_2$ | Gaillard et al. (2022)[^cite-gaillard2022], Eq. 10 | 0.5 | 10.72 | $V$: Thomas & Wood (2026)[^cite-thomaswood2026], Eq. 14 |
 | N$_2$ | as [the default](solubility.md) | | | Dasgupta et al. (2022)[^cite-dasgupta2022], Eq. 10 |
+
+### Why these values { #why-these-values }
 
 4 choices need a reason.
 
 - **CO$_2$ per dry melt.** Dixon et al. (1995) give the mole fraction $x$ of CO$_2$. CALLIOPE multiplies the content with the mass of the melt without its gases, so it uses $x/(1-x)$.
-- **Temperature in the volume term of CO.** Eq. 10 of Armstrong et al. (2015) has a pressure term but no $T$. Their own glasses were made at 1673 K. We read the term as $V P/(RT)$ at this temperature, which gives $V$, and then use the $T$ of the melt. We know no data that test this, and the paper says that the pressure term rests on "very few data" (p. 298). Without $T$, 7 of 92 test planets change their pressure by more than 10 %. The 2 richest in CO change by +107 % and +42 %.
-- **Volume of S.** Thomas & Wood (2026)[^cite-thomaswood2026] measured how much S melts hold at 1400 °C between 1 bar and 25 kbar. The content falls as $10^{-0.056\,P/T}$, which is 10.72 cm$^3$ per mol of S. Boulliung & Wood (2023)[^cite-boulliungwood2023] give 6.2 cm$^3$/mol, but this is the volume difference of solid FeS and FeO, not a value from a melt. At 100 kbar and 2173 K the law is used at 4 times the pressure and 500 K above the temperature of the experiments. The value decides [where the S is](#effect) in a deep magma ocean.
+- **Temperature in the volume term of CO.** Eq. 10 of Armstrong et al. (2015) has a pressure term but no $T$. Their own glasses were made at 1673 K. We read the term as $V P/(RT)$ at this temperature, which gives $V$, and then use the $T$ of the melt. We know no data that test this, and the paper says that the pressure term rests on "very few data" (p. 298). Without $T$, 7 of 92 test planets change their pressure by more than 10 %. The 2 richest in CO change by +122 % and +42 %.
+- **Volume of S.** Thomas & Wood (2026) measured how much S melts hold at 1400 °C between 3 and 25 kbar. The content falls as $10^{-0.056\,P/T}$, which is 10.72 cm$^3$ per mol of S. Boulliung & Wood (2023)[^cite-boulliungwood2023] give 6.2 cm$^3$/mol, but this is the volume difference of solid FeS and FeO, not a value from a melt. At 100 kbar and 2173 K the law is used at 4 times the pressure and 500 K above the temperature of the experiments. The value decides [where the S is](#effect) in a deep magma ocean.
 - **N$_2$ takes the partial pressure.** Dasgupta et al. (2022) fitted their law to the partial pressure and the total pressure. With the fugacity it [misses their own glasses](../Validation/paper_laws.md#n2) by a typical factor of 14, in place of 1.8.
 
 ## Above the maximum { #maximum }
 
-The fugacity term wins while 1 mol of the gas fills more than $V/n$. A gas shrinks under pressure, so at some pressure the volume term wins and the formula falls. **CALLIOPE keeps each content at this maximum.** No measurement reaches it, and a content that falls would let 1 budget have [more than 1 atmosphere](mass_balance.md#more-than-one-root).
+The fugacity term wins while 1 mol of the gas fills more than $V/n$. A gas shrinks under pressure, so at some pressure the volume term wins and the formula falls. **CALLIOPE keeps each content at this maximum.** No measurement reaches it.
 
-| Pressure of the maximum \[kbar\] | CO$_2$ | CO | CH$_4$ | S$_2$ |
-|---|---:|---:|---:|---:|
-| 1500 K | 82 | 91 | 35 | 285 |
-| 2173 K | 109 | 129 | 49 | 351 |
-| 3000 K | 143 | 175 | 68 | 388 |
-| 4000 K | 187 | 232 | 90 | above 1000 |
+| Pressure of the maximum \[kbar\] | H$_2$O | CO$_2$ | CO | CH$_4$ | S$_2$ |
+|---|---:|---:|---:|---:|---:|
+| 1500 K | 123 | 82 | 91 | 35 | 274 |
+| 2173 K | 156 | 109 | 129 | 49 | 394 |
+| 3000 K | 198 | 143 | 175 | 68 | above 1000 |
+| 4000 K | 250 | 187 | 232 | 90 | above 1000 |
+
+At a fixed composition of the gas no content then falls when the pressure rises. The composition itself changes, though: pressure turns CO$_2$ into CO, which dissolves less. So 1 budget of carbon can still have [several states](mass_balance.md#several-states-real-gas), and CALLIOPE takes the one with the lowest pressure.
 
 ## What it changes { #effect }
 
 We solved 92 test planets at 2173 K with a real gas, and changed 1 law at a time from the default to `'paper'`:
 
-| Law changed | Planets whose pressure moves by more than 10 % | Largest change |
+| Law changed | Planets whose pressure moves by more than 10 % | Range of the change |
 |---|---:|---:|
-| CO | 18 | -63 % |
-| CO$_2$ | 10 | -69 % |
-| S$_2$ | 0 | -5 % |
-| CH$_4$ | 0 | -0.7 % |
+| H$_2$O | 14 | -47 to +9 % |
+| CO | 18 | -63 to 0 % |
+| CO$_2$ | 10 | -69 to 0 % |
+| S$_2$ | 0 | -4 to +2 % |
+| CH$_4$ | 0 | -0.8 to 0 % |
 | N$_2$ | 0 | 0 % |
-| all 5 | 20 | -69 % |
+| all 6 | 34 | -69 to +10 % |
 
-The pressure falls, because the melt takes up more of the gas. The planets that move most have a gas of mainly CO$_2$ or CO. With `'linear'`, 17 planets move, by up to -52 %.
+The pressure mostly falls, because the melt takes up more of the gas. Below about 5 kbar the melt holds a little less H$_2$O than with the default, and the pressure rises. With `'linear'`, 17 planets move, by up to -52 %.
 
-The pressure hides the S, which is a small part of most of these gases. In 5 of the planets near 100 kbar, the melt holds 6 % of the S with the default law and 29 % with `'paper'`. With 6.2 in place of 10.72 cm$^3$/mol it would hold 84 to 85 %.
+The pressure hides the S, which is a small part of most of these gases. In 5 of the planets near 60 kbar, the melt holds 5 % of the S with the default laws and 59 to 60 % with `'paper'`. With 6.2 in place of 10.72 cm$^3$/mol it would hold 85 to 87 %.
 
 ## Limits { #limits }
 
-- **Temperature.** The experiments were made at 1200 to 1600 °C (CO$_2$), 1340 to 1617 °C (CO), 1400 to 1450 °C (CH$_4$) and 1400 °C (volume of S). A magma ocean at 2173 to 4000 K is hotter. Only the volume term and the fugacity know the temperature.
-- **Melt.** All 3 carbon laws come from basalt, not from peridotite.
-- **Pressure.** The output `solubility_mark` is 1 above the experiments: 15 kbar (CO$_2$), 30 kbar (CH$_4$), 32 kbar (CO) and 82 kbar (N$_2$). It is 2 where a content is held at its maximum. A gas counts if it brings more than 1 % of the H, C or N of the melt. S$_2$ never sets the mark, although its volume rests on data up to 25 kbar. CALLIOPE logs 1 line per mark and Python process that names the gases.
-- **CO$_2$ at 15 kbar.** The law gives 19 to 25 % more than the measurement.
+### Water { #limits-of-water }
+
+- **Water at 1 bar and temperature.** CALLIOPE keeps 524 ppmw at every temperature. The data disagree on the change. Thompson et al. (2025)[^cite-thompson2025] find 6 % more water at 4000 K than at 2173 K, if we extend their fit. This changes 1 of 92 test planets by more than 10 %. The older slope of Sossi et al. (2023) gives half as much water, and 53 planets would then have a pressure more than 10 % higher, 2 of them by a factor of 4 or more. Nobody measured water above about 2200 K.
+- **Water from H$_2$.** Sossi et al. (2023), Eq. 11, add $183\sqrt{f_\mathrm{H_2}}$ ppmw of water from H$_2$. CALLIOPE leaves this out. In full it would lower the pressure of 28 of 92 test planets by more than 10 %, by up to 64 %. But this water takes its oxygen from Fe$^{3+}$ in the melt, and all Fe$^{3+}$ of the mantle is used up at about 5 bar of H$_2$. Measurements at 0.4 to 1 bar of H$_2$ by Thompson et al. (2025) allow at most about 1/7 of the term.
+- **Water and melt become 1 fluid.** Under nearly pure H$_2$O at 100 kbar the law gives 2.8 g of H$_2$O per gram of melt. Mibe et al. (2007)[^cite-mibe2007] saw the border between hydrous peridotite melt and water vanish at about 38 kbar and 1000 °C. Above this pressure a separate ocean of melt under a gas of H$_2$O is a simplification. The law stops at a mole fraction of 0.95 of whole molecules.
+- **H$_2$O at 10 kbar.** Mitchell (2016)[^cite-mitchell2016] found that basalt holds at least 20.6 % of H$_2$O by weight at 10 kbar and 1200 °C, which is 26 g per 100 g of dry melt. The law with the constants of basalt gives 17 g, so above 6 kbar it can hold too little water in the melt.
+
+### All laws { #limits-of-all-laws }
+
+- **Temperature.** The experiments were made at 1100 to 1200 °C (H$_2$O in basalt), 1200 to 1600 °C (CO$_2$), 1340 to 1617 °C (CO), 1400 to 1450 °C (CH$_4$) and 1400 °C (volume of S). A magma ocean at 2173 to 4000 K is hotter. Only the volume term and the fugacity know the temperature.
+- **Melt.** The carbon laws and the pressure part of the water law come from basalt, not from peridotite.
+- **Pressure.** The output [`solubility_mark`](../How-to/configuration.md#optional-solubility-laws) is 1 above the experiments and 2 where a content is held at its maximum. The experiments end at 6.1 kbar (H$_2$O, Hamilton et al. 1964[^cite-hamilton1964]), 15 kbar (CO$_2$), 30 kbar (CH$_4$), 32 kbar (CO) and 82 kbar (N$_2$). S$_2$ never sets the mark, although its volume rests on data up to 25 kbar.
+- **CO$_2$ at 15 kbar.** The law gives 20 to 26 % more than the measurement.
 - **Dissolved S and N have no upper bound.** In a gas of almost pure S$_2$ or N$_2$ at tens of kbar the formulas pass 100 % of the melt. A content that is negative or infinite stops the solve with `RuntimeError`.
 
 **Where this is checked.** [Solubility under high pressure](../Validation/paper_laws.md) on the Validation tab.
@@ -102,5 +151,10 @@ The pressure hides the S, which is a small part of most of these gases. In 5 of 
 [^cite-dasgupta2022]: R. Dasgupta, E. Falksen, A. Pal, C. Sun, *[The fate of nitrogen during parent body partial melting and accretion of the inner Solar System bodies at reducing conditions](https://doi.org/10.1016/j.gca.2022.09.012)*, Geochimica et Cosmochimica Acta, 336, 291-307, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.336..291D/abstract).
 [^cite-dixon1995]: J. E. Dixon, E. M. Stolper, J. R. Holloway, *[An experimental study of water and carbon dioxide solubilities in mid-ocean ridge basaltic liquids. Part I: Calibration and solubility models](https://doi.org/10.1093/oxfordjournals.petrology.a037267)*, Journal of Petrology, 36, 1607-1631, 1995. [SciX](https://scixplorer.org/abs/1995JPet...36.1607D/abstract).
 [^cite-gaillard2022]: F. Gaillard, F. Bernadou, M. Roskosz, M. A. Bouhifd, Y. Marrocchi, G. Iacono-Marziano, M. Moreira, B. Scaillet, G. Rogerie, *[Redox controls during magma ocean degassing](https://doi.org/10.1016/j.epsl.2021.117255)*, Earth and Planetary Science Letters, 577, 117255, 2022. [SciX](https://scixplorer.org/abs/2022E%26PSL.57717255G/abstract).
+[^cite-hamilton1964]: D. L. Hamilton, C. W. Burnham, E. F. Osborn, *[The solubility of water and effects of oxygen fugacity and water content on crystallization in mafic magmas](https://doi.org/10.1093/petrology/5.1.21)*, Journal of Petrology, 5, 21-39, 1964. [SciX](https://scixplorer.org/abs/1964JPet....5...21H/abstract).
+[^cite-mibe2007]: K. Mibe, M. Kanzaki, T. Kawamoto, K. N. Matsukage, Y. Fei, S. Ono, *[Second critical endpoint in the peridotite-H$_2$O system](https://doi.org/10.1029/2005JB004125)*, Journal of Geophysical Research, 112, B03201, 2007. [SciX](https://scixplorer.org/abs/2007JGRB..112.3201M/abstract).
+[^cite-mitchell2016]: A. L. C. K. A. Mitchell, *[Hydrous melt generation in the Earth's mantle](https://hdl.handle.net/1721.1/104593)*, PhD thesis, Massachusetts Institute of Technology, p. 140, 2016.
 [^cite-pan1991]: V. Pan, J. R. Holloway, R. L. Hervig, *[The pressure and temperature dependence of carbon dioxide solubility in tholeiitic basalt melts](https://doi.org/10.1016/0016-7037(91)90130-W)*, Geochimica et Cosmochimica Acta, 55, 1587-1595, 1991. [SciX](https://scixplorer.org/abs/1991GeCoA..55.1587P/abstract).
+[^cite-sossi2023]: P. A. Sossi, P. M. E. Tollan, J. Badro, D. J. Bower, *[Solubility of water in peridotite liquids and the prevalence of steam atmospheres on rocky planets](https://doi.org/10.1016/j.epsl.2022.117894)*, Earth and Planetary Science Letters, 601, 117894, 2023. [SciX](https://scixplorer.org/abs/2023E%26PSL.60117894S/abstract).
 [^cite-thomaswood2026]: R. W. Thomas, B. J. Wood, *[Sulfur speciation in silicate melts at high pressure](https://doi.org/10.1016/j.gca.2026.02.003)*, Geochimica et Cosmochimica Acta, 417, 37-51, 2026. [SciX](https://scixplorer.org/abs/2026GeCoA.417...37T/abstract).
+[^cite-thompson2025]: M. A. Thompson, P. A. Sossi, D. J. Bower, A. Shahar, C. Liebske, J. Allaz, *[Water solubility in silicate melts: The effects of melt composition under reducing conditions and implications for nebular ingassing on rocky planets](https://doi.org/10.1016/j.chemgeo.2025.123048)*, Chemical Geology, 695, 123048, 2025. [SciX](https://scixplorer.org/abs/2025ChGeo.69523048T/abstract).

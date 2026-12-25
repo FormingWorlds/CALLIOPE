@@ -2,19 +2,63 @@
 
 ## What this page checks
 
-This page checks the solubility laws of CO$_2$, CH$_4$, CO, N$_2$ and S$_2$ with the setting `solubility_laws = 'paper'`. The [explanation](../Explanations/paper_laws.md) derives them.
-A solubility law gives the content of a gas in the melt, in ppmw (micrograms per gram of melt).
-Validation means that a test runs the code on a case where another source gives the right answer, and checks the result against a stated tolerance. The sources here are glasses from high-pressure experiments: melts that were cooled so fast that the gas stayed inside.
+This page checks the solubility laws of H$_2$O, CO$_2$, CH$_4$, CO, N$_2$ and S$_2$ with the setting `solubility_laws = 'paper'`. The [explanation](../Explanations/paper_laws.md) derives them.
+A solubility law gives the content of a gas in the melt, in ppmw (micrograms per gram of melt without its gases).
+Validation means that a test runs the code on a case where another source gives the right answer, and checks the result against a stated tolerance. Most sources here are glasses from experiments: melts that were cooled so fast that the gas stayed inside. The last 2 cases compare the laws with the default laws and with a scan of their own formula.
 If a law is wrong, the melt holds the wrong mass of a gas, and the atmosphere above it has the wrong pressure.
 Each case says why the check exists, what it tests, how we know the right answer and why it matters, and a box "Test details" ends it.
 
 **Terms used on this page.**
 
-- The **fugacity** $f$ is the pressure that an ideal gas would need to push as hard as the real one. In a dense gas it is larger than the partial pressure.
+- The **fugacity** $f$ is the pressure that an ideal gas would need to push as hard as the real one. In a dense gas it is larger than the partial pressure; S$_2$ at 1 kbar and 2173 K is an exception.
 - The **volume term** $\exp(-V(P - 1\ \mathrm{bar})/(RT))$ is the cost of the volume $V$ that a molecule fills in the melt at the total pressure $P$ and the temperature $T$.
 - **1 kbar** is 1000 bar or 0.1 GPa.
 
-**What all cases share.** Each case must also **fail** for a wrong rule, such as the partial pressure in place of the fugacity.
+**What the cases share.** Each comparison with a measurement must also **fail** for a wrong rule, such as the partial pressure in place of the fugacity.
+
+## H$_2$O in basalt up to 6 kbar { #h2o }
+
+**Why this check exists.** Water dissolves as whole molecules and as OH. The volume term belongs to the molecules alone. A law that puts it on all the water, or that leaves out the molecules, gives too little water in the melt.
+
+**What it tests.** The code computes the water in a basalt melt under pure H$_2$O at 25 pairs of pressure and temperature, from 1 bar to 6 kbar at 1100 and 1200 °C. It takes the constants of basalt from the paper, and the fugacity from the [real gas](../Explanations/real_gas.md) of CALLIOPE.
+
+**How we know the right answer.** Hamilton et al. (1964)[^cite-hamilton1964] measured 6 of the values. The other 19 are Table 5 of Dixon et al. (1995)[^cite-dixon1995], who wrote the law. That table is their model, so it tests our use of the law and our fugacity, not the law itself.
+
+**Why it matters.** Many young planets have a thick atmosphere of steam. This law moves the pressure of 14 of 92 test planets by more than 10 %, by up to -47 %.
+
+![H2O content of basaltic melt against pressure: the law at 1100 C, 2 wrong rules, the table of Dixon et al. and the glasses of Hamilton et al.](../assets/validation/paper_laws_h2o.svg#only-light){ width="80%" }
+![H2O content of basaltic melt against pressure: the law at 1100 C, 2 wrong rules, the table of Dixon et al. and the glasses of Hamilton et al.](../assets/validation/paper_laws_h2o_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Both axes are logarithmic. Squares are the table of Dixon et al. and circles the glasses of Hamilton et al. The solid line is the law. The dotted line puts the volume term on all the water, and the dash-dotted line is a square root of the pressure, the form of the default law. A pass means that the solid line goes through the points. The 2 other lines pass below the circles.
+
+**Known limit.** The law is 7 % below the glasses at 4 kbar and 4.5 % below them at 6 kbar. Above 6 kbar it [can hold too little water](../Explanations/paper_laws.md#limits-of-water).
+
+??? info "Test details"
+    - Reference: Dixon et al. (1995), Table 5; Hamilton et al. (1964), Table 3. The file `tests/validation/data/h2o_basalt.csv` lists all 25 values.
+    - Tolerance: 10 % for the glasses, 3 % for the table, plus half of the last printed digit. At 6 kbar the wrong rules must give their known miss: -37 % for the volume term on all the water, -22 % for the square root of the pressure, -21 % for the partial pressure in place of the fugacity and +81 % for no volume term.
+    - Test id: `tests/test_paper_laws.py::test_h2o_law_against_the_table_of_dixon_and_the_glasses_of_hamilton`
+    - Command: `pytest tests/test_paper_laws.py -k glasses_of_hamilton --validation-plots`
+
+## H$_2$O in mantle rock at 1 bar { #h2o-1bar }
+
+**Why this check exists.** A magma ocean is made of mantle rock (peridotite), which holds about half as much water as basalt. The law of basalt must be changed for it.
+
+**What it tests.** The code computes the water in 8 small beads of molten peridotite at 1 bar and 2124 to 2197 K, with both choices of `solubility_H2O`. The mean ratio of the law to the measurement must be 1 to within 15 %. The test finds 0.89 with `'fit_molecular'` and 0.87 with `'fit_hydroxyl'`.
+
+**How we know the right answer.** Sossi et al. (2023)[^cite-sossi2023] measured the beads. We take those with less than 0.1 bar of H$_2$ per bar of H$_2$O, because the law does not count water that comes from H$_2$.
+
+**Why it matters.** The value at 1 bar sets the water of every planet with a molten mantle. With the constants of basalt the ratio is 1.95, and the test fails.
+
+![H2O measured in 8 peridotite beads against the H2O fugacity, with the law for peridotite and for basalt](../assets/validation/paper_laws_h2o_1bar.svg#only-light){ width="80%" }
+![H2O measured in 8 peridotite beads against the H2O fugacity, with the law for peridotite and for basalt](../assets/validation/paper_laws_h2o_1bar_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Both axes are logarithmic. Circles are the beads with their errors. The solid line is the law for peridotite and the dotted line that for basalt. A pass means that the circles scatter around the solid line.
+
+??? info "Test details"
+    - Reference: Sossi et al. (2023), Table 1, with the absorption coefficient 6.3 m$^2$/mol. The file is `tests/validation/data/sossi2023_beads.csv`.
+    - Tolerance: 15 % on the mean ratio, and 524 ppmw at 1 bar to 1 part in 10$^6$. The constants of basalt must give a ratio above 1.8.
+    - Test id: `tests/test_paper_laws.py::test_h2o_over_peridotite_against_the_beads_of_sossi`
+    - Command: `pytest tests/test_paper_laws.py -k beads_of_sossi --validation-plots`
 
 ## CO$_2$ in basalt up to 15 kbar { #co2 }
 
@@ -31,10 +75,10 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Both axes are logarithmic. Squares are the table of Dixon et al. and circles the glasses of Pan et al.; the bars are the tolerance. The solid and the dashed line are the law at 1200 and 1500 °C. The dotted line has no volume term and the dash-dotted line takes the partial pressure. A pass means that the law goes through the bars, and that each wrong rule misses some of them.
 
-**Known limit.** At 15 kbar the law gives 19 to 25 % more than the glasses.
+**Known limit.** At 15 kbar the law gives 20 to 26 % more than the glasses.
 
 ??? info "Test details"
-    - Reference: Dixon et al. (1995), Table 5; Pan et al. (1991), pp. 1591-1592. The file `tests/validation/data/co2_basalt.csv` lists all 14 values.
+    - Reference: Dixon et al. (1995), Table 5; Pan et al. (1991), pp. 1591-1592. The file `tests/validation/data/co2_basalt.csv` lists all 14 values. The test counts the CO$_2$ per gram of dry melt, as the law does.
     - Tolerance: 15 % up to 5 kbar, 10 % at 10 kbar, 28 % at 15 kbar. The partial pressure in place of the fugacity, a law without the volume term, and a volume term at 1473 K must each miss at least 1 value.
     - Test id: `tests/test_paper_laws.py::test_co2_law_against_the_tables_and_the_glasses`
     - Command: `pytest tests/test_paper_laws.py -k co2_law --validation-plots`
@@ -104,6 +148,27 @@ Each case says why the check exists, what it tests, how we know the right answer
     - Test id: `tests/test_paper_laws.py::test_n2_law_takes_the_pressure_and_not_the_fugacity`
     - Command: `pytest tests/test_paper_laws.py -k n2_law --validation-plots`
 
+## The volume of S up to 25 kbar { #s2 }
+
+**Why this check exists.** Pressure pushes S out of a melt. How strongly depends on 1 number, the volume of S in the melt, and 2 published values differ by a factor of 1.7.
+
+**What it tests.** The code computes how much the S content falls between 1 bar and the pressure of 17 glasses, 3 to 25 kbar at 1400 °C. The test compares this fall with the measured one. It also fits the volume to the glasses.
+
+**How we know the right answer.** Thomas & Wood (2026)[^cite-thomaswood2026] melted 3 rocks with a gas of known S$_2$ and O$_2$ and measured the S in the glass. The value of each rock at 1 bar comes from the fit of Boulliung & Wood in the same paper (Eq. 5). The volume in the code, 10.72 cm$^3$/mol, comes from their own fit (Eq. 14), so the test checks its use and unit, not the value on new data.
+
+**Why it matters.** The volume decides how much S a deep magma ocean keeps. At 60 kbar the melt of 5 test planets holds 59 to 60 % of the S, and 85 to 87 % with the smaller volume.
+
+![Change of the sulfide capacity between 1 bar and the pressure of 17 glasses, with the law and 2 other volumes](../assets/validation/paper_laws_s2.svg#only-light){ width="80%" }
+![Change of the sulfide capacity between 1 bar and the pressure of 17 glasses, with the law and 2 other volumes](../assets/validation/paper_laws_s2_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The height is the change of $\log_{10} C_\mathrm{S}$, where the sulfide capacity $C_\mathrm{S}$ is the S content at a fixed S$_2$ and O$_2$ fugacity. Each symbol is 1 of the 3 rocks. The solid line is the law, the dashed line has 6.2 cm$^3$/mol and the dotted line has no volume. A pass means that the symbols scatter around the solid line.
+
+??? info "Test details"
+    - Reference: Thomas & Wood (2026), Eqs. 5 and 14, and the sheet `logCS2-_lit_data` of their supplement. The file is `tests/validation/data/thomaswood2026_glasses.csv`.
+    - Tolerance: the fitted volume lies within 2 standard errors of 10.72 cm$^3$/mol (it is 10.9 ± 0.9), and the root mean square of $\log_{10} C_\mathrm{S}$ is at most 0.20 (it is 0.157). The volume of 6.2 cm$^3$/mol gives 0.252 and no volume gives 0.481: both must miss.
+    - Test id: `tests/test_paper_laws.py::test_volume_of_s_against_the_glasses_of_thomas_and_wood`
+    - Command: `pytest tests/test_paper_laws.py -k thomas_and_wood --validation-plots`
+
 ## The same laws at low pressure { #low-pressure }
 
 **Why this check exists.** In a thin gas the fugacity equals the partial pressure and the volume term is 1. The laws must then give the default content. A wrong constant or unit shows here at once, for example ppmw of carbon read as ppmw of CO.
@@ -125,29 +190,32 @@ Each case says why the check exists, what it tests, how we know the right answer
     - Test id: `tests/test_paper_laws.py::test_low_pressure_gives_the_laws_of_the_partial_pressure`
     - Command: `pytest tests/test_paper_laws.py -k low_pressure --validation-plots`
 
-## No content falls when the pressure rises { #maximum }
+## Do the laws stay at their maximum? { #maximum }
 
-**Why this check exists.** Each carbon formula has a maximum and falls above it. If a content fell, a planet with much carbon could have more than 1 atmosphere for the same budget.
+**Why this check exists.** Each formula has a maximum and falls above it, where nobody measured. CALLIOPE keeps the content at the maximum, so it must find the right pressure.
 
-**What it tests.** The code finds the pressure of the maximum from the volume of the gas. The test finds it again with a scan of 1500 pressures at 2173 K. Both must agree to 1 %, and above this pressure the content must stay constant.
+**What it tests.** The code finds the pressure of the maximum from the volume of the gas. The test finds it again with a scan of 1500 pressures at 2173 K, for H$_2$O, CO$_2$, CO, CH$_4$ and S$_2$. Both must agree to 1.5 %, and above this pressure the content must stay constant, for a pure gas and for a mole fraction of 0.3.
 
 **How we know the right answer.** The maximum of a curve is where a scan of the curve is highest. This needs no other source.
 
-**Why it matters.** A solve can then start from any guess and finds the same state. A second test solves a planet with much carbon from 13 starts and compares the pressures.
+**Why it matters.** If a content fell, a planet with much carbon would have more atmospheres that fit its budget. A real gas can still give [several states](../Explanations/mass_balance.md#several-states-real-gas). A second test solves 6 such planets from 3 or 4 start guesses and must find the lowest state each time.
 
-![Contents of CO2, CO and CH4 over their maximum against pressure, with the falling formula as dotted lines](../assets/validation/paper_laws_maximum.svg#only-light){ width="80%" }
-![Contents of CO2, CO and CH4 over their maximum against pressure, with the falling formula as dotted lines](../assets/validation/paper_laws_maximum_dark.svg#only-dark){ width="80%" }
+![Contents of CO2, CO, CH4 and H2O over their maximum against pressure, with the falling formula as dotted lines](../assets/validation/paper_laws_maximum.svg#only-light){ width="80%" }
+![Contents of CO2, CO, CH4 and H2O over their maximum against pressure, with the falling formula as dotted lines](../assets/validation/paper_laws_maximum_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each line is the content of 1 pure gas, divided by its largest value. The dotted lines are the formulas without the hold. A pass means that each line turns flat where its dotted line begins to fall.
+**How to read the plot.** Each line is the content of 1 pure gas, divided by its largest value. S$_2$ is not in the plot. The dotted lines are the formulas without the hold. A pass means that the lines of CO$_2$, CO and CH$_4$ turn flat where their dotted lines begin to fall. Pure H$_2$O turns flat earlier, at 118 kbar, because its law stops at a mole fraction of 0.95 of whole molecules.
 
 ??? info "Test details"
-    - Reference: a scan of each formula from 10 to 400 kbar.
-    - Tolerance: 1 % on the pressure and 1e-5 on the content of the maximum. The formula at 400 kbar must be more than 10 % below it.
-    - Test id: `tests/test_paper_laws.py::test_the_law_is_held_at_the_maximum_of_a_scan`; the solve is `tests/test_paper_laws_solve.py::test_a_deep_state_is_one_state_from_every_guess`
+    - Reference: a scan of each formula from 10 to 1000 kbar at a mole fraction of 0.3.
+    - Tolerance: 1.5 % on the pressure and 1e-4 on the content of the maximum. The formula at 1000 kbar must be more than 5 % below it.
+    - Test id: `tests/test_paper_laws.py::test_the_law_is_held_at_the_maximum_of_a_scan`; the solve is `tests/test_paper_laws_solve.py::test_the_lowest_of_several_states_from_every_guess`
     - Command: `pytest tests/test_paper_laws.py -k maximum_of_a_scan --validation-plots`
 
 [^cite-ardia2013]: P. Ardia, M. M. Hirschmann, A. C. Withers, B. D. Stanley, *[Solubility of CH$_4$ in a synthetic basaltic melt, with applications to atmosphere-magma ocean-core partitioning of volatiles and to the evolution of the Martian atmosphere](https://doi.org/10.1016/j.gca.2013.03.028)*, Geochimica et Cosmochimica Acta, 114, 52-71, 2013. [SciX](https://scixplorer.org/abs/2013GeCoA.114...52A/abstract).
 [^cite-armstrong2015]: L. S. Armstrong, M. M. Hirschmann, B. D. Stanley, E. G. Falksen, S. D. Jacobsen, *[Speciation and solubility of reduced C-O-H-N volatiles in mafic melt: implications for volcanism, atmospheric evolution, and deep volatile cycles in the terrestrial planets](https://doi.org/10.1016/j.gca.2015.07.007)*, Geochimica et Cosmochimica Acta, 171, 283-302, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.171..283A/abstract).
 [^cite-dasgupta2022]: R. Dasgupta, E. Falksen, A. Pal, C. Sun, *[The fate of nitrogen during parent body partial melting and accretion of the inner Solar System bodies at reducing conditions](https://doi.org/10.1016/j.gca.2022.09.012)*, Geochimica et Cosmochimica Acta, 336, 291-307, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.336..291D/abstract).
 [^cite-dixon1995]: J. E. Dixon, E. M. Stolper, J. R. Holloway, *[An experimental study of water and carbon dioxide solubilities in mid-ocean ridge basaltic liquids. Part I: Calibration and solubility models](https://doi.org/10.1093/oxfordjournals.petrology.a037267)*, Journal of Petrology, 36, 1607-1631, 1995. [SciX](https://scixplorer.org/abs/1995JPet...36.1607D/abstract).
+[^cite-hamilton1964]: D. L. Hamilton, C. W. Burnham, E. F. Osborn, *[The solubility of water and effects of oxygen fugacity and water content on crystallization in mafic magmas](https://doi.org/10.1093/petrology/5.1.21)*, Journal of Petrology, 5, 21-39, 1964. [SciX](https://scixplorer.org/abs/1964JPet....5...21H/abstract).
 [^cite-pan1991]: V. Pan, J. R. Holloway, R. L. Hervig, *[The pressure and temperature dependence of carbon dioxide solubility in tholeiitic basalt melts](https://doi.org/10.1016/0016-7037(91)90130-W)*, Geochimica et Cosmochimica Acta, 55, 1587-1595, 1991. [SciX](https://scixplorer.org/abs/1991GeCoA..55.1587P/abstract).
+[^cite-sossi2023]: P. A. Sossi, P. M. E. Tollan, J. Badro, D. J. Bower, *[Solubility of water in peridotite liquids and the prevalence of steam atmospheres on rocky planets](https://doi.org/10.1016/j.epsl.2022.117894)*, Earth and Planetary Science Letters, 601, 117894, 2023. [SciX](https://scixplorer.org/abs/2023E%26PSL.60117894S/abstract).
+[^cite-thomaswood2026]: R. W. Thomas, B. J. Wood, *[Sulfur speciation in silicate melts at high pressure](https://doi.org/10.1016/j.gca.2026.02.003)*, Geochimica et Cosmochimica Acta, 417, 37-51, 2026. [SciX](https://scixplorer.org/abs/2026GeCoA.417...37T/abstract).

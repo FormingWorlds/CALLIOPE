@@ -94,7 +94,7 @@ $$
 p_\mathrm{max} = \frac{83.15\, T_\mathrm{magma}}{23}\ \text{bar},
 $$
 
-which is 7230 bar at 2000 K. Above it the law gives less dissolved CO$_2$ for more pressure. The CO and CH$_4$ laws fall with the total pressure: for a gas of fixed composition they have their maxima at 6993 and 5181 bar. This holds for the default laws; those of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) never fall. The same carbon then fits several states, with much of it in the melt under a low pressure or nearly all of it in the gas under a high one.
+which is 7230 bar at 2000 K. Above it the law gives less dissolved CO$_2$ for more pressure. The CO and CH$_4$ laws fall with the total pressure: for a gas of fixed composition they have their maxima at 6993 and 5181 bar. The same carbon then fits several states, with much of it in the melt under a low pressure or nearly all of it in the gas under a high one.
 
 Example: 3 fully molten planets at 2000 K that hold C and no H, N or S.
 
@@ -105,6 +105,16 @@ Example: 3 fully molten planets at 2000 K that hold C and no H, N or S.
 | $4 \times 10^{24}$ kg of melt, 6400 km, 9.8 m s$^{-2}$, with $1.9 \times 10^{24}$ kg of metal that holds 1000 times the C mass fraction of the melt | CO | -4 | $1.9 \times 10^{23}$ | 1642, 23 367, 67 939 |
 
 With the CO$_2$ law alone, 3 states need a melt whose weight per area, $M_\mathrm{melt}\, g / (4 \pi R^2)$, is above $1.6 \times 10^{12}$ Pa at any temperature. A fully molten Earth without metal has $8 \times 10^{10}$ Pa.
+
+### Several states with a real gas { #several-states-real-gas }
+
+**Can a budget have several states when no law falls?** Yes, with a [real gas](real_gas.md). The laws of the settings `'linear'` and `'paper'` of [`solubility_laws`](paper_laws.md#settings) do not fall when the pressure of a gas of fixed composition rises. But pressure changes the composition. In a dense gas the fugacity of CO$_2$ grows faster than that of CO, and at a fixed $\Delta\mathrm{IW}$ the ratio of the 2 fugacities is fixed. So the gas turns CO$_2$ into CO, which dissolves less, and the melt loses carbon while the pressure rises.
+
+Example with `'paper'` and a real gas: a fully molten planet of $2.56 \times 10^{25}$ kg of melt, 10 240 km and 24.5 m s$^{-2}$ at 2173 K and $\Delta\mathrm{IW} = +3$ that holds $1.449 \times 10^{24}$ kg of C and no H, N or S. It has states at 95 012, 150 173 and 291 306 bar. The lowest one has the most carbon in the melt.
+
+After each solve with 1 of these 2 settings, CALLIOPE takes gases of 1 to 97 % of the pressure found, with the same ratios of the primary gases. If one of them holds more H or C than the budget, a state of lower pressure can exist, and CALLIOPE solves again from there. It repeats this until it finds none. This is a scan of 60 pressures along 1 line, not a proof that no lower state exists.
+
+A solve that [takes the mass of oxygen](authoritative_oxygen.md) does not need this: in 2 of these planets, a scan found 1 state only.
 
 ### Which state CALLIOPE returns { #which-state }
 

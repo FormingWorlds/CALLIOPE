@@ -185,13 +185,13 @@ for pressure in (1.0e2, 1.0e3, 1.0e4, 5.0e4):
  50000      227    89467
 ```
 
-The numbers are ppmw, micrograms of CO$_2$ per gram of melt. At 100 bar both agree. At 10 000 bar the default law gives less than a third, and above 11 000 bar it falls.
+The numbers are ppmw, micrograms of CO$_2$ per gram of dry melt. `carbon_ppmw` is the formula alone. Above its maximum, 143 kbar at 3000 K, a solve [keeps the content constant](../Explanations/paper_laws.md#maximum). At 100 bar both agree. At 10 000 bar the default law gives less than a third, and above 11 000 bar it falls.
 
-The key `solubility_laws` changes the laws of a solve. A solve with `'paper'` waits for its [law of water](../Explanations/paper_laws.md#settings). `'linear'` leaves out both the fugacity and the volume of the gas in the melt, and it works now. This planet has little H and much C:
+The key `solubility_laws` changes the laws of a solve. `'linear'` leaves out both the fugacity and the volume of the gas in the melt. `'paper'` has both, also for [water](../Explanations/paper_laws.md#water) and sulfur. This planet has little H and much C:
 
 ```python
 dry = {'H': 1.0e-4 * mantle, 'C': 5.0e-3 * mantle, 'N': 2.0e-6 * mantle, 'S': 2.0e-4 * mantle}
-for laws in ('partial_pressure', 'linear'):
+for laws in ('partial_pressure', 'linear', 'paper'):
     out = equilibrium_atmosphere(
         dry, planet | {'gas_model': 'real', 'solubility_laws': laws}, print_result=False
     )
@@ -201,14 +201,15 @@ for laws in ('partial_pressure', 'linear'):
 
 ```text
 partial_pressure P  10815 bar  carbon in the melt 10.3 %
-linear           P   9727 bar  carbon in the melt 19.4 %
+linear           P   9726 bar  carbon in the melt 19.4 %
+paper            P   9035 bar  carbon in the melt 25.2 %
 ```
 
-The melt holds nearly twice as much carbon, and the pressure is 10 % lower.
+With `'linear'` the melt holds nearly twice as much carbon, and the pressure is 10 % lower. With `'paper'` it holds 2.4 times as much, and the pressure is 16 % lower. CALLIOPE logs 1 line, because 9 kbar is above the pressures at which the water law was measured.
 
 ## Where next
 
 - [Solubility under high pressure](../Explanations/paper_laws.md): the 3 settings of `solubility_laws` and their limits.
 - [Real gas](../Explanations/real_gas.md): the equations, the sources and the limits.
-- [Validation](../Validation/real_gas.md): each gas against its reference equation.
+- [Validation](../Validation/real_gas.md): each gas against its reference equation, and [the solubility laws](../Validation/paper_laws.md) against experiments.
 - [Hydrogen in a hot magma ocean](h2_melt.md): the H$_2$ law `'basalt_gilmore26'` that this planet uses.

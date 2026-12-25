@@ -74,7 +74,7 @@ With `'real'`, `T_magma` must lie between 700 and 6000 K (else `ValueError`), an
 
 A `p_guess` holds partial pressures with both models; with `'real'`, give those of all gases. CALLIOPE logs 1 line per Python process for each of these states:
 
-- the first over a melt, because the [solubility laws](../Explanations/real_gas.md#solubility-laws) take partial pressures, and those of H$_2$O, S$_2$ and the noble gases have no volume term;
+- the first over a melt, unless `solubility_laws` is `'paper'`, because the [solubility laws](../Explanations/real_gas.md#solubility-laws) take partial pressures, and those of H$_2$O, S$_2$ and the noble gases have no volume term;
 - the first with `P_mark` 1, and the first with `P_mark` 2;
 - the first with S$_2$ below 1300 K.
 
@@ -83,14 +83,15 @@ A `p_guess` holds partial pressures with both models; with `'real'`, give those 
 | Key | Type | Units | Meaning |
 |---|---|---|---|
 | `solubility_laws` | str | n/a | `'partial_pressure'` (default), `'linear'` or `'paper'`. Any other value raises `ValueError` before the solve. [Solubility under high pressure](../Explanations/paper_laws.md) explains the laws and their limits. |
+| `solubility_H2O` | str | n/a | Only with `solubility_laws = 'paper'`: `'fit_molecular'` (default) or `'fit_hydroxyl'`, the constant of the water law that is [fitted to mantle rock](../Explanations/paper_laws.md#water-in-peridotite). Any other value raises `ValueError`, and so does the key without `'paper'`. |
 
-`'linear'` works with both gas models. `'paper'` needs `gas_model = 'real'`, else it raises `ValueError`. It also raises `ValueError` as long as [its law of H$_2$O is not chosen](../Explanations/paper_laws.md#settings). With `'paper'` the result has 1 more output:
+`'linear'` works with both gas models. `'paper'` needs `gas_model = 'real'`, else it raises `ValueError`. With `'paper'` the result has 1 more output:
 
 | Output | Units | Meaning |
 |---|---|---|
-| `solubility_mark` | n/a | 0 where every law is inside the pressures of its data, 1 where a law is above them, 2 where a content is held at its maximum. |
+| `solubility_mark` | n/a | 0 where the laws are inside the pressures of their data, 1 where a law is above them, 2 where a content is held at its maximum. |
 
-The first state with each mark logs 1 line per Python process that names the gases. A dissolved mass that is negative or infinite raises `RuntimeError`.
+The mark looks at the gases that bring more than 1 % of the H, C or N of the melt. It does not look at S, so 0 does not say that the content of S is inside its data. The first state with each mark logs 1 line per Python process that names the gases. A dissolved mass that is negative or infinite raises `RuntimeError`.
 
 ### Optional: metal reservoir
 

@@ -41,7 +41,7 @@ AT_1_BAR = {
     'CH4': 1.0e-4 * math.exp(4.93),  # Ardia et al. (2013), Eqs. 7a and 8: ppmw per GPa
 }
 DATA_END = {  # highest pressure of the experiments [bar]
-    'H2O': 1.0e4,  # 10 kbar, Mitchell (2018)
+    'H2O': 6.1e3,  # 6.1 kbar, Hamilton et al. (1964)
     'CO2': 1.5e4,  # 15 kbar, Pan et al. (1991)
     'CO': 3.2e4,  # 3.2 GPa, Stanley et al. (2014)
     'CH4': 3.0e4,  # 3 GPa, Ardia et al. (2013)

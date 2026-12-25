@@ -89,12 +89,14 @@ The mixture form is better only with constants that were fitted to the pair. Suc
 
 ## The solubility laws with a real gas { #solubility-laws }
 
-The [solubility laws](solubility.md) take partial pressures and the total pressure, as with the ideal gas. This leaves 2 errors:
+By default the [solubility laws](solubility.md) take partial pressures and the total pressure, as with the ideal gas. This leaves 2 errors:
 
 - A law that was fitted to fugacities, such as that of CO, dissolves too little of a dense gas.
 - The laws of H$_2$O, S$_2$ and the noble gases have no volume term. The gas needs room in the melt, and high pressure makes that harder, so these laws dissolve too much.
 
-The 2 errors have opposite signs and do not cancel. In a trial with laws that take the fugacity and have the volume term, the pressure of 35 of 92 test planets at 2173 K changes by more than 10 %, between -68 and +9 %. **This is the largest known error of a planet with a real gas over a melt**, and CALLIOPE logs 1 line per Python process that names it.
+The 2 errors have opposite signs and do not cancel. **This is the largest known error of a planet with a real gas over a melt**, and CALLIOPE logs 1 line per Python process that names it.
+
+The setting `solubility_laws = 'paper'` removes it: its laws take the fugacity and have the volume term ([Solubility under high pressure](paper_laws.md)). It changes the pressure of 34 of 92 test planets at 2173 K by more than 10 %, between -69 and +10 %.
 
 ## Constants of S$_2$ { #constants-of-s2 }
 
@@ -128,7 +130,7 @@ For the total pressure this matters only in a planet rich in sulfur. Of 92 test 
 ## Limits { #limits }
 
 - **Cold H$_2$ and He.** At 1000 K the fugacity of H$_2$ is 24 % too low at 20 kbar, and that of He 23 % too high at 10 kbar. From 1500 K up both agree to 0.15 in $\ln f$.
-- **Solubility laws.** Over a melt they take partial pressures, and those of H$_2$O, S$_2$ and the noble gases have no volume term ([above](#solubility-laws)).
+- **Solubility laws.** Over a melt the default laws take partial pressures, and those of H$_2$O, S$_2$ and the noble gases have no volume term ([above](#solubility-laws)).
 - **Cold sulfur.** Below 1283 K the equation gives S$_2$ a liquid, so CALLIOPE uses $\varphi$ of S$_2$ at 1300 K for lower temperatures and logs 1 line per Python process. With 1400 K instead, 92 frozen planets at 700 to 1299 K keep their pressure to 0.01 % and their oxygen fugacity to 0.14 log units.
 - **Atomic hydrogen.** CALLIOPE has no gas H. The atoms matter in a hot, thin gas, and above 4000 K in a thick one ([above](#atoms-of-hydrogen)).
 - **Mixtures.** The rule of Lewis and Randall has a typical error of a factor of 1.5 in the fugacities of a H$_2$O-CO$_2$ gas at 6 to 14 kbar ([above](#mixtures)).
