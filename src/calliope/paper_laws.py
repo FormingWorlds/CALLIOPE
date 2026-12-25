@@ -26,7 +26,7 @@ VOLUME = {
     'CO2': 23.0,  # Dixon et al. (1995), Eq. 6; measured by Pan et al. (1991)
     'CO': 5.44e-5 * math.log(10.0) * R_BAR * 1673.15,  # Armstrong et al. (2015), Eq. 10
     'CH4': 26.85,  # Ardia et al. (2013), p. 65
-    'S2': 6.2,  # per S, from volumes of solids: Boulliung & Wood (2023)
+    'S2': 10.72,  # per S, 0.056 P/T in log10 units: Thomas & Wood (2026), abstract
 }
 AT_1_BAR = {
     'CO2': 3.8e-7 * CO2_PPMW,  # Dixon et al. (1995), Eq. 6

@@ -48,28 +48,26 @@ The setting `'linear'` leaves out both effects. They partly cancel, so it is clo
 | CO$_2$ | 0.457 | 1 | 23 | Dixon et al. (1995)[^cite-dixon1995], Eq. 6; $V$ measured by Pan et al. (1991)[^cite-pan1991] |
 | CO | 0.426 | 0.876 | 17.4 | Armstrong et al. (2015)[^cite-armstrong2015], Eq. 10 |
 | CH$_4$ | 0.0138 | 1 | 26.85 | Ardia et al. (2013)[^cite-ardia2013], Eqs. 7a and 8 |
-| S$_2$ | Gaillard et al. (2022)[^cite-gaillard2022], Eq. 10 | 0.5 | 6.2 | $V$: Boulliung & Wood (2023)[^cite-boulliungwood2023] |
+| S$_2$ | Gaillard et al. (2022)[^cite-gaillard2022], Eq. 10 | 0.5 | 10.72 | $V$: Thomas & Wood (2026)[^cite-thomaswood2026], abstract |
 | N$_2$ | as [the default](solubility.md) | | | Dasgupta et al. (2022)[^cite-dasgupta2022], Eq. 10 |
 
 4 choices need a reason.
 
 - **CO$_2$ per dry melt.** Dixon et al. (1995) give the mole fraction $x$ of CO$_2$. CALLIOPE multiplies the content with the mass of the melt without its gases, so it uses $x/(1-x)$.
 - **Temperature in the volume term of CO.** Eq. 10 of Armstrong et al. (2015) has a pressure term but no $T$. Their own glasses were made at 1673 K. We read the term as $V P/(RT)$ at this temperature, which gives $V$, and then use the $T$ of the melt. We know no data that test this, and the paper says that the pressure term rests on "very few data" (p. 298). Without $T$, 7 of 92 test planets change their pressure by more than 10 %. The 2 richest in CO change by +107 % and +42 %.
-- **Volume of S.** 6.2 cm$^3$ per mol of S is the volume difference of solid FeS and FeO, not a value from a melt. Thomas & Wood (2026)[^cite-thomaswood2026] report 10.7 cm$^3$/mol from melts at 1400 °C, between 1 bar and 25 kbar. The value decides [where the S is](#effect) in a deep magma ocean.
+- **Volume of S.** Thomas & Wood (2026)[^cite-thomaswood2026] measured how much S melts hold at 1400 °C between 1 bar and 25 kbar. The content falls as $10^{-0.056\,P/T}$, which is 10.72 cm$^3$ per mol of S. Boulliung & Wood (2023)[^cite-boulliungwood2023] give 6.2 cm$^3$/mol, but this is the volume difference of solid FeS and FeO, not a value from a melt. At 100 kbar and 2173 K the law is used at 4 times the pressure and 500 K above the temperature of the experiments. The value decides [where the S is](#effect) in a deep magma ocean.
 - **N$_2$ takes the partial pressure.** Dasgupta et al. (2022) fitted their law to the partial pressure and the total pressure. With the fugacity it [misses their own glasses](../Validation/paper_laws.md#n2) by a typical factor of 14, in place of 1.8.
 
 ## Above the maximum { #maximum }
 
 The fugacity term wins while 1 mol of the gas fills more than $V/n$. A gas shrinks under pressure, so at some pressure the volume term wins and the formula falls. **CALLIOPE keeps each content at this maximum.** No measurement reaches it, and a content that falls would let 1 budget have [more than 1 atmosphere](mass_balance.md#more-than-one-root).
 
-| Pressure of the maximum \[kbar\] | CO$_2$ | CO | CH$_4$ |
-|---|---:|---:|---:|
-| 1500 K | 82 | 91 | 35 |
-| 2173 K | 109 | 129 | 49 |
-| 3000 K | 143 | 175 | 68 |
-| 4000 K | 187 | 232 | 90 |
-
-S$_2$ has no maximum below 1 Mbar.
+| Pressure of the maximum \[kbar\] | CO$_2$ | CO | CH$_4$ | S$_2$ |
+|---|---:|---:|---:|---:|
+| 1500 K | 82 | 91 | 35 | 285 |
+| 2173 K | 109 | 129 | 49 | 351 |
+| 3000 K | 143 | 175 | 68 | 388 |
+| 4000 K | 187 | 232 | 90 | above 1000 |
 
 ## What it changes { #effect }
 
@@ -79,20 +77,20 @@ We solved 92 test planets at 2173 K with a real gas, and changed 1 law at a time
 |---|---:|---:|
 | CO | 18 | -63 % |
 | CO$_2$ | 10 | -69 % |
-| S$_2$ | 1 | -13 % |
+| S$_2$ | 0 | -5 % |
 | CH$_4$ | 0 | -0.7 % |
 | N$_2$ | 0 | 0 % |
-| all 5 | 21 | -69 % |
+| all 5 | 20 | -69 % |
 
 The pressure falls, because the melt takes up more of the gas. The planets that move most have a gas of mainly CO$_2$ or CO. With `'linear'`, 17 planets move, by up to -52 %.
 
-The pressure hides the S, which is a small part of most of these gases. In 5 of the planets near 100 kbar, the melt holds 6 % of the S with the default law and 84 to 85 % with `'paper'`. With 10.7 in place of 6.2 cm$^3$/mol it holds 29 %.
+The pressure hides the S, which is a small part of most of these gases. In 5 of the planets near 100 kbar, the melt holds 6 % of the S with the default law and 29 % with `'paper'`. With 6.2 in place of 10.72 cm$^3$/mol it would hold 84 to 85 %.
 
 ## Limits { #limits }
 
-- **Temperature.** The experiments were made at 1200 to 1600 °C (CO$_2$), 1340 to 1617 °C (CO) and 1400 to 1450 °C (CH$_4$). A magma ocean at 2173 to 4000 K is hotter. Only the volume term and the fugacity know the temperature.
+- **Temperature.** The experiments were made at 1200 to 1600 °C (CO$_2$), 1340 to 1617 °C (CO), 1400 to 1450 °C (CH$_4$) and 1400 °C (volume of S). A magma ocean at 2173 to 4000 K is hotter. Only the volume term and the fugacity know the temperature.
 - **Melt.** All 3 carbon laws come from basalt, not from peridotite.
-- **Pressure.** The output `solubility_mark` is 1 above the experiments: 15 kbar (CO$_2$), 30 kbar (CH$_4$), 32 kbar (CO) and 82 kbar (N$_2$). It is 2 where a content is held at its maximum. A gas counts if it brings more than 1 % of the H, C or N of the melt. CALLIOPE logs 1 line per mark and Python process that names the gases.
+- **Pressure.** The output `solubility_mark` is 1 above the experiments: 15 kbar (CO$_2$), 30 kbar (CH$_4$), 32 kbar (CO) and 82 kbar (N$_2$). It is 2 where a content is held at its maximum. A gas counts if it brings more than 1 % of the H, C or N of the melt. S$_2$ never sets the mark, although its volume rests on data up to 25 kbar. CALLIOPE logs 1 line per mark and Python process that names the gases.
 - **CO$_2$ at 15 kbar.** The law gives 19 to 25 % more than the measurement.
 - **Dissolved S and N have no upper bound.** In a gas of almost pure S$_2$ or N$_2$ at tens of kbar the formulas pass 100 % of the melt. A content that is negative or infinite stops the solve with `RuntimeError`.
 
