@@ -468,6 +468,19 @@ def test_h2_and_he_are_computed_in_double_precision():
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('temp', [1000.0, 1100.0])
+def test_an_isotherm_ends_at_its_first_maximum(temp):
+    """Below the critical temperature the gas ends where its pressure is highest."""
+    pressure, _, _, volume = real_gas.zhang_duan(temp, *PAIR['S2'])
+    fine_pressure, _, _, fine_volume = real_gas.zhang_duan(temp, *PAIR['S2'], n=70_000)
+    assert np.all(np.diff(pressure) > 0.0)
+    assert pressure[-1] == pytest.approx(fine_pressure[-1], rel=1.0e-3)
+    # an end that is 1 or 2 points early is 1.5 or 2.5 steps away at 1100 K
+    step = math.log(volume[0] / volume[1])
+    assert abs(math.log(volume[-1] / fine_volume[-1])) < 0.6 * step
+
+
+@pytest.mark.physics_invariant
 def test_table_equals_the_isotherm_between_its_points():
     """The cubics in ln P give ln phi of the equation to 1e-5, from 1 bar to 400 kbar."""
     p = np.geomspace(1.0, real_gas.P_TOP, 173)
@@ -551,6 +564,8 @@ def test_fugacity_is_continuous_at_the_ends_of_the_table():
         np.testing.assert_allclose(z[1], 2.0 * z[0], rtol=1e-9)  # Z = P V / (R T)
         low = [real_gas._ln_phi_slope(temp, math.log(p))[0] for p in (0.01, 0.1)]
         np.testing.assert_allclose(low[1], 10.0 * low[0], rtol=1e-9)
+        thin = np.log(list(fugacity_coefficients(temp, 0.01).values()))
+        np.testing.assert_allclose(thin, low[0], rtol=1e-6)
         assert np.abs(low[1]).max() < 1e-3
 
 
