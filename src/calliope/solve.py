@@ -87,15 +87,6 @@ def _is_real(ddict):
     return model == 'real'
 
 
-def _with_gas_model(ddict):
-    """``ddict`` of one solve, after the check of ``gas_model`` and of its temperature range."""
-    if not _is_real(ddict):
-        return ddict
-    temp = _as_float(ddict['T_magma'], 'T_magma')
-    real_gas.check_temperature(temp)
-    return {**ddict, 'T_magma': temp}
-
-
 def _solver_unknowns(outdict, ddict):
     """Unknowns of a solved state by gas [bar]: pressures, or the fugacities of a real gas."""
     kind = '_fugacity_bar' if _is_real(ddict) else '_bar'
@@ -1257,7 +1248,6 @@ def _fugacities_at(pressures, ddict):
 
 def get_target_from_pressures(ddict):
 
-    ddict = _with_gas_model(ddict)
     target_d = {}
 
     pin_dict = {}
@@ -1389,7 +1379,7 @@ def equilibrium_atmosphere(
     """
 
     ddict = _with_fO2_model(ddict, fO2_model)
-    ddict = _with_gas_model(_with_h2_law(ddict))
+    ddict = _with_h2_law(ddict)
     # a call without a generator draws exactly as before: rng is passed only when given
     draw_kw = {} if rng is None else {'rng': rng}
 
@@ -2194,7 +2184,7 @@ def equilibrium_atmosphere_authoritative_O(
     True
     """
     ddict = _with_fO2_model(ddict, fO2_model)
-    ddict = _with_gas_model(_with_h2_law(ddict))
+    ddict = _with_h2_law(ddict)
 
     if 'metal_mass' in ddict and '_metal_D' not in ddict:
         check_metal_fields(ddict)

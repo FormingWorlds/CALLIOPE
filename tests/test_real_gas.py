@@ -288,6 +288,47 @@ def test_h2_agrees_with_the_fit_of_the_h2_solubility_law():
         assert np.abs(fit).max() > 0.4  # the ideal gas is far outside
 
 
+# ln phi of H2O, CO2, CH4, S2, H2 and He at (T [K], P [bar]), from a derivation and a script
+# that share no code with the module: a root search in the density and Gauss-Legendre sums
+SECOND_DERIVATION = {
+    (1500.0, 1.0e3): (-0.00468821, 0.215730, 0.224453, -0.514655, 0.105463, 0.0854123),
+    (1500.0, 2.0e4): (1.63138, 4.74535, 4.47452, 3.52247, 1.87053, 1.38006),
+    (2500.0, 1.0e5): (6.05231, 12.6336, 11.7725, 13.7848, 4.09191, 2.82762),
+    (4000.0, 1.0): (3.57474e-05, 9.30700e-05, 8.75811e-05, 5.96880e-05, 0.0, 0.0),
+    (4000.0, 1.0e5): (3.99117, 8.43312, 7.87213, 9.06838, 2.33676, 1.60860),
+    (3000.0, 3.9e5): (17.2992, 33.0613, 30.7669, 38.5439, 8.95562, 6.44875),
+    (3000.0, 8.0e5): (33.0101, 60.7935, 56.4836, 72.8498, 15.6107, 11.6845),
+}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('state', SECOND_DERIVATION, ids='{0[0]:.0f}K-{0[1]:.0e}bar'.format)
+def test_a_second_derivation_gives_the_same_coefficients(state):
+    """ln phi of 6 gases agrees with an independent derivation to 1e-3, relative above 1.
+
+    The rest is the rounded 3.0636 of Zhang & Duan (2009), Eq. 9, for 154 / 3.691**3.
+    """
+    phi = fugacity_coefficients(*state)
+    for gas, expected in zip(('H2O', 'CO2', 'CH4', 'S2', 'H2', 'He'), SECOND_DERIVATION[state]):
+        assert math.log(phi[gas]) == pytest.approx(expected, rel=1e-3, abs=1e-3), gas
+        # the constants of the next gas in the list give another value
+    assert abs(math.log(phi['CO2']) - math.log(phi['CH4'])) > 5e-6
+
+
+def test_docs_list_the_pair_constants_of_the_code():
+    """The table of the docs page 'Real gas' holds eps/k and sigma of each gas of ``PAIR``."""
+    page = Path(__file__).parents[1] / 'docs' / 'Explanations' / 'real_gas.md'
+    listed = {}
+    for line in page.read_text().splitlines():
+        cells = [c.strip() for c in line.strip('|').split('|')]
+        gases = cells[0].replace('$', '').replace('_', '').split(', ')
+        if len(cells) == 4 and gases[0] in PAIR:
+            pairs = zip(*([float(v) for v in c.split(', ')] for c in cells[1:3]))
+            listed.update(zip(gases, pairs))
+    assert listed == PAIR
+    assert set(GASES) - set(PAIR) == {'H2', 'He'}
+
+
 @pytest.mark.physics_invariant
 def test_hydrogen_is_the_molecule():
     """phi of H2 is 1 at 1 bar at each temperature, and near it at 100 bar and 6000 K.
@@ -376,6 +417,34 @@ def test_pressures_sum_to_the_total_and_give_back_the_fugacities(temp, exponents
     for gas in GASES:
         assert p[gas] * phi[gas] == pytest.approx(f[gas], rel=1e-10, abs=0.0)
         assert (p[gas] > 0.0) == (f[gas] > 0.0)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    'ln_f',
+    [
+        {'He': 10.604, 'S2': 43.592, 'Xe': 57.755, 'SO2': 18.142},
+        {'Xe': -0.206, 'S2': 15.823, 'He': 1.097, 'CH4': 36.742},
+    ],
+    ids=['xenon', 'methane'],
+)
+def test_pressure_search_leaves_a_cycle_of_newton_steps(ln_f, monkeypatch):
+    """Newton steps alone jump between 2 pressures here; the bracket ends the search.
+
+    The 2 gases are those of 24000 random ones for which steps without the bracket fail.
+    """
+    steps = []
+    slope = real_gas._ln_phi_slope
+    monkeypatch.setattr(
+        real_gas, '_ln_phi_slope', lambda *state: steps.append(state) or slope(*state)
+    )
+    monkeypatch.setattr(real_gas, '_pressures', real_gas._pressures.__wrapped__)
+    f = {gas: math.exp(x) for gas, x in ln_f.items()}
+    p = partial_pressures(f, 1500.0)
+    assert 3 < len(steps) < 15
+    phi = fugacity_coefficients(1500.0, sum(p.values()))
+    for gas in f:
+        assert p[gas] * phi[gas] == pytest.approx(f[gas], rel=1e-10)
 
 
 @pytest.mark.physics_invariant

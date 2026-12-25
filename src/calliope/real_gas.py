@@ -65,14 +65,6 @@ _STEP = _X[1]
 _DATA = Path(__file__).parent / 'data' / 'h_he_densities.npz'
 
 
-def check_temperature(temp):
-    """Raise ``ValueError`` unless ``temp`` [K] is in the range of the gas model."""
-    if not T_MIN <= temp <= T_MAX:
-        raise ValueError(
-            f"gas_model 'real' covers T_magma from {T_MIN:.0f} to {T_MAX:.0f} K, got {temp!r}."
-        )
-
-
 def zhang_duan(temp, eps, sigma, n=700):
     """Isotherm of a pure gas with the equation of state of Zhang & Duan (2009).
 
@@ -152,7 +144,10 @@ def _table(temp):
 
     Kept, since all residuals of a solve are at 1 temperature.
     """
-    check_temperature(temp)
+    if not T_MIN <= temp <= T_MAX:
+        raise ValueError(
+            f"gas_model 'real' covers T_magma from {T_MIN:.0f} to {T_MAX:.0f} K, got {temp!r}."
+        )
     values, slopes = np.empty((2, len(GASES), _X.size))
     for i, gas in enumerate(GASES):
         if gas in PAIR:

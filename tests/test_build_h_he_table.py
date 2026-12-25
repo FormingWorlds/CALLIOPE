@@ -58,9 +58,10 @@ def test_file_holds_the_cut_of_both_tables(tmp_path):
         ([(2.8, 1.35), (2.8, 1.4)], slice(None), 'no 2 densities beside'),
         ([(2.8, -4.0)], slice(None), 'no 2 densities beside'),
         ([], slice(1, None), 'not a full'),
+        ([], slice(None, None, -1), 'not a full'),
         ([], slice(0, len(LOG_P) * 5), 'T axis does not hold'),
     ],
-    ids=['two-in-a-row', 'at-the-end', 'row-lost', 'short-T-axis'],
+    ids=['two-in-a-row', 'at-the-end', 'row-lost', 'rows-reversed', 'short-T-axis'],
 )
 def test_incomplete_tables_stop_the_build(tmp_path, missing, rows, message):
     """The build stops with the reason and writes no file."""
