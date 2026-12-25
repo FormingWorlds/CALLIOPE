@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar; command: pytest tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[16, 1000.0, 2500.0, 1750.0, 283.33333333333326, -0.13341000000000136, -0.1214100000000009, -0.12763852762966077, 0.0012998978025387253], [16, 1000.0, 2500.0, 1750.0, 283.33333333333326, -0.3451146100642557, 2.0645447484547574, 0.5784019052350293, -0.43252926395189245], [16, 1000.0, 2500.0, 1750.0, 283.33333333333326, 0.36753106564258964, 0.7934025380991123, 0.546283148533731, -0.07740121117083874], [16, 1000.0, 2500.0, 1750.0, 283.33333333333326, 0.0, 0.0, 0.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [[5, 0.0, 1.0, 0.4, -0.1, -0.15, 0.15, -0.03, 0.03]], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar; command: pytest tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[16, 1000.0, 2500.0, 1750.0, 283.33333333333326, -0.13341000000000136, -0.1214100000000009, -0.12763852762966077, 0.0012998978025387253], [16, 1000.0, 2500.0, 1750.0, 283.33333333333326, -0.3451146100642557, 2.0645447484547574, 0.5784019052350293, -0.43252926395189245], [16, 1000.0, 2500.0, 1750.0, 283.33333333333326, 0.36753106564258964, 0.7934025380991123, 0.546283148533731, -0.07740121117083874], [16, 1000.0, 2500.0, 1750.0, 283.33333333333326, 0.0, 0.0, 0.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [[5, 0.0, 1.0, 0.4, -0.1, -0.15, -0.1, -0.13, 0.004999999999999996]], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -938,8 +938,8 @@ z
    <g id="patch_3">
     <path d="M 61.255234 252.126266 
 L 396.574248 252.126266 
-L 396.574248 220.658597 
-L 61.255234 220.658597 
+L 396.574248 246.881654 
+L 61.255234 246.881654 
 z
 " clip-path="url(#pcf7898f8b7)" style="fill: #808080; opacity: 0.25"/>
    </g>
@@ -1437,17 +1437,92 @@ z
 " style="fill: #808080; opacity: 0.25"/>
     </g>
     <g id="text_19">
-     <!-- tolerance -->
+     <!-- accepted range -->
      <g style="fill: #10151b" transform="translate(447.971078 112.886875) scale(0.120785 -0.120785)">
-      <use xlink:href="#InstrumentSans-Regular-ed"/>
-      <use xlink:href="#InstrumentSans-Regular-d6" transform="translate(36.5 0)"/>
-      <use xlink:href="#InstrumentSans-Regular-ca" transform="translate(94.90625 0)"/>
-      <use xlink:href="#InstrumentSans-Regular-ac" transform="translate(118.90625 0)"/>
-      <use xlink:href="#InstrumentSans-Regular-e3" transform="translate(175.3125 0)"/>
-      <use xlink:href="#InstrumentSans-Regular-96" transform="translate(211.3125 0)"/>
-      <use xlink:href="#InstrumentSans-Regular-d0" transform="translate(264.609375 0)"/>
-      <use xlink:href="#InstrumentSans-Regular-a3" transform="translate(324.515625 0)"/>
-      <use xlink:href="#InstrumentSans-Regular-ac" transform="translate(377.609375 0)"/>
+      <defs>
+       <path id="InstrumentSans-Regular-e0" d="M 2125 -58 
+Q 1664 -58 1350 166 
+Q 1037 390 922 800 
+L 1024 813 
+L 1024 -1312 
+L 512 -1312 
+L 512 3264 
+L 992 3264 
+L 992 2502 
+L 922 2522 
+Q 1043 2899 1382 3113 
+Q 1722 3328 2170 3328 
+Q 2605 3328 2928 3117 
+Q 3251 2906 3430 2528 
+Q 3610 2150 3610 1645 
+Q 3610 1133 3424 749 
+Q 3238 365 2905 153 
+Q 2573 -58 2125 -58 
+z
+M 2048 390 
+Q 2534 390 2809 726 
+Q 3085 1062 3085 1645 
+Q 3085 2221 2809 2550 
+Q 2534 2880 2048 2880 
+Q 1562 2880 1280 2544 
+Q 998 2208 998 1626 
+Q 998 1056 1280 723 
+Q 1562 390 2048 390 
+z
+" transform="scale(0.015625)"/>
+       <path id="InstrumentSans-Regular-b6" d="M 1811 -1376 
+Q 1229 -1376 841 -1104 
+Q 454 -832 371 -384 
+L 858 -384 
+Q 928 -640 1174 -790 
+Q 1421 -941 1843 -941 
+Q 2342 -941 2598 -669 
+Q 2854 -397 2854 128 
+L 2854 826 
+L 2918 813 
+Q 2810 442 2483 221 
+Q 2157 0 1709 0 
+Q 1280 0 953 208 
+Q 627 416 448 787 
+Q 269 1158 269 1651 
+Q 269 2150 454 2528 
+Q 640 2906 976 3114 
+Q 1312 3322 1760 3322 
+Q 2221 3322 2531 3098 
+Q 2842 2874 2944 2458 
+L 2886 2451 
+L 2886 3264 
+L 3366 3264 
+L 3366 128 
+Q 3366 -570 2950 -973 
+Q 2534 -1376 1811 -1376 
+z
+M 1837 442 
+Q 2317 442 2598 774 
+Q 2880 1107 2880 1677 
+Q 2880 2234 2598 2557 
+Q 2317 2880 1837 2880 
+Q 1350 2880 1072 2553 
+Q 794 2227 794 1658 
+Q 794 1101 1075 771 
+Q 1357 442 1837 442 
+z
+" transform="scale(0.015625)"/>
+      </defs>
+      <use xlink:href="#InstrumentSans-Regular-96"/>
+      <use xlink:href="#InstrumentSans-Regular-a3" transform="translate(53.296875 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-a3" transform="translate(106.390625 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-ac" transform="translate(159.484375 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-e0" transform="translate(215.890625 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-ed" transform="translate(276.1875 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-ac" transform="translate(312.796875 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-a8" transform="translate(369.203125 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-155" transform="translate(429.796875 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-e3" transform="translate(449.796875 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-96" transform="translate(485.796875 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-d0" transform="translate(539.09375 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-b6" transform="translate(599 0)"/>
+      <use xlink:href="#InstrumentSans-Regular-ac" transform="translate(659.59375 0)"/>
      </g>
     </g>
    </g>

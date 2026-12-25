@@ -5,8 +5,8 @@ underlying fits:
 
 - Reference pin: the Fischer et al. (2011) IW at 1 bar against the 0 GPa
   column of their supplementary Table S2, 1000 to 2500 K, and against the
-  polynomial of that table at 2000 K, with guards
-  against the other 2 buffers and against IW + 0.5.
+  polynomial of that table at 1000 and 2500 K, with a guard against the
+  other 2 buffers.
 - Reference pin: Hirschmann (2021) IW at 1 bar and T = 1473 K against
   the IW value plotted in their Fig. 5, with guards against both the
   Fischer and O'Neill buffers.
@@ -52,9 +52,9 @@ def test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar(valid
     The coded law is the zero-pressure part of the P-T polynomial that the table gives. That
     polynomial is a fit from 5 to 200 GPa, so at 0 GPa the law lies 0.121 to 0.133 dex below the
     column at each of the 16 temperatures. The offset must lie between -0.15 and -0.10 dex, so a
-    constant that is wrong by 0.1 dex fails on either side. The value at 2000 K must equal the
-    polynomial, which catches a wrong last digit. The O'Neill and the Hirschmann buffer leave the
-    0.15 dex by far.
+    constant that is wrong by 0.1 dex fails on either side. The values at 1000 and 2500 K must
+    equal the polynomial; 2 temperatures fix both numbers, so a wrong last digit in either or in
+    both fails. The O'Neill and the Hirschmann buffer leave the limits by far.
     """
     T = np.arange(1000.0, 2501.0, 100.0)
     tol = 0.15
@@ -63,9 +63,8 @@ def test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar(valid
         for m in ('fischer', 'oneill', 'hirschmann')
     }
     assert np.all((-tol < offset['fischer']) & (offset['fischer'] < -0.10))
-    assert OxygenFugacity('fischer')(2000.0) == pytest.approx(
-        6.44059 - 28180.8 / 2000, abs=1e-9
-    )
+    for t in (1000.0, 2500.0):
+        assert OxygenFugacity('fischer')(t) == pytest.approx(6.44059 - 28180.8 / t, abs=1e-9)
     # The offset is the same at each T, so the slope in 1/T is that of the table: 1 % on the
     # 28180.8 K moves the offset by 0.17 dex from 1000 to 2500 K.
     assert np.ptp(offset['fischer']) < 0.03
@@ -79,7 +78,7 @@ def test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar(valid
         for model, ls in (('fischer', '-'), ('oneill', '--'), ('hirschmann', ':')):
             ax.plot(T, offset[model], ls=ls, label=f'code, {model}')
         ax.plot(T, 0.0 * T, 'o', mfc='none', label='Table S2, 0 GPa')
-        ax.axhspan(-tol, tol, color='0.5', alpha=0.25, lw=0, label='tolerance')
+        ax.axhspan(-tol, -0.10, color='0.5', alpha=0.25, lw=0, label='accepted range')
         ax.set(xlabel='T [K]', ylabel=r'$\Delta\log_{10} f\mathrm{O_2}$ to Table S2 [dex]')
         ax.legend(fontsize='small', loc='upper left', bbox_to_anchor=(1.02, 1.0))
         fig.tight_layout()

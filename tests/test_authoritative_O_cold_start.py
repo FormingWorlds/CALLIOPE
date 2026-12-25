@@ -207,15 +207,13 @@ def test_failed_search_falls_back_to_random_restarts(monkeypatch):
     assert np.all(_tol_ratio(out, target) <= 1.0)
 
 
-@pytest.mark.usefixtures('random_starts')
 def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
-    """O budget 1e3 times the base at 3000 K: buffered solves above the root near +8.5 fail.
+    """O budget 1e3 times the base at 3000 K, where every buffered solve above +8.75 fails.
 
-    The step from +8 is clipped to the O2 ceiling at +9.95 and fails there; the search halves
-    toward +8, fails again at +8.98 and then finds the root. With 30 attempts per buffered solve
-    and this seed, both failures occur and the test takes a few seconds.
+    The root lies at +8.50. The step from +8 is clipped to the O2 ceiling at +9.95 and fails, and
+    so does the first halving at +8.98. The solves at +8.49 and +8.73 succeed and bracket the root.
+    The test imposes the failures, so they do not depend on the random draws of the solver.
     """
-    monkeypatch.setattr(calsolve, 'WARM_START_NGUESS', 30)
     target = _targets(1.0)
     target['O'] *= 1e3
     real, found = calsolve._warm_start_authoritative_O, []
@@ -226,14 +224,10 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
         return found[-1]
 
     def buffered_spy(hcns, ddict, **kwargs):
-        try:
-            out = buffered(hcns, ddict, **kwargs)
-        except (RuntimeError, ArithmeticError, ValueError):
+        if ddict['fO2_shift_IW'] > 8.75:
             failed.append(ddict['fO2_shift_IW'])
-            raise
-        if out.get('fallback'):
-            failed.append(ddict['fO2_shift_IW'])
-        return out
+            raise RuntimeError('imposed failure')
+        return buffered(hcns, ddict, **kwargs)
 
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', spy)
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', buffered_spy)
@@ -241,12 +235,12 @@ def test_root_next_to_failed_buffered_solves_converges(monkeypatch):
         dict(target),
         _ddict(T=3000.0, Phi=1.0),
         fO2_hint=2.0,
-        random_seed=3,
+        random_seed=42,
         **{**SOLVE_KW, 'nguess': 1},
     )
     assert len(found) == 1
     assert found[0][4] == pytest.approx(8.5016, abs=1e-3)
-    assert failed and min(failed) > 8.75  # the search met failed solves above the root
+    assert failed == pytest.approx([9.95, 8.98], abs=0.01)  # the ceiling, then the first halving
     assert out['fO2_shift_derived'] == pytest.approx(8.5016, abs=1e-3)
     assert np.all(_tol_ratio(out, target) <= 1.0)
 

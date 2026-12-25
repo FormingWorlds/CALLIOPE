@@ -195,12 +195,8 @@ def test_oneill_fischer_disagree_by_less_than_dex(T):
     diff = abs(oneill_val - fischer_val)
     assert diff < 1.0
 
-    # Discrimination guard: confirm each buffer returns a physically
-    # plausible value independently. A stub that returned the same constant
-    # for both buffers would give diff = 0 and pass the diff < 1 check
-    # trivially. Both buffers at T in [1800, 2200] K with dIW=0 should
-    # return log10(fO2) in roughly [-12, -5] (the upper edge widens as
-    # T approaches 2200 K).
+    # Each buffer must also give a plausible value by itself: 2 equal constants
+    # would pass the check of the difference.
     assert -12.0 < oneill_val < -5.0, (
         f"O'Neill log10(fO2) at T={T:.1f} = {oneill_val:.3f} "
         f'outside the expected [-12, -5] window for IW'
