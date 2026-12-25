@@ -305,6 +305,10 @@ def test_the_lowest_of_several_states_from_every_guess(name):
         assert out['P_surf'] < 0.95 * min(states[1:])
 
 
+# T_magma [K], pressure of the guess and of the lowest state [bar] of 2 cold planets
+COLD = [(1400.0, 5.0e5, 32957.5), (1200.0, 7.0e5, 52631.5)]
+
+
 def _budgets_of_the_highest_state(name, h2o, trace):
     """Planet, budgets [kg] and gas [bar] with the CO2 fugacity of the highest carbon state.
 
@@ -426,13 +430,40 @@ def test_the_search_takes_the_lowest_state_of_all_starts(starts, lowest, monkeyp
     assert found[0] == pytest.approx(lowest, rel=1.0e-12)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('temp, high, lowest', COLD)
+def test_a_start_far_below_the_budget_keeps_its_direction(temp, high, lowest):
+    """In a cold gas a start of the search can hold 1e-17 of the carbon and still finds the state.
+
+    The budgets are the masses of a gas of ``high`` bar with 1e5 bar of CO2, N2 and S2 fugacity.
+    """
+    planet = _planet(solubility_laws='paper', M_mantle=1.5e26, radius=1.5e7, gravity=65.0)
+    planet |= dict(T_magma=temp, fO2_shift_IW=5.0, fO2_model='hirschmann')
+
+    def fugacities(ln_f):
+        return {'H2O': math.exp(ln_f), 'CO2': 1.0e5, 'N2': 1.0e5, 'S2': 1.0e5}
+
+    def excess(ln_f):
+        return sum(calsolve.get_partial_pressures(fugacities(ln_f), planet).values()) - high
+
+    gas = fugacities(brentq(excess, 0.0, 150.0, xtol=1.0e-12))
+    elements = ('H', 'C', 'N', 'S')
+    masses = calsolve.func(list(gas.values()), planet, dict.fromkeys(elements, 0.0))
+    target = dict(zip(elements, map(float, masses)))
+    guess = calsolve.get_partial_pressures(gas, planet)
+    out = _solve(target, planet, p_guess=guess, nguess=1)
+    _assert_closed(out, target)
+    assert out['P_surf'] == pytest.approx(lowest, rel=1.0e-3)
+    assert out['P_surf'] < 0.2 * high
+
+
 def test_a_start_that_runs_to_infinity_ends_without_a_state(monkeypatch):
     """The balance of 1 gas has its root at ln f = 5000; it never gets an infinite fugacity."""
     trials = []
 
     def balance(x, *args):
         trials.append(x[0])
-        return [math.exp(1.0e-3 * (math.log(x[0]) - 5000.0)) - 1.0]
+        return [math.exp(1.0e-3 * (math.log(x[0]) - 5000.0))]
 
     monkeypatch.setattr(calsolve, 'func', balance)
     one = np.array([1.0])
@@ -542,6 +573,8 @@ def test_the_mark_counts_the_h2_of_the_melt():
         state = {**mol, 'H2O_mol_liquid': 1.0, 'H2_mol_liquid': h2}
         state |= {'H2O_kg_liquid': 1.0, 'P_surf': 7.0e3}
         assert calsolve._beyond_the_laws(state, planet) == {1: gases, 2: []}, h2
+    full = {**state, 'H2O_kg_liquid': planet['M_mantle'] * 10.0}
+    assert calsolve._beyond_the_laws(full, planet) == {1: [], 2: []}
     inside = {**state, 'H2_mol_liquid': 0.0, 'P_surf': 6.0e3}
     assert calsolve._beyond_the_laws(inside, planet) == {1: [], 2: []}
 
