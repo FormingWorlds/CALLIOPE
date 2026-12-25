@@ -26,7 +26,7 @@ from test_real_gas_solve import DEEP, OCEAN, RICH, _planet, _solve, _solve_oxyge
 
 from calliope import solve as calsolve
 from calliope.constants import molar_mass, volatile_species
-from calliope.solubility import SolubilityN2, SolubilityS2
+from calliope.solubility import SolubilityCO2, SolubilityN2, SolubilityS2
 from calliope.solve import get_target_from_pressures
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
@@ -255,6 +255,7 @@ def test_only_the_laws_that_fall_warn_above_the_co2_maximum(caplog):
     for laws in ('partial_pressure', 'linear'):
         caplog.clear()
         with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
-            _solve(target, {**planet, 'solubility_laws': laws})
+            out = _solve(target, {**planet, 'solubility_laws': laws})
+        assert out['CO2_bar'] > SolubilityCO2().pressure_of_maximum(1800.0), laws
         counts[laws] = sum('has its maximum' in t for t in caplog.messages)
     assert counts == {'partial_pressure': 1, 'linear': 0}

@@ -79,6 +79,7 @@ PHYSICS_SOURCES = {
     'iw_pressure.py',
     'metal.py',
     'oxygen_fugacity.py',
+    'paper_laws.py',
     'real_gas.py',
     'solubility.py',
     'solve.py',
