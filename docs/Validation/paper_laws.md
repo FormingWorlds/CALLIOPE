@@ -14,7 +14,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 - The **volume term** $\exp(-V(P - 1\ \mathrm{bar})/(RT))$ is the cost of the volume $V$ that a molecule fills in the melt at the total pressure $P$ and the temperature $T$.
 - **1 kbar** is 1000 bar or 0.1 GPa.
 
-**What all cases share.** Each case must also **fail** for a wrong rule, such as the partial pressure in place of the fugacity. The tolerance of each case was fixed before its result was known.
+**What all cases share.** Each case must also **fail** for a wrong rule, such as the partial pressure in place of the fugacity.
 
 ## CO$_2$ in basalt up to 15 kbar { #co2 }
 
