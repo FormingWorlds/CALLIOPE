@@ -21,7 +21,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip('hypothesis')
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from calliope import paper_laws, real_gas
@@ -618,21 +618,27 @@ FITS = ('fit_molecular', 'fit_hydroxyl')
 @pytest.mark.physics_invariant
 @settings(derandomize=True, deadline=None, max_examples=200)
 @given(mantissa=st.integers(1, 10**9), exponent=st.integers(-323, -290))
+@example(mantissa=5, exponent=-324)
 def test_a_trace_of_h2o_dissolves_as_the_root_of_its_fugacity(mantissa, exponent):
     """Down to the smallest float the OH holds sqrt(m exp(-a)) and nothing divides by 0."""
     m = float(f'{mantissa}e{exponent}')
     for law in FITS:
         a = paper_laws.water_constants(law)[1]
         found = paper_laws.hydroxyl(m, a)
-        assert found == pytest.approx(math.sqrt(m) * math.exp(-0.5 * a), rel=1.0e-9)
+        assert found == pytest.approx(math.sqrt(m) * math.exp(-0.5 * a), rel=1.0e-9, abs=0.0)
         assert 0.0 < found < 1.0e-140
 
 
-@pytest.mark.parametrize('molecular', [1.0, 1.1, math.nan, math.inf])
+@pytest.mark.parametrize('molecular', [-5.0e-324, -0.1, 1.0, 1.1, math.nan, math.inf])
 def test_a_melt_of_whole_h2o_molecules_is_refused(molecular):
-    """``hydroxyl`` needs a mole fraction below 1."""
+    """``hydroxyl`` needs a mole fraction from 0 to below 1."""
+    assert 0.0 < paper_laws.hydroxyl(math.nextafter(1.0, 0.0)) < 1.0e-6
     with pytest.raises(ValueError, match='mole fraction'):
         paper_laws.hydroxyl(molecular)
+
+
+# Contents of H2O at 1 bar [ppmw] at and beside the limits of the 2 fits
+EDGES = [math.nextafter(x, y) for x in (1.0, 17.0, 1.0e5) for y in (0.0, x, math.inf)]
 
 
 @pytest.mark.parametrize('law', ['dixon', 'fit_Molecular', None, True, 1, ['fit_molecular']])
@@ -646,22 +652,20 @@ def test_an_unknown_water_law_is_refused(law):
         paper_laws.dissolved_ppmw(empty, 0.0, 2000.0, 0.0, 'hirschmann', h2o_law=name)
 
 
+@pytest.mark.physics_invariant
 @settings(derandomize=True, deadline=None, max_examples=200)
-@given(st.floats() | st.floats(1.0e-6, 1.0e5) | st.booleans())
+@given(st.floats() | st.floats(0.5, 2.0e5) | st.booleans() | st.sampled_from(EDGES))
 def test_the_fits_give_back_their_content_at_1_bar_or_refuse_it(content):
     """A content that a fit accepts is what the law gives at 1 bar; the others raise.
 
-    The molecules of basalt alone are 16.15 ppmw, so 'fit_hydroxyl' needs more than that.
+    The molecules of basalt alone are 16.15 ppmw, so 'fit_hydroxyl' starts at 17 ppmw.
     """
-    lowest = {'fit_molecular': 0.0, 'fit_hydroxyl': 3.28e-5 * 1.0e9 * 0.018015 / 36.594}
-    for law, low in lowest.items():
-        if not isinstance(content, bool) and low * 1.001 < content < math.inf:
-            if content <= 1.0e5:
-                constants = paper_laws.water_constants(law, content)
-                assert paper_laws.water_ppmw(1.0, 1.0, 2000.0, constants) == pytest.approx(
-                    content, rel=1.0e-6
-                )
-        elif not low <= content <= low * 1.001 or isinstance(content, bool):
+    for law, low in {'fit_molecular': 1.0, 'fit_hydroxyl': 17.0}.items():
+        if not isinstance(content, bool) and low <= content <= 1.0e5:
+            constants = paper_laws.water_constants(law, content)
+            found = paper_laws.water_ppmw(1.0, 1.0, 2000.0, constants)
+            assert found == pytest.approx(content, rel=1.0e-9)
+        else:
             with pytest.raises(ValueError, match='at 1 bar'):
                 paper_laws.water_constants(law, content)
 
@@ -691,6 +695,7 @@ def test_a_temperature_outside_the_real_gas_is_refused(temp):
         real_gas.pressure_at_volume('CO2', temp, 23.0)
 
 
+@pytest.mark.physics_invariant
 def test_all_settings_read_1_value_of_h2o_at_1_bar():
     """The default law and the 2 fits of 'paper' give the same content at 1 bar."""
     default = SolubilityH2O()(1.0)

@@ -27,6 +27,7 @@ from hypothesis import strategies as st
 from scipy.optimize import brentq
 from test_real_gas_solve import DEEP, OCEAN, RICH, _planet, _solve, _solve_oxygen
 
+from calliope import paper_laws
 from calliope import solve as calsolve
 from calliope.constants import molar_mass, volatile_species
 from calliope.solubility import SolubilityCO2, SolubilityN2, SolubilityS2
@@ -304,33 +305,58 @@ def test_the_lowest_of_several_states_from_every_guess(name):
         assert out['P_surf'] < 0.95 * min(states[1:])
 
 
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('name', SEVERAL)
-def test_a_step_from_the_highest_state_goes_to_the_lowest(name):
-    """The high state of a budget with traces, given as the guess, is replaced by the lowest.
+def _budgets_of_the_highest_state(name, h2o, trace):
+    """Planet, budgets [kg] and gas [bar] with the CO2 fugacity of the highest carbon state.
 
-    The budgets are the masses of a state with the CO2 fugacity of the highest state of the
-    carbon and 1 bar of H2O, N2 and S2, so that state holds them exactly.
+    ``h2o`` and ``trace`` are the fugacities [bar] of H2O and of N2 and S2. The budgets are the
+    masses of this state, so it holds them exactly.
     """
     planet, carbon, states = _several(name)
     planet['fO2_model'] = 'hirschmann'
 
+    def fugacities(ln_f):
+        return {'H2O': h2o, 'CO2': math.exp(ln_f), 'N2': trace, 'S2': trace}
+
     def excess(ln_f):
-        return sum(calsolve.get_partial_pressures(gases(ln_f), planet).values()) - states[-1]
+        gas = calsolve.get_partial_pressures(fugacities(ln_f), planet)
+        return sum(gas.values()) - states[-1]
 
-    def gases(ln_f):
-        return {'H2O': 1.0, 'CO2': math.exp(ln_f), 'N2': 1.0, 'S2': 1.0}
-
-    high = gases(brentq(excess, 0.0, 150.0, xtol=1.0e-12))
+    high = fugacities(brentq(excess, 0.0, 150.0, xtol=1.0e-12))
     elements = ('H', 'C', 'N', 'S')
     masses = calsolve.func(list(high.values()), planet, dict.fromkeys(elements, 0.0))
     target = dict(zip(elements, map(float, masses)))
     assert target['C'] == pytest.approx(carbon, rel=1.0e-3)
-    guess = calsolve.get_partial_pressures(high, planet)
+    return planet, target, calsolve.get_partial_pressures(high, planet)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('name', SEVERAL)
+def test_a_step_from_the_highest_state_goes_to_the_lowest(name):
+    """The high state of a budget with traces, given as the guess, is replaced by the lowest."""
+    planet, target, guess = _budgets_of_the_highest_state(name, 1.0, 1.0)
     for options in ({}, dict(p_guess=guess, nguess=1)):
         out = _solve(target, planet, **options)
         _assert_closed(out, target)
-        assert out['P_surf'] == pytest.approx(states[0], rel=5.0e-3)
+        lowest, *others = _several(name)[2]
+        assert out['P_surf'] == pytest.approx(lowest, rel=5.0e-3)
+        assert out['P_surf'] < 0.95 * min(others)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('h2o', [1.0e-9, 1.0e-6])
+def test_a_state_after_the_last_repair_is_searched_too(h2o, caplog):
+    """Out of attempts, the closest state is repaired; the search below it still runs.
+
+    The guess misses the trace of H by 5 %. The repair closes H at 1e-6 bar of H2O and does not
+    at 1e-9 bar. Both have to end at the lowest state, which closes every element.
+    """
+    planet, target, guess = _budgets_of_the_highest_state('paper 95 kbar', h2o, 0.0)
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+        out = _solve(target, planet, p_guess={**guess, 'H2O': 0.95 * guess['H2O']}, nguess=1)
+    _assert_closed(out, target)
+    assert out['P_surf'] == pytest.approx(95012.0, rel=1.0e-3)
+    assert not out['fallback']
+    assert not [t for t in caplog.messages if 'No root closes' in t]
 
 
 @pytest.mark.physics_invariant
@@ -366,6 +392,38 @@ def test_a_state_equal_to_round_off_is_no_lower_state(monkeypatch):
     assert out['P_surf'] == pytest.approx(states[0], rel=1.0e-3)
     assert 2 <= len(calls) <= 3
     assert all(low < high * (1.0 - 1.0e-4) for high, low in zip(calls, calls[1:]))
+
+
+@pytest.mark.parametrize(
+    'starts, lowest',
+    [
+        ({291.0: [150.0, 95.0]}, 95.0),  # 2 starts lead to 2 lower states
+        ({291.0: [-1.0, 150.0], 150.0: [-1.0, 95.0]}, 95.0),  # a start without a state first
+        ({291.0: [291.0 * (1.0 - 1.1e-4)]}, 291.0 * (1.0 - 1.1e-4)),
+        ({291.0: [291.0 * (1.0 - 0.9e-4)]}, 291.0),
+        ({291.0: [300.0]}, 291.0),
+    ],
+)
+def test_the_search_takes_the_lowest_state_of_all_starts(starts, lowest, monkeypatch):
+    """States of 1 gas, named by their pressure; the search below a state has the listed starts."""
+    monkeypatch.setattr(
+        calsolve,
+        '_starts_of_lower_states',
+        lambda sol, *a: [np.array([p]) for p in starts.get(sol[0], [])],
+    )
+    monkeypatch.setattr(calsolve, '_log_root', lambda x, *a, **k: x)
+    found = calsolve._lowest_state(
+        np.array([291.0]),
+        ('CO2',),
+        ('C',),
+        {},
+        {'C': 1.0},
+        lambda x: (x, np.zeros(1)) if x[0] > 0.0 else None,
+        lambda x: {'CO2': x[0]},
+        np.array([1.0e-3]),
+    )
+    assert found.shape == (1,)
+    assert found[0] == pytest.approx(lowest, rel=1.0e-12)
 
 
 def test_the_default_laws_and_an_ideal_gas_do_not_look_for_a_lower_state(monkeypatch):
@@ -440,6 +498,7 @@ def test_fit_molecular_is_the_default_water_law():
 ENDS = {'H2O': 6.1e3, 'CO2': 1.5e4, 'CO': 3.2e4, 'CH4': 3.0e4, 'N2': 8.2e4}
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('gas', ENDS)
 def test_the_mark_starts_at_the_end_of_the_data_and_at_the_maximum(gas):
     """1 % below the end of the data there is no mark, 1 % above it mark 1; then mark 2."""
@@ -460,6 +519,7 @@ def test_the_mark_starts_at_the_end_of_the_data_and_at_the_maximum(gas):
         assert marks(1.02 * top) == {1: [gas], 2: [gas]}
 
 
+@pytest.mark.physics_invariant
 def test_the_mark_counts_the_h2_of_the_melt():
     """H2O with less than 1 % of the H of the melt, next to H2, does not set the mark."""
     planet = _planet(solubility_laws='paper')
@@ -479,19 +539,26 @@ def test_the_mark_of_a_gas_of_nitrogen_and_of_water_at_its_largest_content():
     assert out['P_surf'] > 8.2e4
     assert out['solubility_mark'] == 1
     masses = {s + '_mol_liquid': 0.0 for s in ('H2O', 'H2', 'CO2', 'CO', 'CH4', 'N2')}
-    top = (
-        1.0e-6 * planet['M_mantle'] * 9.4522324e6
-    )  # 95 % molecular H2O; the factor has 8 digits
-    for part, gases in ((1.0 + 1.0e-6, ['H2O']), (0.9999, [])):
-        state = {**masses, 'H2O_mol_liquid': 1.0, 'H2O_kg_liquid': part * top, 'P_surf': 9e4}
-        assert calsolve._beyond_the_laws(state, planet) == {1: ['H2O'], 2: gases}, part
+    for law in ('fit_molecular', 'fit_hydroxyl'):
+        a = paper_laws.water_constants(law)[1]
+        half = brentq(
+            lambda y: math.log(4 * y * y / (0.95 * (0.05 - 2 * y))) + a + 30.666 * y + 10.3493,
+            1.0e-12,
+            0.0249999,
+            xtol=1.0e-16,
+        )  # half of the OH next to 95 % of molecules
+        top = 1.0e3 * molar_mass['H2O'] / 36.594 * (0.95 + half) / (0.05 - half)
+        for part, gases in ((1.0, ['H2O']), (1 - 5e-10, ['H2O']), (1 - 2e-9, [])):
+            melt = {'H2O_mol_liquid': 1.0, 'H2O_kg_liquid': part * top * planet['M_mantle']}
+            state = {**masses, **melt, 'P_surf': 9e4}
+            found = calsolve._beyond_the_laws(state, {**planet, 'solubility_H2O': law})
+            assert found == {1: ['H2O'], 2: gases}, (law, part)
 
 
 def test_the_warning_names_the_carbon_gases_with_the_linear_laws(caplog):
     """'linear' has no volume term for CO2, CO and CH4; the default has one."""
     texts = {}
-    for laws in ('partial_pressure', 'linear'):
-        calsolve._GAS_WARNED.clear()
+    for laws in ('partial_pressure', 'linear'):  # each law has its own line in 1 process
         caplog.clear()
         with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
             _solve(RICH, _planet(solubility_laws=laws))
