@@ -1,5 +1,5 @@
 # CH4 in basaltic glasses, Ardia, Hirschmann, Withers & Stanley (2013), Geochim. Cosmochim. Acta 114, 52-71, https://doi.org/10.1016/j.gca.2013.03.028.
-# P and T: Table 1. f_CH4: Table 6 part B, method 6 (fixed f_H2). C (SIMS, 1 s.d.): Table 5. B340 is left out: Table 6 gives it no fugacity.
+# P and T: Table 2. f_CH4: Table 6 part B, method 6 (fixed f_H2). C (SIMS, 1 s.d.): Table 5. B340 is left out: method 6 has no solution for it.
 name,P_GPa,T_C,f_CH4_GPa,C_ppm,C_error_ppm
 B343,0.7,1400,1.936,52.40,13.06
 A812,1.5,1400,23.08,104.44,12.77

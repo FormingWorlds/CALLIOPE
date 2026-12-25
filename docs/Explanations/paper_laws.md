@@ -16,7 +16,7 @@ N$_2$ has the same law with all 3. H$_2$ keeps the law of [its own key](h2_melt.
 
 High pressure does 2 things to a gas over a melt.
 
-1. **It pushes the gas in.** The melt responds to the [fugacity](real_gas.md#pressure-and-fugacity) $f$, the pressure that an ideal gas would need to push as hard. In a dense gas $f$ is larger than the partial pressure $p$. Pure CO$_2$ at 2173 K and 10 kbar has $f = 5.7\,p$.
+1. **It pushes the gas in.** The melt responds to the [fugacity](real_gas.md#pressure-and-fugacity) $f$, the pressure that an ideal gas would need to push as hard. In a dense gas $f$ is mostly larger than the partial pressure $p$. Pure CO$_2$ at 2173 K and 10 kbar has $f = 5.7\,p$.
 2. **It costs room.** A dissolved molecule fills a volume $V$ in the melt. The higher the pressure, the more work this takes.
 
 Both together give the content $X$ of CO, CH$_4$ and S$_2$ \[ppmw, micrograms per gram of dry melt\]:
@@ -93,7 +93,7 @@ Both give 524 ppmw at 1 bar, and no experiment on molten peridotite under high p
 - **CO$_2$ per dry melt.** Dixon et al. (1995) give the mole fraction $x$ of CO$_2$. CALLIOPE multiplies the content with the mass of the melt without its gases, so it uses $x/(1-x)$.
 - **Temperature in the volume term of CO.** Eq. 10 of Armstrong et al. (2015) has a pressure term but no $T$. Their own glasses were made at 1673 K. We read the term as $V P/(RT)$ at this temperature, which gives $V$, and then use the $T$ of the melt. We know no data that test this, and the paper says that the pressure term rests on "very few data" (p. 298). Without $T$, 7 of 92 test planets change their pressure by more than 10 %. The 2 richest in CO change by +122 % and +42 %.
 - **Volume of S.** Thomas & Wood (2026) measured how much S melts hold at 1400 °C between 3 and 25 kbar. The content falls as $10^{-0.056\,P/T}$, which is 10.72 cm$^3$ per mol of S. Boulliung & Wood (2023)[^cite-boulliungwood2023] give 6.2 cm$^3$/mol, but this is the volume difference of solid FeS and FeO, not a value from a melt. At 100 kbar and 2173 K the law is used at 4 times the pressure and 500 K above the temperature of the experiments. The value decides [where the S is](#effect) in a deep magma ocean.
-- **N$_2$ takes the partial pressure.** Dasgupta et al. (2022) fitted their law to the partial pressure and the total pressure. With the fugacity it [misses their own glasses](../Validation/paper_laws.md#n2) by a typical factor of 14, in place of 1.8.
+- **N$_2$ takes the partial pressure.** Dasgupta et al. (2022) fitted their law to the partial pressure and the total pressure. With the fugacity it [misses their own glasses](../Validation/paper_laws.md#n2) by a typical factor of 14, in place of 1.8. Their contents are per gram of glass with its gases; CALLIOPE uses them per gram of dry melt, which are equal to 1 % for N contents below 1 %.
 
 ## Above the maximum { #maximum }
 

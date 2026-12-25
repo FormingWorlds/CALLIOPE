@@ -94,7 +94,7 @@ The current anchors:
 
 | Source | Anchor | Test |
 |---|---|---|
-| `chemistry.py` | JANAF Thermochemical Tables[^cite-chase1998] (4th ed.), $K_{eq}$ for $\mathrm{H_2O} \to \mathrm{H_2} + 0.5\,\mathrm{O_2}$ at 2000 K with the O'Neill & Eggins (2002)[^cite-oneilleggins2002] buffer | `tests/test_chemistry.py::test_modified_keq_janaf_H2_matches_closed_form_at_2000K_with_oneill` |
+| `chemistry.py` | JANAF Thermochemical Tables, 4th edition, Chase (1998)[^cite-chase1998], $K_{eq}$ for $\mathrm{H_2O} \to \mathrm{H_2} + 0.5\,\mathrm{O_2}$ at 2000 K with the O'Neill & Eggins (2002)[^cite-oneilleggins2002] buffer | `tests/test_chemistry.py::test_modified_keq_janaf_H2_matches_closed_form_at_2000K_with_oneill` |
 | `core_split.py` | Mass balance of metal and silicate: the core fraction $Dx/(1 + Dx)$ at constant $D$ | `tests/test_core_split.py::test_constant_d_gives_the_closed_form_core_fraction` |
 | `h2_melt.py` | 15 basalt runs of Hirschmann et al. (2012)[^cite-hirschmann2012] and Chaudhari et al. (2025)[^cite-chaudhari2025]; simulated phase pairs of Gilmore & Stixrude (2026)[^cite-gilmore2026] | `tests/test_h2_melt.py::test_basalt_measurements_scatter_around_the_law` and `::test_simulated_phases_lie_on_the_coexistence_curve` |
 | `iw_pressure.py` | Komabayashi (2014)[^cite-komabayashi2014] Table 3: the FeO volumes of the `sastre27` buffer | `tests/test_iw_pressure.py::test_feo_volumes_match_komabayashi_2014_table_3` |

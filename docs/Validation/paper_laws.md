@@ -43,7 +43,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** A magma ocean is made of mantle rock (peridotite), which holds about half as much water as basalt. The law of basalt must be changed for it.
 
-**What it tests.** The code computes the water in 8 small beads of molten peridotite at 1 bar and 2124 to 2197 K, with both choices of `solubility_H2O`. The mean ratio of the law to the measurement must be 1 to within 15 %. The test finds 0.89 with `'fit_molecular'` and 0.87 with `'fit_hydroxyl'`.
+**What it tests.** The code computes the water in 8 small beads of molten peridotite at 1 bar and 2124 to 2197 K, with both choices of `solubility_H2O`. The geometric mean of the ratio of law to measurement must be 1 to within 15 %. The test finds 0.89 with `'fit_molecular'` and 0.87 with `'fit_hydroxyl'`.
 
 **How we know the right answer.** Sossi et al. (2023)[^cite-sossi2023] measured the beads. We take those with less than 0.1 bar of H$_2$ per bar of H$_2$O, because the law does not count water that comes from H$_2$.
 
@@ -87,7 +87,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** The fugacity of CH$_4$ in these experiments is up to 290 times the pressure. The fit of the paper is written for the fugacity.
 
-**What it tests.** The code computes the CH$_4$ of 13 glasses at the fugacities of the paper. The mean ratio of the law to the measurement must be 1 to within 10 %, and the scatter at most a factor of 1.4. The test finds a mean of 1.02 and a scatter of 1.33.
+**What it tests.** The code computes the CH$_4$ of 13 glasses at the fugacities of the paper. The geometric mean of the ratio of law to measurement must be 1 to within 10 %, and the scatter at most a factor of 1.4. The test finds a mean of 1.02 and a scatter of 1.33.
 
 **How we know the right answer.** Ardia et al. (2013)[^cite-ardia2013] made the glasses at 7 to 30 kbar and 1400 to 1450 °C and measured their carbon. Their Table 6 gives the fugacities. The law was fitted to the same glasses, so the test checks units and form, not the law on new data.
 
@@ -99,7 +99,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 **How to read the plot.** Each mark is 1 glass: the height is the measured CH$_4$, the position to the right the CH$_4$ of the law, both in ppmw on a logarithmic axis. On the dotted line both are equal. Circles take the fugacity, crosses the total pressure. A pass means that the circles scatter around the line and the crosses lie far to its left.
 
 ??? info "Test details"
-    - Reference: Ardia et al. (2013), Tables 1, 5 and 6 (part B, method 6). `tests/validation/data/ardia2013_glasses.csv` lists the 13 glasses. Run B340 is left out, because Table 6 gives it no fugacity.
+    - Reference: Ardia et al. (2013), Tables 2, 5 and 6 (part B, method 6). `tests/validation/data/ardia2013_glasses.csv` lists the 13 glasses. Run B340 is left out, because method 6 has no solution for it.
     - Tolerance: 10 % on the geometric mean of the ratio, 1.4 on its scatter (1 standard deviation). With the pressure in place of the fugacity the mean must be below 0.2.
     - Test id: `tests/test_paper_laws.py::test_ch4_law_against_the_glasses_of_ardia`
     - Command: `pytest tests/test_paper_laws.py -k ch4_law --validation-plots`
@@ -143,7 +143,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 **How to read the plot.** The axes are those of the CH$_4$ plot, for nitrogen. Circles take the partial pressure, crosses the fugacity. A pass means that the circles scatter around the dotted line and the crosses lie to its right.
 
 ??? info "Test details"
-    - Reference: Dasgupta et al. (2022), Tables 2 and 3 and Eq. 10. `tests/validation/data/dasgupta2022_glasses.csv` lists the 18 glasses.
+    - Reference: Dasgupta et al. (2022), Tables 2 and 3 and Eq. 10. `tests/validation/data/dasgupta2022_glasses.csv` lists the 18 glasses. Their contents are per gram of glass with its gases, as in the fit of the paper.
     - Tolerance: 0.26 on the rms of $\log_{10}$(law/measured). With the fugacity it must be above 1.
     - Test id: `tests/test_paper_laws.py::test_n2_law_takes_the_pressure_and_not_the_fugacity`
     - Command: `pytest tests/test_paper_laws.py -k n2_law --validation-plots`
