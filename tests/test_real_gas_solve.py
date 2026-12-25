@@ -507,9 +507,10 @@ def test_a_metal_solve_warns_of_carbon_above_its_solubility_maximum(monkeypatch,
         monkeypatch.setattr(calsolve, '_METAL_WARNED', set())
         caplog.clear()
         with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
-            _solve(
+            out = _solve(
                 {e: scale * m for e, m in DEEP.items()}, _planet(fO2_shift_IW=shift, **METAL)
             )
+        assert (out['CO2_bar'] > 100.0) == bool(expected)
         texts = [t for t in caplog.messages if 'several states can hold the same budgets' in t]
         assert len(texts) == expected, (scale, caplog.messages)
 

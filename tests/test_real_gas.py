@@ -315,6 +315,28 @@ def test_a_second_derivation_gives_the_same_coefficients(state):
     assert abs(math.log(phi['CO2']) - math.log(phi['CH4'])) > 5e-6
 
 
+# ln phi of H2O and CO2 at (T [K], P [bar]) from the same script, with 154 / 3.691**3 for 3.0636
+COOL_DENSE_GAS = {
+    (700.0, 300.0): (-0.4020981, 0.0058306),
+    (700.0, 1.0e3): (-1.1545400, 0.1793827),
+    (700.0, 3.0e3): (-1.4362383, 1.0911699),
+    (1000.0, 1.0e3): (-0.2513780, 0.2481235),
+}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('state', COOL_DENSE_GAS, ids='{0[0]:.0f}K-{0[1]:.0e}bar'.format)
+def test_a_root_search_gives_the_same_coefficients_in_cool_dense_gas(state):
+    """Here the term exp(-a15 / V**2) of the equation counts, and both codes agree to 2e-5.
+
+    A wrong sign in its integral changes ln phi of H2O by 0.04 at 700 K and 300 bar.
+    """
+    phi = fugacity_coefficients(*state)
+    found = [math.log(phi[gas]) for gas in ('H2O', 'CO2')]
+    assert found == pytest.approx(COOL_DENSE_GAS[state], abs=2e-5)
+    assert found[0] < -0.2 < 0.0 < found[1]  # attraction in H2O, size in CO2
+
+
 def test_docs_list_the_pair_constants_of_the_code():
     """The table of the docs page 'Real gas' holds eps/k and sigma of each gas of ``PAIR``."""
     page = Path(__file__).parents[1] / 'docs' / 'Explanations' / 'real_gas.md'
