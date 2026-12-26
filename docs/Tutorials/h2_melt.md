@@ -64,8 +64,8 @@ for law in ('none', 'basalt_chaudhari25', 'basalt_gilmore26'):
 ```
 
 ```text
-solubility_H2 'basalt_chaudhari25' is extrapolated at 2173.0 K and 4.89e+03 bar; it rests on 0.5-2 GPa at 1673 K
-solubility_H2 'basalt_gilmore26' is extrapolated at 2173.0 K and 4.32e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
+solubility_H2 'basalt_chaudhari25' is extrapolated at 2173.0 K and 4893 bar; it rests on 0.5-2 GPa at 1673 K
+solubility_H2 'basalt_gilmore26' is extrapolated at 2173.0 K and 4315 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
 none                 P    5155 bar  H2 gas 1.33e+22 kg  H2 melt 0.00e+00 kg
 basalt_chaudhari25   P    4893 bar  H2 gas 1.26e+22 kg  H2 melt 9.13e+20 kg
 basalt_gilmore26     P    4315 bar  H2 gas 1.11e+22 kg  H2 melt 2.94e+21 kg
