@@ -80,7 +80,7 @@ $$
 
 one for each element $e$ with a budget, with $M_e$ \[kg\] the mass of the element in gas, melt and metal. These equations have the same root as the balances in kg, because the logarithm is zero only where the 2 masses are equal.
 
-The logarithm is needed because the pressures of one root can differ by many powers of 10. A planet with a molten mantle of 9 Earth masses at 2173 K and IW-6, for example, can hold $3.0 \times 10^{-14}$ bar of N$_2$ in a gas of $2.2 \times 10^5$ bar. In bar and kg, the largest budget hides the error of the others, and a step that suits one pressure is far too large for another. In $\ln p$ a step is a factor, and each element has the same weight.
+The logarithm is needed because the pressures of one root can differ by many powers of 10. A planet with a molten mantle of 9 Earth masses at 2173 K and IW-6, for example, can hold $3.7 \times 10^{-14}$ bar of N$_2$ in a gas of $2.2 \times 10^5$ bar. In bar and kg, the largest budget hides the error of the others, and a step that suits one pressure is far too large for another. In $\ln p$ a step is a factor, and each element has the same weight.
 
 This stage draws the pressures at random, solves, and takes the next draw if an element does not close, up to 20 draws. The draws come from a generator of their own with a fixed seed, so the start depends only on the inputs. The pressure of an element without a budget is zero. The [solver reference](../Reference/api/calliope.solve.md#start-in-ln-p) gives the range of the draws and the tolerances.
 

@@ -146,13 +146,13 @@ Do CALLIOPE and atmodeller agree on such a gas, and is its O$_2$ pressure realis
 
 | State | $T$ \[K\] | O budget \[kg\] | $\Delta\mathrm{IW}$ of both pressures on the CALLIOPE buffer | $p_{\mathrm{O}_2}$ CALLIOPE \[bar\] | $p_{\mathrm{O}_2}$ atmodeller \[bar\] | O that 8 wt% FeO of the mantle can bind \[kg\] |
 |---|---|---|---|---|---|---|
-| 0.7 Earth masses, some H left | 1400 | $1.41 \times 10^{20}$ | +13.84 | 8.0900 | 8.0895 | $3.4 \times 10^{22}$ |
-| the same planet, H nearly gone | 1000 | $6.92 \times 10^{19}$ | +21.65 | 6.8461 | 6.8459 | $3.4 \times 10^{22}$ |
-| 1.26 Earth masses, H nearly gone | 700 | $1.53 \times 10^{22}$ | +35.93 | 1804.8 | 1804.8 | $4.3 \times 10^{22}$ |
+| 0.7 Earth masses, some H left | 1400 | $1.4 \times 10^{20}$ | +13.82 | 7.777 | 7.777 | $3.4 \times 10^{22}$ |
+| the same planet, H nearly gone | 1000 | $6.9 \times 10^{19}$ | +21.64 | 6.709 | 6.709 | $3.4 \times 10^{22}$ |
+| 1.2 Earth masses, H nearly gone | 700 | $1.5 \times 10^{22}$ | +35.92 | 1777 | 1777 | $4.3 \times 10^{22}$ |
 
 The 2 codes give the same gas. The last column shows what both leave out. FeO of the mantle turns into Fe$_2$O$_3$ and binds 1 O$_2$ for each 4 FeO; with 8 wt% FeO it could take up more O than the whole budget of each state. The O$_2$ pressure is therefore an upper limit for a planet whose mantle still reacts with its gas.
 
-The CI does not run this comparison. The budgets are those of H, C, N, S and O of the states `c01_free_O2_1400K`, `c01_free_O2_1000K` and `g1_a_free_O2_700K` of `tests/data/cold_start_states.json`. `tests/test_log_pressure_start.py` checks the CALLIOPE results of these states with their noble gases, which lower the O$_2$ pressure (6.9 bar instead of 8.1 bar at 1400 K).
+The CI does not run this comparison. The budgets are those of H, C, N, S and O of the states `free_O2_thin_1400K`, `free_O2_thin_1000K` and `free_O2_thick_700K` of `tests/data/cold_start_states.json`. `tests/test_log_pressure_start.py` checks the CALLIOPE results of these states with their noble gases, which lower the O$_2$ pressure (6.7 bar instead of 7.8 bar at 1400 K).
 
 ## Gas-only grid against atmodeller
 
@@ -190,7 +190,7 @@ The reference inventory is 1.55e20 kg of H, the mass of the hydrogen in one Eart
 `solve.py` is a large file, so its tests are split by topic:
 
 - `tests/test_authoritative_O.py` and the files `test_authoritative_O_*.py`: the contract of the authoritative-O solve, its monotonicity, its input checks and its cold start from other hints.
-- `tests/test_log_pressure_start.py`: the cold start in $\ln p$ on 8 planets with noble gases, on states of escape runs, on atmospheres of free O$_2$, at the pressure limit of $10^7$ bar, on budgets that cannot be solved, and on planets with more than 1 root.
+- `tests/test_log_pressure_start.py`: the cold start in $\ln p$ on 8 planets with noble gases, on planets that have lost their N and most of their C, on atmospheres of free O$_2$, at the pressure limit of $10^7$ bar, on budgets that cannot be solved, and on planets with more than 1 root.
 - `tests/test_log_pressure_start_unit.py`: the same start with the solver mocked, for the choice between the start, a guess and the result of the solver.
 - `tests/test_equilibrium_paths.py`: the buffered solve on compositions with many species.
 - `tests/test_partial_species.py`: solves with some elements left out.
