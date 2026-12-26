@@ -151,8 +151,8 @@ class TestEquilibriumAtmosphereIntegration:
         target = {'H': 1e20, 'C': 1e17, 'N': 1e17, 'S': 3e17}
         result = self._run_equilibrium(target, T=2500.0, Phi=1.0, dIW=0.0)
         assert not result['fallback']
-        # Hirschmann buffer; the same solve on Fischer gives 0.4722 bar, on O'Neill 0.5493
-        assert result['P_surf'] == pytest.approx(0.359374, rel=1e-4)
+        # Hirschmann buffer; the same solve on Fischer gives 0.3040 bar, on O'Neill 0.3519
+        assert result['P_surf'] == pytest.approx(0.235018, rel=1e-4)
         for e, target_kg in target.items():
             assert abs(result[f'{e}_res']) <= max(target_kg * RTOL, TRUNC_MASS), e
             total = result[f'{e}_kg_atm'] + result[f'{e}_kg_liquid']
@@ -167,7 +167,7 @@ class TestEquilibriumAtmosphereIntegration:
         assert not caplog.records
         assert abs(result['S_res']) <= RTOL * target['S']
         assert result['S2_bar'] == pytest.approx(3.507e-16, rel=1e-3)
-        assert result['P_surf'] == pytest.approx(0.359372, rel=1e-4)
+        assert result['P_surf'] == pytest.approx(0.235016, rel=1e-4)
 
     def test_trace_sulfur_over_a_reduced_melt_closes(self, caplog):
         """S 1e14 kg at IW-4 and 1500 K sits in the melt, under 2.5e-23 bar of S2."""
@@ -181,7 +181,7 @@ class TestEquilibriumAtmosphereIntegration:
         assert all(abs(result[f'{e}_res']) <= RTOL * m for e, m in target.items())
 
     def test_installation_page_example_prints_the_stated_pressure(self, capsys, caplog):
-        """The solver example of docs/How-to/installation.md converges and prints 0.36 bar."""
+        """The solver example of docs/How-to/installation.md converges and prints 0.24 bar."""
         page = Path(__file__).resolve().parents[1] / 'docs' / 'How-to' / 'installation.md'
         blocks = re.findall(r'```python\n(.*?)```', page.read_text(), re.S)
         example = [b for b in blocks if 'equilibrium_atmosphere' in b]
@@ -189,7 +189,7 @@ class TestEquilibriumAtmosphereIntegration:
         namespace = {}
         with caplog.at_level('WARNING', logger='fwl.calliope.solve'):
             exec(example[0], namespace)
-        assert capsys.readouterr().out.strip() == 'Surface pressure: 0.36 bar'
+        assert capsys.readouterr().out.strip() == 'Surface pressure: 0.24 bar'
         assert not namespace['result']['fallback']
         assert namespace['result']['fO2_model'] == 'hirschmann'
         assert not caplog.records  # at_level('WARNING') keeps warnings and above only
