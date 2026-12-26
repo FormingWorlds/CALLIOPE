@@ -215,16 +215,21 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
     assert len(passes) == 2
 
 
+def _alternating_metal():
+    """Budget and options of a planet whose metal swings between 2 states with an O budget."""
+    table = _equal_d_table(1.0)
+    table['H']['a'] = 2.0
+    table['S'] |= {'a': math.log10(2.0), 'eps': {'H': -4.0}}
+    planet = _options(2000.0, 1.0, -6.0, partition_table=table, **METAL | {'w_O_core': 0.0})
+    return {'H': 1e20, 'C': 0.0, 'N': 0.0, 'S': 1e22}, planet
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('hint', [-6.0, 0.0])
 def test_a_metal_whose_passes_alternate_returns_its_state(hint):
     """S that leaves a metal with H lets the passes swing between 2 metals. Each pass has an
     offset for the budget, so only the end of the passes shows that the metal must settle."""
-    table = _equal_d_table(1.0)
-    table['H']['a'] = 2.0
-    table['S'] |= {'a': math.log10(2.0), 'eps': {'H': -4.0}}
-    planet = _options(2000.0, 1.0, -6.0, partition_table=table, **METAL | {'w_O_core': 0.0})
-    budget = {'H': 1e20, 'C': 0.0, 'N': 0.0, 'S': 1e22}
+    budget, planet = _alternating_metal()
     start = equilibrium_atmosphere(budget, planet, **TIGHT)
     out = equilibrium_atmosphere_authoritative_O(
         budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
@@ -232,6 +237,75 @@ def test_a_metal_whose_passes_alternate_returns_its_state(hint):
     assert start['O_kg_total'] < -2e21
     assert out['fO2_shift_derived'] == pytest.approx(-6.0, abs=1e-3)
     assert out['w_S_core'] == pytest.approx(start['w_S_core'], rel=1e-5)
+
+
+@pytest.mark.physics_invariant
+def test_a_settled_metal_above_the_range_of_the_hint_returns_its_state():
+    """At 1200 K the O pressure allows IW+14, but ``fO2_hint`` ends at IW+12."""
+    metal = METAL | {'metal_mass': 1.94e24, 'P_eq': 7.0, 'w_O_core': 0.0}
+    metal['O_mode_core'] = 'partition'
+    planet = _options(1200.0, 1.0, 14.0, partition_table=load_partition_table(), **metal)
+    budget = {'H': 1e20, 'C': 1e23, 'N': 1e19, 'S': 1e18}
+    start = equilibrium_atmosphere(budget, planet, **TIGHT)
+    out = equilibrium_atmosphere_authoritative_O(
+        budget | {'O': start['O_kg_total']}, planet, fO2_hint=4.0, random_seed=0, **TIGHT
+    )
+    assert out['fO2_shift_derived'] == pytest.approx(14.0, abs=1e-3)
+    assert out['O_kg_total'] == pytest.approx(start['O_kg_total'], rel=1e-7)
+    assert out['w_C_core'] == pytest.approx(start['w_C_core'], rel=1e-5)
+
+
+@pytest.mark.parametrize('offset', [None, -5.0])
+def test_the_second_start_does_not_take_the_last_pass_of_the_first(offset, monkeypatch):
+    """After 30 passes the search with a settled metal starts at the offset of the caller: that
+    of the guess, or the hint."""
+    budget, planet = _alternating_metal()
+    o_kg = equilibrium_atmosphere(budget, planet, **TIGHT)['O_kg_total']
+    real, metal_starts = calsolve._warm_start_authoritative_O, []
+
+    def search(target_d, ddict, hint, *args):
+        if '_metal_D' not in ddict:  # not a search inside a pass
+            metal_starts.append(hint)
+        return real(target_d, ddict, hint, *args)
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', search)
+    guess = offset and dict.fromkeys(('H2O', 'CO2', 'N2', 'S2'), 1.0) | {'fO2_shift_IW': offset}
+    equilibrium_atmosphere_authoritative_O(
+        budget | {'O': o_kg}, planet, p_guess=guess, fO2_hint=0.0, nguess=2, **TIGHT
+    )
+    assert metal_starts == [offset or 0.0]
+
+
+def _failed_check(outdict, ddict):
+    """Stand-in for ``_check_h2_in_melt`` that refuses each state but those of a search."""
+    if '_fO2_search' not in ddict:
+        raise RuntimeError('the check of the melt fails')
+
+
+@pytest.mark.parametrize(
+    ('wrong', 'more', 'check', 'error'),
+    [
+        ({}, {}, _failed_check, 'the check of the melt fails'),
+        ({'gravity': 0.0}, {'nsolve': 5}, None, 'Could not find solution'),
+        ({'radius': math.inf}, {'nsolve': 5}, None, 'Could not find solution'),
+        ({}, {'atol': math.nan, 'nsolve': 5}, None, 'Could not find solution'),
+    ],
+    ids=['check', 'gravity_0', 'radius_inf', 'atol_nan'],
+)
+def test_a_failed_check_or_a_wrong_input_gives_no_second_start(
+    wrong, more, check, error, monkeypatch
+):
+    """Only a solve without a state starts again; other errors reach the caller unchanged."""
+    budget = {'H': 6e20, 'C': 2e20, 'N': 1.6e20, 'S': 2e20}
+    planet = _options(iw=-3.0, partition_table=load_partition_table(), **METAL)
+    o_kg = equilibrium_atmosphere(budget, planet, **TIGHT)['O_kg_total']
+    if check:
+        monkeypatch.setattr(calsolve, '_check_h2_in_melt', check)
+    monkeypatch.setattr(calsolve, '_settled_metal', lambda *a: pytest.fail('second start'))
+    with pytest.raises(RuntimeError, match=error):
+        equilibrium_atmosphere_authoritative_O(
+            budget | {'O': o_kg}, planet | wrong, nguess=2, random_seed=0, **more, **TIGHT
+        )
 
 
 @pytest.mark.physics_invariant
