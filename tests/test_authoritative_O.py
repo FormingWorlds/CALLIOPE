@@ -468,7 +468,7 @@ class TestConvergenceFailure:
         monkeypatch.setattr(
             solve_mod, 'get_initial_pressures', lambda *a, **k: pytest.fail('draw')
         )
-        with pytest.raises(RuntimeError, match=message):
+        with pytest.raises(solve_mod.NoOffsetHoldsO, match=message):
             equilibrium_atmosphere_authoritative_O(
                 dict(_earth_target_HCNS(), O=o_kg),
                 _ddict() | {'melt_oxygen': 'none'},  # else S and N in the melt balance 1e12 kg
@@ -476,6 +476,27 @@ class TestConvergenceFailure:
                 print_result=False,
             )
         assert 10 < len(solves) <= 20
+
+    def test_a_failed_solve_in_the_range_gives_another_error(self, monkeypatch):
+        """The solve at IW-12 fails, so a state there is not excluded: the attempts from random
+        draws follow, and their error is not the one of a range without a state."""
+        real = solve_mod.equilibrium_atmosphere
+
+        def fails_at_the_end(target, ddict, **kwargs):
+            if ddict['fO2_shift_IW'] == -12.0:
+                raise RuntimeError('stub: no state')
+            return real(target, ddict, **kwargs)
+
+        monkeypatch.setattr(solve_mod, 'equilibrium_atmosphere', fails_at_the_end)
+        with pytest.raises(RuntimeError, match='Could not find solution') as caught:
+            equilibrium_atmosphere_authoritative_O(
+                dict(_earth_target_HCNS(), O=1e12),
+                _ddict() | {'melt_oxygen': 'none'},
+                nguess=1,
+                random_seed=1,
+                print_result=False,
+            )
+        assert not isinstance(caught.value, solve_mod.NoOffsetHoldsO)
 
     def test_runtime_error_message_includes_final_attempt(self, monkeypatch):
         """Without a start from the search, the error after the last random attempt gives

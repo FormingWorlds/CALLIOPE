@@ -163,7 +163,7 @@ def test_high_root_of_a_guess_stays_if_no_lower_one_is_found(monkeypatch, mode):
         solver, name, end = equilibrium_atmosphere, '_log_pressure_start', None
     else:
         solver, name = equilibrium_atmosphere_authoritative_O, '_warm_start_authoritative_O'
-        end = calsolve._NoOffsetHoldsO('stub')
+        end = calsolve.NoOffsetHoldsO('stub')
 
     def search(*args):
         searches.append(args)
