@@ -6,7 +6,7 @@ By the end of it you will:
 
 - have run CALLIOPE on a non-Earth planet;
 - have a side-by-side comparison of Earth-BSE and Mars-scaled atmospheres at the same redox and temperature;
-- know which gases follow the mass of the atmosphere (CO, CO$_2$, N$_2$) and which follow the water content of the melt (H$_2$O, H$_2$).
+- know which gases follow the weight of the atmosphere (CO, CO$_2$, N$_2$) and which follow the water content of the melt (H$_2$O, H$_2$).
 
 You should already have completed [First run](firstrun.md). The other tutorials are not strictly required but make the figure easier to interpret.
 
@@ -119,17 +119,17 @@ fig.savefig('mars_vs_earth.pdf')
 
 At the same redox and temperature, the species do not all scale by the same factor. The figure shows 2 groups:
 
-- **CO, CO$_2$ and N$_2$ stay mostly in the atmosphere.** The melt holds 14 % of the C and 4 % of the N on the Earth-scale body, and less on the smaller one. The pressures of these gases follow the mass of the atmosphere per surface area. On the Mars-scaled body they are 0.159 (CO and CO$_2$) and 0.146 (N$_2$) times those on Earth.
-- **H is almost all in the melt**, more than 98 % on both bodies. The water content of the melt sets the pressure of H$_2$O, and this content is similar: 1240 ppmw on Earth and 1050 ppmw on the Mars-scaled body. The pressures of H$_2$O and of H$_2$ are 0.717 times those on Earth. Both have the same factor because the redox state fixes their ratio.
+- **CO, CO$_2$ and N$_2$ stay mostly in the atmosphere.** The melt holds 14 % of the C and 4 % of the N on the Earth-scale body, and less on the smaller one. Their pressures follow the weight of the atmosphere on each unit of surface area, so the smaller mass and the lower gravity both reduce them. On the Mars-scaled body they are 0.159 (CO and CO$_2$) and 0.146 (N$_2$) times those on Earth.
+- **H is almost all in the melt**, more than 98 % on both bodies. The water content of the melt sets the pressure of H$_2$O, and this content is similar: 1240 ppmw on Earth and 1050 ppmw on the Mars-scaled body. It is lower there because the inventory is scaled by 0.107 and the mantle mass by 0.125. The pressures of H$_2$O and of H$_2$ are 0.717 times those on Earth. Both have the same factor because the redox state fixes their ratio.
 
-CO dominates on both bodies, but the order changes below CO$_2$: N$_2$ is the third gas on Earth and lies below H$_2$O and H$_2$ on the Mars-scaled body. So the size of a planet alone changes the mixture of its gas, through the share of each element that the melt holds. A different composition, for example another ratio of C to H or a depleted N or S budget, shifts the species further.
+CO dominates on both bodies, but the order changes below CO$_2$: N$_2$ is the third gas on Earth and lies below H$_2$O and H$_2$ on the Mars-scaled body. So a smaller planet with the same ratios of H, C, N and S has another mixture in its gas, through the share of each element that the melt holds. A different composition, for example another ratio of C to H or a depleted N or S budget, shifts the species further.
 
-The mantle redox state changes more. The estimate of Wadhwa (2001)[^cite-wadhwa2001] for the upper mantle of Mars, from shergottites, spans roughly $\Delta\mathrm{IW} \approx -1$ to $+2$. This tutorial uses $+0.5$, the value of Sossi et al. (2020)[^cite-sossi2020] for the Earth's magma ocean; the Earth's upper mantle today lies near $+3.5$. On the Mars-scaled body, a step from $+0.5$ to $-1$ raises H$_2$ from 1.2 to 6.6 bar and lowers CO$_2$ from 54 to 11 bar. H$_2$O stays between 2.4 and 2.5 bar, because its content in the melt hardly changes. The [Speciation phase diagram](phase_diagram.md) tutorial shows where the dominant species flips from CO$_2$ to CO.
+The mantle redox state changes more. Wadhwa (2001)[^cite-wadhwa2001] finds $\Delta\mathrm{IW} \approx -1$ to $+2$ for the parent melts of shergottites, and a mantle source near IW: the melts became more oxidised in contact with the crust. This tutorial uses $+0.5$, the value of Sossi et al. (2020)[^cite-sossi2020] for the Earth's magma ocean; the Earth's upper mantle today lies near $+3.5$. On the Mars-scaled body, a step from $+0.5$ to $-1$ raises H$_2$ from 1.2 to 6.6 bar and lowers CO$_2$ from 54 to 11 bar. H$_2$O stays between 2.4 and 2.5 bar, because its content in the melt hardly changes. The [Speciation phase diagram](phase_diagram.md) tutorial shows where the dominant species flips from CO$_2$ to CO.
 
 ## Where to go next
 
 - Swap in a literature Mars BSE inventory (Wänke & Dreibus (1988)[^cite-waenkedreibus1988]) in the `mars['hcns']` dict and re-run; compare the per-species shift to the uniform-scaling result.
-- Reduce the redox to $\Delta\mathrm{IW} = -3$ to look at a Mercury-like reducing endmember on the same Mars-mass body; the dominant species will switch.
+- Reduce the redox to $\Delta\mathrm{IW} = -3$ to look at a Mercury-like reducing endmember on the same Mars-mass body: CO stays the main gas, and H$_2$ becomes the second one.
 - Read [Equilibrium chemistry](../Explanations/equilibrium_chemistry.md) for the reactions that hold across all of these scenarios.
 
 ## Reproducing the figure
