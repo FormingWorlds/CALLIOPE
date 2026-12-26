@@ -68,6 +68,11 @@ class TestSolubilityH2O:
         peridotite glass, 49.8 L/mol/cm (Bondar et al. 2026, Sect. 3.3), less the water of the
         blank Per-5 (Eq. 2) and the water that the H2 of the gas made (Eq. 11). The law passes
         if its value at 1 bar is that of a fit to the beads to 2 standard errors of the fit.
+
+        The error of a bead is the published 1 sigma, which contains the error of the basalt
+        coefficient, 0.3 of 6.3 m2/mol. The limit of 1.5 sigma for 1 bead is empirical, between
+        the largest miss of this law (1.1) and that of the law with 524 ppmw (2.9). Without the
+        error of the basalt coefficient the largest miss is 1.8 sigma.
         """
         with (VALIDATION_DATA / 'sossi2023_beads.csv').open() as stream:
             beads = list(csv.DictReader(line for line in stream if line[0] != '#'))

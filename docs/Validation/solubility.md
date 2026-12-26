@@ -69,7 +69,7 @@ Steps 1 to 3 with 63 L mol$^{-1}$ cm$^{-1}$ give the water contents printed in T
 - Sossi et al. and Bondar et al. drew the baseline (the line under the absorption peak) in different ways. This changes the height of the peak and so the coefficient that belongs to it.
 - The error of the new coefficient, 5 %, moves the constant between 630 and 699. It moves the beads and the law together, so this plot does not show it.
 - The fit holds the blank and the H$_2$ term fixed. The 2 other beads from a dry gas, Per-1 and Per-2, hold 3.6 and 6.5 ppmw more than the blank. A change of the blank by 1 $\sigma$ (2.9 ppmw) moves the constant by 27, and a fit of both terms of Eq. 11 gives 666 $\pm$ 19. The beads therefore cannot separate 663 from the 647 of an earlier coefficient.
-- The $\sigma$ of a bead is that of Table 1 times 63 / 49.8. It includes the error of the coefficient of basalt glass.
+- The $\sigma$ of a bead is that of Table 1 times 63 / 49.8. It includes the error of the coefficient of basalt glass. The limit of 1.5 $\sigma$ is empirical: it lies between the largest miss of this law (1.1 $\sigma$) and that of the law with 524 (2.9 $\sigma$). Without the error of the basalt coefficient the largest miss of this law is 1.8 $\sigma$.
 - The data cover fugacities up to 0.027 bar. CALLIOPE uses the law up to thousands of bar.
 - CALLIOPE leaves out the water that H$_2$ makes in the melt. In a gas with much H$_2$, the melt holds more water than the law gives.
 

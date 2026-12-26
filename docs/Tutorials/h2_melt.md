@@ -100,7 +100,9 @@ basalt_chaudhari25   P    4585 bar  H2   4130 bar  H2O   431 bar  IW-2.06
 basalt_gilmore26     P    1801 bar  H2   1327 bar  H2O   433 bar  IW-1.07
 ```
 
-With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure changes by only 4 %. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the oxygen budget did not change.
+With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure changes by only 4 %. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised while the planet heats up.
+
+Each run keeps the oxygen of its own start: $6.10\times10^{22}$ kg without H$_2$ in the melt and $5.51\times10^{22}$ kg with `'basalt_gilmore26'`. With the oxygen of the first run, the second one ends at 1855 bar and IW-0.9, so the dissolved H$_2$ causes most of the change.
 
 ## Step 4: is there still a surface?
 
