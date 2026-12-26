@@ -466,7 +466,7 @@ class TestConvergenceFailure:
 
         monkeypatch.setattr(solve_mod, 'equilibrium_atmosphere', spy)
         monkeypatch.setattr(
-            solve_mod, 'get_initial_pressures', lambda *a, **k: pytest.fail('draw')
+            solve_mod, 'get_initial_pressures_with_fO2', lambda *a, **k: pytest.fail('draw')
         )
         with pytest.raises(solve_mod.NoOffsetHoldsO, match=message):
             equilibrium_atmosphere_authoritative_O(
