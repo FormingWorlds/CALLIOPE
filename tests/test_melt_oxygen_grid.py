@@ -46,16 +46,16 @@ def test_the_shift_follows_the_o_that_the_silicate_takes_back(validation_plot):
     assert (shift < 0.0).all()  # here each melt ends with less S and N than it started with
     size = np.median(-shift, axis=(1, 2))
     assert (np.diff(size) > 0.0).all()  # it grows as the melt freezes
-    assert size == pytest.approx([0.04, 0.21, 0.37, 0.50], abs=0.01)
+    assert size == pytest.approx([0.04, 0.21, 0.38, 0.59], abs=0.01)
     small = content < 11.0
     assert -shift[:, small].min() < 0.06  # 10 ppmw of each change no planet by 0.1 dex
     # a melt at 3700 K holds less S than one at 2000 K, so the same rule gives the other sign
     planet, path = (1e3, 100.0, 1e3, 100.0), ((1.0, 3700.0), (0.5, 2000.0), (0.01, 1500.0))
     off, on = (_freeze(planet, 2.0, law, path) for law in ('none', 'sulfide_nitride'))
     given = [out['O_kg_from_silicate'] for out in on]
-    assert given[1] == pytest.approx(1.09 * given[0], rel=0.01) and given[2] < 0.02 * given[0]
+    assert given[1] == pytest.approx(1.13 * given[0], rel=0.01) and given[2] < 0.02 * given[0]
     turned = [b['fO2_shift_derived'] - a['fO2_shift_derived'] for a, b in zip(off, on)]
-    assert turned == pytest.approx([0.0, 0.032, -0.208], abs=0.005)
+    assert turned == pytest.approx([0.0, 0.056, -0.209], abs=0.005)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -100,5 +100,7 @@ def test_the_fitted_o_per_n_moves_only_the_most_reduced_planets(monkeypatch):
             moved[i, j] = np.subtract(offsets(ppmw, iw, 1.39), baseline)
     assert (moved > 0.0).all()
     assert np.median(moved, axis=(0, 1)) == pytest.approx([0.002] * 4, abs=1e-3)
-    assert moved.max(axis=(0, 1)) == pytest.approx([0.04, 0.28, 0.38, 0.56], abs=0.01)
-    assert moved[:, OFFSET >= -3.0].max() < 0.05
+    assert moved.max(axis=(0, 1)) == pytest.approx([0.04, 0.28, 0.49, 0.58], abs=0.01)
+    at_iw_minus_3 = moved[:, OFFSET.tolist().index(-3.0)]
+    assert at_iw_minus_3.max(axis=0) == pytest.approx([0.031, 0.053, 0.049, 0.051], abs=1e-3)
+    assert moved[:, OFFSET > -3.0].max() < 0.05

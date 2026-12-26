@@ -78,7 +78,7 @@ def test_a_freezing_planet_keeps_the_atoms_of_its_start(validation_plot, legend_
         for other, wrong in counts.items():
             assert np.ptp(wrong) > 0.02 * abs(count[0]), (law, other)
     ends = [offset[law][-1] for law in SETTINGS]
-    assert ends == pytest.approx([3.11, 0.73, 0.48], abs=0.02)
+    assert ends == pytest.approx([3.14, 0.85, 0.57], abs=0.02)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -133,7 +133,7 @@ def test_the_planets_lie_above_the_pressure_of_the_sulfur_data(validation_plot, 
     runs = np.array([float(r['log10_fO2_bar']) for r in _rows('oneill2002_sulfur.csv')])
     runs = runs - OxygenFugacity()(1673.15, 0.0)
     assert (runs.min(), runs.max()) == pytest.approx((-1.19, 2.95), abs=0.01)
-    assert (bar.min(), bar.max()) == pytest.approx((57.0, 3.2e4), rel=0.02)
+    assert (bar.min(), bar.max()) == pytest.approx((55.8, 3.56e4), rel=0.02)
     inside = (bar < 8.2e4) & (iw > -8.3) & (iw < 8.7)
     assert 0.9 < inside.mean() < 1.0  # the N data hold most states, the S data none
 

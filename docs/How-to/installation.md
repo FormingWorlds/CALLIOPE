@@ -66,7 +66,7 @@ result = equilibrium_atmosphere(target, ddict, print_result=False)
 print(f"Surface pressure: {result['P_surf']:.2f} bar")
 ```
 
-A successful run prints `Surface pressure: 0.36 bar` and logs no warning. Any exception means the install or the runtime environment is broken; check that `numpy` and `scipy` import cleanly and that you are on Python 3.12 or newer.
+A successful run prints `Surface pressure: 0.24 bar` and logs no warning. Any exception means the install or the runtime environment is broken; check that `numpy` and `scipy` import cleanly and that you are on Python 3.12 or newer.
 
 ## Next step
 

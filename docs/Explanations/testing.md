@@ -101,7 +101,7 @@ The current anchors:
 | `melt_oxygen.py` | O'Neill & Mavrogenes (2002)[^cite-oneillmavrogenes2002]: 133 S contents of 13 melts test 1 O per S; Libourel et al. (2003)[^cite-libourel2003] and Boulliung et al. (2020)[^cite-boulliung2020]: the N contents of 5 melts test 1.5 O per nitride N | `tests/test_melt_oxygen.py::test_each_sulfur_takes_the_place_of_1_oxygen` and `::test_each_nitrogen_takes_the_place_of_1_5_oxygen` |
 | `metal.py` | Tagawa et al. (2021)[^cite-tagawa2021]: the H law of their Eq. 2 against the 6 runs of their SI Table 1 | `tests/test_metal.py::test_tagawa_runs_lie_within_one_sigma_of_eq2` |
 | `oxygen_fugacity.py` | IW buffer of Fischer et al. (2011)[^cite-fischer2011] (EPSL 304, 496) at 1 bar against the 0 GPa column of their supplementary Table S2 | `tests/test_oxygen_fugacity.py::test_oxygen_fugacity_fischer_matches_table_s2_of_fischer_2011_at_1_bar` |
-| `solubility.py` | Sossi et al. (2023)[^cite-sossi2023] peridotite H$_2$O fit; Gaillard et al. (2022)[^cite-gaillard2022] (EPSL 117255) S$_2$ fit | `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_matches_sossi_2023_fit` and `TestSolubilityS2_xFeO::test_default_call_matches_gaillard_2022_earth_mantle_value` |
+| `solubility.py` | Sossi et al. (2023)[^cite-sossi2023] peridotite glass beads with the absorption coefficient of Bondar et al. (2026)[^cite-bondar2026]; Gaillard et al. (2022)[^cite-gaillard2022] (EPSL 117255) S$_2$ fit | `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads` and `TestSolubilityS2_xFeO::test_default_call_matches_gaillard_2022_earth_mantle_value` |
 | `solve.py` | Self-consistency between `equilibrium_atmosphere` (buffered) and `equilibrium_atmosphere_authoritative_O` (the authoritative-O entry point) at the Earth fiducial | `tests/test_solve.py::test_round_trip_self_consistency_at_earth_fiducial` |
 | `structure.py` | Wang et al. (2018)[^cite-wang2018] (arxiv:1708.08718) Earth core mass fraction 0.325 | `tests/test_structure.py::test_calculate_mantle_mass_recovers_wang_2018_earth_core_fraction` |
 
@@ -240,6 +240,7 @@ The repository-wide rules that every PROTEUS-ecosystem submodule follows are at 
 
 ## References
 
+[^cite-bondar2026]: D. Bondar, A. C. Withers, D. Di Genova, A. Zandonà, H. Bureau, H. Khodja, A. Kurnosov, H. Fei, T. Katsura, *[Compositional dependence of molar absorptivities for infrared absorption bands of H2O in rhyolitic to peridotitic glasses](https://doi.org/10.1016/j.chemgeo.2026.123668)*, Chemical Geology, 722, 123668, 2026.
 [^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov/)*, Journal of Physical and Chemical Reference Data Monograph 9, 1998.
 [^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
 

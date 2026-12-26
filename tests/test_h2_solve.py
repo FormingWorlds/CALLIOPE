@@ -77,7 +77,7 @@ def test_without_a_law_every_output_is_that_of_the_code_without_h2_laws(law):
     """Keys, their order and numbers of 4 solves and of ``dissolved_mass``, without dissolved H2.
 
     The reference is version 26.12.12, which has no H2 law and no O from the silicate, with
-    its CO law in ppmw CO.
+    its CO law in ppmw CO and 663 ppmw of water at 1 bar.
     """
     stored = json.loads(NO_LAW.read_text())
     planet = _planet(law, melt_oxygen='none')

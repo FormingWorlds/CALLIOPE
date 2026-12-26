@@ -129,7 +129,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** 128 random planets of 0.7 to 10 Earth masses hold 10 to 40 000 ppmw of H. Each starts at 2173 K, heats to 4000 K and cools to 1500 K while its mantle freezes, 8 steps in all. Every step must end, with the law and without it, and H, C, N, S and O must add up to their budgets.
 
-**How we know the right answer.** Conservation of mass fixes the sums. The sign of the effect is known for the median: H$_2$ in the melt is missing in the gas, so the median pressure of the hydrogen-rich planets must fall. Single planets can differ, because the new oxygen fugacity can drive N, S or O out of the melt. The 2 pinned medians (-39 % at 4000 K, -13 % at 2173 K) are results of the code, so that part is a regression check.
+**How we know the right answer.** Conservation of mass fixes the sums. The sign of the effect is known for the median: H$_2$ in the melt is missing in the gas, so the median pressure of the hydrogen-rich planets must fall. Single planets can differ, because the new oxygen fugacity can drive N, S or O out of the melt. The 2 pinned medians (-39 % at 4000 K, -12 % at 2173 K) are results of the code, so that part is a regression check.
 
 **Why it matters.** A planet that fails in 1 step stops a PROTEUS run.
 
@@ -140,7 +140,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ??? info "Test details"
     - Reference: conservation of mass (analytical); the 2 medians are stored results.
-    - Tolerance: every element closes to 1.05e-5; no solve lost; the dissolved H$_2$ is that of the law; median change -0.39 ± 0.03 at 4000 K and -0.13 ± 0.02 at 2173 K.
+    - Tolerance: every element closes to 1.05e-5; no solve lost; the dissolved H$_2$ is that of the law; median change -0.39 ± 0.03 at 4000 K and -0.12 ± 0.02 at 2173 K.
     - Test id: `tests/test_h2_planets.py::test_every_planet_cools_with_the_law_as_without_it`
     - Command: `pytest tests/test_h2_planets.py` (about 1 minute)
 
@@ -175,7 +175,7 @@ These tests have no outside source and so no plot. They run in the unit and smok
 - `tests/test_h2_melt.py::test_content_equals_a_40_digit_solution_of_the_equations`: the content at 5 states equals, to a relative 1e-6, a solution of the equations with 40 digits that shares no code with CALLIOPE.
 - `tests/test_h2_melt.py::test_mass_beside_the_critical_point_and_beside_the_end_of_the_continuation`: the dissolved mass, which reacts to the largest activity far more than the fraction does, equals the slow search too.
 - `tests/test_h2_melt.py::test_no_jump_at_the_critical_temperature_or_at_2_gpa`: the H$_2$ fraction has no jump where 2 parts of the law meet.
-- `tests/test_h2_solve.py::test_without_a_law_every_output_is_that_of_the_code_without_h2_laws`: with `'none'` or no key, both solves reproduce the stored cases of version 26.12.12, which has no H$_2$ law. The stored cases use the current [CO law](../Explanations/solubility.md#co-law).
+- `tests/test_h2_solve.py::test_without_a_law_every_output_is_that_of_the_code_without_h2_laws`: with `'none'` or no key, both solves reproduce the stored cases of version 26.12.12, which has no H$_2$ law. The stored cases use the current [CO law](../Explanations/solubility.md#co-law) and the current [water law](../Explanations/solubility.md#per-species-inventory).
 
 [^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
 [^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
