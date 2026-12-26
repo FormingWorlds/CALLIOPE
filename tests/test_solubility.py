@@ -1,12 +1,11 @@
 """Tests for `src/calliope/solubility.py`.
 
-Exercises the Henry's-law solubility models for H2O (Sossi et al. 2023 default,
-Dixon et al. 1995, Hamilton et al. 1964 / Wilson & Head 1981, Newcombe et al. 2017),
-S2 (Gaillard et al. 2022), and N2 (Dasgupta et al. 2022, Libourel et al. 2003).
+Exercises the Henry's-law solubility models for H2O (Sossi et al. 2023 default with the
+absorption coefficient of Bondar et al. 2026, Dixon et al. 1995, Hamilton et al. 1964 /
+Wilson & Head 1981, Newcombe et al. 2017), S2 (Gaillard et al. 2022), and N2 (Dasgupta et al. 2022, Libourel et al. 2003).
 
-- Reference pins: H2O peridotite default against the Sossi et al. (2023)
-  `524 * p^0.5` constant; S2 default against the Gaillard et al. (2022)
-  Earth-mantle numerics; N2 dasgupta prefactor against the published
+- Reference pins: H2O peridotite default against the glass beads of Sossi et al.
+  (2023); S2 default against the Gaillard et al. (2022) Earth-mantle numerics; N2 dasgupta prefactor against the published
   composition coefficients.
 - Conservation: zero partial pressure returns identically zero; Henry's
   identity in the linear regime.
@@ -61,66 +60,77 @@ class TestSolubilityH2O:
 
     @pytest.mark.physics_invariant
     @pytest.mark.reference_pinned
-    def test_peridotite_default_matches_sossi_2023_fit(self, validation_plot):
-        """Sossi et al. (2023) peridotite H2O fit: `ppmw = 524 * p^0.5`.
+    def test_peridotite_default_lies_on_the_glass_beads(self, validation_plot, legend_clear):
+        """The default law against 11 beads of Sossi et al. (2023), Table 1, at 2173 K and 1 bar.
 
-        `SolubilityH2O('peridotite')` is the package-wide default; the
-        constant 524 ppmw/bar^0.5 and the 0.5 exponent come from Sossi
-        et al. (2023).
-
-        Discrimination guards: a regression that swapped to the Dixon
-        1995 basalt constant (965 ppmw/bar^0.5) at the same exponent
-        would change the result by factor 1.84; an exponent flip
-        (1.0 vs 0.5) would change it by `sqrt(100) = 10x` at p = 100 bar.
+        The water of each bead comes from its absorbance (Eq. 1) with the coefficient of
+        peridotite glass, 49.8 L/mol/cm (Bondar et al. 2026, Sect. 3.3), less the water of the
+        blank Per-5 (Eq. 2) and the water that the H2 of the gas made (Eq. 11). The law passes
+        if its value at 1 bar is that of a fit to the beads to 2 standard errors of the fit.
         """
-        s = SolubilityH2O()  # peridotite default
-        # Zero-pressure boundary: identically zero by power-law definition.
-        assert s(0.0) == 0.0
-        # At p = 100 bar: 524 * sqrt(100) = 5240 ppmw.
-        p = 100.0
-        val = s(p)
-        expected = 524.0 * 10.0
-        assert val == pytest.approx(expected, rel=1e-12)
-        # Wrong-law guard: basalt_dixon would give 9650, off by ~84%.
-        wrong_dixon, wrong_exponent = 965.0 * 10.0, 524.0 * 100.0
-        assert abs(val - wrong_dixon) > 1000.0
-        # Wrong-exponent guard: p^1.0 instead of p^0.5 would give 52400.
-        assert abs(val - wrong_exponent) > 1000.0
-        # Sign + scale guards: positive ppmw, order 1e3 to 1e4 at 100 bar.
-        assert val > 0
-        assert 1e3 < val < 1e4
+        with (VALIDATION_DATA / 'sossi2023_beads.csv').open() as stream:
+            beads = list(csv.DictReader(line for line in stream if line[0] != '#'))
+        absorbance = np.array([sum(float(b[f'fit{k}']) for k in (1, 2, 3)) / 3 for b in beads])
+        f_h2, f_h2o, sigma, printed = (
+            np.array([float(b[k]) for b in beads])
+            for k in ('fH2_bar', 'fH2O_bar', 'sigma_ppmw', 'corrected_ppmw')
+        )
+
+        def water(coefficient):
+            """Water of each bead [ppmw] less that of Per-5, for a coefficient in m2/mol."""
+            content = 1e6 * absorbance * 0.018015 / (1e-3 * 2991.0 * coefficient)
+            return content - content[4]
+
+        basalt, peridotite = 6.3, 49.8 * 0.1  # 1 L/mol/cm = 0.1 m2/mol
+        # the table is printed to 0.1 ppmw; it shows that Eq. 1 and its units are right
+        assert water(basalt) == pytest.approx(printed, abs=0.06)
+
+        scale = basalt / peridotite
+        used = [b['name'] not in ('Per-1', 'Per-2', 'Per-5') for b in beads]  # 3 dry gases
+        root = f_h2o[used] ** 0.5
+        measured = (water(peridotite) - 183.0 * scale * f_h2**0.5)[used]
+        sigma = sigma[used] * scale
+        fit = measured @ root / (root @ root)
+        error = (np.sum((measured - fit * root) ** 2) / (len(root) - 1) / (root @ root)) ** 0.5
+        assert len(root) == 11 and 10.0 < error < 25.0
+
+        law = SolubilityH2O()  # peridotite is the default
+        assert abs(law(1.0) - fit) < 2 * error
+        assert abs(524.0 - fit) > 5 * error  # the constant for the coefficient of basalt
+        miss = {c: (measured - c * root) / sigma for c in (law(1.0), 524.0)}
+        assert np.max(np.abs(miss[law(1.0)])) < 1.5
+        assert np.max(np.abs(miss[524.0])) > 2.5 and np.min(miss[524.0]) > 0.0
 
         def figure():
+            """Water of the beads against the square root of the H2O fugacity."""
             import matplotlib.pyplot as plt
 
-            grid = [10 ** (k / 10) for k in range(0, 31)]
-            fig, ax = plt.subplots()
-            ax.plot(grid, [s(p) for p in grid], label='code, peridotite')
-            dixon = SolubilityH2O('basalt_dixon')
-            ax.plot(grid, [dixon(p) for p in grid], ls='--', label='code, Dixon basalt')
-            ax.plot(
-                [p, p], [wrong_dixon, wrong_exponent], 'x', label='wrong values of the test'
-            )
-            ax.plot(
-                [p],
-                [expected],
-                's',
-                ms=10,
-                mfc='none',
-                label=r'524 $p^{0.5}$ (Sossi et al. 2023)',
-            )
-            ax.plot([p], [val], 'o', label='code at 100 bar')
+            grid = np.linspace(0.0, 0.18, 50)
+            fig, ax = plt.subplots(figsize=(6.6, 4.4))
+            ax.errorbar(root, measured, sigma, fmt='o', mfc='none', label='glass beads')
+            ax.plot(grid, law(grid**2), label='CALLIOPE, 663 ppmw at 1 bar')
+            ax.plot(grid, 524.0 * grid, '--', label='524 ppmw at 1 bar')
             ax.set(
-                xscale='log',
-                yscale='log',
-                xlabel='H$_2$O partial pressure [bar]',
-                ylabel='dissolved H$_2$O [ppmw]',
+                xlabel=r'$(f_{\mathrm{H_2O}}/\mathrm{bar})^{0.5}$',
+                ylabel='H$_2$O in the melt [ppmw]',
+                xlim=(0.0, 0.18),
+                ylim=(0.0, 130.0),
             )
-            ax.legend()
+            ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1), ncol=3, fontsize=9)
             fig.tight_layout()
             return fig
 
-        validation_plot(figure, 'solubility_h2o_peridotite')
+        legend_clear(figure())
+        validation_plot(figure, 'solubility_h2o_beads')
+
+    @pytest.mark.physics_invariant
+    def test_peridotite_default_is_a_square_root_law_of_663_ppmw(self):
+        """663 ppmw at 1 bar, the 524 of Sossi et al. (2023) times 63 / 49.8, and 6630 at 100 bar."""
+        s = SolubilityH2O()
+        assert s(0.0) == 0.0
+        assert s(1.0) == pytest.approx(524.0 * 63.0 / 49.8, rel=2e-4)
+        # an exponent of 1 gives 66300 ppmw, the Dixon constant 9650 and 524 gives 5240
+        assert s(100.0) == pytest.approx(6630.0, rel=1e-12)
 
     @pytest.mark.physics_invariant
     def test_basalt_dixon_matches_published_constant(self):
@@ -129,8 +139,8 @@ class TestSolubilityH2O:
         val = s(100.0)
         expected = 965.0 * 10.0
         assert val == pytest.approx(expected, rel=1e-12)
-        # Wrong-law guard against peridotite default (524) at same p.
-        assert abs(val - 524.0 * 10.0) > 1000.0
+        # Wrong-law guard against the peridotite default (663) at the same p.
+        assert abs(val - 663.0 * 10.0) > 1000.0
 
     @pytest.mark.physics_invariant
     def test_basalt_wilson_uses_non_half_exponent(self):
