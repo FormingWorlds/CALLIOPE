@@ -36,7 +36,7 @@ Every test in the suite carries exactly one tier marker, applied either at modul
 | `unit` | Python logic, individual helpers, equilibrium-constant fits, solubility laws, structure formulae. No real `equilibrium_atmosphere` call. | < 100 ms | PR + nightly |
 | `smoke` | Real `equilibrium_atmosphere` invocations on minimal configurations (single composition, default species set, one solve). | < 30 s | PR + nightly |
 | `integration` | Full multi-species CHNS solves with mass-conservation invariants, all eleven species active. | minutes | Nightly only |
-| `slow` | Long parameter sweeps and convergence studies (authoritative-O monotonicity regimes, hypothesis fuzz, cross-buffer property checks). | up to an hour | Nightly only |
+| `slow` | Long parameter sweeps and convergence studies (authoritative-O monotonicity regimes, hypothesis fuzz, cross-buffer property checks, the oxygen from the silicate on 143 planets). | up to an hour | Nightly only |
 | `skip` | Placeholder, deliberately disabled. | n/a | Never |
 
 Live counts per tier are shown by the `tests` badge at the top of this page (the total) and by `pytest -m <tier> --collect-only -q` locally.
@@ -132,7 +132,7 @@ Cross-cutting tests are the documented exception, not the rule:
 - `tests/test_authoritative_O.py`, `tests/test_authoritative_O_validation.py`, `tests/test_authoritative_O_monotonicity.py`: the authoritative-O entry point, which touches `solve.py`, `chemistry.py`, and `oxygen_fugacity.py` together.
 - `tests/test_equilibrium_paths.py`, `tests/test_partial_species.py`, `tests/test_stoichiometry.py`, `tests/test_targets.py`: solver-architecture tests that span the same three files.
 - `tests/test_metal_solve.py`, `tests/test_metal_fields.py`: the metal reservoir in the full solve and the checks of its `ddict` keys, which span `metal.py` and `solve.py`.
-- `tests/test_melt_oxygen_solve.py`, `tests/test_melt_oxygen_checks.py`, `tests/test_melt_oxygen_planets.py`, `tests/test_melt_oxygen_properties.py`: the oxygen from the silicate in the full solve, which spans `melt_oxygen.py` and `solve.py`.
+- `tests/test_melt_oxygen_solve.py`, `tests/test_melt_oxygen_checks.py`, `tests/test_melt_oxygen_planets.py`, `tests/test_melt_oxygen_grid.py`, `tests/test_melt_oxygen_properties.py`: the oxygen from the silicate in the full solve, which spans `melt_oxygen.py` and `solve.py`.
 
 When a new physics source is added, its 1:1 test file is created at the same time; its cases get a section on a page of the Validation tab when the first reference-pinned test for that source lands.
 
