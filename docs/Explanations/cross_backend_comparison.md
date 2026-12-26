@@ -1,7 +1,7 @@
 # Backend comparison
 
 PROTEUS supports two outgassing backends with an authoritative-O entry point: CALLIOPE and [atmodeller](https://atmodeller.readthedocs.io/).
-Both invert the same closure (the user-supplied O budget is the volatile O that participates in atmospheric and dissolved chemistry; the IW-buffer offset $\Delta\mathrm{IW}$ becomes the fifth unknown), but they implement it with different IW-buffer parameterisations, different solubility-law selections, different gas-phase equation-of-state choices, and different solver architectures.
+On this page both solve the same problem: the O budget is given, and the offset $\Delta\mathrm{IW}$ from the iron-wüstite (IW) buffer is the fifth unknown. The O budget here is the O of the gas and the dissolved volatiles. The scripts therefore run CALLIOPE with `melt_oxygen='none'`; its default takes the [O from the silicate](melt_oxygen.md) off the budget. The 2 codes solve this problem with different IW-buffer parameterisations, different solubility-law selections, different gas-phase equation-of-state choices, and different solver architectures.
 
 This page quantifies where the two backends agree and where they disagree, so that a user picking a backend for a coupled run can reason about the systematic that choice implies.
 
@@ -33,7 +33,7 @@ The provenance function `scripts/cross_backend/inventories.derive_earth_volatile
 
 ## Sources of disagreement
 
-Four axes contribute to cross-backend $\Delta\mathrm{IW}$ disagreement. Two can be aligned at the wrapper level, two cannot.
+Each row of this table can make the 2 codes find a different $\Delta\mathrm{IW}$ for the same planet. The last column says whether the default settings agree.
 
 | Axis | CALLIOPE | atmodeller | Aligned by default? |
 |---|---|---|---|
@@ -43,6 +43,7 @@ Four axes contribute to cross-backend $\Delta\mathrm{IW}$ disagreement. Two can 
 | N$_2$ solubility | Dasgupta et al. (2022)[^cite-dasgupta2022] | `N2_basalt_dasgupta22` | Yes |
 | S$_2$ solubility | Gaillard et al. (2022)[^cite-gaillard2022] sulfide-only | `S2_sulfide_basalt_boulliung23` (Boulliung & Wood (2023)[^cite-boulliungwood2023], CoMP) | No |
 | H$_2$, CO, CH$_4$ solubility | H$_2$: none by default, as in Bower et al. (2022)[^cite-bower2022] §2.2.3, with [2 optional laws](h2_melt.md); [CO and CH$_4$](solubility.md): Armstrong et al. (2015)[^cite-armstrong2015], Ardia et al. (2013)[^cite-ardia2013] | Hirschmann et al. (2012)[^cite-hirschmann2012], Yoshioka et al. (2019)[^cite-yoshioka2019], Ardia et al. (2013)[^cite-ardia2013] | H$_2$: no, unless the H$_2$ law of atmodeller is set to `None`; CO: no, different fits ([compare them in ppmw C](solubility.md#co-law)); CH$_4$: same source |
+| O budget | O of gas and melt less the [O from the silicate](melt_oxygen.md); the scripts of this page set `melt_oxygen = 'none'`, the O of gas and melt | O of gas and melt | No with the default; yes on this page |
 | Gas-phase EOS | ideal | ideal by default; real-gas selectable | Yes (with EOS off) |
 | Equilibrium constants | JANAF + Schaefer-Fegley fits | atmodeller thermodata | No |
 | Solver | scipy `fsolve` + `trust-constr` from a start in $\ln p$ | JAX gradient-based with multistart | Different by construction; the start decides which root is found where [more than one exists](mass_balance.md#more-than-one-root) |

@@ -59,6 +59,26 @@ With a law, `H2_kg_liquid` in the result is the mass of dissolved H$_2$ \[kg\], 
 
 The solve checks each accepted state and raises `RuntimeError` if the H or O of the melt is not the sum over its species, or if `'basalt_gilmore26'` gives more H$_2$ than the melt holds under pure H$_2$. A state with dissolved H$_2$ outside the [data of its law](../Explanations/h2_melt.md#limits) logs 1 warning per law and Python process, and so does a state with `H2_miscible` 1.
 
+### Optional: oxygen from the silicate { #optional-oxygen-from-the-silicate }
+
+| Key | Type | Units | Meaning |
+|---|---|---|---|
+| `melt_oxygen` | str | n/a | Oxygen that S and N in the melt set free from the silicate, and that the oxygen budget counts: `'none'`, `'sulfide'` (1 O per S) or `'sulfide_nitride'` (default: 1 O per S and 1.5 O per nitride N). Any other value raises `ValueError` before the solve. [Oxygen from dissolved sulfur and nitrogen](../Explanations/melt_oxygen.md) explains the setting. |
+
+Both entry points add these outputs, with each setting:
+
+| Output | Units | Meaning |
+|---|---|---|
+| `melt_oxygen` | n/a | The setting of the solve. |
+| `O_kg_from_silicate` | kg | Oxygen that S and nitride N in the melt set free, as the setting counts it. 0 with `'none'` and without melt. |
+| `O_kg_total` | kg | The oxygen budget: `O_kg_atm` plus `O_kg_liquid` less `O_kg_from_silicate`. It can be below 0. |
+| `N_kg_nitride` | kg | Part of `N_kg_liquid` that is nitride. |
+| `S_ppmw_melt`, `N_ppmw_melt` | ppmw of the melt | S and N contents of the melt, 0 without melt. |
+| `S_ppmw_limit`, `N_ppmw_limit` | ppmw of the melt | Largest contents before a separate sulfide or nitride forms. |
+| `melt_overfull` | 0 or 1 | 1 where one of the 2 contents is above its limit. |
+
+A solve whose melt is above a limit logs 1 warning per element and Python process.
+
 ### Optional: metal reservoir
 
 These keys add a metal reservoir in equilibrium with the melt ([Metal reservoir](../Explanations/metal.md)). What the solve checks depends on `metal_mass`:
@@ -105,7 +125,7 @@ target = {
     'C': 1.0e17,
     'N': 1.0e17,
     'S': 1.0e16,
-    'O': 1.4e21,    # total O mass [kg]
+    'O': 1.4e21,    # O budget [kg]: O_kg_total of a solve
 }
 ```
 
@@ -116,7 +136,7 @@ You can build the four-key `target` two ways:
 - `get_target_from_params(ddict)`: derives it from `hydrogen_earth_oceans`, `CH_ratio`, `nitrogen_ppmw`, `sulfur_ppmw`. Used when you specify the planet's bulk composition as an inventory.
 - `get_target_from_pressures(ddict)`: derives it from `<species>_initial_bar` by computing the implied dissolved + atmospheric masses at $t=0$. Used when you want to specify the planet by its initial atmospheric composition.
 
-The PROTEUS-side `volatile_mode` config option switches between these two paths. For the authoritative-O mode, the caller is responsible for supplying the O budget alongside the H/C/N/S targets.
+The PROTEUS-side `volatile_mode` config option switches between these two paths. For the authoritative-O mode, the caller supplies the O budget alongside the H/C/N/S targets. It is the O of gas and dissolved H$_2$O, CO$_2$ and CO less the [oxygen from the silicate](#optional-oxygen-from-the-silicate), the `O_kg_total` of a solve with the same `melt_oxygen`.
 
 ## Solver tuning options
 

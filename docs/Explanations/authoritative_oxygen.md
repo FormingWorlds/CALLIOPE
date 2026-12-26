@@ -1,11 +1,11 @@
 # Authoritative-oxygen mode
 
-This page answers one question: when the total O mass is fixed, what redox state does it set? In authoritative-O mode CALLIOPE takes the O mass as a fifth budget next to H, C, N and S, and solves for $\Delta\mathrm{IW}$: the offset of $f_{\mathrm{O}_2}$ from the iron-wüstite (IW) buffer, in dex (1 dex is a factor of 10 in $f_{\mathrm{O}_2}$). PROTEUS uses this mode when `planet.fO2_source = "from_O_budget"`, so the derived $\Delta\mathrm{IW}$ sets the redox state and the gas composition of the coupled run.
+This page answers one question: when the O budget of a planet is fixed, what redox state does it set? In authoritative-O mode CALLIOPE takes O as a fifth budget next to H, C, N and S, and solves for $\Delta\mathrm{IW}$: the offset of $f_{\mathrm{O}_2}$ from the iron-wüstite (IW) buffer, in dex (1 dex is a factor of 10 in $f_{\mathrm{O}_2}$). The O budget is the O of the gas and the dissolved volatiles, less the [O that dissolved S and N set free from the silicate](melt_oxygen.md#budget). It can be negative. PROTEUS uses this mode when `planet.fO2_source = "from_O_budget"`, so the derived $\Delta\mathrm{IW}$ sets the redox state and the gas composition of the coupled run.
 
 CALLIOPE has 2 equilibrium-chemistry entry points. They share the same physics but differ in which quantity is the input and which is the unknown:
 
 - `equilibrium_atmosphere` (the [buffered mode](mass_balance.md)) takes the oxygen fugacity $f_{\mathrm{O}_2}$ as an input via `ddict['fO2_shift_IW']` and solves for the four primary partial pressures $(p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2})$ against the H, C, N, S elemental budgets. Oxygen mass is *implicit*: it is whatever the chemistry requires at the prescribed buffer, and it can change freely between calls.
-- `equilibrium_atmosphere_authoritative_O` takes the total oxygen mass as a fifth budget alongside H, C, N, S, and solves for the four pressures *plus* $\Delta\mathrm{IW}$ as a fifth unknown.
+- `equilibrium_atmosphere_authoritative_O` takes the O budget as a fifth budget alongside H, C, N, S, and solves for the four pressures *plus* $\Delta\mathrm{IW}$ as a fifth unknown.
 
 ## When the two modes agree
 
@@ -23,10 +23,12 @@ The two modes differ only in their degrees-of-freedom accounting:
 Adding an O budget closes the system with one extra constraint. For each element $e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}, \mathrm{O}\}$:
 
 $$
-r_e(\mathbf{x}) = m_e^\mathrm{atm}(\mathbf{x}) + m_e^\mathrm{melt}(\mathbf{x}) - m_e^\mathrm{target} = 0,
+r_e(\mathbf{x}) = m_e^\mathrm{atm}(\mathbf{x}) + m_e^\mathrm{melt}(\mathbf{x}) - m_e^\mathrm{sil}(\mathbf{x}) - m_e^\mathrm{target} = 0,
 $$
 
 where the unknown is the five-vector $\mathbf{x} = (p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2}, \Delta\mathrm{IW})$. The per-species column masses $m_v^\mathrm{atm}$ and dissolved masses $m_v^\mathrm{melt}$ are computed from the [same physics functions](mass_balance.md#atmospheric-column-mass) as the buffered mode; $\Delta\mathrm{IW}$ is read from $\mathbf{x}[4]$, and the residual vector has five entries (one per element in H, C, N, S, O).
+
+$m_e^\mathrm{sil}$ is 0 for H, C, N and S. For O it is the mass that dissolved sulfide and nitride set free from the silicate, `O_kg_from_silicate`: this O is in the gas and the melt, but it comes from the rock and not from the budget. The O budget can therefore be below 0, down to a [lowest value](melt_oxygen.md#budget). The setting `melt_oxygen` selects what counts ([Oxygen from dissolved sulfur and nitrogen](melt_oxygen.md)).
 
 The private versions `_atmosphere_mass` and `_dissolved_mass` accept `fO2_shift` as a positional argument, which lets both solver modes consume identical physics through one set of functions. The five-residual function is `solve.func_authoritative_O`:
 
@@ -37,7 +39,8 @@ def func_authoritative_O(x_arr, ddict, mass_target_d):
     fO2_shift = x_arr[4]
     mass_atm_d = _atmosphere_mass(pin_dict, fO2_shift, ddict)
     mass_int_d = _dissolved_mass(pin_dict, fO2_shift, ddict)
-    return [mass_atm_d[v] + mass_int_d[v] - mass_target_d[v]
+    given = {'O': mass_int_d['O_from_silicate']}
+    return [mass_atm_d[v] + mass_int_d[v] - given.get(v, 0.0) - mass_target_d[v]
             for v in ('H', 'C', 'N', 'S', 'O')]
 ```
 
@@ -56,10 +59,10 @@ The closure mechanism is intuitive: increasing $\Delta\mathrm{IW}$ (more oxidisi
 At planet scale $m_\mathrm{O}^\mathrm{target} \sim 10^{22}\,\mathrm{kg}$ can be 5 orders of magnitude larger than $m_\mathrm{N}^\mathrm{target} \sim 10^{17}\,\mathrm{kg}$. A tolerance scaled to the largest budget would then accept N residuals of order $10^{17}\,\mathrm{kg}$, which is the whole N budget. Both modes therefore test each element against its own budget:
 
 $$
-|r_e| \le \max\left(r_\mathrm{tol} \cdot m_e^\mathrm{target}, \mathrm{TRUNC\_MASS}\right) \quad \forall e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}, \mathrm{O}\}.
+|r_e| \le \max\left(r_\mathrm{tol} \cdot M_e, \mathrm{TRUNC\_MASS}\right) \quad \forall e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}, \mathrm{O}\}.
 $$
 
-Here $r_\mathrm{tol}$ is the relative tolerance `rtol`; PROTEUS passes `outgas.solver_rtol`. The floor `TRUNC_MASS` ($10\,\mathrm{kg}$, from `solve.py`) stops a target near zero from asking for a residual of exactly zero. The test does not use the absolute tolerance `atol`, which at planet scale ($\sim 10^{16}$ kg in PROTEUS) would let a small budget such as N close only to several percent.
+Here $r_\mathrm{tol}$ is the relative tolerance `rtol`; PROTEUS passes `outgas.solver_rtol`. $M_e$ is the budget $m_e^\mathrm{target}$ for H, C, N and S. For O it is the larger of 2 masses, the O of gas and melt and the O from the silicate, because a budget near 0 gives no scale. The floor `TRUNC_MASS` ($10\,\mathrm{kg}$, from `solve.py`) stops a target near zero from asking for a residual of exactly zero. The test does not use the absolute tolerance `atol`, which at planet scale ($\sim 10^{16}$ kg in PROTEUS) would let a small budget such as N close only to several percent.
 
 ### Why a cold start needs care
 
@@ -75,13 +78,13 @@ Its root lies at $\Delta\mathrm{IW} \approx +9.5$ with $p_{\mathrm{S}_2} \approx
 
 ### Cold start from the buffered solve
 
-**How does CALLIOPE find $\Delta\mathrm{IW}$ without a previous solution?** It tries values of $\Delta\mathrm{IW}$ one after the other. At each value the buffered solver finds the pressures that hold the H, C, N, S and noble-gas budgets. CALLIOPE then compares the O mass $M_\mathrm{O}(\Delta\mathrm{IW})$ of this gas and melt with the O budget, both in kg:
+**How does CALLIOPE find $\Delta\mathrm{IW}$ without a previous solution?** It tries values of $\Delta\mathrm{IW}$ one after the other. At each value the buffered solver finds the pressures that hold the H, C, N, S and noble-gas budgets. CALLIOPE then compares the O mass $M_\mathrm{O}(\Delta\mathrm{IW})$ of this gas and melt with the O that is there, the budget plus the O from the silicate, all in kg:
 
 $$
-g(\Delta\mathrm{IW}) = \ln\frac{M_\mathrm{O}(\Delta\mathrm{IW})}{M_\mathrm{O}^\mathrm{target}}.
+g(\Delta\mathrm{IW}) = \ln\frac{M_\mathrm{O}(\Delta\mathrm{IW})}{M_\mathrm{O}^\mathrm{target} + M_\mathrm{O}^\mathrm{sil}(\Delta\mathrm{IW})}.
 $$
 
-A negative $g$ means that gas and melt hold too little O, a positive $g$ too much. The search has 3 parts:
+A budget below 0 goes to the other side: $g = \ln[(M_\mathrm{O} - M_\mathrm{O}^\mathrm{target}) / M_\mathrm{O}^\mathrm{sil}]$. A negative $g$ means that gas and melt hold too little O, a positive $g$ too much. The search has 3 parts:
 
 1. **Start** at `fO2_hint` (default $+4.0$), or at the nearest value between $-6$ and $+8$ that the [range](#range-of-iw) allows. If the buffered solve fails there, the search tries other values on both sides, the nearest first.
 2. **Walk** in steps of 2 dex, up if $g < 0$ and down if $g > 0$, until $g$ changes sign. If it does not, walk to the other side.
@@ -91,7 +94,7 @@ The pressures and $\Delta\mathrm{IW}$ of the result form one equilibrium, which 
 
 **Why walk to both sides?** Gas and melt normally hold more O at a higher $\Delta\mathrm{IW}$. With a [metal reservoir](metal.md) this can turn around. The metal takes up a part of the C that depends on $\Delta\mathrm{IW}$, so the C that is left in gas and melt, and the O bound to it, change too. (The O of the metal itself comes from the FeO of the silicate and is not part of this budget.) The O mass can then have a minimum inside the range, with a root on each side of it. If the budget lies near this minimum, the search also looks between the steps of the walk.
 
-If the whole [range of $\Delta\mathrm{IW}$](#range-of-iw) gives no sign change, CALLIOPE raises `RuntimeError` at once. The message says that no state was found, and gives the O budget, the number of solved values and the $\Delta\mathrm{IW}$ whose O mass comes nearest to the budget. The solved values are samples, so this is not a proof. If a buffered solve failed on the way, or with a metal, where the O mass can turn between 2 samples, the search logs a warning instead, and the attempts start from random draws. An O budget of zero has no logarithm: the search then goes to the lowest $\Delta\mathrm{IW}$, where at most 10 kg of O can count as zero.
+If the whole [range of $\Delta\mathrm{IW}$](#range-of-iw) gives no sign change, CALLIOPE raises `RuntimeError` at once. The message says that no state was found, and gives the O budget, the number of solved values and the $\Delta\mathrm{IW}$ whose O mass comes nearest to the budget. The solved values are samples, so this is not a proof. If a buffered solve failed on the way, the search logs a warning instead, and the attempts start from random draws. With a metal, a solve that finds no state starts once more: CALLIOPE runs the search again with the metal settled at each value. The first passes use the partition of a start metal, which can hold another O mass, and the passes can also swing between 2 metals. An O budget of 0 without O from the silicate has no logarithm: the search then goes to the lowest $\Delta\mathrm{IW}$, where at most 10 kg of O can count as 0.
 
 With a `p_guess` the first attempt starts from the guess, and the search gives the second one if the first fails; [the how-to page](../How-to/authoritative_oxygen.md) gives the details. The [solver reference](../Reference/api/calliope.solve.md#search-of-the-buffer-offset) lists the step sizes, the stops and what counts as a failed buffered solve.
 
@@ -124,11 +127,13 @@ How precisely does the O budget fix the derived $\Delta\mathrm{IW}$? As precisel
 
 ### The sensitivity of the O mass
 
-`dlnO_dlog10fO2` is the sensitivity $S$: the relative change of the O mass $M_\mathrm{O}$ \[kg\] per dex of $f_{\mathrm{O}_2}$, at fixed H, C, N and S budgets:
+`dlnO_dlog10fO2` is the sensitivity $S$: the change of the O budget $m_\mathrm{O}$ \[kg\] per dex of $f_{\mathrm{O}_2}$, at fixed H, C, N and S budgets, relative to the mass $M_\mathrm{O}$ \[kg\] of the [tolerance](#per-element-tolerance):
 
 $$
-S = \frac{\mathrm{d} \ln M_\mathrm{O}}{\mathrm{d} \log_{10} f_{\mathrm{O}_2}}
+S = \frac{1}{M_\mathrm{O}} \frac{\mathrm{d} m_\mathrm{O}}{\mathrm{d} \log_{10} f_{\mathrm{O}_2}}
 $$
+
+With a budget above 0, $M_\mathrm{O}$ is the O of gas and melt.
 
 CALLIOPE computes $S$ at the root from the derivatives of the residuals by the implicit-function theorem, so the pressures change with $\Delta\mathrm{IW}$ such that the other balances stay closed. With a metal reservoir, $S$ is taken at the metal partition of the last inner solve.
 
@@ -137,12 +142,12 @@ CALLIOPE computes $S$ at the root from the derivatives of the residuals by the i
 Each budget $M_e$, the mass of element $e$ \[kg\], closes only to the relative tolerance `rtol` (default $10^{-5}$; PROTEUS passes `solver_rtol`, default $10^{-4}$), so each can move $\Delta\mathrm{IW}$:
 
 - The O budget moves it by `rtol` $/|S|$.
-- Another budget changes the O that gas and melt hold at fixed $\Delta\mathrm{IW}$ by $\partial \ln M_\mathrm{O} / \partial \ln M_e$ per unit relative change of $M_e$, and $\Delta\mathrm{IW}$ moves to compensate.
+- Another budget changes the O budget that fits a fixed $\Delta\mathrm{IW}$ by $\partial m_\mathrm{O} / \partial \ln M_e$ per unit relative change of $M_e$, and $\Delta\mathrm{IW}$ moves to compensate.
 
 `fO2_shift_uncertainty` is the bound from all these tolerances, in dex:
 
 $$
-\delta_{\Delta\mathrm{IW}} = \frac{r_\mathrm{tol}}{|S|} \left( 1 + \sum_{e \ne \mathrm{O}} \left| \frac{\partial \ln M_\mathrm{O}}{\partial \ln M_e} \right| \right)
+\delta_{\Delta\mathrm{IW}} = \frac{r_\mathrm{tol}}{|S|} \left( 1 + \sum_{e \ne \mathrm{O}} \left| \frac{1}{M_\mathrm{O}} \frac{\partial m_\mathrm{O}}{\partial \ln M_e} \right| \right)
 $$
 
 The sum runs over H, C, N, S and each included noble gas. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, the sum is close to 1, so the bound is twice the part from O alone; at a root near $\Delta\mathrm{IW} = -4$ it is 1.6 times that part (grid test below).
@@ -152,7 +157,7 @@ Limits of the bound:
 - **First order.** At oxidised roots, where $S$ changes fast with $\Delta\mathrm{IW}$, a lower O budget can move $\Delta\mathrm{IW}$ further than the bound says.
 - **No mass floor.** The bound leaves out the 10 kg floor of the per-element test. This matters only for budgets below about $10\,\mathrm{kg} / r_\mathrm{tol}$.
 - **Metal reservoir.** The bound leaves out how the metal composition responds to the budgets, because the derivatives are taken at the metal partition of the last inner solve.
-- **$S$ zero or not computable**, for example with an O budget of zero. `fO2_shift_uncertainty` is then infinite, and `dlnO_dlog10fO2` is 0 or NaN.
+- **$S$ zero or not computable.** This holds with an O budget of 0 and no O from the silicate. It also holds for a planet with S alone whose melt keeps nearly all of it, because the O from the silicate then does not depend on $\Delta\mathrm{IW}$. `fO2_shift_uncertainty` is then infinite, and `dlnO_dlog10fO2` is 0 or NaN. With N, a small part is N$_2$, nearly all of it in the gas, so $S$ is small there but not 0. For $10^{21}$ kg of N alone on a molten mantle of the Earth at 1500 K and IW-8, it is about $8 \times 10^{-5}$. With O from the silicate, CALLIOPE returns NaN for $|S| < 10^{-8}$, where the round-off of its derivatives is a part of the value.
 - **Not the error of the root.** The bound is not the error of the returned root for the given budgets; `fsolve` usually takes that error far below the tolerance.
 
 ### Typical values
@@ -183,7 +188,6 @@ For the routine "set $\Delta\mathrm{IW}$, get a self-consistent atmosphere" work
 - **Solubility-law calibration.** The Dasgupta N$_2$ and Gaillard S$_2$ solubility laws have explicit $\ln f_{\mathrm{O}_2}$ terms. Outside their calibration footprints the solver still produces a solution, but the implied O partitioning between dissolved S/N and atmospheric SO$_2$/N$_2$ extrapolates the underlying experimental data. The [solubility-laws validity envelope](solubility.md#validity-envelope) gives the temperature, pressure, and fO$_2$ ranges over which each law was fit. The entry point does not flag extrapolation; the caller must consult the envelope.
 - **Solid-FeO buffering not modelled.** The chemistry assumes a single surface $\Delta\mathrm{IW}$ controls O speciation everywhere in the atmosphere. As $\Phi_\mathrm{global} \to 0$ the melt cannot buffer O against the gas-phase composition, but the entry point still produces a solution: at zero melt fraction the dissolved-mass channel is identically zero and the O constraint reduces to a pure atmospheric balance.
 - **Monotonicity not guaranteed pathologically.** For target O budgets so small that O is dominated by dissolved species at strongly reducing $\Delta\mathrm{IW}$, the residual surface can develop a second root in the $\Delta\mathrm{IW}$ direction. The cold-start search takes the first sign change of $g$ that it meets, so it gives one of the roots. Where nearly all O sits in H$_2$O and CO$_2$, the O mass hardly changes with $\Delta\mathrm{IW}$, and several values can close the balance to the tolerance; the search then takes the one that it meets first from `fO2_hint`. Two roots inside one 2 dex step leave the same sign of $g$ at both ends of that step. The search looks for such a pair only if it has met no sign change, and only beside the solved value where $|g|$ has its smallest local minimum. Failure raises `RuntimeError` with the final attempt's pressures and $\Delta\mathrm{IW}$ for diagnosis; the right response is usually to check the upstream O budget, not to raise `nguess`.
-- **O exchange with a metal.** With `O_mode_core = 'partition'` CALLIOPE solves again and again while the O of the metal settles. For an O budget near the minimum of the O mass, one of these solves can have no state although the settled metal has one, and the call then ends with `RuntimeError`. The start metal `w_O_core` decides this. In a test with 3.48 wt% O in the settled metal, a start with that value or 5 % more gives the state, and a start with 1 % less does not.
 - **No O kinetics.** Like the buffered mode, the authoritative-O mode is a snapshot equilibrium computation. The calling code handles time-resolved O evolution (escape, ingassing, diffusion).
 
 ## See also

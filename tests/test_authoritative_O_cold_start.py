@@ -77,8 +77,8 @@ def _ddict(gravity: float = G_GRID, T: float = 1500.0, Phi: float = 0.0) -> dict
 
 
 def _fixed_fO2_slope(target: dict, d: dict, f: float) -> float:
-    """d ln O / d log10 fO2 from 2 fixed-fO2 solves of the H, C, N, S budgets at f +- 0.05 dex."""
-    lnO = []
+    """d O_kg_total / d log10 fO2 over the O of gas and melt, from 2 fixed-fO2 solves at f +- 0.05 dex."""
+    budget, volatile = [], []
     for x in (f - 0.05, f + 0.05):
         np.random.seed(0)
         fixed = equilibrium_atmosphere(
@@ -86,8 +86,9 @@ def _fixed_fO2_slope(target: dict, d: dict, f: float) -> float:
             {**d, 'fO2_shift_IW': x},
             **{**SOLVE_KW, 'nguess': 7500},
         )
-        lnO.append(np.log(fixed['O_kg_total']))
-    return (lnO[1] - lnO[0]) / 0.1
+        budget.append(fixed['O_kg_total'])
+        volatile.append(fixed['O_kg_atm'] + fixed['O_kg_liquid'])
+    return (budget[1] - budget[0]) / 0.1 / np.mean(volatile)
 
 
 def _solve_or_fail(*args, **kwargs):
@@ -451,7 +452,8 @@ def test_raising_residual_at_the_search_start_is_a_failed_attempt(monkeypatch):
         err = None
     except Exception as exc:
         err = exc
-    assert type(err) is RuntimeError, repr(err)
+    assert isinstance(err, RuntimeError), repr(err)
+    assert 'Could not find solution' in str(err)
     assert 'authoritative-O mode' in str(err)
 
 
@@ -487,7 +489,8 @@ def test_overflow_in_an_attempt_is_a_failed_attempt(monkeypatch, site):
         err = None
     except Exception as exc:
         err = exc
-    assert type(err) is RuntimeError, repr(err)
+    assert isinstance(err, RuntimeError), repr(err)
+    assert 'Could not find solution' in str(err)
     assert 'authoritative-O mode' in str(err)
     assert len(attempts) == 2
 
@@ -658,7 +661,10 @@ def test_failed_conditioning_keeps_the_root(monkeypatch, result):
 
 
 def test_zero_O_budget_raises_without_warnings():
-    """No O next to H and C raises at the lowest offset; no RuntimeWarning reaches the caller (default)."""
+    """No O next to H and C, and none from the silicate, raises at the lowest offset.
+
+    No RuntimeWarning reaches the caller (default).
+    """
     target = _targets(1.0)
     target['O'] = 0.0
     with warnings.catch_warnings(record=True) as caught:
@@ -666,7 +672,7 @@ def test_zero_O_budget_raises_without_warnings():
         with pytest.raises(RuntimeError, match='O budget of 0 kg .* nearest at IW-12'):
             equilibrium_atmosphere_authoritative_O(
                 target,
-                _ddict(T=3000.0, Phi=1.0),
+                {**_ddict(T=3000.0, Phi=1.0), 'melt_oxygen': 'none'},
                 fO2_hint=2.0,
                 random_seed=42,
                 **{**SOLVE_KW, 'nguess': 2},

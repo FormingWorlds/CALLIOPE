@@ -342,7 +342,7 @@ def test_element_balance_across_75_case_grid(monkeypatch):
             )
             checked_elements = ('H', 'C', 'N', 'S') + case['nobles']
             assert math.isfinite(out['O_kg_total']), f'{case_id}: O_kg_total not finite'
-            assert out['O_kg_total'] > 0.0, f'{case_id}: O_kg_total <= 0'
+            assert out['O_kg_atm'] + out['O_kg_liquid'] > 0.0, f'{case_id}: no O'
 
         # Verify VMR normalization and hydrostatic total mass identity on every case.
         vmr_sum = sum(float(out.get(f'{sp}_vmr', 0.0)) for sp in SPECIES_STOICH)
@@ -378,20 +378,22 @@ def test_element_balance_across_75_case_grid(monkeypatch):
             ), (
                 f'{case_id} {el}: reconstructed liq {rec[el]["liq_kg"]!r} != {out[f"{el}_kg_liquid"]!r}'
             )
+            silicate = out['O_kg_from_silicate'] if el == 'O' else 0.0
             assert out[f'{el}_kg_total'] == pytest.approx(
-                out[f'{el}_kg_atm'] + out[f'{el}_kg_liquid'], rel=1.0e-12, abs=1.0
-            ), f'{case_id} {el}: total != atm + liquid'
+                out[f'{el}_kg_atm'] + out[f'{el}_kg_liquid'] - silicate, rel=1.0e-12, abs=1.0
+            ), f'{case_id} {el}: total != atm + liquid - O from the silicate'
 
         # Solver acceptance criterion: per-element for authoritative_O and nobles;
         # scalar CHNOS max for buffered.
         hcns_max = max(float(target[k]) for k in ('H', 'C', 'N', 'S'))
         for el in checked_elements:
             t_kg = float(target[el])
+            given = out['O_kg_from_silicate'] if el == 'O' else 0.0
             if case['mode'] == 'authoritative_O' or el in noble_gases:
-                tol_kg = max(RTOL_DERIVED * t_kg, float(TRUNC_MASS))
+                tol_kg = max(RTOL_DERIVED * (max(t_kg, 0.0) + given), float(TRUNC_MASS))
             else:
                 tol_kg = hcns_max * RTOL_DERIVED + ATOL_KG + float(TRUNC_MASS)
-            rec_tot = rec[el]['total_kg']
+            rec_tot = rec[el]['total_kg'] - given
             assert out[f'{el}_res'] == pytest.approx(
                 out[f'{el}_kg_total'] - t_kg, rel=1.0e-11, abs=1.0
             ), f'{case_id} {el}: res mismatch'
@@ -456,12 +458,16 @@ def test_element_balance_across_75_case_grid(monkeypatch):
                     elements=checked_elements,
                 )
                 for el in checked_elements:
+                    given = out_s['O_kg_from_silicate'] if el == 'O' else 0.0
                     tol_s = (
-                        max(RTOL_DERIVED * float(target[el]), float(TRUNC_MASS))
+                        max(
+                            RTOL_DERIVED * (max(float(target[el]), 0.0) + given),
+                            float(TRUNC_MASS),
+                        )
                         if case['mode'] == 'authoritative_O'
                         else hcns_max * RTOL_DERIVED + ATOL_KG + float(TRUNC_MASS)
                     )
-                    err_s = abs(rec_s[el]['total_kg'] - float(target[el]))
+                    err_s = abs(rec_s[el]['total_kg'] - given - float(target[el]))
                     assert err_s <= tol_s, f'{case_id} seed={seed} {el}: {err_s!r} > {tol_s!r}'
 
                 for sp in (
@@ -723,6 +729,10 @@ def test_species_to_element_summation_and_residual_vectors():
     assert res_auth[0] != pytest.approx(res_buf[0], rel=1.0e-3, abs=0.0)
     for idx, el in enumerate(auth_elems):
         expected_res_auth = float(m_atm_auth[el]) + float(m_int_auth[el]) - target[el]
+        if el == 'O':  # 1 O per S and 1.5 O per N(3-), by moles
+            sulfide = m_int_auth['S'] / molar_mass['S']
+            nitride = m_int_auth['N_nitride'] / molar_mass['N']
+            expected_res_auth -= molar_mass['O'] * (sulfide + 1.5 * nitride)
         assert res_auth[idx] == pytest.approx(expected_res_auth, rel=1.0e-12, abs=0.0), (
             f'res_auth[{el}] mismatch at fO2_shift={fo2_auth}'
         )

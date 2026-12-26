@@ -15,6 +15,7 @@ nav:
       - Configuration: How-to/configuration.md
       - Usage: How-to/usage.md
       - Authoritative-oxygen mode: How-to/authoritative_oxygen.md
+      - Much sulfur or nitrogen: How-to/melt_oxygen.md
       - "Start here: partition laws": How-to/partition_laws_start.md
       - Add a law to the core split: How-to/core_split_law.md
       - Coupling to PROTEUS: How-to/proteus_coupling.md
@@ -27,6 +28,7 @@ nav:
       - Speciation phase diagram: Tutorials/phase_diagram.md
       - Coupled-loop driver: Tutorials/coupled_loop.md
       - Hydrogen in a hot magma ocean: Tutorials/h2_melt.md
+      - Freezing with much sulfur: Tutorials/melt_oxygen.md
       - Metal reservoir: Tutorials/metal_reservoir.md
       - Add a new partition law: Tutorials/partition_law.md
       - Core and mantle split: Tutorials/core_split.md
@@ -39,6 +41,7 @@ nav:
       - Equilibrium chemistry: Explanations/equilibrium_chemistry.md
       - Solubility laws: Explanations/solubility.md
       - Hydrogen in the melt: Explanations/h2_melt.md
+      - Oxygen from sulfur and nitrogen: Explanations/melt_oxygen.md
       - Noble gases: Explanations/noble_gases.md
       - Oxygen fugacity: Explanations/oxygen_fugacity.md
       - Mass balance & solver: Explanations/mass_balance.md
@@ -57,6 +60,7 @@ nav:
       - Oxygen fugacity: Validation/oxygen_fugacity.md
       - Solubility: Validation/solubility.md
       - Hydrogen in the melt: Validation/h2_melt.md
+      - Oxygen from sulfur and nitrogen: Validation/melt_oxygen.md
       - Solve: Validation/solve.md
       - Metal reservoir: Validation/metal.md
       - O and Si exchange: Validation/core_split_exchange.md
@@ -71,6 +75,7 @@ nav:
           - Chemistry: Reference/api/calliope.chemistry.md
           - Solubility: Reference/api/calliope.solubility.md
           - Hydrogen in the melt: Reference/api/calliope.h2_melt.md
+          - Oxygen from sulfur and nitrogen: Reference/api/calliope.melt_oxygen.md
           - Oxygen fugacity: Reference/api/calliope.oxygen_fugacity.md
           - IW buffer above 100 GPa: Reference/api/calliope.iw_pressure.md
           - Structure: Reference/api/calliope.structure.md

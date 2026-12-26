@@ -232,7 +232,8 @@ def test_carbon_and_oxygen_in_a_co_rich_atmosphere():
             mass = atoms * molar_mass[element]
             assert mass == pytest.approx(result[f'{element}_kg_{phase}'], rel=1e-12)
             total += mass
-        assert total == pytest.approx(target[element], rel=1e-5)
+        given = result['O_kg_from_silicate'] if element == 'O' else 0.0
+        assert total - given == pytest.approx(target[element], rel=1e-5)
     # Armstrong et al. (2015), Eq. 10 [ppmw C], and the factor from C to CO
     carbon = 10 ** (-0.738 + 0.876 * math.log10(result['CO_bar']) - 5.44e-5 * result['P_surf'])
     dissolved = mantle * 1e-6 * carbon * 28.010 / 12.011

@@ -17,7 +17,7 @@ pre-commit run --all-files
 ## Review checklist
 
 - T stays positive; partial pressures and solubilities stay non-negative and finite, mole fractions sum to 1, `log10(fO2)` is finite, and the mantle mass stays positive.
-- Mass closure: each species total is its atmosphere plus melt mass; each `<e>_kg_total` is gas plus melt, with the metal in `<e>_kg_core`; O carried by H2O, CO2 and SO2 stays in those totals.
+- Mass closure: each species total is its atmosphere plus melt mass; each `<e>_kg_total` is gas plus melt, with the metal in `<e>_kg_core`, and `O_kg_total` is less `O_kg_from_silicate`, the O that dissolved sulfide and nitride set free; O carried by H2O, CO2 and SO2 stays in those totals.
 - Units: T in K, partial pressures in bar, masses in kg, `fO2_shift_IW` in dex, solubilities in ppmw of the melt, `P_eq` in GPa; constants from `calliope.constants`, never a retyped literal.
 - A changed default (IW buffer `DEFAULT_FO2_MODEL`, modified-Keq form, solubility law) comes with its updated reference values, docs and sibling-path test guards.
 - New solver code checks `np.isreal` and `np.isfinite` on its intermediates.

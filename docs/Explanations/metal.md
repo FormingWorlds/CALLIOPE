@@ -85,7 +85,7 @@ $D$ depends on the metal (through the composition terms, the mole basis and, in 
 
 For O and Si in `'partition'` mode (see the next section), a pass can take less than the step that the exchange asks for. The stop test for these 2 elements uses the full step, not the part that was taken.
 
-At most 30 passes run; then the solve raises `RuntimeError`. `tol_w_core` bounds the last step, not the error of the result. After the loop, a closure check confirms that gas, melt and metal hold the budget of each of H, C, N and S, within the tolerance of the solve.
+At most 30 passes run; then the solve raises `RuntimeError`. With an O budget it first [starts once more](../Reference/api/calliope.solve.md#search-of-the-buffer-offset). `tol_w_core` bounds the last step, not the error of the result. After the loop, a closure check confirms that gas, melt and metal hold the budget of each of H, C, N and S, within the tolerance of the solve.
 
 ## O and Si: exchange with the silicate FeO
 
@@ -100,7 +100,7 @@ $$
 - `'fixed'` (default): the metal holds the mass fractions `w_O_core` and `w_Si_core` (default 0).
 - `'partition'`: `calliope.metal.exchange_metal` computes the mole fractions from the exchange $K_D$ of the file and the $\Delta\mathrm{IW}$ of each pass, with ideal activities. Each pass takes the whole step, with 2 exceptions. Let $s$ be the secant slope of the exchange value against the metal value over the last 2 passes. When $s$ is negative (the exchange value falls as the metal value rises), the pass takes the part $1/(1 - s)$ of the step: with $\Delta\mathrm{IW}$ from FeO, more metal Si raises $\Delta\mathrm{IW}$ and lowers the Si that the exchange gives, so full steps would swing back and forth about the solution. And while the O and Si moves of a pass together take at least half of the iron left in the metal, they are halved.
 
-The O of the metal comes from the FeO of the rock, not from the volatile O of the gas and the melt. So `O_kg_core` never enters the O balance: in the authoritative-O solve, the gas and melt O close on the O budget alone.
+The O of the metal comes from the FeO of the rock, not from the volatile O of the gas and the melt. So `O_kg_core` never enters the O balance: in the authoritative-O solve, the O of gas and melt, less the [O from the silicate](melt_oxygen.md), closes on the O budget alone.
 
 CALLIOPE does not hold the FeO of the silicate as a reservoir. It reports what the metal took instead. `n_FeO_exchange` (mol) is $n_\mathrm{O} - 2\,n_\mathrm{Si}$ of the metal: the first reaction takes 1 FeO per O atom, the second gives back 2 FeO per Si atom. A negative value means that the metal gives FeO back to the melt. `n_FeO_silicate` (mol) is the FeO of the melt. When the exchange is more than 10 % of the melt FeO, `FeO_exchange_out_of_range` is 1: the melt FeO and the `dIW_eq` of this solve do not follow the exchange, so the result is not self-consistent. The caller applies the exchange to its own FeO budget.
 
@@ -146,6 +146,7 @@ The split of the bulk H, C, N and S between core and mantle when the core forms 
 - **Cases that do not converge.** With $\Delta\mathrm{IW}$ from FeO and the input of the worked example above:
     - O and Si both in `'partition'` mode converge at 5500 K and raise `ValueError` at 6000 to 7500 K: the O and Si mole fractions of the exchange fill the whole metal (no Fe left), and their sum did not fall since the pass before.
     - O alone in `'partition'` mode converges up to 8480 K. From 8490 to 9700 K the passes end at the 30-pass cap with `RuntimeError`, and from 9720 K the solve raises the same `ValueError`. For O alone the exchange asks for $x_\mathrm{O} = K_D(\mathrm{O})\,x_\mathrm{FeO}/(1 - x_\mathrm{O})$, which has a root only while $K_D(\mathrm{O})\,x_\mathrm{FeO} \le 1/4$ (here up to 9470 K). The [partition file reference](../Reference/partition_file.md#the-fixed-point-on-the-metal-composition) gives the exact stop rules.
+- **A second state.** With an O budget, 2 states can hold the same masses at different $\Delta\mathrm{IW}$. For 1 to 3 % of random test planets, a solve without `p_guess` ends at another state than the one that gave the budget. With a `p_guess` near that state it is about 0.1 %. At a tight tolerance (`rtol` of $10^{-10}$), a solve that starts once more can also end at a second state, or not converge.
 - **`metal_mass` is held fixed.** Fe that moves into or out of the metal through the O and Si exchange does not change `metal_mass`.
 - **PROTEUS does not pass `metal_mass`.** A PROTEUS run has no metal reservoir. The reservoir is available in standalone CALLIOPE runs (see [Coupling to PROTEUS](proteus_coupling.md)).
 

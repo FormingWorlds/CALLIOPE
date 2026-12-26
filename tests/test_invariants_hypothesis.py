@@ -278,6 +278,7 @@ def _chosen_state(log10_p, dIW, T, phi):
     gas, melt = calsolve.atmosphere_mass(pin, d), calsolve.dissolved_mass(pin, d)
     target = {e: gas[e] + melt[e] for e in ('H', 'C', 'N', 'S', 'O', 'He', 'Ar')}
     assume(min(target.values()) > 1e6 and max(target.values()) < 1e25)
+    target['O'] -= melt['O_from_silicate']
     return pin, d, target
 
 
@@ -308,7 +309,8 @@ def test_o_budget_cold_start_returns_the_chosen_offset(log10_p, dIW, T, phi, hin
     out = calsolve.equilibrium_atmosphere_authoritative_O(
         target, d, fO2_hint=hint, random_seed=0, **kw
     )
-    for e, budget in target.items():
+    size = target | {'O': max(target['O'], 0.0) + out['O_kg_from_silicate']}
+    for e, budget in size.items():
         assert abs(out[e + '_res']) <= max(1e-6 * budget, calsolve.TRUNC_MASS), e
     assert abs(out['fO2_shift_derived'] - dIW) <= 2.0 * out['fO2_shift_uncertainty'] + 1e-6
 

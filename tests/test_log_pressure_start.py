@@ -40,14 +40,10 @@ from calliope.solubility import SolubilityCO2
 from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
-
-STATES = json.loads((Path(__file__).parent / 'data' / 'cold_start_states.json').read_text())
 # tolerances of the PROTEUS outgassing step, and a single attempt
 KW = dict(xtol=1e-6, rtol=1e-4, atol=1e16, nguess=1, nsolve=3000, opt_solver=False)
 KW.update(print_result=False, fO2_model='sastre27')
 PRIMARIES = ('H2O', 'CO2', 'N2', 'S2')
-
-
 EARTH = dict(M_mantle=4e24, gravity=9.8, radius=6.4e6)
 # M g / (4 pi R^2) of the melt is 3.4e12 Pa: above 1.6e12 Pa 3 roots in CO2 can exist
 HEAVY = dict(M_mantle=1.5e26, gravity=65.0, radius=1.5e7, T_magma=2000.0, Phi_global=1.0)
@@ -58,12 +54,27 @@ def _budgets(p, d):
     pin = dict(zip(PRIMARIES, p))
     gas, melt = calsolve.atmosphere_mass(pin, d), calsolve.dissolved_mass(pin, d)
     core = calsolve._core_masses(melt, d)
-    return {e: gas[e] + melt[e] + core.get(e, 0.0) for e in 'HCNSO'}
+    held = {e: gas[e] + melt[e] + core.get(e, 0.0) for e in 'HCNSO'}
+    return held | {'O': held['O'] - melt['O_from_silicate']}
 
 
 def _options(noble=noble_gases, **opts):
     """Coupler options with every volatile and the given noble gases included."""
     return {**{s + '_included': 1 for s in (*volatile_species, *noble)}, **opts}
+
+
+def _stored_states():
+    """The stored roots; the stored O is that of the volatiles, so that from the silicate goes off."""
+    states = json.loads((Path(__file__).parent / 'data' / 'cold_start_states.json').read_text())
+    for state in states['o_budget'].values():
+        melt = calsolve._dissolved_mass(
+            state['p'], state['fO2_shift'], _options(**state['opts'])
+        )
+        state['target']['O'] -= melt['O_from_silicate']
+    return states
+
+
+STATES = _stored_states()
 
 
 def _solve(solver, *args, **kwargs):
@@ -77,7 +88,7 @@ def _solve(solver, *args, **kwargs):
 def _assert_root(out, state, rel=3e-4):
     """Every balance closes to rtol, and each pressure, a trace one included, equals the stored root."""
     for e, budget in state['target'].items():
-        assert abs(out[e + '_res']) <= max(1e-4 * budget, 10.0), e
+        assert abs(out[e + '_res']) <= max(1e-4 * abs(budget), 10.0), e
     for s, p in state['p'].items():
         assert out[s + '_bar'] == pytest.approx(p, rel=rel, abs=0), s
     assert out['P_surf'] == pytest.approx(state['P_surf'], rel=rel)
@@ -111,7 +122,7 @@ def test_o_budget_cold_start_needs_one_attempt(name, hint):
     solver, target = equilibrium_atmosphere_authoritative_O, state['target']
     out = _solve(solver, target, _options(**state['opts']), fO2_hint=hint, random_seed=0, **KW)
     _assert_root(out, state)
-    assert abs(out['O_res']) <= 1e-4 * state['target']['O']
+    assert out['O_kg_total'] == pytest.approx(target['O'], rel=1e-4)
     assert out['fO2_shift_derived'] == pytest.approx(state['fO2_shift'], abs=2e-3)
 
 
@@ -259,8 +270,10 @@ def test_no_budget_at_all_with_an_o_budget_ends_at_the_lowest_offset(guess):
 
 @pytest.mark.filterwarnings('error')
 def test_no_o_budget_has_no_sensitivity():
-    """An O budget of 0 is met within 10 kg near IW-12: dlnO/dlog10fO2 is NaN, with no warning."""
-    d = {**_options((), **EARTH, T_magma=1500.0, Phi_global=1.0), 'CO_included': 0}
+    """Without O from the silicate a budget of 0 is met within 10 kg near IW-12: dlnO/dlog10fO2 is
+    NaN, with no warning."""
+    d = _options((), **EARTH, T_magma=1500.0, Phi_global=1.0, melt_oxygen='none')
+    d['CO_included'] = 0
     target = {'H': 0.0, 'C': 0.0, 'N': 1e19, 'S': 0.0, 'O': 0.0}
     with np.errstate(divide='raise', invalid='raise'):
         out = _solve(equilibrium_atmosphere_authoritative_O, target, d, **KW)
@@ -850,7 +863,7 @@ def test_candidate_that_is_not_finite_and_real_is_refused(bad):
 
     def judge(x):
         return calsolve._checked_state(
-            x, slice(None), [], lambda x: np.zeros(2), lambda r: True, lambda x: {'CO2': 1.0}
+            x, slice(None), [], lambda x: np.zeros(2), lambda *_: True, lambda x: {'CO2': 1.0}
         )
 
     state, resid = judge([1.0, 2.0])
@@ -899,11 +912,11 @@ def test_held_law_is_its_maximum_over_all_lower_pressures_of_the_gas():
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('hint', [-6.0, 4.0, 8.0])
 @pytest.mark.parametrize(('share', 'solves'), [(1.0005, True), (0.99, False)])
-def test_metal_gives_the_o_mass_a_minimum(caplog, hint, share, solves):
+def test_metal_gives_the_o_mass_a_minimum(hint, share, solves):
     """Metal takes C from gas and melt, so their O mass has a minimum near IW+2 here.
 
     An O budget 0.05 % above the value at IW+2 has a root on each side of the minimum.
-    At 1 % below that value the search and the draws find no state.
+    At 1 % below that value no offset holds it, also with the metal settled at each offset.
     """
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
     d.update(P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0)
@@ -920,10 +933,30 @@ def test_metal_gives_the_o_mass_a_minimum(caplog, hint, share, solves):
         assert abs(out['O_res']) <= 1e-4 * target['O']
         assert 0.0 < out['fO2_shift_derived'] < 4.0
     else:
-        with pytest.raises(RuntimeError, match='Could not find solution') as caught:
+        with pytest.raises(RuntimeError, match='no state found that holds the O budget'):
             solver(target, d, fO2_hint=hint, **KW)
-        assert caught.type is RuntimeError, 'with metal the search never says impossible'
-        assert any('no state found that holds the O budget' in m for m in caplog.messages)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('w_o', [0.0, 0.02, 0.05])
+def test_o_exchange_near_the_o_minimum_does_not_depend_on_the_start_metal(w_o):
+    """The O budget is 0.05 % above a minimum of the O mass. The settled metal has 3.3 wt% O;
+    at the partition of a start metal with less, no offset holds this budget."""
+    d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
+    d.update(P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0, O_mode_core='partition')
+    target = {'H': 1e20, 'C': 1e23, 'N': 1e19, 'S': 1e18}
+    at = {
+        f: equilibrium_atmosphere(target, d | {'fO2_shift_IW': f}, **KW) for f in (1, 1.75, 3)
+    }
+    o_kg = {f: state['O_kg_total'] for f, state in at.items()}
+    assert o_kg[1.75] * 1.001 < min(o_kg[1], o_kg[3])
+    target['O'] = 1.0005 * o_kg[1.75]
+    solver = equilibrium_atmosphere_authoritative_O
+    out = _solve(solver, target, d | {'w_O_core': w_o}, fO2_hint=4.0, **KW)
+    found = out['fO2_shift_derived']
+    assert 1.0 < found < 3.0 and out['w_O_core'] == pytest.approx(0.0332, abs=1e-4)
+    held = equilibrium_atmosphere(target, d | {'fO2_shift_IW': found}, **KW)
+    assert held['O_kg_total'] == pytest.approx(target['O'], rel=2e-4)
 
 
 # metal planets whose O mass has a minimum between 2 samples of the search: options, budgets [kg],
@@ -996,7 +1029,7 @@ def test_o_budget_with_metal_has_a_state_from_each_hint(monkeypatch, case):
 def test_2_offsets_less_than_0_001_dex_apart_are_seen_at_a_strict_tolerance(hint):
     """An O budget 2e-9 above the minimum of O(f) has roots at IW+2.08189 and IW+2.08253."""
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
-    d['_metal_D'] = {'H': 97.0, 'C': 111.0, 'N': 12.0, 'S': 67.0}
+    d.update(_metal_D={'H': 97.0, 'C': 111.0, 'N': 12.0, 'S': 67.0}, melt_oxygen='none')
     target = {'H': 1e20, 'C': 5e22, 'N': 1e19, 'S': 1e18, 'O': 1.082847413467701e22}
     roots = (2.081890962, 2.082534434)
     for shift in (*roots, np.mean(roots)):

@@ -75,7 +75,7 @@ The 2 warnings say that 2173 K lies outside the measured and the simulated range
 
 ## Step 3: heat the planet
 
-A planet that heats up keeps its total mass of oxygen, so the next solve takes this mass from step 2 and lets CALLIOPE find the oxygen fugacity ([authoritative-oxygen mode](../Explanations/authoritative_oxygen.md)). The 3 settings hold different masses of oxygen, because step 2 gave them the same oxygen fugacity and not the same mass.
+A planet that heats up keeps its oxygen budget, so the next solve takes this budget from step 2 and lets CALLIOPE find the oxygen fugacity ([authoritative-oxygen mode](../Explanations/authoritative_oxygen.md)). The budget is the oxygen of gas and melt less the oxygen that [dissolved sulfur and nitrogen](../Explanations/melt_oxygen.md) set free from the silicate. The 3 settings have different budgets, because step 2 gave them the same oxygen fugacity and not the same oxygen.
 
 ```python
 from calliope.solve import equilibrium_atmosphere_authoritative_O
@@ -95,12 +95,12 @@ for law, out in start.items():
 ```
 
 ```text
-none                 P    5202 bar  H2   4690 bar  H2O   489 bar  IW-2.06
-basalt_chaudhari25   P    4937 bar  H2   4450 bar  H2O   464 bar  IW-2.06
-basalt_gilmore26     P    1945 bar  H2   1425 bar  H2O   479 bar  IW-1.04
+none                 P    5203 bar  H2   4690 bar  H2O   489 bar  IW-2.06
+basalt_chaudhari25   P    4938 bar  H2   4450 bar  H2O   464 bar  IW-2.06
+basalt_gilmore26     P    1946 bar  H2   1424 bar  H2O   480 bar  IW-1.04
 ```
 
-With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the total mass of oxygen did not change.
+With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the oxygen budget did not change.
 
 ## Step 4: is there still a surface?
 
@@ -122,7 +122,7 @@ True
 False
 ```
 
-At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1945 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
+At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1946 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
 
 ## Where next
 

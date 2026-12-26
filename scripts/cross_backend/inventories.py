@@ -101,6 +101,7 @@ def derive_earth_volatile_O(T_magma: float = 2000.0, dIW: float = 3.5) -> float:
         'Phi_global': 1.0,
         'T_magma': T_magma,
         'fO2_shift_IW': dIW,
+        'melt_oxygen': 'none',  # atmodeller counts the O of gas and melt alone
     }
     for sp in volatile_species:
         ddict[f'{sp}_included'] = 1

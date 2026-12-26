@@ -64,6 +64,8 @@ where $M_\mathrm{mantle}$ is the (molten + solid) silicate mantle mass and $\Phi
 
 Like for atmospheric mass, the per-species dissolved masses are aggregated into per-element atomic masses. Note the asymmetry with the atmospheric path: CALLIOPE only includes a subset of species in the dissolved-mass tally (H$_2$O, CO$_2$, CO, CH$_4$, N$_2$, S$_2$); the remaining species (H$_2$, NH$_3$, SO$_2$, H$_2$S, O$_2$) are assumed to have negligible solubility, consistent with Bower et al. (2022)[^cite-bower2022] §2.2.3. H$_2$ joins the tally only when `solubility_H2` names a law ([H$_2$ in the melt](h2_melt.md)). It then adds to the H of the melt and brings no O.
 
+The balances of H, C, N and S use these masses as they are. For O the result has 3 parts: `O_kg_atm`, `O_kg_liquid` (O of dissolved H$_2$O, CO$_2$ and CO) and `O_kg_from_silicate`, the O that dissolved sulfide and nitride set free from the silicate. `O_kg_total` is the first 2 less the third, the O budget that a closed planet keeps ([Oxygen from dissolved sulfur and nitrogen](melt_oxygen.md)).
+
 ## Solver { #solver }
 
 **How does CALLIOPE find the pressures that hold the budgets?** It first solves the balances for the logarithm of the pressures. That gives a start very close to the root. A second solve in bar and kg then confirms the root, and CALLIOPE checks every element before it returns the result.

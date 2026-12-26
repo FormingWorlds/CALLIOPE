@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +39,8 @@ LAWS = H2_LAWS[1:]
 # Budgets [kg] of a reduced planet with 5000 ppmw H, and one of 1 Earth ocean
 RICH = {'H': 2.0e22, 'C': 1.0e21, 'N': 1.0e19, 'S': 1.0e21}
 OCEAN = {'H': 1.55e20, 'C': 1.55e19, 'N': 8.0e18, 'S': 8.0e20}
+# outputs on the S and N of the melt, tested in test_melt_oxygen_solve.py
+MELT_CONTENT = re.compile('melt_o.*|O_kg_from_silicate|N_kg_nitride|[SN]_ppmw_(melt|limit)')
 NO_LAW = Path(__file__).parent / 'data' / 'no_h2_law_reference.json'
 
 
@@ -73,11 +76,13 @@ def _deep_planet(temp=4000.0, melt=0.1, **options):
 def test_without_a_law_every_output_is_that_of_the_code_without_h2_laws(law):
     """Keys, their order and numbers of 4 solves and of ``dissolved_mass``, without dissolved H2.
 
-    The reference is version 26.12.12, which has no H2 law, with its CO law in ppmw CO.
+    The reference is version 26.12.12, which has no H2 law and no O from the silicate, with
+    its CO law in ppmw CO.
     """
     stored = json.loads(NO_LAW.read_text())
-    planet = _planet(law)
+    planet = _planet(law, melt_oxygen='none')
     melt = dissolved_mass({'H2O': 300.0, 'CO2': 40.0, 'N2': 2.0, 'S2': 0.1}, planet)
+    assert melt.pop('O_from_silicate') == 0.0 < melt.pop('N_nitride') < melt['N']
     assert list(melt) == list(stored['dissolved_mass'])
     assert melt == pytest.approx(stored['dissolved_mass'], rel=1e-13)
     for name, budget in (('hydrogen_rich', RICH), ('earth_ocean', OCEAN)):
@@ -88,7 +93,7 @@ def test_without_a_law_every_output_is_that_of_the_code_without_h2_laws(law):
         )
         for out, key in ((fixed, name), (free, name + '_O_budget')):
             assert out['H2_kg_liquid'] == 0.0 < out['H2_bar']
-            assert list(out) == list(stored[key])
+            assert [k for k in out if not MELT_CONTENT.fullmatch(k)] == list(stored[key])
             # the residuals are rounding noise here; the next test covers them
             values = {k: v for k, v in stored[key].items() if not k.endswith('_res')}
             assert out['fO2_model'] == values.pop('fO2_model')
@@ -115,6 +120,7 @@ def test_each_residual_is_the_held_mass_minus_the_budget(law, monkeypatch):
     for out, budget in ((fixed, RICH), (free, target)):
         for e, kg in budget.items():
             held = out[e + '_kg_atm'] + out[e + '_kg_liquid']
+            held -= out['O_kg_from_silicate'] if e == 'O' else 0.0
             assert abs(out[e + '_res']) > 1e-8 * kg
             assert out[e + '_res'] == pytest.approx(held - kg, rel=1e-6)
 

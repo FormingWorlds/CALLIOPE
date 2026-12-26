@@ -29,6 +29,9 @@ from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_author
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(60)]
 
 ELEMS = ('H', 'C', 'N', 'S')
+# outputs on the S and N of the melt, tested in test_melt_oxygen_solve.py
+MELT_CONTENT = ('O_kg_from_silicate', 'N_kg_nitride', 'S_ppmw_melt', 'S_ppmw_limit')
+MELT_CONTENT += ('N_ppmw_melt', 'N_ppmw_limit', 'melt_overfull')
 BUFFERS = ('hirschmann', 'fischer', 'oneill')
 P_GUESS = {'H2O': 50.0, 'CO2': 20.0, 'N2': 1.0, 'S2': 1.0}
 
@@ -292,7 +295,7 @@ def _solve_auth(ddict, target, p_guess=None, **kw):
 def test_authoritative_o_budget_excludes_the_metal_o():
     """Authoritative-O with 0.1 wt% O in the metal returns the fO2 of the buffered solve.
 
-    The O budget is the gas and melt O of the buffered metal solve at IW+2; the metal O is
+    The O budget is that of gas and melt of the buffered metal solve at IW+2; the metal O is
     rock O from FeO, so the derived fO2 must be IW+2 and gas + melt O must equal the budget.
     """
     m_metal, w_o = 1.9e24, 1e-3
@@ -304,12 +307,12 @@ def test_authoritative_o_budget_excludes_the_metal_o():
         assert out[sp + '_bar'] == pytest.approx(buffered[sp + '_bar'], rel=1e-6)
     assert out['O_kg_core'] > 0
     assert out['O_kg_core'] == pytest.approx(w_o * m_metal, rel=1e-12)
-    gas_melt_o = out['O_kg_atm'] + out['O_kg_liquid']
+    gas_melt_o = out['O_kg_atm'] + out['O_kg_liquid'] - out['O_kg_from_silicate']
     assert abs(gas_melt_o - target['O']) <= target['O'] * 1e-10 + 10.0
     for el in ELEMS:
         closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + out[el + '_kg_core']
         assert abs(closure - target[el]) <= target[el] * 1e-10 + 10.0, el
-    # metal O (1.9e21 kg) is 22 times gas and melt O (8.62e19 kg): charged to the budget it
+    # metal O (1.9e21 kg) is 32 times the O budget (5.98e19 kg): charged to the budget it
     # would move fO2 far from IW+2
     assert out['O_kg_core'] > 10 * buffered['O_kg_total']
     assert out['H_kg_core'] > 0.5 * TARGET['H']
@@ -321,13 +324,15 @@ def test_authoritative_o_with_equal_d_is_a_larger_melt():
     """Authoritative-O, equal D = 30, no metal O: the solve of a melt larger by D M_metal.
 
     The larger melt also holds the O of its dissolved species, so its O budget is larger
-    by D M_metal times the O mass fraction of the melt of the metal solve.
+    by D M_metal times the O mass fraction of the melt of the metal solve, less the O that
+    its S and N set free.
     """
     d, m_metal, m_melt = 30.0, 1.9e24, 4.03e24
     metal = {**_ddict(), **_metal(d, m_metal)}
     target = dict(TARGET, O=_solve(metal)['O_kg_total'])
     with_metal = _solve_auth(metal, target)
-    o_extra = d * m_metal * with_metal['O_kg_liquid'] / m_melt
+    o_melt = with_metal['O_kg_liquid'] - with_metal['O_kg_from_silicate']
+    o_extra = d * m_metal * o_melt / m_melt
     larger = _solve_auth(_ddict(m_melt + d * m_metal), dict(target, O=target['O'] + o_extra))
     for sp in ('H2O', 'CO2', 'N2', 'S2', 'H2', 'CO', 'CH4'):
         assert with_metal[sp + '_bar'] == pytest.approx(larger[sp + '_bar'], rel=1e-6)
@@ -354,7 +359,8 @@ def test_partition_o_far_above_the_o_budget_solves():
     assert out['fO2_shift_derived'] == pytest.approx(2.0, abs=1e-6)
     assert out['O_kg_core'] > 100 * target['O']
     assert out['O_kg_core'] == pytest.approx(buffered['O_kg_core'], rel=1e-6)
-    assert abs(out['O_kg_atm'] + out['O_kg_liquid'] - target['O']) <= target['O'] * 1e-10 + 10
+    held = out['O_kg_atm'] + out['O_kg_liquid'] - out['O_kg_from_silicate']
+    assert abs(held - target['O']) <= target['O'] * 1e-10 + 10
 
 
 @pytest.mark.parametrize('authoritative', [False, True])
@@ -462,6 +468,7 @@ def _offset_solve(miss):
 
     def solve(target_d, ddict, **kwargs):
         out = {s + '_bar': 1.0 for s in ('H2O', 'CO2', 'N2', 'S2')}
+        out['O_kg_from_silicate'] = 0.0
         for el in ELEMS + ('O',):
             out[el + '_kg_core'] = 0.0
             out[el + '_kg_liquid'] = 1e18
@@ -737,7 +744,8 @@ def test_partition_o_budget_round_trip_on_a_partial_melt():
     target = dict(TARGET, O=buffered['O_kg_total'])
     out = _solve_auth(ddict, target, dict(P_GUESS, fO2_shift_IW=1.0))
     assert out['fO2_shift_derived'] == pytest.approx(1.0, abs=1e-6)
-    assert abs(out['O_kg_atm'] + out['O_kg_liquid'] - target['O']) <= target['O'] * 1e-10 + 10
+    held = out['O_kg_atm'] + out['O_kg_liquid'] - out['O_kg_from_silicate']
+    assert abs(held - target['O']) <= target['O'] * 1e-10 + 10
     assert out['O_kg_core'] == pytest.approx(buffered['O_kg_core'], rel=1e-6)
     assert out['n_FeO_silicate'] == pytest.approx(0.7 * _N_FEO_SIL, rel=1e-4)
     w = {el: out['w_' + el + '_core'] for el in ('H', 'C', 'N', 'S', 'O', 'Si')}
@@ -900,7 +908,8 @@ def test_equal_d_identity_plot(validation_plot, legend_clear):
     metal_dict = {**_ddict(), **_metal(30.0, 1.9e24)}
     target = dict(TARGET, O=_solve(metal_dict)['O_kg_total'])
     auth = _solve_auth(metal_dict, target)
-    o_extra = 30.0 * 1.9e24 * auth['O_kg_liquid'] / 4.03e24
+    o_melt = auth['O_kg_liquid'] - auth['O_kg_from_silicate']
+    o_extra = 30.0 * 1.9e24 * o_melt / 4.03e24
     big = _solve_auth(_ddict(4.03e24 + 30.0 * 1.9e24), dict(target, O=target['O'] + o_extra))
     pairs['D = 30, O budget'] = (big, auth)
     for name, (ref, got) in pairs.items():
@@ -954,14 +963,13 @@ def test_solve_outputs_match_the_stored_reference(case):
     bounds the comparison; the residuals ``*_res`` are only the round-off of each root.
     """
     stored = json.loads(REFERENCE_OUTPUTS.read_text())
-    out = equilibrium_atmosphere(
-        TARGET, {**_ddict(), **REFERENCE_CASES[case]}, p_guess=dict(P_GUESS)
-    )
+    planet = {**_ddict(), **REFERENCE_CASES[case], 'melt_oxygen': 'none'}
+    out = equilibrium_atmosphere(TARGET, planet, p_guess=dict(P_GUESS))
     got = {
         k: float(v) for k, v in sorted(out.items()) if isinstance(v, int | float | np.number)
     }
     want = stored['solves'][case]
-    assert sorted(got) == sorted(want)
+    assert set(want) == set(got) - set(MELT_CONTENT)
     keys = [k for k in want if not k.endswith('_res')]
     assert {k: got[k] for k in keys} == pytest.approx(
         {k: want[k] for k in keys}, rel=1e-5, abs=0.0
