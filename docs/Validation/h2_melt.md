@@ -83,7 +83,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** The output `H2_miscible` says where the split into gas and melt is only a convention. The simulated law covers 2 to 10 GPa, and CALLIOPE extends the rule to lower pressure. A limit at 2 GPa alone misses hot H$_2$-rich planets. The temperature alone marks planets that have a surface.
 
-**What it tests.** The code computes the flag for a melt under pure H$_2$ at the pressure and temperature of 14 simulations. This compares pressure and temperature only: the melt under pure H$_2$ holds more H$_2$ than the box of the simulation. The flag must be 1 for the 10 runs that ended as 1 fluid and 0 for the 4 runs that ended as 2 fluids. It must also hold with each pressure moved up and down by its published error.
+**What it tests.** The code computes the flag for a melt under pure H$_2$ at the pressure and temperature of 14 simulations. This compares pressure and temperature only: in the 10 runs that ended as 1 fluid, the melt under pure H$_2$ holds more H$_2$ than the box of the simulation. The flag must be 1 for the 10 runs that ended as 1 fluid and 0 for the 4 runs that ended as 2 fluids. It must also hold with each pressure moved up and down by its published error.
 
 **How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] list the state at the end of each run in Extended Data Table 1. 5 of the 14 runs lie between 1.41 and 1.89 GPa, so they also test the extension below 2 GPa.
 
@@ -100,7 +100,7 @@ Each case says why the check exists, what it tests, how we know the right answer
     - Reference: Gilmore & Stixrude (2026), Extended Data Table 1.
     - Tolerance: none; all 14 flags agree, at the pressure and at the pressure plus and minus its error.
     - Test id: `tests/test_h2_melt.py::test_1_fluid_where_the_simulations_end_with_1`; the known limit in `test_the_flag_misses_1_fluid_below_2_gpa_at_the_h2_content_of_the_simulations`
-    - Command: `pytest tests/test_h2_melt.py -k simulations_end`
+    - Command: `pytest tests/test_h2_melt.py -k simulations`
 
 ## Fugacity of molecular H$_2$
 

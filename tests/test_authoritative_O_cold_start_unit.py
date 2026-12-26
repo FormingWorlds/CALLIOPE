@@ -367,11 +367,11 @@ def test_failed_offset_is_no_proof_that_no_state_exists(monkeypatch):
 @pytest.mark.parametrize(
     ('side', 'fails_at', 'solves', 'error'),
     [
-        (1.0, None, 40, 'NoOffsetHoldsO'),
-        (-1.0, None, 40, 'NoOffsetHoldsO'),
-        (1.0, -12.0, 40, 'RuntimeError'),
-        (1.0, 6.0, 40, 'RuntimeError'),
-        (1.0, None, 12, 'RuntimeError'),
+        (1.0, None, 40, calsolve.NoOffsetHoldsO),
+        (-1.0, None, 40, calsolve.NoOffsetHoldsO),
+        (1.0, -12.0, 40, RuntimeError),
+        (1.0, 6.0, 40, RuntimeError),
+        (1.0, None, 12, RuntimeError),
     ],
     ids=['more_O', 'less_O', 'end_fails', 'middle_fails', 'range_not_finished'],
 )
@@ -387,8 +387,10 @@ def test_public_error_needs_the_whole_range_and_no_failed_solve(
     monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', solves)
     with pytest.raises(RuntimeError) as caught:
         calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
-    assert caught.type.__name__ == error
-    assert ('at each of the 13 solved' in str(caught.value)) == (error == 'NoOffsetHoldsO')
+    assert caught.type is error
+    assert ('at each of the 13 solved' in str(caught.value)) == (
+        error is calsolve.NoOffsetHoldsO
+    )
 
 
 def test_with_a_metal_the_search_says_that_no_offset_fits(monkeypatch):
