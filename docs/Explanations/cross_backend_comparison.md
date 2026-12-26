@@ -38,7 +38,7 @@ Each row of this table can make the 2 codes find a different $\Delta\mathrm{IW}$
 | Axis | CALLIOPE | atmodeller | Aligned by default? |
 |---|---|---|---|
 | IW buffer | Hirschmann (2021)[^cite-hirschmann2021] (default); Fischer et al. (2011)[^cite-fischer2011] and O'Neill & Eggins (2002)[^cite-oneilleggins2002] (legacy `'oneill'`) selectable, both used in Figures 3 to 5 | Hirschmann composite (Hirschmann et al. (2008)[^cite-hirschmann2008] below 1000 K, Hirschmann (2021)[^cite-hirschmann2021] above) | Yes above 1000 K with the default; no with Fischer: Fischer minus Hirschmann is $-0.726$ dex at 1500 K and $-0.391$ dex at 3000 K ($-0.924$ dex at 1000 K) |
-| H$_2$O solubility | Sossi et al. (2023)[^cite-sossi2023] peridotite, [663 ppmw at 1 bar](solubility.md#per-species-inventory) | `H2O_peridotite_sossi23`, 647 ppmw at 1 bar | Nearly: the same data and exponent, with absorption coefficients of 49.8 and 51 L mol$^{-1}$ cm$^{-1}$ |
+| H$_2$O solubility | Sossi et al. (2023)[^cite-sossi2023] peridotite, [663 ppmw at 1 bar](solubility.md#per-species-inventory) | `H2O_peridotite_sossi23`, 647 ppmw at 1 bar | Nearly: the same data, [another absorption coefficient](solubility.md#per-species-inventory) |
 | CO$_2$ solubility | Dixon et al. (1995)[^cite-dixon1995] basalt | `CO2_basalt_dixon95` | Yes |
 | N$_2$ solubility | Dasgupta et al. (2022)[^cite-dasgupta2022] | `N2_basalt_dasgupta22` | Yes |
 | S$_2$ solubility | Gaillard et al. (2022)[^cite-gaillard2022] sulfide-only | `S2_sulfide_basalt_boulliung23` (Boulliung & Wood (2023)[^cite-boulliungwood2023], CoMP) | No |

@@ -659,7 +659,8 @@ def test_every_solve_returns_the_root_of_low_co2_pressure(monkeypatch, mode):
     target = {'H': 1e22, 'C': 5e22, 'N': 1e20, 'S': 1e20}
     kw = {**KW, 'fO2_model': 'hirschmann'}
     low = _solve(equilibrium_atmosphere, target, d, **kw)
-    assert low['P_surf'] == pytest.approx(4408.42, rel=1e-4)
+    assert low['P_surf'] == pytest.approx(4407.994, rel=1e-4)
+    assert low['H2O_bar'] == pytest.approx(0.80737895, rel=1e-4)
     full = {**target, 'O': low['O_kg_total']}
     solver = equilibrium_atmosphere_authoritative_O
     if mode == 'metal':

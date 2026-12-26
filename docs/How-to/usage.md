@@ -1,6 +1,6 @@
 # Usage
 
-This page shows the two canonical calling patterns for CALLIOPE: solving from an elemental inventory, and solving from a prescribed initial-pressure atmosphere. Both use the same `equilibrium_atmosphere()` entry point.
+This page shows 3 ways to call `equilibrium_atmosphere()`: from an elemental inventory, from initial partial pressures, and with a metal reservoir.
 
 For a complete runnable example with explanations, see the [First run tutorial](../Tutorials/firstrun.md). For the schema of each input field, see [Configuration](configuration.md).
 

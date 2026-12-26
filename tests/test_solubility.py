@@ -71,26 +71,26 @@ class TestSolubilityH2O:
         """
         with (VALIDATION_DATA / 'sossi2023_beads.csv').open() as stream:
             beads = list(csv.DictReader(line for line in stream if line[0] != '#'))
-        absorbance = np.array([sum(float(b[f'fit{k}']) for k in (1, 2, 3)) / 3 for b in beads])
-        f_h2, f_h2o, sigma, printed = (
-            np.array([float(b[k]) for b in beads])
-            for k in ('fH2_bar', 'fH2O_bar', 'sigma_ppmw', 'corrected_ppmw')
-        )
+        names = [b['name'] for b in beads]
 
-        def water(coefficient):
-            """Water of each bead [ppmw] less that of Per-5, for a coefficient in m2/mol."""
-            content = 1e6 * absorbance * 0.018015 / (1e-3 * 2991.0 * coefficient)
-            return content - content[4]
+        def column(key):
+            """One column of the table as an array."""
+            return np.array([float(b[key]) for b in beads])
 
-        basalt, peridotite = 6.3, 49.8 * 0.1  # 1 L/mol/cm = 0.1 m2/mol
+        absorbance = (column('fit1') + column('fit2') + column('fit3')) / 3
+        # Eq. 1: glass 1e-3 m thick and of 2991 kg/m3, 6.3 m2/mol for basalt glass
+        water = 1e6 * absorbance * molar_mass['H2O'] / (1e-3 * 2991.0 * 6.3)
+        water -= water[names.index('Per-5')]
         # the table is printed to 0.1 ppmw; it shows that Eq. 1 and its units are right
-        assert water(basalt) == pytest.approx(printed, abs=0.06)
+        assert water == pytest.approx(column('corrected_ppmw'), abs=0.06)
 
-        scale = basalt / peridotite
-        used = [b['name'] not in ('Per-1', 'Per-2', 'Per-5') for b in beads]  # 3 dry gases
-        root = f_h2o[used] ** 0.5
-        measured = (water(peridotite) - 183.0 * scale * f_h2**0.5)[used]
-        sigma = sigma[used] * scale
+        used = ~np.isin(names, ('Per-1', 'Per-2', 'Per-5'))  # 3 dry gases
+        scale = 63.0 / 49.8  # coefficient of basalt glass over that of peridotite glass
+        # Eq. 11: H2 at 1 bar makes 183 ppmw of water, for the coefficient of basalt glass
+        measured = scale * (water - 183.0 * column('fH2_bar') ** 0.5)[used]
+        sigma = scale * column('sigma_ppmw')[used]
+        pressure = column('fH2O_bar')[used]
+        root = pressure**0.5
         fit = measured @ root / (root @ root)
         error = (np.sum((measured - fit * root) ** 2) / (len(root) - 1) / (root @ root)) ** 0.5
         assert len(root) == 11 and 10.0 < error < 25.0
@@ -98,9 +98,10 @@ class TestSolubilityH2O:
         law = SolubilityH2O()  # peridotite is the default
         assert abs(law(1.0) - fit) < 2 * error
         assert abs(524.0 - fit) > 5 * error  # the constant for the coefficient of basalt
-        miss = {c: (measured - c * root) / sigma for c in (law(1.0), 524.0)}
-        assert np.max(np.abs(miss[law(1.0)])) < 1.5
-        assert np.max(np.abs(miss[524.0])) > 2.5 and np.min(miss[524.0]) > 0.0
+        miss = (measured - np.array([law(p) for p in pressure])) / sigma
+        assert np.max(np.abs(miss)) < 1.5
+        miss_524 = (measured - 524.0 * root) / sigma
+        assert np.max(miss_524) > 2.5 and np.min(miss_524) > 0.0
 
         def figure():
             """Water of the beads against the square root of the H2O fugacity."""
@@ -126,12 +127,15 @@ class TestSolubilityH2O:
 
     @pytest.mark.physics_invariant
     def test_peridotite_default_is_a_square_root_law_of_663_ppmw(self):
-        """663 ppmw at 1 bar, the 524 of Sossi et al. (2023) times 63 / 49.8, and 6630 at 100 bar."""
+        """663 ppmw at 1 bar, the 524 of Sossi et al. (2023) times 63 / 49.8, and its square root."""
         s = SolubilityH2O()
         assert s(0.0) == 0.0
         assert s(1.0) == pytest.approx(524.0 * 63.0 / 49.8, rel=2e-4)
         # an exponent of 1 gives 66300 ppmw, the Dixon constant 9650 and 524 gives 5240
         assert s(100.0) == pytest.approx(6630.0, rel=1e-12)
+        assert s(0.01) == pytest.approx(
+            66.3, rel=1e-12
+        )  # the glass beads have 6e-5 to 0.027 bar
 
     @pytest.mark.physics_invariant
     def test_basalt_dixon_matches_published_constant(self):

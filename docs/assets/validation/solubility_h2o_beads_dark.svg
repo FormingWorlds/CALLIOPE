@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads; command: pytest tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[11, 0.0075762787699503245, 0.16431676725154984, 0.07872953359960534, 0.013858272917592894, 7.026597093050641, 105.26056367745555, 53.041232598105495, 8.432303520270272], [50, 0.0, 0.18, 0.09000000000000001, 0.03122448979591835, 0.0, 119.33999999999999, 59.67000000000001, 20.701836734693874], [50, 0.0, 0.18, 0.09000000000000001, 0.03122448979591835, 0.0, 94.32, 47.160000000000004, 16.361632653061214]], "collections": [[22, 0.0075762787699503245, 0.16431676725154984, 0.07872953359960531, 0.013198355159612268, 4.243464562930159, 114.24249138829893, 53.04123259810547, 8.330327141299485]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads; command: pytest tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[11, 0.0075762787699503245, 0.16431676725154984, 0.07872953359960534, 0.013858272917592894, 7.026709881214328, 105.26259386440194, 53.04227218597788, 8.432518615273343], [50, 0.0, 0.18, 0.09000000000000001, 0.03122448979591835, 0.0, 119.33999999999999, 59.67000000000001, 20.701836734693874], [50, 0.0, 0.18, 0.09000000000000001, 0.03122448979591835, 0.0, 94.32, 47.160000000000004, 16.361632653061214]], "collections": [[22, 0.0075762787699503245, 0.16431676725154984, 0.07872953359960531, 0.013198355159612268, 4.243577351093846, 114.2445215752453, 53.04227218597787, 8.330531993683362]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1168,38 +1168,38 @@ z
     </g>
    </g>
    <g id="LineCollection_1">
-    <path d="M 116.85048 213.763087 
-L 116.85048 200.37547 
+    <path d="M 116.85048 213.762517 
+L 116.85048 200.3749 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 76.494215 235.347213 
-L 76.494215 226.143226 
+    <path d="M 76.494215 235.347026 
+L 76.494215 226.14304 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 142.423476 209.075278 
-L 142.423476 195.687661 
+    <path d="M 142.423476 209.074625 
+L 142.423476 195.687008 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 190.916282 181.161585 
-L 190.916282 165.26379 
+    <path d="M 190.916282 181.160455 
+L 190.916282 165.26266 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 244.95272 145.846029 
-L 244.95272 124.091152 
+    <path d="M 244.95272 145.844268 
+L 244.95272 124.08939 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 344.387884 103.532421 
-L 344.387884 77.17555 
+    <path d="M 344.387884 103.52982 
+L 344.387884 77.172949 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 408.199045 83.164289 
-L 408.199045 53.460514 
+    <path d="M 408.199045 83.160932 
+L 408.199045 53.457157 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 344.387884 115.8272 
-L 344.387884 85.286699 
+    <path d="M 344.387884 115.823791 
+L 344.387884 85.28329 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 247.364482 153.823212 
-L 247.364482 123.282711 
+    <path d="M 247.364482 153.820093 
+L 247.364482 123.279592 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 190.916282 187.866877 
-L 190.916282 173.224171 
+    <path d="M 190.916282 187.865862 
+L 190.916282 173.223156 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
-    <path d="M 190.916282 186.260095 
-L 190.916282 162.831765 
+    <path d="M 190.916282 186.258986 
+L 190.916282 162.830657 
 " clip-path="url(#p924291f064)" style="fill: none; stroke: #f2f5f7; stroke-width: 2.2"/>
    </g>
    <g id="line2d_31">
@@ -1323,17 +1323,17 @@ z
 " style="stroke: #f2f5f7"/>
     </defs>
     <g clip-path="url(#p924291f064)">
-     <use xlink:href="#mda3d4f5774" x="116.85048" y="207.069278" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="76.494215" y="230.74522" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="142.423476" y="202.381469" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="190.916282" y="173.212687" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="244.95272" y="134.96859" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="344.387884" y="90.353985" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="408.199045" y="68.312402" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="344.387884" y="100.556949" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="247.364482" y="138.552961" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="190.916282" y="180.545524" style="fill-opacity: 0; stroke: #f2f5f7"/>
-     <use xlink:href="#mda3d4f5774" x="190.916282" y="174.54593" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="116.85048" y="207.068708" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="76.494215" y="230.745033" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="142.423476" y="202.380816" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="190.916282" y="173.211558" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="244.95272" y="134.966829" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="344.387884" y="90.351385" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="408.199045" y="68.309045" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="344.387884" y="100.553541" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="247.364482" y="138.549843" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="190.916282" y="180.544509" style="fill-opacity: 0; stroke: #f2f5f7"/>
+     <use xlink:href="#mda3d4f5774" x="190.916282" y="174.544822" style="fill-opacity: 0; stroke: #f2f5f7"/>
     </g>
    </g>
    <g id="patch_3">

@@ -107,8 +107,9 @@ def test_round_trip_self_consistency_at_earth_fiducial(validation_plot, legend_c
 
     Discrimination guard: a regression that broke either the forward
     O mass-balance or the inverse bisection would lose the round-trip
-    within 0.1 dex. The 0.05 dex envelope is half of that, so a
-    coefficient-only bug would fail loudly.
+    within 0.1 dex. The 0.05 dex envelope is half of that. A wrong
+    coefficient of a law or a reaction does not fail it: both solves use
+    the same chemistry, so the pinned reference states must catch that.
 
     Hidden coupling: the pin uses the Earth-fiducial input
     (`T_magma = 1800 K`, `Phi = 1.0`, all volatile species included)
@@ -848,9 +849,7 @@ def test_fallback_never_returns_a_state_outside_the_mass_gate(monkeypatch, caplo
         except RuntimeError:
             outcomes.append(None)
     assert any(ok and root[0] < -1.0e3 for ok, root in zip(converged, roots))
-    assert None in outcomes
-    # The clipped state is at 24.04736 bar, 2.9e-5 below the physical root.
-    assert all(p is None or p == pytest.approx(24.04805, rel=1e-5) for p in outcomes)
+    assert outcomes == [None, None, pytest.approx(24.04805, rel=1e-5)]
     assert 'No root closes' not in caplog.text
     # From _NEG_H2O_GUESS the single attempt is that root, so the solve raises.
     with pytest.raises(RuntimeError, match='Could not find solution'):

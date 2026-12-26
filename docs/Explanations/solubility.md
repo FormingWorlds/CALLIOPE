@@ -6,7 +6,7 @@ $$
 X_i^\mathrm{melt} = \alpha_i\, p_i^{\,1/\beta_i},
 $$
 
-with $X_i^\mathrm{melt}$ in ppmw, $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$. The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$.
+with $X_i^\mathrm{melt}$ in ppmw (parts per million by weight), $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. These laws decide how much of each volatile stays in the magma ocean and how much forms the atmosphere. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$. The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$.
 
 This page lists the implemented laws, the experimental sources behind each, and the alternative compositions a user can select. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
 
@@ -31,7 +31,7 @@ This page lists the implemented laws, the experimental sources behind each, and 
 
     The error of the coefficient alone gives 630 to 699. Sossi et al. also state 647, from an earlier coefficient of 51 L mol$^{-1}$ cm$^{-1}$. The [validation page](../Validation/solubility.md#water-in-peridotite-melt) compares the law with the measured glasses and names the weak points.
 
-The choice between peridotite (default) and basalt is one of the larger uncertainties in early magma-ocean modelling. Bower et al. (2022)[^cite-bower2022] Table 1 compares all five compositions across the relevant pressure range; Nicholls et al. (2024)[^cite-nicholls2024] uses peridotite as the fiducial, consistent with CALLIOPE's default.
+The choice between peridotite (default) and basalt is one of the larger uncertainties in early magma-ocean modelling. Bower et al. (2022)[^cite-bower2022] Table 1 compares all five compositions across the relevant pressure range; Nicholls et al. (2024)[^cite-nicholls2024] uses peridotite as the fiducial, with 524 ppmw bar$^{-0.5}$.
 
 ### CO$_2$ - `SolubilityCO2(composition='basalt_dixon')` { #co2-law }
 
@@ -144,11 +144,11 @@ For H$_2$, use the setting above. For other reduced species, the [atmodeller](ht
 | N$_2$ `dasgupta` (default in `dissolved_mass`) | Dasgupta et al. (2022)[^cite-dasgupta2022] | 1323-2600 K (1050-2327 $^\circ$C) | 1 bar to 8.2 GPa $p_\mathrm{tot}$ | IW-8.3 to IW+8.7 |
 | S$_2$ `gaillard` (default) | Gaillard et al. (2022)[^cite-gaillard2022] | not stated by paper (1 atm calibration data) | 1 atm | IW-1 to FMQ+0.1 ($\approx$ IW+3.5) |
 
-The $f_{\mathrm{O}_2}$ column reports the *calibration footprint* (the range of $f_{\mathrm{O}_2}$ over which the experiments that produced the fit were performed), not the law's functional dependence: only the Gaillard S$_2$ and Dasgupta N$_2$ laws carry an explicit $f_{\mathrm{O}_2}$ term, while every other law in the table is an $f_{\mathrm{O}_2}$-independent expression fitted to data from experiments performed at the listed $f_{\mathrm{O}_2}$ range. The choice between H$_2$O laws (peridotite vs basalt) is one of the larger uncertainties in early magma-ocean modelling (the line-26 note expands on the Sossi peridotite vs Dixon basalt prefactor difference); the $f_{\mathrm{O}_2}$ footprint here describes where the data lived, not how robust the fit is across compositions.
+The $f_{\mathrm{O}_2}$ column reports the *calibration footprint* (the range of $f_{\mathrm{O}_2}$ over which the experiments that produced the fit were performed), not the law's functional dependence: only the Gaillard S$_2$ and Dasgupta N$_2$ laws carry an explicit $f_{\mathrm{O}_2}$ term, while every other law in the table is an $f_{\mathrm{O}_2}$-independent expression fitted to data from experiments performed at the listed $f_{\mathrm{O}_2}$ range. The choice between H$_2$O laws (peridotite vs basalt) is one of the larger uncertainties in early magma-ocean modelling; the $f_{\mathrm{O}_2}$ footprint here describes where the data lived, not how robust the fit is across compositions.
 
 The Dasgupta N$_2$ and Gaillard S$_2$ rows quote the ranges that Dasgupta et al. (2022)[^cite-dasgupta2022] Equation 10 (n=137 compiled data) and Gaillard et al. (2022)[^cite-gaillard2022] Equation 10 (refit of O'Neill & Mavrogenes (2002)[^cite-oneillmavrogenes2002] plus 8 other experimental sources, n=369) report directly. The Gaillard refit data are all at 1 atm; the formula is applied at magma-ocean pressures in CALLIOPE without an explicit pressure correction. The Libourel linear regime stops at IW-1.3, below which the same paper documents a sharp transition to chemical (network-bound N$^{3-}$) dissolution with $\sim$5 orders of magnitude higher solubility; the `libourel` law in CALLIOPE captures only the oxidising-end linear regime and underestimates dissolved N below IW-1.3. The CO, CH$_4$ and Dasgupta-N$_2$ rows give the *total*-pressure range, since the Poynting and reduced-N branches depend on $p_\mathrm{tot}$ as well as the species partial pressure.
 
-The laws are evaluated formally outside their calibration ranges to keep the solver well-posed. CALLIOPE warns about it in 2 cases only: a CO$_2$ pressure above the maximum of its law, and an [H$_2$ law](h2_melt.md#limits) outside its data. For applications outside the bracket, treat the dissolved masses as upper bounds and check sensitivity by switching solubility laws via the constructor argument.
+The laws are evaluated formally outside their calibration ranges to keep the solver well-posed. CALLIOPE warns about it in 2 cases only: a CO$_2$ pressure above the maximum of its law, and an [H$_2$ law](h2_melt.md#limits) outside its data. Outside these ranges the dissolved masses are uncertain and can be too low or too high. Check the sensitivity by switching the law with the constructor argument.
 
 ## See also
 

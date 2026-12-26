@@ -38,32 +38,47 @@ Each case below says why the check exists, what it tests, how we know the right 
 
 ## Water in peridotite melt
 
-**Why this check exists.** `SolubilityH2O()` with no argument uses the peridotite law, the default of the package. Its constant depends on an infrared absorption coefficient, which converts the light that a glass absorbs into its water content. The coefficient of the wrong type of glass changes the dissolved water at every pressure by the same factor.
+**Why this check exists.** `SolubilityH2O()` with no argument uses the peridotite law, the default of the package. Its constant depends on an infrared absorption coefficient. This number turns the light that a glass absorbs into its water content. With the coefficient of the wrong type of glass, the dissolved water is wrong by the same factor at every pressure.
 
-**What it tests.** The law is $\mathrm{ppmw} = c\,p^{0.5}$ with $c$ = 663 ppmw bar$^{-0.5}$. We fit $c$ to 11 glass beads that were molten at about 2173 K and 1 bar in a gas with water. The constant of the code must agree with this fit to 2 standard errors. The value 524, which holds for the coefficient of basalt glass, must miss by more than 5 standard errors.
+**What it tests.** The law is $\mathrm{ppmw} = c\,p^{0.5}$, with $p$ the partial pressure of water \[bar\] and $c$ = 663 ppmw bar$^{-0.5}$. We fit $c$ to 11 glass beads (drops of melt, cooled fast to glass). They were molten at about 2173 K and 1 bar in a gas with water. The test requires:
 
-**How we know the right answer.** Sossi et al. (2023)[^cite-sossi2023] give the absorbance of each bead in Table 1. We convert it to water with their Eq. 1 and with 49.8 L mol$^{-1}$ cm$^{-1}$, the coefficient that Bondar et al. (2026)[^cite-bondar2026] measured on peridotite glass (Sect. 3.3). With 63 L mol$^{-1}$ cm$^{-1}$, the same steps give the water contents printed in Table 1 to 0.06 ppmw. We subtract the water of the blank bead Per-5, as the paper does. Some water comes from the H$_2$ of the gas. We subtract it with the H$_2$ term of their Eq. 11.
+- the $c$ of the code agrees with the fit to 2 standard errors (the uncertainty of the fitted value);
+- the law gives the water of each bead to 1.5 $\sigma$ (1 $\sigma$ is the standard deviation of the measurement);
+- 524, the value for the coefficient of basalt glass, misses the fit by more than 5 standard errors.
+
+**How we know the right answer.**
+
+1. Sossi et al. (2023)[^cite-sossi2023] give the absorbance of each bead (how strongly it absorbs the infrared light) in Table 1.
+2. We convert it to water with their Eq. 1 and 49.8 L mol$^{-1}$ cm$^{-1}$. Bondar et al. (2026)[^cite-bondar2026] measured this coefficient on peridotite glass (Sect. 3.3).
+3. We subtract the water of the blank bead Per-5, from a gas with almost no water, as the paper does.
+4. Some water comes from the H$_2$ of the gas. We subtract it with the H$_2$ term of their Eq. 11.
+
+Steps 1 to 3 with 63 L mol$^{-1}$ cm$^{-1}$ give the water contents printed in Table 1 to 0.06 ppmw.
 
 **Why it matters.** The solubility of water decides how much water stays in the magma ocean and how much goes into the atmosphere.
 
 ![Water in the glass beads against the square root of the water fugacity, with the law for 663 and for 524 ppmw at 1 bar](../assets/validation/solubility_h2o_beads.svg#only-light){ width="80%" }
 ![Water in the glass beads against the square root of the water fugacity, with the law for 663 and for 524 ppmw at 1 bar](../assets/validation/solubility_h2o_beads_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the square root of the water fugacity, so the law is a straight line through 0. Circles are the beads with an error of 1 $\sigma$. The solid line is the law of CALLIOPE and the dashed line is the law with 524. A pass means that every circle lies within 1.5 $\sigma$ of the solid line. All circles lie above the dashed line, by 1.0 to 2.9 $\sigma$. The fit gives 666 $\pm$ 12 ppmw bar$^{-0.5}$.
+**How to read the plot.** The x-axis is the square root of the water fugacity (the effective pressure of the gas, in bar), so the law is a straight line through 0. The y-axis is the water in the melt \[ppmw\] after both subtractions. Circles are the beads with an error of 1 $\sigma$. The solid line is the law of CALLIOPE and the dashed line is the law with 524. A pass means that every circle lies within 1.5 $\sigma$ of the solid line. All circles lie above the dashed line, by 0.96 to 2.9 $\sigma$. The fit gives 666 $\pm$ 12 ppmw bar$^{-0.5}$.
 
 **Known limits.**
 
-- The beads hold 0.004 to 0.017 % water. The glasses that gave the new coefficient hold 1.8 to 4.7 %. We assume that the coefficient is the same at a low water content, and no measurement tests this.
-- The 2 groups drew the baseline under the absorption peak in different ways. This changes the height of the peak and so the coefficient that belongs to it.
+- This is no independent test of the law. Sossi et al. fitted both terms of Eq. 11 to the same beads. The check shows that the conversion to the new coefficient and the units are right.
+- With the blank subtracted, the 11 beads hold 7 to 133 ppmw of water (0.0007 to 0.013 %). The glasses that gave the new coefficient hold 1.8 to 4.7 %. We assume the same coefficient at a low water content, and no measurement tests this.
+- Sossi et al. and Bondar et al. drew the baseline (the line under the absorption peak) in different ways. This changes the height of the peak and so the coefficient that belongs to it.
 - The error of the new coefficient, 5 %, moves the constant between 630 and 699. It moves the beads and the law together, so this plot does not show it.
+- The fit holds the blank and the H$_2$ term fixed. The 2 other beads from a dry gas, Per-1 and Per-2, hold 3.6 and 6.5 ppmw more than the blank. A change of the blank by 1 $\sigma$ (2.9 ppmw) moves the constant by 27, and a fit of both terms of Eq. 11 gives 666 $\pm$ 19. The beads therefore cannot separate 663 from the 647 of an earlier coefficient.
+- The $\sigma$ of a bead is that of Table 1 times 63 / 49.8. It includes the error of the coefficient of basalt glass.
 - The data cover fugacities up to 0.027 bar. CALLIOPE uses the law up to thousands of bar.
 - CALLIOPE leaves out the water that H$_2$ makes in the melt. In a gas with much H$_2$, the melt holds more water than the law gives.
 
 ??? info "Test details"
     - Reference: Sossi et al. (2023)[^cite-sossi2023], Table 1 and Eqs. 1, 2 and 11; Bondar et al. (2026)[^cite-bondar2026], Sect. 3.3. The file `tests/validation/data/sossi2023_beads.csv` lists all 14 beads. The fit leaves out the 3 beads from a gas without water or with only a trace (Per-1, Per-2 and the blank Per-5).
-    - Tolerance: 2 standard errors of the fit (24 ppmw bar$^{-0.5}$) for the constant, and 1.5 $\sigma$ for each bead.
+    - Tolerance: 2 standard errors of the fit (24 ppmw bar$^{-0.5}$) for the constant, and 1.5 $\sigma$ for each bead. The law with 524 misses the fit by more than 5 standard errors, lies below every bead, and misses at least 1 bead by more than 2.5 $\sigma$. The water contents of Table 1 agree to 0.06 ppmw.
     - Test id: `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads`
     - Command: `pytest tests/test_solubility.py -k glass_beads --validation-plots`
+    - The exponent 0.5 also has a test at 0.01, 1 and 100 bar: `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_is_a_square_root_law_of_663_ppmw`.
 
 ## Sulfur at 2500 K
 
