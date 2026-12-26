@@ -85,7 +85,7 @@ The effect is largest for planets with much S and N that start far below the buf
 
 The median effect of these planets grows as the melt freezes, because the ions then lose their place. For a start far below the buffer nitrogen is nitride, and the volatiles hold little oxygen of their own.
 
-**The temperatures are not those of real planets.** All 143 cool along the path [above](#worked-example). A real mantle melts at a temperature that rises with the pressure of the gas on it. At 1 % melt these planets have 600 to 5000 bar, where a peridotite begins to melt at 1400 to 1460 K (Hirschmann (2000)[^cite-hirschmann2000]). With such temperatures every planet is still more reduced, and the median at 1 % melt is 0.49 in place of 0.50. A single planet changes by up to 1.5.
+**The temperatures are not those of real planets.** All 143 cool along the path [above](#worked-example). A real mantle melts at a temperature that rises with the pressure of the gas on it. At 1 % melt these planets have 700 to 5000 bar, where a peridotite begins to melt at 1400 to 1460 K (Hirschmann (2000)[^cite-hirschmann2000]). With such temperatures every planet is still more reduced, and the median at 1 % melt is 0.61 in place of 0.59. A single planet changes by up to 1.3.
 
 ### When the sign turns { #sign }
 
@@ -106,7 +106,7 @@ Do experiments give the same numbers as the charge? At a fixed gas pressure of S
 
 Each error is 1 standard deviation. The numbers of the charge, 1 and 1.5, lie within 2 standard deviations. For sulfur 0 and 2 are far outside, and so are 1 and 2 for nitrogen. 1 melt lies low: KH/C4, with 67 wt% SiO$_2$, gives $1.21 \pm 0.11$. A mantle melt has far less SiO$_2$.
 
-CALLIOPE uses the exact numbers and not the fits. The nitride term of Dasgupta et al. (2022) is itself a fit and has $n = 1.39$. With 1.39 in place of 1.5, the $f_\mathrm{O_2}$ of the 143 planets [above](#size-of-the-effect) changes by 0.002 log units in the median. The largest change is 0.56, for a very reduced planet at 1 % melt.
+CALLIOPE uses the exact numbers and not the fits. The nitride term of Dasgupta et al. (2022) is itself a fit and has $n = 1.39$. With 1.39 in place of 1.5, the $f_\mathrm{O_2}$ of the 143 planets [above](#size-of-the-effect) changes by 0.002 log units in the median. The largest change is 0.58, for a very reduced planet at 1 % melt.
 
 **Where this is checked.** [1 oxygen per sulfur](../Validation/melt_oxygen.md#1-oxygen-per-sulfur) and [1.5 oxygen per nitrogen](../Validation/melt_oxygen.md#15-oxygen-per-nitrogen).
 

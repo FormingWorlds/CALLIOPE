@@ -106,7 +106,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **What it tests.** 128 random planets of 0.7 to 10 Earth masses hold 10 to 40 000 ppmw of H. Each starts at 2173 K, heats to 4000 K and cools to 1500 K while its mantle freezes, 8 steps in all. Every step must end, with the law and without it, and H, C, N, S and O must add up to their budgets.
 
-**How we know the right answer.** Conservation of mass fixes the sums. The sign of the effect is known for the median: H$_2$ in the melt is missing in the gas, so the median pressure of the hydrogen-rich planets must fall. Single planets can differ, because the new oxygen fugacity can drive N, S or O out of the melt. The 2 pinned medians (-39 % at 4000 K, -13 % at 2173 K) are results of the code, so that part is a regression check.
+**How we know the right answer.** Conservation of mass fixes the sums. The sign of the effect is known for the median: H$_2$ in the melt is missing in the gas, so the median pressure of the hydrogen-rich planets must fall. Single planets can differ, because the new oxygen fugacity can drive N, S or O out of the melt. The 2 pinned medians (-39 % at 4000 K, -12 % at 2173 K) are results of the code, so that part is a regression check.
 
 **Why it matters.** A planet that fails in 1 step stops a PROTEUS run.
 
