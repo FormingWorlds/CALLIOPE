@@ -1,11 +1,11 @@
 T_magma,2000.0
-cal_fischer_dIW,3.7951061435273274
-cal_oneill_dIW,3.553119989812973
+cal_fischer_dIW,3.7950184568862633
+cal_oneill_dIW,3.553032303184397
 atm_default_dIW,3.075478874307803
 atm_aligned_dIW,2.9362851059613675
-raw_gap_fischer,-0.7196272692195245
-raw_gap_oneill,-0.4776411155051701
+raw_gap_fischer,-0.7195395825784603
+raw_gap_oneill,-0.47755342887659413
 buffer_offset_fischer,0.596189230432377
 buffer_offset_oneill,0.3542030725637417
-after_buffer_fischer,-0.12343803878714743
-after_solubility,-0.2626318071335829
+after_buffer_fischer,-0.12335035214608325
+after_solubility,-0.26254412049251874
