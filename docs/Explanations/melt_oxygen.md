@@ -4,7 +4,7 @@ The gases S$_2$, H$_2$S, N$_2$ and NH$_3$ hold no oxygen. Why do sulfur and nitr
 
 Because of the melt. In a reduced silicate melt, sulfur and part of the nitrogen are negative ions. Such ions take the place of oxygen ions of the silicate: 1 O per sulfur and 1.5 O per nitrogen. That oxygen goes to the gas and to the dissolved H$_2$O, CO$_2$ and CO. When the melt freezes, sulfur and nitrogen return to the gas, and the silicate takes the oxygen back.
 
-CALLIOPE counts this oxygen. Without it, a planet rich in sulfur or nitrogen usually ends too oxidised; [at very high pressure the sign can turn](#size-of-the-effect). The [tutorial](../Tutorials/melt_oxygen.md) runs 1 planet with and without it.
+CALLIOPE counts this oxygen. Without it, a planet rich in sulfur or nitrogen usually ends too oxidised; [while much melt is left, the sign can turn](#sign). The [tutorial](../Tutorials/melt_oxygen.md) runs 1 planet with and without it.
 
 On this page, the oxygen fugacity $f_\mathrm{O_2}$ is given relative to the iron-wüstite (IW) buffer, in log10 units. IW-3 is an $f_\mathrm{O_2}$ 1000 times lower than that of the buffer.
 
@@ -61,7 +61,7 @@ CALLIOPE raises a `ValueError` for a budget below the lowest one. A lowest budge
 
 ## A planet that freezes { #worked-example }
 
-Take a molten mantle with the mass of the Earth's mantle. It has 100 ppmw (parts per million by weight) of H and of C, 300 ppmw of N and 1000 ppmw of S. It starts at 2800 K and IW-3.
+Take a molten mantle with the mass of the Earth's mantle. It has 100 ppmw (parts per million by weight) of H and of C, 300 ppmw of N and 1000 ppmw of S. It starts at 2800 K and IW-3. It then cools along a simple path that this page sets: 2250 K at 50 % melt, 1850 K at 10 %, 1750 K at 5 % and 1650 K at 1 %.
 
 All of the sulfur and 8 % of the nitrogen are ions in the melt at the start. They have set $2.18 \times 10^{21}$ kg of oxygen free. This is 62 % of the $3.50 \times 10^{21}$ kg in the volatiles, so the budget is $1.32 \times 10^{21}$ kg.
 
@@ -81,11 +81,19 @@ The effect is largest for planets with much S and N that start far below the buf
 ![Difference in oxygen fugacity between the settings sulfide_nitride and none, against the start and the S and N content, at 50, 10, 5 and 1 percent melt](../assets/validation/melt_oxygen_map.avif#only-light){ width="80%" }
 ![Difference in oxygen fugacity between the settings sulfide_nitride and none, against the start and the S and N content, at 50, 10, 5 and 1 percent melt](../assets/validation/melt_oxygen_map_dark.avif#only-dark){ width="80%" }
 
-**How to read the plot.** Each point is a planet with 200 ppmw of H, 100 ppmw of C and equal contents of S and N (vertical axis). It starts molten at the oxygen fugacity of the horizontal axis. The colour is how much lower the oxygen fugacity is with `'sulfide_nitride'` than with `'none'`. Above the dashed line the melt holds [more S or N than it can](#overfull). At 10 % and 5 % melt, some of the most reduced melts can hold their sulfur, so the line turns there.
+**How to read the plot.** Each point is a planet with 200 ppmw of H, 100 ppmw of C and equal contents of S and N (vertical axis). It starts molten at the oxygen fugacity of the horizontal axis. The colour is how much lower it ends with `'sulfide_nitride'` than with `'none'`. Above the dashed line the melt holds [more S or N than it can](#overfull). This line turns where reduced melts can hold their sulfur.
 
 The median effect of these planets grows as the melt freezes, because the ions then lose their place. For a start far below the buffer nitrogen is nitride, and the volatiles hold little oxygen of their own.
 
-Above about $10^5$ bar the sign can turn. The nitride content of a melt rises there while it cools, so the melt takes up nitrogen and gives more oxygen to the gas. A planet with 20 000 ppmw of H and 8000 ppmw of N that starts at IW+3 becomes 0.005 log units more oxidised at 5 % melt.
+**The temperatures are not those of real planets.** All 143 cool along the path [above](#worked-example). A real mantle melts at a temperature that rises with the pressure of the gas on it. At 1 % melt these planets have 600 to 5000 bar, where a peridotite begins to melt at 1400 to 1460 K (Hirschmann (2000)[^cite-hirschmann2000]). With such temperatures every planet is still more reduced, and the median at 1 % melt is 0.49 in place of 0.50. A single planet changes by up to 1.5.
+
+### When the sign turns { #sign }
+
+A planet becomes more oxidised when its melt holds more of the ions than at the start. This can happen while much melt is left, because a very hot melt can dissolve less sulfur or nitrogen than a cooler one.
+
+An example has 1000 ppmw of H and of N, and 100 ppmw of C and of S. It starts at 3700 K and IW+2. At 50 % melt and 2000 K, the melt holds 9 % more sulfur than at the start. The planet is then 0.03 log units more oxidised with `'sulfide_nitride'` than with `'none'`. At 1 % melt the sulfur is back in the gas, and the planet is 0.2 log units more reduced.
+
+Under a heavy gas nitrogen can do the same, often above 82 000 bar, where its law [has no data](#limits).
 
 **Where this is checked.** [The sign of the effect on 143 planets](../Validation/melt_oxygen.md#the-sign-of-the-effect-on-143-planets).
 
@@ -124,10 +132,11 @@ The oxygen count stays right at such a state. FeS sets 1 O per S free, as sulfid
 
 **How to read the plot.** Each circle is a molten planet, and its line is the path to 1 % melt. The shaded box is the range of the nitrogen data, the bar at 1 bar that of the sulfur runs.
 
-- **Pressure.** The sulfur law rests on runs at 1 bar (Gaillard et al. (2022)[^cite-gaillard2022]). Every planet lies far above. The nitrogen law has data up to 82 000 bar.
+- **Pressure.** The sulfur law rests on runs at 1 bar (Gaillard et al. (2022)[^cite-gaillard2022]). The nitrogen law has data up to 82 000 bar. Above that, its pressure term, $\exp(5908\sqrt{P}/T)$ with $P$ in GPa and $T$ in K, grows without a limit. At 3500 K it is 170 000 times larger at 1 million bar than at 82 000 bar. The nitride content under such a gas is an extrapolation.
+- **Temperature.** The same term needs a temperature that fits the pressure. At 1 million bar, 1650 K in place of 4500 K makes it more than $10^9$ times too large. Use the temperature at which the mantle has this melt fraction at this pressure.
 - **Sulfate.** From 1 to 2 log units above the fayalite-magnetite-quartz buffer (FMQ) on, most sulfur is sulfate, SO$_4^{2-}$, which takes 3 O per S out of the gas (Boulliung & Wood (2023)[^cite-boulliungwood2023], Eq. 3). CALLIOPE has no sulfate, so its count has the wrong sign there.
-- **Nitrogen with hydrogen.** A melt with water also holds N bound to H. Such ions set fewer than 1.5 O per N free. The nitride term of Dasgupta et al. (2022) contains them.
-- **Iron.** The silicate itself can give or take oxygen: FeO can become Fe$_2$O$_3$ or iron metal. CALLIOPE does not count this. A real mantle can therefore damp the change of the oxygen fugacity.
+- **Nitrogen with hydrogen.** A melt with water also holds N bound to H. The nitride term contains such ions, which set fewer than 1.5 O per N free.
+- **Iron.** The silicate itself can give or take oxygen: FeO can become Fe$_2$O$_3$ or iron metal. CALLIOPE does not count this, and it can damp the change.
 - **Composition.** The sulfur law uses a melt with 10 wt% FeO at every state.
 
 **Where this is checked.** [Where the laws have data](../Validation/melt_oxygen.md#where-the-laws-have-data).
@@ -136,6 +145,7 @@ The oxygen count stays right at such a state. FeS sets 1 O per S free, as sulfid
 [^cite-boulliungwood2023]: J. Boulliung, B. J. Wood, *[Sulfur oxidation state and solubility in silicate melts](https://doi.org/10.1007/s00410-023-02033-9)*, Contributions to Mineralogy and Petrology, 178, 56, 2023. [SciX](https://scixplorer.org/abs/2023CoMP..178...56B/abstract).
 [^cite-dasgupta2022]: R. Dasgupta, E. Falksen, A. Pal, C. Sun, *[The fate of nitrogen during parent body partial melting and accretion of the inner Solar System bodies at reducing conditions](https://doi.org/10.1016/j.gca.2022.09.012)*, Geochimica et Cosmochimica Acta, 336, 291-307, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.336..291D/abstract).
 [^cite-gaillard2022]: F. Gaillard, F. Bernadou, M. Roskosz, M. A. Bouhifd, Y. Marrocchi, G. Iacono-Marziano, M. Moreira, B. Scaillet, G. Rogerie, *[Redox controls during magma ocean degassing](https://doi.org/10.1016/j.epsl.2021.117255)*, Earth and Planetary Science Letters, 577, 117255, 2022. [SciX](https://scixplorer.org/abs/2022E%26PSL.57717255G/abstract).
+[^cite-hirschmann2000]: M. M. Hirschmann, *[Mantle solidus: Experimental constraints and the effects of peridotite composition](https://doi.org/10.1029/2000GC000070)*, Geochemistry, Geophysics, Geosystems, 1, 2000GC000070, 2000.
 [^cite-libourel2003]: G. Libourel, B. Marty, F. Humbert, *[Nitrogen solubility in basaltic melt. Part I. Effect of oxygen fugacity](https://doi.org/10.1016/S0016-7037(03)00259-X)*, Geochimica et Cosmochimica Acta, 67, 4123-4135, 2003. [SciX](https://scixplorer.org/abs/2003GeCoA..67.4123L/abstract).
 [^cite-namur2016]: O. Namur, B. Charlier, F. Holtz, C. Cartier, C. McCammon, *[Sulfur solubility in reduced mafic silicate melts: Implications for the speciation and distribution of sulfur on Mercury](https://doi.org/10.1016/j.epsl.2016.05.024)*, Earth and Planetary Science Letters, 448, 102-114, 2016. [SciX](https://scixplorer.org/abs/2016E%26PSL.448..102N/abstract).
 [^cite-oneillmavrogenes2002]: H. St. C. O'Neill, J. A. Mavrogenes, *[The sulfide capacity and the sulfur content at sulfide saturation of silicate melts at 1400 °C and 1 bar](https://doi.org/10.1093/petrology/43.6.1049)*, Journal of Petrology, 43, 1049-1087, 2002. [SciX](https://scixplorer.org/abs/2002JPet...43.1049O/abstract).

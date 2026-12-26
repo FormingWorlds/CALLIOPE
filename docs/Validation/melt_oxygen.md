@@ -108,7 +108,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** A planet model calls the solver again and again while the melt freezes, and each call starts from the last state. No state on the way may lose oxygen.
 
-**What it tests.** 1 planet with 1000 ppmw S and 300 ppmw N freezes over 9 states from molten to 1 % melt, with each of the 3 settings. Each state gets the oxygen budget of the molten start. The atoms of O must stay constant to 1 part in $10^5$ over the path.
+**What it tests.** 1 planet with 1000 ppmw S and 300 ppmw N freezes over 9 states from molten at 2800 K to 1 % melt at 1650 K, with each of the 3 settings. Each state gets the oxygen budget of the molten start. The atoms of O must stay constant to 1 part in $10^5$ over the path.
 
 **How we know the right answer.** The oxygen of a closed planet does not change. The test counts the atoms from the returned pressures and dissolved masses and from the nitrogen law, with 0, 1 or 1.5 O per ion as the setting says. A count with the numbers of another setting must fail.
 
@@ -129,7 +129,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** The cases above use few planets. A solve that lands on a wrong state for some mixture would not show there.
 
-**What it tests.** 143 planets with 10 to 3162 ppmw of S and N each start molten between IW-5 and IW+1 and freeze to 50, 10, 5 and 1 % melt. Each must be more reduced with `'sulfide_nitride'` than with `'none'` where its melt has given oxygen back to the silicate, and only there. One more planet has a gas of $10^5$ bar and 20 000 ppmw of H and 8000 ppmw of N. Its cooling melt takes up nitride, so it must become more oxidised.
+**What it tests.** 143 planets with 10 to 3162 ppmw of S and N each start molten between IW-5 and IW+1 and freeze to 50, 10, 5 and 1 % melt. Each must be more reduced with `'sulfide_nitride'` than with `'none'` where its melt has given oxygen back to the silicate, and only there. One more planet starts very hot, at 3700 K and IW+2. Its melt takes up sulfur until 50 % melt and 2000 K, so it must be more oxidised there, and more reduced at 1 % melt and 1500 K.
 
 **How we know the right answer.** The sign follows from the balance alone. The volatiles have less oxygen than at the start by exactly what the silicate took back, and less oxygen at the same H, C, N and S means a lower oxygen fugacity.
 
@@ -148,9 +148,11 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Each panel is 1 melt fraction. The horizontal axis is the IW offset of the molten start, the vertical axis the content of S and of N \[ppmw of the mantle\]. The colour is how much lower the oxygen fugacity is with `'sulfide_nitride'`, in log10 units. The median colour must grow from the first panel to the last; a single planet can lose a little on the way. Above the dashed line the melt holds more S or N than it can. The line turns at the left of the 10 % and 5 % panels, because some strongly reduced melts can hold their sulfur.
 
+**Known limit.** The 143 planets cool along 1 simple path: 2800 K molten, then 2250, 1850, 1750 and 1650 K. It does not follow the melting temperature of each planet, because the case tests the solve and not real planets. At the melting temperature that belongs to each surface pressure all signs are the same, and the median at 1 % melt is 0.49 in place of 0.50.
+
 ??? info "Test details"
     - Reference: sign of the O balance (analytical).
-    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.37 and 0.50 within 0.01; less than 0.06 at 10 ppmw.
+    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.37 and 0.50 within 0.01; less than 0.06 at 10 ppmw; 0.032 and -0.21 within 0.005 for the planet with the hot start.
     - Test id: `tests/test_melt_oxygen_planets.py::test_the_shift_follows_the_o_that_the_silicate_takes_back`
     - Command: `pytest tests/test_melt_oxygen_planets.py -k takes_back`
 
@@ -182,7 +184,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** A law that fits its data can still be used far outside them. This case states how far.
 
-**What it tests.** 10 planets freeze from molten to 1 % melt. The test compares their pressures and oxygen fugacities with the ranges of the data of the 2 laws.
+**What it tests.** 10 planets freeze from molten at 2800 K to 1 % melt at 1650 K. The test compares their pressures and oxygen fugacities with the ranges of the data of the 2 laws.
 
 **How we know the right answer.** The ranges are those of the papers: 1 bar for the sulfur runs (Gaillard et al. (2022)[^cite-gaillard2022]), and 1 bar to 8.2 GPa and IW-8.3 to IW+8.7 for nitrogen (Dasgupta et al. (2022)[^cite-dasgupta2022], p. 300).
 

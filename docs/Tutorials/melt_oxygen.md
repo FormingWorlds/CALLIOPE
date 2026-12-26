@@ -65,7 +65,7 @@ The sum is the oxygen from the silicate of step 1. Sulfur gives 92 % of it. On a
 
 ## Step 3: freeze the planet
 
-Now the planet cools at a constant oxygen budget. `equilibrium_atmosphere_authoritative_O` finds the oxygen fugacity ([authoritative-oxygen mode](../Explanations/authoritative_oxygen.md)). The budget of each setting comes from a molten start with the same setting.
+Now the planet cools at a constant oxygen budget. `equilibrium_atmosphere_authoritative_O` finds the oxygen fugacity ([authoritative-oxygen mode](../Explanations/authoritative_oxygen.md)). The budget of each setting comes from a molten start with the same setting. The `path` holds pairs of melt fraction and temperature \[K\]. It is a simple choice for this tutorial. For a real planet, use the temperature at which the mantle has this melt fraction at the surface pressure.
 
 ```python
 from calliope.solve import equilibrium_atmosphere_authoritative_O

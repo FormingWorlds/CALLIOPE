@@ -27,7 +27,7 @@ from calliope.solve import (
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
 
 SOLVE = dict(rtol=1e-7, xtol=1e-10, print_result=False, opt_solver=False)
-# melt fraction and temperature [K] of a magma ocean that freezes
+# melt fraction and temperature [K] of a planet that freezes, 1 simple path at each pressure
 MELT = (1.0, 0.8, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01)
 TEMP = (2800.0, 2600.0, 2250.0, 2000.0, 1938.0, 1850.0, 1750.0, 1693.0, 1650.0)
 # the 143 planets of the map: S and N each [ppmw], IW offset at the start, and their states
@@ -147,12 +147,13 @@ def test_the_shift_follows_the_o_that_the_silicate_takes_back(validation_plot):
     assert size == pytest.approx([0.04, 0.21, 0.37, 0.50], abs=0.01)
     small = content < 11.0
     assert -shift[:, small].min() < 0.06  # 10 ppmw of each change no planet by 0.1 dex
-    # at 1e5 bar the cooling melt takes up nitride, so the same rule gives the other sign
-    wet = (2.0e4, 100.0, 8000.0, 100.0), 3.0
-    off, on = (_freeze(*wet, law, states[::3]) for law in ('none', 'sulfide_nitride'))
-    assert on[1]['P_surf'] > 1e5
-    assert on[1]['O_kg_from_silicate'] > on[0]['O_kg_from_silicate']
-    assert 0.003 < on[1]['fO2_shift_derived'] - off[1]['fO2_shift_derived'] < 0.007
+    # a melt at 3700 K holds less S than one at 2000 K, so the same rule gives the other sign
+    planet, path = (1e3, 100.0, 1e3, 100.0), ((1.0, 3700.0), (0.5, 2000.0), (0.01, 1500.0))
+    off, on = (_freeze(planet, 2.0, law, path) for law in ('none', 'sulfide_nitride'))
+    given = [out['O_kg_from_silicate'] for out in on]
+    assert given[1] == pytest.approx(1.09 * given[0], rel=0.01) and given[2] < 0.02 * given[0]
+    turned = [b['fO2_shift_derived'] - a['fO2_shift_derived'] for a, b in zip(off, on)]
+    assert turned == pytest.approx([0.0, 0.032, -0.208], abs=0.005)
 
     def figure():
         import matplotlib.pyplot as plt
