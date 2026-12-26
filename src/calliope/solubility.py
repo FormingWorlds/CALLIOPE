@@ -27,6 +27,10 @@ JAMBON86_STP_HENRY = {  # cm3 STP / g / bar
 # basis. The 2.24e4 literal matches atmodeller's conversion exactly.
 STP_MOLAR_VOLUME_CM3 = 2.24e4
 
+# H2O in peridotite melt at 1 bar of H2O [ppmw]: 524 for an absorption coefficient of 63 L/mol/cm
+# (Sossi et al. 2023, Eq. 11), times 63 / 49.8 for that of Bondar et al. (2026, Sect. 3.3)
+H2O_AT_1_BAR = 663.0
+
 H2_LAWS = ('none', 'basalt_chaudhari25', 'basalt_gilmore26')
 
 
@@ -60,8 +64,8 @@ class SolubilityH2O(Solubility):
         return self.power_law(p, 727, 0.5)
 
     def peridotite(self, p):
-        """Sossi et al. (2023)"""
-        return self.power_law(p, 524, 0.5)
+        """Sossi et al. (2023), with the absorption coefficient of Bondar et al. (2026)"""
+        return self.power_law(p, H2O_AT_1_BAR, 0.5)
 
     def basalt_dixon(self, p):
         """Dixon et al. (1995) refit by Paolo Sossi"""
