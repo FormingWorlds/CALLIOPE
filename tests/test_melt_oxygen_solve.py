@@ -46,6 +46,8 @@ TIGHT = dict(rtol=1e-8, xtol=1e-10, print_result=False, opt_solver=False)
 # setting -> O atoms from the silicate per S and per nitride N of the melt
 ATOMS = {'none': (0.0, 0.0), 'sulfide': (1.0, 0.0), 'sulfide_nitride': (1.0, 1.5)}
 SETTINGS = tuple(ATOMS)
+METAL = dict(metal_mass=1.9e24, P_eq=40.0, T_eq=3500.0, dIW_eq=-2.0, dIW_eq_mode='parameter')
+METAL |= dict(O_mode_core='fixed', w_O_core=0.03, Si_mode_core='fixed', w_Si_core=0.0)
 EARTH = {'M_mantle': 4.03e24, 'gravity': 9.81, 'radius': 6.371e6}
 # 4 planets of a model grid: mass [Earth masses], core fraction, H, C, N, S [ppmw of the
 # mantle] and the IW offset at the start. The first tests the S term, the second the N term.
@@ -67,12 +69,6 @@ FAULTS = {
     'all_n_as_nitride': (*RIGHT, True),
     'no_term': (0.0, 0.0, False),
 }
-
-
-@pytest.fixture(autouse=True)
-def _new_process_warnings(monkeypatch):
-    """Give each test the warnings of a new process."""
-    monkeypatch.setattr(calsolve, '_OVERFULL_WARNED', set())
 
 
 def _options(temp=2173.0, melt=1.0, iw=0.0, **more):
@@ -445,10 +441,8 @@ def test_an_o_budget_near_0_has_1_state_from_each_hint(budget, temp, hint):
 def test_a_metal_keeps_the_o_budget_of_gas_and_melt(law):
     """The O of the metal comes from the FeO; the budget still counts the 2 terms."""
     budget = {'H': 6e20, 'C': 2e20, 'N': 1.6e20, 'S': 2e20}
-    metal = dict(metal_mass=1.9e24, partition_table=load_partition_table(), P_eq=40.0)
-    metal.update(T_eq=3500.0, dIW_eq=-2.0, dIW_eq_mode='parameter')
-    metal.update(O_mode_core='fixed', w_O_core=0.03, Si_mode_core='fixed', w_Si_core=0.0)
-    options = _options(iw=-3.0, melt_oxygen=law, **metal)
+    table = load_partition_table()
+    options = _options(iw=-3.0, melt_oxygen=law, partition_table=table, **METAL)
     fixed = equilibrium_atmosphere(budget, options, **TIGHT)
     assert (fixed['O_kg_from_silicate'] > 0.0) == (law != 'none')
     assert min(fixed['S_kg_core'], fixed['N_kg_core']) > 0.0

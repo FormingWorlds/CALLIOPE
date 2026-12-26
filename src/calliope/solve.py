@@ -1687,7 +1687,11 @@ class _FailedBufferedSolve(RuntimeError):
     """The fixed-fO2 solve of the fO2 search failed at one offset."""
 
 
-class _NoOffsetHoldsO(RuntimeError):
+class _NoState(RuntimeError):
+    """A solve that ends without a state; one with a metal and an O budget starts once more."""
+
+
+class _NoOffsetHoldsO(_NoState):
     """Every sampled offset of the range solves, and none holds the O budget."""
 
 
@@ -2157,9 +2161,10 @@ def equilibrium_atmosphere_authoritative_O(
     the O budget (``_warm_start_authoritative_O``). If
     fsolve does not converge from the search start but the start itself passes
     the per-element test, the start is the root. If the search fails, the
-    attempts start from random draws. With a metal, a solve that fails, in a
-    pass or because the passes do not converge, starts once more from
-    ``_settled_metal``.
+    attempts start from random draws. With a metal, a solve that finds no
+    state in a pass, or whose passes do not converge, starts once more from
+    ``_settled_metal``. A state that fails a check keeps its error, and so does
+    a solve with a gravity, radius or ``atol`` that no planet can have.
 
     Mathematical model. The four existing mass-balance equations for
     H/C/N/S are extended with a fifth for O. The four primary
@@ -2276,7 +2281,10 @@ def equilibrium_atmosphere_authoritative_O(
         args = equilibrium_atmosphere_authoritative_O, target_d, ddict, kwargs
         try:
             out = _with_metal(*args, o_budget=True)
-        except RuntimeError:
+        except _NoState:
+            size = ddict['gravity'], ddict['radius']
+            if not (all(0.0 < v < math.inf for v in size) and math.isfinite(atol)):
+                raise  # a wrong input, not a metal that must settle
             start = _settled_metal(target_d, ddict, kwargs)
             out = _with_metal(*args, o_budget=True, start=start)
         _warn_state(out, ddict)
@@ -2471,7 +2479,7 @@ def equilibrium_atmosphere_authoritative_O(
             sol = _of_lower_pressure(low, sol, gases)
 
     if not success:
-        raise RuntimeError(
+        raise _NoState(
             'Could not find solution for volatile abundances + fO2 under '
             'authoritative-O mode (max attempts: %d). '
             'Final attempt: pH2O=%.3e bar, pCO2=%.3e bar, pN2=%.3e bar, '
@@ -2655,6 +2663,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False, start=None):
         (``calliope.metal.check_partition_table``).
     """
     check_metal_fields(ddict)
+    kwargs = dict(kwargs)  # each pass changes the guess; the caller keeps its own
     table = ddict.get('partition_table')
     table = load_partition_table() if table is None else table
     m_metal, m_melt = ddict['metal_mass'], ddict['M_mantle'] * ddict['Phi_global']
@@ -2693,7 +2702,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False, start=None):
         w, settled_d, kwargs['p_guess'] = start
         fixed = {el: w[el] for el in fixed}
         # a search from another hint can find a second offset that closes at this D
-        kwargs['fO2_hint'] = kwargs['p_guess']['fO2_shift_IW']
+        kwargs['fO2_hint'] = min(kwargs['p_guess']['fO2_shift_IW'], FO2_HARD_MAX)
     trial = '_fO2_search' in ddict  # a trial offset gives no warning about its state
     for _ in range(30):
         d_iw = _metal_diw(ddict, w, oxides)
@@ -2739,7 +2748,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False, start=None):
         if settled:
             break
     else:
-        raise RuntimeError(f'metal composition did not converge in 30 passes: {w}')
+        raise _NoState(f'metal composition did not converge in 30 passes: {w}')
     for el in ('H', 'C', 'N', 'S'):
         out[el + '_D_metal'] = d_mass[el]
         out['w_' + el + '_core'] = w[el]
@@ -2767,10 +2776,8 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False, start=None):
     rtol = kwargs['rtol']
     gate = max(target_d[el] for el in ('H', 'C', 'N', 'S')) * rtol + kwargs['atol'] + TRUNC_MASS
     for el in ('H', 'C', 'N', 'S') + (('O',) if o_budget else ()):
-        if el == 'O':  # metal O is rock O, not budget O
-            core, given = 0.0, out['O_kg_from_silicate']
-        else:
-            core, given = out[el + '_kg_core'], 0.0
+        core = out[el + '_kg_core'] if el != 'O' else 0.0  # metal O is rock O, not budget O
+        given = out['O_kg_from_silicate'] if el == 'O' else 0.0
         closure = out[el + '_kg_atm'] + out[el + '_kg_liquid'] + core - given
         size = given + max(target_d[el], 0.0)  # as in ``_o_scale``; the budget without O
         # the 1e-12 relative term covers round-off of the sum

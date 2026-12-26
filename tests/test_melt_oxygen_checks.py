@@ -24,7 +24,7 @@ import math
 
 import numpy as np
 import pytest
-from test_melt_oxygen_solve import TIGHT, _count_o, _options
+from test_melt_oxygen_solve import METAL, TIGHT, _count_o, _options
 from test_metal_solve import _equal_d_table
 
 from calliope import melt_oxygen as mo
@@ -40,15 +40,6 @@ from calliope.solve import (
 )
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
-
-METAL = dict(metal_mass=1.9e24, P_eq=40.0, T_eq=3500.0, dIW_eq=-2.0, dIW_eq_mode='parameter')
-METAL |= dict(O_mode_core='fixed', w_O_core=0.03, Si_mode_core='fixed', w_Si_core=0.0)
-
-
-@pytest.fixture(autouse=True)
-def _new_process_warnings(monkeypatch):
-    """Give each test the warnings of a new process."""
-    monkeypatch.setattr(calsolve, '_OVERFULL_WARNED', set())
 
 
 def _tolerance(out, o_target, rtol):
@@ -177,8 +168,9 @@ WITH_METAL = {
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('hint', [-6.0, 0.0])
 @pytest.mark.parametrize('name', WITH_METAL)
-def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, monkeypatch):
+def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, hint, monkeypatch):
     """The start metal takes other S and N, and then no offset has this O budget.
 
     The search settles the metal at each offset, so its state stands: the metal needs no
@@ -192,27 +184,22 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
     settled, passes = calsolve._settled_metal, []
 
     def search(*args):
-        out = settled(*args)
+        passes.append(settled(*args))
         monkeypatch.setattr(calsolve, 'mass_D', lambda *a: pytest.fail('one more metal pass'))
-        passes.append(out[2])
-        return out
+        return passes[0]
 
     monkeypatch.setattr(calsolve, '_settled_metal', search)
-    mass_d = calsolve.mass_D
-    for hint in (-6.0, 0.0):
-        monkeypatch.setattr(calsolve, 'mass_D', mass_d)
-        out = equilibrium_atmosphere_authoritative_O(
-            budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
-        )
-        counted = _count_o(out, planet, out['fO2_shift_derived']) * molar_mass['O']
-        size = _tolerance(out, start['O_kg_total'], 1.0)
-        assert counted == pytest.approx(start['O_kg_total'], abs=2e-8 * size)
-        assert out['fO2_shift_derived'] == pytest.approx(
-            -8.0, abs=max(1e-3, 2 * out['fO2_shift_uncertainty'])
-        )
-        for gas in ('H2O', 'CO2', 'N2', 'S2'):  # the state goes on as the guess of the pass
-            assert passes[-1][gas] == pytest.approx(out[gas + '_bar'], rel=1e-3)
-    assert len(passes) == 2
+    out = equilibrium_atmosphere_authoritative_O(
+        budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
+    )
+    counted = _count_o(out, planet, out['fO2_shift_derived']) * molar_mass['O']
+    size = _tolerance(out, start['O_kg_total'], 1.0)
+    assert counted == pytest.approx(start['O_kg_total'], abs=2e-8 * size)
+    assert out['fO2_shift_derived'] == pytest.approx(
+        -8.0, abs=max(1e-3, 2 * out['fO2_shift_uncertainty'])
+    )
+    for gas in ('H2O', 'CO2', 'N2', 'S2'):  # the state goes on as the guess of the pass
+        assert passes[0][2][gas] == pytest.approx(out[gas + '_bar'], rel=1e-3)
 
 
 def _alternating_metal():

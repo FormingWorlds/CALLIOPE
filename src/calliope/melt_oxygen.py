@@ -96,8 +96,7 @@ def sulfur_limit(temp, pressure, log10_fo2):
         'pressure': 0.0 <= pressure < math.inf,
         'log10_fo2': math.isfinite(log10_fo2),
     }
-    if not all(in_range.values()):
-        wrong = [name for name, valid in in_range.items() if not valid]
+    if wrong := [name for name, valid in in_range.items() if not valid]:
         raise ValueError(f'sulfur_limit: no melt has this {wrong}')
     # log10 of (fS2/fO2)^0.5 at saturation in pure FeS, Eq. 29 less the capacity at 1 bar
     ratio = -4.1925 + 1.019 * math.log10(temp) + 6380.0 / temp - math.log10(A_FEO)

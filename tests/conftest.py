@@ -39,6 +39,12 @@ def _seed_global_rng():
     np.random.seed(0)
 
 
+@pytest.fixture(autouse=True)
+def _no_overfull_warning_yet(monkeypatch):
+    """Give each test the warnings about an overfull melt that a new process gives."""
+    monkeypatch.setattr('calliope.solve._OVERFULL_WARNED', set())
+
+
 @pytest.fixture
 def random_starts(monkeypatch):
     """Switch off the cold start in ln(p), so a solve starts and restarts from random draws."""
