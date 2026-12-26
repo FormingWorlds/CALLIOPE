@@ -41,7 +41,7 @@ A buffered solve counts as failed if it stops with a runtime, arithmetic or valu
 The search ends at the first of these stops:
 
 - $|g| < 10^{-3}$ `rtol` (`WARM_START_LN_O_RTOL`): this buffered solve is the start.
-- No sign change in the whole range and no failed solve: `RuntimeError`, which names the O budget and the nearest $\Delta\mathrm{IW}$. The solve stops there too, or with a metal goes on as below.
+- No sign change in the whole range and no failed solve: `NoOffsetHoldsO`, a kind of `RuntimeError`, which names the O budget and the nearest $\Delta\mathrm{IW}$. The solve stops there too, or with a metal goes on as below.
 - No sign change after a failed solve, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
 
 At each stop after the first one, a buffered solve with $|M_\mathrm{held} - M_\mathrm{due}| \le \max(r_\mathrm{tol}\, M_\mathrm{due}, 10\ \mathrm{kg})$ is the start instead.

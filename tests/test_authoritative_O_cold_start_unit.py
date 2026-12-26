@@ -97,7 +97,7 @@ def test_search_at_the_root_returns_the_hint(monkeypatch):
 def test_no_sign_change_in_the_box_raises(monkeypatch):
     """An O budget above the O at every offset raises after the search reaches both box edges."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)  # ln ratio < 0 for f < 50
-    with pytest.raises(calsolve._NoOffsetHoldsO, match=r'hold less O .* nearest at IW\+12'):
+    with pytest.raises(calsolve.NoOffsetHoldsO, match=r'hold less O .* nearest at IW\+12'):
         calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
     assert calls == [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
 
@@ -248,7 +248,7 @@ def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
     and returns that solve if they hold less than TRUNC_MASS (10 kg) of it."""
     calls = _mock_buffered(monkeypatch, lambda f: 0.3 * f)
     with pytest.raises(
-        calsolve._NoOffsetHoldsO, match='of 0 kg .* hold more O .* nearest at IW-12'
+        calsolve.NoOffsetHoldsO, match='of 0 kg .* hold more O .* nearest at IW-12'
     ):
         calsolve._warm_start_authoritative_O({**TARGET, 'O': 0.0}, HOT, 2.0, {}, None)
     assert calls[:8] == [2.0, 0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0]
@@ -299,7 +299,7 @@ def test_o_mass_with_a_minimum_in_the_range_is_searched_between_the_steps(monkey
     assert len(calls) <= calsolve.WARM_START_MAX_SOLVES
     _mock_buffered(monkeypatch, lambda f: 0.1 * (f - 1.3) ** 2 + 1.0e-3)
     with pytest.raises(
-        calsolve._NoOffsetHoldsO, match=r'hold more O .* nearest at IW\+1\.(30|29)'
+        calsolve.NoOffsetHoldsO, match=r'hold more O .* nearest at IW\+1\.(30|29)'
     ):
         calsolve._warm_start_authoritative_O(TARGET, HOT, hint, {}, None)
 
@@ -363,13 +363,43 @@ def test_failed_offset_is_no_proof_that_no_state_exists(monkeypatch):
     assert caught.type is RuntimeError
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('side', 'fails_at', 'solves', 'error'),
+    [
+        (1.0, None, 40, calsolve.NoOffsetHoldsO),
+        (-1.0, None, 40, calsolve.NoOffsetHoldsO),
+        (1.0, -12.0, 40, RuntimeError),
+        (1.0, 6.0, 40, RuntimeError),
+        (1.0, None, 12, RuntimeError),
+    ],
+    ids=['more_O', 'less_O', 'end_fails', 'middle_fails', 'range_not_finished'],
+)
+def test_public_error_needs_the_whole_range_and_no_failed_solve(
+    monkeypatch, side, fails_at, solves, error
+):
+    """Gas and melt hold e times the budget, or 1/e of it, at each of the 13 offsets.
+
+    1 failed solve, or a limit of 12 solves, leaves an offset without an answer: the error is
+    then a plain RuntimeError.
+    """
+    _mock_buffered(monkeypatch, lambda f: side, bad=lambda f: 'raise' if f == fails_at else 0)
+    monkeypatch.setattr(calsolve, 'WARM_START_MAX_SOLVES', solves)
+    with pytest.raises(RuntimeError) as caught:
+        calsolve._warm_start_authoritative_O(TARGET, HOT, 2.0, {}, None)
+    assert caught.type is error
+    assert ('at each of the 13 solved' in str(caught.value)) == (
+        error is calsolve.NoOffsetHoldsO
+    )
+
+
 def test_with_a_metal_the_search_says_that_no_offset_fits(monkeypatch):
     """The metal of another pass can hold the budget: the metal solve reads this error."""
     _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)
     metal = {**HOT, '_metal_D': dict.fromkeys('HCNS', 1.0)}
     with pytest.raises(RuntimeError, match='no state found that holds the O budget') as caught:
         calsolve._warm_start_authoritative_O(TARGET, metal, 2.0, {}, None)
-    assert caught.type is calsolve._NoOffsetHoldsO
+    assert caught.type is calsolve.NoOffsetHoldsO
 
 
 def test_root_on_the_other_side_of_the_start_is_found(monkeypatch):

@@ -64,8 +64,8 @@ for law in ('none', 'basalt_chaudhari25', 'basalt_gilmore26'):
 ```
 
 ```text
-solubility_H2 'basalt_chaudhari25' is extrapolated at 2173.0 K and 4.54e+03 bar; it rests on 0.5-2 GPa at 1673 K
-solubility_H2 'basalt_gilmore26' is extrapolated at 2173.0 K and 4.02e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
+solubility_H2 'basalt_chaudhari25' is extrapolated at 2173.0 K and 4537 bar; it rests on 0.5-2 GPa at 1673 K
+solubility_H2 'basalt_gilmore26' is extrapolated at 2173.0 K and 4017 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
 none                 P    4770 bar  H2 gas 1.23e+22 kg  H2 melt 0.00e+00 kg
 basalt_chaudhari25   P    4537 bar  H2 gas 1.17e+22 kg  H2 melt 8.46e+20 kg
 basalt_gilmore26     P    4017 bar  H2 gas 1.03e+22 kg  H2 melt 2.76e+21 kg
@@ -106,25 +106,29 @@ Each run keeps the oxygen of its own start: $6.10\times10^{22}$ kg without H$_2$
 
 ## Step 4: is there still a surface?
 
-Above the critical temperature, H$_2$ and silicate melt mix in any proportion. The output `H2_miscible` is 1 where this holds. Only `'basalt_gilmore26'` gives this output.
+Above the critical temperature, H$_2$ and silicate melt mix in any proportion. The output `H2_miscible` is 1 where this holds. Below 2 GPa the melt must also hold an H$_2$ mole fraction above about 0.717, a rule added for CALLIOPE. Only `'basalt_gilmore26'` gives this output.
 
 ```python
-from calliope.h2_melt import critical_temperature, is_miscible
+from calliope.h2_melt import critical_temperature, h2_mole_fraction, is_miscible
 
 print(f'{critical_temperature(2.0e4):.0f} K at 2 GPa, {critical_temperature(1.0e5):.0f} K at 10 GPa')
-print(is_miscible(2.0e4, 4000.0))
+for pressure in (1801.0, 1.6e4, 2.0e4):  # bar of pure H2
+    x = h2_mole_fraction(pressure, pressure, 4000.0)
+    print(f'{pressure:.0f} bar: H2 fraction {x:.3f}, 1 fluid: {is_miscible(pressure, 4000.0, x)}')
 print(hot['basalt_gilmore26']['H2_miscible'])
 print('H2_miscible' in hot['basalt_chaudhari25'])
 ```
 
 ```text
 3487 K at 2 GPa, 2642 K at 10 GPa
-True
+1801 bar: H2 fraction 0.086, 1 fluid: False
+16000 bar: H2 fraction 0.731, 1 fluid: True
+20000 bar: H2 fraction 0.915, 1 fluid: True
 0
 False
 ```
 
-At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1801 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
+Under pure H$_2$ at 4000 K, gas and melt are 1 fluid at 16 000 bar (1.6 GPa) and at 2 GPa. The planet of step 3 is as hot, but its gas has only 1801 bar. Even pure H$_2$ at this pressure gives an H$_2$ fraction of 0.086 in the melt, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
 
 ## Where next
 

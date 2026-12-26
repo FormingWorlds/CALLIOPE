@@ -17,7 +17,7 @@ from .constants import (
     ocean_moles,
     volatile_species,
 )
-from .h2_melt import h2_ppmw, is_miscible
+from .h2_melt import MASS_RATIO, P_JOIN, X_CRIT, h2_ppmw, is_miscible
 from .melt_oxygen import (
     DEFAULT_MELT_OXYGEN,
     N_LIMIT_PPMW,
@@ -757,14 +757,12 @@ def _check_h2_in_melt(outdict, ddict):
             )
     if law == 'basalt_gilmore26':
         pressure, temp = outdict['P_surf'], ddict['T_magma']
-        present = outdict['H2_kg_liquid'] > 0.0  # needs melt and H2 in the gas
-        outdict['H2_miscible'] = int(present and is_miscible(pressure, temp))
-        ppmw_to_kg = 1e-6 * ddict['M_mantle'] * ddict['Phi_global']
-        most = ppmw_to_kg * h2_ppmw(pressure, pressure, temp)
-        if not outdict['H2_kg_liquid'] <= most * (1.0 + 1e-9):
-            raise RuntimeError(
-                f'the melt holds {outdict["H2_kg_liquid"]!r} kg of H2, under pure H2 {most!r} kg'
-            )
+        h2, melt = outdict['H2_kg_liquid'], ddict['M_mantle'] * ddict['Phi_global']  # kg
+        x = h2 / (h2 + MASS_RATIO * melt) if h2 > 0.0 else 0.0  # mole fraction of H2
+        outdict['H2_miscible'] = int(is_miscible(pressure, temp, x))
+        most = 1e-6 * melt * h2_ppmw(pressure, pressure, temp)
+        if not h2 <= most * (1.0 + 1e-9):
+            raise RuntimeError(f'the melt holds {h2!r} kg of H2, under pure H2 {most!r} kg')
 
 
 def _warn_h2_law(outdict, ddict):
@@ -773,13 +771,20 @@ def _warn_h2_law(outdict, ddict):
     if law == 'none' or outdict['H2_kg_liquid'] == 0.0:
         return
     p, t = outdict['P_surf'], ddict['T_magma']
-    state = f'at {t:.1f} K and {p:.3g} bar'
+    state = f'at {t:.1f} K and {p:.4g} bar'
     found = {}
     if outdict.get('H2_miscible'):
-        found['miscible'] = (
+        text = (
             f'H2 and melt mix in any proportion {state}; the split into gas and melt is a '
             'convention there'
         )
+        if p < P_JOIN:
+            found['extension'] = (
+                f'{text}. Below 2 GPa this is an extension of the law, for a melt with an H2 '
+                f'mole fraction above about {X_CRIT:.3f}'
+            )
+        else:
+            found['miscible'] = text
     ranges = H2_RANGES[law]
     if not any(p0 <= p <= p1 and t0 <= t <= t1 for p0, p1, t0, t1 in ranges.values()):
         found['range'] = (
@@ -1691,8 +1696,14 @@ class _NoState(RuntimeError):
     """A solve that ends without a state; one with a metal and an O budget starts once more."""
 
 
-class _NoOffsetHoldsO(_NoState):
-    """Every sampled offset of the range solves, and none holds the O budget."""
+class NoOffsetHoldsO(_NoState):
+    """No IW offset of the range gives a state that holds the O budget.
+
+    ``equilibrium_atmosphere_authoritative_O`` raises it only after a search of the whole range
+    in which no solve failed, and gas and melt hold more O than the budget at each solved
+    offset, or less at each, by more than the tolerance. The message says which. The solves are
+    samples up to 2 dex apart. Any other end without a state is another ``RuntimeError``.
+    """
 
 
 def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
@@ -1740,7 +1751,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
 
     Raises
     ------
-    _NoOffsetHoldsO
+    NoOffsetHoldsO
         If every solve from end to end of the offset range holds more O than the budget, or
         less. The solves are samples, so this is no proof; the solve ends without random draws,
         or with a metal starts once more from ``_settled_metal``.
@@ -1858,7 +1869,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         f = best[1][4]
         held = 'more' if solved[round(f, 12)][0] > 0.0 else 'less'
         last = '; last failed solve: %s' % list(failed.values())[-1] if failed else ''
-        error = RuntimeError if failed else _NoOffsetHoldsO
+        error = RuntimeError if failed else NoOffsetHoldsO
         return error(
             'no state found that holds the O budget of %.3g kg between IW%+.0f and IW%+.1f: gas '
             'and melt hold %s O at each of the %d solved offsets, the nearest at IW%+.6f%s'
@@ -2148,11 +2159,14 @@ def equilibrium_atmosphere_authoritative_O(
     TypeError, ValueError
         If ``p_guess``, ``solubility_H2`` or ``melt_oxygen`` fails validation (same contract
         as ``equilibrium_atmosphere``), or if the O budget is below its lowest value.
+    NoOffsetHoldsO
+        If the search walks from ``FO2_HARD_MIN`` to the offset of ``P_CEILING_BAR`` of O2
+        without a failed solve, and gas and melt hold more O than the budget at each solved
+        offset, or less at each, by more than the tolerance.
     RuntimeError
-        If the search finds no state that holds the O budget from ``FO2_HARD_MIN`` to the
-        offset of ``P_CEILING_BAR`` of O2, or if no attempt of ``nguess`` converges; the
-        message then includes the final pressures and fO2_shift attempt for diagnosis. Also if
-        the H2 of the melt fails a check of ``_check_h2_in_melt``.
+        If no attempt of ``nguess`` converges; the message then includes the final pressures
+        and fO2_shift attempt for diagnosis. Also if the H2 of the melt fails a check of
+        ``_check_h2_in_melt``.
 
     Notes
     -----
@@ -2328,7 +2342,7 @@ def equilibrium_atmosphere_authoritative_O(
                 warnings.filterwarnings('ignore', category=UserWarning)
             try:
                 return _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng)
-            except _NoOffsetHoldsO:
+            except NoOffsetHoldsO:
                 raise
             except (RuntimeError, ArithmeticError, ValueError) as exc:
                 log.warning('fO2 search for a consistent start failed (%s); random draws', exc)
@@ -2474,7 +2488,7 @@ def equilibrium_atmosphere_authoritative_O(
         if success and not searched and _above_carbon_maximum(pin, sol[4], ddict):
             try:
                 low = _best_candidate(checked, elem_tolerance, search())
-            except _NoOffsetHoldsO:
+            except NoOffsetHoldsO:
                 low = None
             sol = _of_lower_pressure(low, sol, gases)
 

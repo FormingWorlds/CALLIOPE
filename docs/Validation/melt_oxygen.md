@@ -60,7 +60,7 @@ Each case says why the check exists, what it tests, how we know the right answer
     - Tolerance: 1.5 within 2 s.d. of the mean and of 4 melts, within 3 s.d. of KH/C4; 1 and 2 more than 2 s.d. from the mean.
     - Test id: `tests/test_melt_oxygen.py::test_each_nitrogen_takes_the_place_of_1_5_oxygen`
     - Command: `pytest tests/test_melt_oxygen.py -k each_nitrogen`
-    - Effect of 1.39: `tests/test_melt_oxygen_planets.py::test_the_fitted_o_per_n_moves_only_the_most_reduced_planets`
+    - Effect of 1.39: `tests/test_melt_oxygen_grid.py::test_the_fitted_o_per_n_moves_only_the_most_reduced_planets`
 
 ## The gas once no melt is left
 
@@ -153,8 +153,8 @@ Each case says why the check exists, what it tests, how we know the right answer
 ??? info "Test details"
     - Reference: sign of the O balance (analytical).
     - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.38 and 0.59 within 0.01; less than 0.06 at 10 ppmw; 0.056 and -0.21 within 0.005 for the planet with the hot start.
-    - Test id: `tests/test_melt_oxygen_planets.py::test_the_shift_follows_the_o_that_the_silicate_takes_back`
-    - Command: `pytest tests/test_melt_oxygen_planets.py -k takes_back`
+    - Test id: `tests/test_melt_oxygen_grid.py::test_the_shift_follows_the_o_that_the_silicate_takes_back`
+    - Command: `pytest tests/test_melt_oxygen_grid.py -k takes_back`
 
 ## The largest sulfur content of a melt
 
