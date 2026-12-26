@@ -559,7 +559,6 @@ def test_1_fluid_where_the_simulations_end_with_1(validation_plot):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.reference_pinned
 def test_the_flag_misses_1_fluid_below_2_gpa_at_the_h2_content_of_the_simulations():
     """A melt with the H2 fraction of each run that ended as 1 fluid, in place of pure H2.
 

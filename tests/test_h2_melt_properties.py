@@ -25,8 +25,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 LOG_2_GPA = math.log10(2.0e4)
 
 
-def _stays_1_fluid(log_p, rise, share, temp):
-    """Check a pressure 10**log_p [bar] and 1 that is ``rise`` dex higher; return both flags."""
+def _flags(log_p, rise, share, temp):
+    """Flags at 10**log_p bar and ``rise`` dex above; a flag of 1 must have its conditions."""
     flags = []
     for p in (10.0**log_p, 10.0 ** (log_p + rise)):
         x = h2.h2_mole_fraction(share * p, p, temp)
@@ -35,7 +35,6 @@ def _stays_1_fluid(log_p, rise, share, temp):
             assert temp > h2.critical_temperature(p) and share > 0.0
             # 101577.48 ppmw is the content at X_CRIT
             assert p >= 2.0e4 or h2.h2_ppmw(share * p, p, temp) > 101577.4
-    assert flags[0] <= flags[1]
     return flags
 
 
@@ -51,8 +50,9 @@ def _stays_1_fluid(log_p, rise, share, temp):
 @example(log_p=math.log10(1.99e4), rise=0.01, share=1.0, temp=3486.0)
 def test_gas_and_melt_stay_1_fluid_as_the_pressure_rises(log_p, rise, share, temp):
     """From 1 bar to 1e8 bar. The examples start at 1.6 GPa above T_C and 1.99 GPa below it."""
-    flags = _stays_1_fluid(log_p, rise, share, temp)
-    assert not (flags[0] and temp <= h2.critical_temperature(1.0e5))
+    low, high = _flags(log_p, rise, share, temp)
+    assert low <= high
+    assert temp > h2.critical_temperature(1.0e5) or not high
 
 
 @pytest.mark.physics_invariant
@@ -71,7 +71,9 @@ def test_1_fluid_stays_1_fluid_below_2_gpa():
     )
     def check(ends, share, temp):
         low, high = sorted(ends)
-        seen.add(tuple(_stays_1_fluid(low, high - low, share, temp)))
+        flags = _flags(low, high - low, share, temp)
+        assert flags[0] <= flags[1]
+        seen.add(tuple(flags))
 
     check()
     assert seen == {(False, False), (False, True), (True, True)}

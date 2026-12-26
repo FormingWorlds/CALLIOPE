@@ -715,18 +715,20 @@ def _warn_h2_law(outdict, ddict):
     if law == 'none' or outdict['H2_kg_liquid'] == 0.0:
         return
     p, t = outdict['P_surf'], ddict['T_magma']
-    state = f'at {t:.1f} K and {p:.3g} bar'
+    state = f'at {t:.1f} K and {p:.4g} bar'
     found = {}
     if outdict.get('H2_miscible'):
-        found['miscible'] = (
+        text = (
             f'H2 and melt mix in any proportion {state}; the split into gas and melt is a '
             'convention there'
         )
         if p < P_JOIN:
-            found['miscible'] += (
-                f'. Below 2 GPa this is an extension of the law, for a melt with an H2 mole '
-                f'fraction above {X_CRIT:.3f}'
+            found['extension'] = (
+                f'{text}. Below 2 GPa this is an extension of the law, for a melt with an H2 '
+                f'mole fraction above about {X_CRIT:.3f}'
             )
+        else:
+            found['miscible'] = text
     ranges = H2_RANGES[law]
     if not any(p0 <= p <= p1 and t0 <= t <= t1 for p0, p1, t0, t1 in ranges.values()):
         found['range'] = (

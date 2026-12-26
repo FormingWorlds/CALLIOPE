@@ -104,7 +104,7 @@ With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure
 
 ## Step 4: is there still a surface?
 
-Above the critical temperature, H$_2$ and silicate melt mix in any proportion. The output `H2_miscible` is 1 where this holds. Below 2 GPa the melt must also hold an H$_2$ mole fraction above 0.717, a rule added for CALLIOPE. Only `'basalt_gilmore26'` gives this output.
+Above the critical temperature, H$_2$ and silicate melt mix in any proportion. The output `H2_miscible` is 1 where this holds. Below 2 GPa the melt must also hold an H$_2$ mole fraction above about 0.717, a rule added for CALLIOPE. Only `'basalt_gilmore26'` gives this output.
 
 ```python
 from calliope.h2_melt import critical_temperature, h2_mole_fraction, is_miscible

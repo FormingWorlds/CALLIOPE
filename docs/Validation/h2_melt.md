@@ -83,7 +83,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** The output `H2_miscible` says where the split into gas and melt is only a convention. The simulated law covers 2 to 10 GPa, and CALLIOPE extends the rule to lower pressure. A limit at 2 GPa alone misses hot H$_2$-rich planets. The temperature alone marks planets that have a surface.
 
-**What it tests.** The code computes the flag for melt under pure H$_2$ at the pressure and temperature of 14 simulations. The flag must be 1 for the 10 runs that ended as 1 fluid and 0 for the 4 runs that ended as 2 fluids. It must also hold with each pressure moved up and down by its published error.
+**What it tests.** The code computes the flag for a melt under pure H$_2$ at the pressure and temperature of 14 simulations. This compares pressure and temperature only: the melt under pure H$_2$ holds more H$_2$ than the box of the simulation. The flag must be 1 for the 10 runs that ended as 1 fluid and 0 for the 4 runs that ended as 2 fluids. It must also hold with each pressure moved up and down by its published error.
 
 **How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] list the state at the end of each run in Extended Data Table 1. 5 of the 14 runs lie between 1.41 and 1.89 GPa, so they also test the extension below 2 GPa.
 
@@ -94,12 +94,12 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Above the line, the code has 1 fluid under pure H$_2$. The solid part is the critical temperature, and the dashed part is the extension below 2 GPa. Filled circles are runs that ended as 1 fluid, open squares runs that ended as 2. The bars are the published errors of the pressure. A pass means that each circle lies above the line and each square below it.
 
-**Known limit.** The test uses pure H$_2$. The 4 runs with 1 fluid below 2 GPa have an H$_2$ fraction of 0.46 to 0.57 in the whole box. For a melt with this fraction under a mixed gas the flag is 0 below 2 GPa, so the rule can miss 1 fluid there. The runs at 6000 and 8000 K lie above the 5000 K where the fit of the fugacity ends.
+**Known limit.** The 4 runs with 1 fluid below 2 GPa have an H$_2$ fraction of 0.46 to 0.57 in the whole box. For a melt with this fraction, which a mixed gas can give, the flag is 0, so the rule misses these 4. A second test holds this limit, and the flag of 1 for the 6 runs with 1 fluid above 2 GPa. The runs at 6000 and 8000 K lie above the 5000 K where the fit of the fugacity ends.
 
 ??? info "Test details"
     - Reference: Gilmore & Stixrude (2026), Extended Data Table 1.
     - Tolerance: none; all 14 flags agree, at the pressure and at the pressure plus and minus its error.
-    - Test id: `tests/test_h2_melt.py::test_1_fluid_where_the_simulations_end_with_1`
+    - Test id: `tests/test_h2_melt.py::test_1_fluid_where_the_simulations_end_with_1`; the known limit in `test_the_flag_misses_1_fluid_below_2_gpa_at_the_h2_content_of_the_simulations`
     - Command: `pytest tests/test_h2_melt.py -k simulations_end`
 
 ## Fugacity of molecular H$_2$

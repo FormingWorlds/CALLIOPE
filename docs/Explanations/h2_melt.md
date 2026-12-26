@@ -66,14 +66,14 @@ $$
 
 This is 3487 K at 2 GPa and 2642 K at 10 GPa. A solve still needs a gas and a melt, so CALLIOPE continues $a_\mathrm{max}$ with the activity at the $x$ where $\ln a$ rises most slowly. This line joins the coexistence curve at $T_C$ without a step. As the melt heats further, $a_\mathrm{max}$ rises to 1.
 
-The split into gas and melt is a **convention** there, not a prediction. The output `H2_miscible` is 1 for such a state, and CALLIOPE then logs 1 warning. The mass of H stays closed. The flag has 2 rules, and both need a temperature above $T_C$:
+The split into gas and melt is a **convention** there, not a prediction. The output `H2_miscible` is 1 for such a state, and the mass of H stays closed. The flag has 2 rules, each with its own warning in the log, and both need a temperature above $T_C$:
 
 - **From 2 GPa up**, each melt with H$_2$ gets the flag.
-- **Below 2 GPa**, the melt must also hold more H$_2$ than the critical fraction, $x$ > 0.717 or 10.2 % of the mass of the dry melt. Such a melt can no longer be the H$_2$-poor one of 2 fluids.
+- **Below 2 GPa**, the melt must also hold more H$_2$ than the critical fraction, $x$ above `X_CRIT` (about 0.7166, or 10.16 % of the mass of the dry melt). Such a melt can no longer be the H$_2$-poor one of 2 fluids.
 
-The second rule is an extension made for CALLIOPE, because Gilmore & Stixrude (2026) give the critical temperature for 2 to 10 GPa. The temperature alone is not enough there: 1 bar of H$_2$ over a magma ocean at 4000 K has a surface. Under pure H$_2$ the 2 rules meet at the critical point, 2 GPa and 3487 K. At 4000 K the flag then starts at 1.57 GPa, at 4500 K at 1.24 GPa.
+The second rule is an extension made for CALLIOPE: Gilmore & Stixrude (2026) give $T_C$ for 2 to 10 GPa. The temperature alone is not enough: 1 bar of H$_2$ over a magma ocean at 4000 K has a surface. Under pure H$_2$ the 2 rules meet at the critical point, 2 GPa and 3487 K. At 4000 K the flag then starts at 1.57 GPa, at 4500 K at 1.24 GPa.
 
-**A flag of 0 below 2 GPa does not prove a surface.** Other gases lower the H$_2$ content of the melt and can keep the flag at 0. But 4 simulations at 1.4 to 1.9 GPa and at least 4000 K ended as 1 fluid with an H$_2$ fraction of about 0.5.
+**A flag of 0 below 2 GPa does not prove a surface.** Other gases lower the H$_2$ content of the melt. But 4 simulations at 1.4 to 1.9 GPa and at least 4000 K ended as 1 fluid with an H$_2$ fraction of about 0.5.
 
 **Where this is checked.** [Where gas and melt are 1 fluid](../Validation/h2_melt.md#where-gas-and-melt-are-1-fluid) compares the flag with 14 simulations.
 
