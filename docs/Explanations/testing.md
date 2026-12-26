@@ -77,7 +77,7 @@ A unit test on any physics source must assert at least one of four invariant fam
 Tests that meet one or more of these are tagged `@pytest.mark.physics_invariant`.
 The marker is per-function, not module-level: structural tests in the same file (for example, an ordering or pass-through-assignment check) should not carry it.
 
-Physics sources in CALLIOPE are the ten files `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `melt_oxygen.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`.
+Physics sources in CALLIOPE are the eleven files `chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `melt_oxygen.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`, `sulfur.py`.
 Utility sources (`__init__.py`, `_version.py`, `constants.py`) are exempt from the invariant requirement but remain subject to the anti-happy-path rules below.
 
 ## Reference-pinned validation
@@ -104,6 +104,7 @@ The current anchors:
 | `solubility.py` | Sossi et al. (2023)[^cite-sossi2023] peridotite glass beads with the absorption coefficient of Bondar et al. (2026)[^cite-bondar2026]; Gaillard et al. (2022)[^cite-gaillard2022] (EPSL 117255) S$_2$ fit | `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads` and `TestSolubilityS2_xFeO::test_default_call_matches_gaillard_2022_earth_mantle_value` |
 | `solve.py` | Self-consistency between `equilibrium_atmosphere` (buffered) and `equilibrium_atmosphere_authoritative_O` (the authoritative-O entry point) at the Earth fiducial | `tests/test_solve.py::test_round_trip_self_consistency_at_earth_fiducial` |
 | `structure.py` | Wang et al. (2018)[^cite-wang2018] (arxiv:1708.08718) Earth core mass fraction 0.325 | `tests/test_structure.py::test_calculate_mantle_mass_recovers_wang_2018_earth_core_fraction` |
+| `sulfur.py` | Braune et al. (1951)[^cite-braune1951]: 103 vapour densities; Rau et al. (1973)[^cite-rau1973]: 40 vapour densities below 5 atm | `tests/test_sulfur.py::test_atoms_per_molecule_match_the_vapour_densities` and `::test_density_matches_the_measured_vapour` |
 
 The marker is not the same thing as physical correctness: a reference-pinned test certifies that *this implementation* reproduces *that anchor*; it does not certify that the anchor is the right physics for every astrophysical regime.
 
@@ -123,6 +124,7 @@ Each source file in `src/calliope/` has a same-named companion in `tests/`:
 | `src/calliope/solubility.py` | `tests/test_solubility.py` |
 | `src/calliope/solve.py` | `tests/test_solve.py` |
 | `src/calliope/structure.py` | `tests/test_structure.py` |
+| `src/calliope/sulfur.py` | `tests/test_sulfur.py` |
 | `src/calliope/__init__.py` | `tests/test_init.py` |
 | `src/calliope/constants.py` | (covered in `tests/test_core.py`; constants are imported across many sources) |
 
@@ -133,6 +135,7 @@ Cross-cutting tests are the documented exception, not the rule:
 - `tests/test_equilibrium_paths.py`, `tests/test_partial_species.py`, `tests/test_stoichiometry.py`, `tests/test_targets.py`: solver-architecture tests that span the same three files.
 - `tests/test_metal_solve.py`, `tests/test_metal_fields.py`: the metal reservoir in the full solve and the checks of its `ddict` keys, which span `metal.py` and `solve.py`.
 - `tests/test_melt_oxygen_solve.py`, `tests/test_melt_oxygen_checks.py`, `tests/test_melt_oxygen_planets.py`, `tests/test_melt_oxygen_grid.py`, `tests/test_melt_oxygen_properties.py`: the oxygen from the silicate in the full solve, which spans `melt_oxygen.py` and `solve.py`.
+- `tests/test_sulfur_solve.py`, `tests/test_sulfur_properties.py`: S$_3$ to S$_8$ in the full solve, which span `sulfur.py` and `solve.py`.
 
 When a new physics source is added, its 1:1 test file is created at the same time; its cases get a section on a page of the Validation tab when the first reference-pinned test for that source lands.
 
@@ -256,3 +259,5 @@ The repository-wide rules that every PROTEUS-ecosystem submodule follows are at 
 [^cite-libourel2003]: G. Libourel, B. Marty, F. Humbert, *[Nitrogen solubility in basaltic melt. Part I. Effect of oxygen fugacity](https://doi.org/10.1016/S0016-7037(03)00259-X)*, Geochimica et Cosmochimica Acta, 67, 4123-4135, 2003. [SciX](https://scixplorer.org/abs/2003GeCoA..67.4123L/abstract).
 [^cite-boulliung2020]: J. Boulliung, E. Füri, C. Dalou, L. Tissandier, L. Zimmermann, Y. Marrocchi, *[Oxygen fugacity and melt composition controls on nitrogen solubility in silicate melts](https://doi.org/10.1016/j.gca.2020.06.020)*, Geochimica et Cosmochimica Acta, 284, 120-133, 2020. [SciX](https://scixplorer.org/abs/2020GeCoA.284..120B/abstract).
 [^cite-oneillmavrogenes2002]: H. St. C. O'Neill, J. A. Mavrogenes, *[The sulfide capacity and the sulfur content at sulfide saturation of silicate melts at 1400 °C and 1 bar](https://doi.org/10.1093/petrology/43.6.1049)*, Journal of Petrology, 43, 1049-1087, 2002. [SciX](https://scixplorer.org/abs/2002JPet...43.1049O/abstract).
+[^cite-braune1951]: H. Braune, S. Peter, V. Neveling, *[Die Dissoziation des Schwefeldampfes](https://doi.org/10.1515/zna-1951-0105)*, Zeitschrift für Naturforschung A, 6, 32-37, 1951.
+[^cite-rau1973]: H. Rau, T. R. N. Kutty, J. R. F. Guedes de Carvalho, *[Thermodynamics of sulphur vapour](https://doi.org/10.1016/S0021-9614(73)80045-X)*, The Journal of Chemical Thermodynamics, 5, 833-844, 1973.

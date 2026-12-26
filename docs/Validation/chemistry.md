@@ -1,10 +1,11 @@
-# Validation: `src/calliope/chemistry.py`
+# Validation: `src/calliope/chemistry.py` and `src/calliope/sulfur.py`
 
 ## What this page checks
 
 This page checks the equilibrium constants that CALLIOPE uses to split the gas between reduced and oxidised species.
 An equilibrium constant $K$ fixes the ratio of the partial pressures of the products and reactants of a reaction at a given temperature.
 CALLIOPE folds the oxygen fugacity $f\mathrm{O_2}$ (defined below) into it: `ModifiedKeq` returns $G_\mathrm{eq} = 10^{\log_{10} K - \nu \log_{10} f\mathrm{O_2}}$, where $\nu$ is the exponent of the oxygen fugacity that the reaction method returns, and for example the H$_2$ pressure of the gas is $G_\mathrm{eq}$ of `janaf_H2` times the H$_2$O pressure (`src/calliope/solve.py`).
+The last 2 cases check the split of sulfur vapour into S$_2$ to S$_8$.
 Validation means that a test runs the code on a case where another source gives the right answer, and checks the result within a stated tolerance.
 If a constant is wrong, the gas has the wrong ratio of H$_2$ to H$_2$O, CO to CO$_2$, or H$_2$S and NH$_3$ to their parents, and the atmosphere that PROTEUS passes to the climate model is wrong.
 Each case below says why the check exists, what it tests, how we know the right answer and why it matters.
@@ -194,10 +195,53 @@ A box "Test details" ends each case.
     - Test id: `tests/test_cross_code_consistency.py::test_calliope_equilibrium_constants_and_reaction_quotients_vs_nasa_glenn`
     - Command: `pytest tests/test_cross_code_consistency.py -k nasa_glenn` (integration tier; skips without atmodeller)
 
+## Atoms per molecule of sulfur vapour
+
+**Why this check exists.** `sulfur.py` splits sulfur vapour into S$_2$ to S$_8$ ([Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour)). A wrong heat capacity, enthalpy, entropy or unit in its constants puts the sulfur into the wrong molecules.
+
+**What it tests.** The mean number of atoms per molecule is 2 for a gas of S$_2$ and 8 for a gas of S$_8$. The test calculates this number at 103 states between 350 and 1000 °C and 0.03 and 1.1 bar and compares it with the measured one. The mean difference must be below 1 % and the root mean square below 2.5 %. The code gives -0.45 % and 1.73 %; the largest single difference is 5.0 %. A gas of S$_2$ alone misses the mean by 36 %.
+
+**How we know the right answer.** Braune et al. (1951)[^cite-braune1951] measured the density of the vapour in a closed volume. The density and the pressure give the mean molar mass, and from it the atoms per molecule (their Table 1). CALLIOPE does not use these data: its constants come from later measurements.
+
+**Why it matters.** The number of molecules sets the mean molar mass of the gas, and with it the height of the atmosphere and the pressures of H$_2$S and SO$_2$.
+
+![Atoms per molecule of sulfur vapour against pressure at 4 temperatures, code and measurements, with the differences of all points](../assets/validation/sulfur_atoms_per_molecule.svg#only-light){ width="85%" }
+![Atoms per molecule of sulfur vapour against pressure at 4 temperatures, code and measurements, with the differences of all points](../assets/validation/sulfur_atoms_per_molecule_dark.svg#only-dark){ width="85%" }
+
+**How to read the plot.** The top panel shows the atoms per molecule against the pressure at 4 of the 12 temperatures. Lines are the code and marks are the data. Cold vapour is mostly S$_6$ to S$_8$, vapour at 1000 °C is S$_2$. The bottom panel shows code minus data for all 103 points, and the grey band is the limit of the root mean square, 2.5 %. A pass means that the scatter of the points fits into this band; single points can lie outside it.
+
+??? info "Test details"
+    - Reference: Braune et al. (1951)[^cite-braune1951], Table 1, p. 33; `tests/validation/data/braune1951_sulfur.csv`.
+    - Tolerance: 1 % for the mean difference, 2.5 % for the root mean square; a gas of S$_2$ alone must miss the mean by more than 30 %.
+    - Test id: `tests/test_sulfur.py::test_atoms_per_molecule_match_the_vapour_densities`
+    - Command: `pytest tests/test_sulfur.py::test_atoms_per_molecule_match_the_vapour_densities`
+
+## Density of sulfur vapour
+
+**Why this check exists.** The case above stays below 1.1 bar. This one goes to 5 atm, where more of the sulfur is in large molecules, and it shows where the ideal gas of CALLIOPE stops being good.
+
+**What it tests.** The density of the vapour at 40 states between 823 and 1073 K and 0.7 and 4.8 atm. The mean difference must be below 1.5 % and the root mean square below 3.5 %. The code gives -0.26 % and 2.71 %. A gas of S$_2$ alone is on average 50 % too thin. The plot also shows 70 states from 5 to 144 atm, up to 1273 K; the test does not assert them.
+
+**How we know the right answer.** Rau et al. (1973)[^cite-rau1973] sealed a known mass of sulfur into a known volume and measured the pressure while they heated it (their Table 3). They fitted some of the enthalpies and entropies that CALLIOPE uses to these densities, with a correction for the forces between the molecules. This case therefore checks the constants as they are typed into the code, and not the theory behind them.
+
+**Why it matters.** The surface of a cooling, sulfur-rich planet can have thousands of bar of sulfur. The comparison shows how large the error of an ideal gas is close to the critical point of sulfur, at 1313 K.
+
+![Difference between calculated and measured density of sulfur vapour against pressure, for S2 to S8 and for S2 alone](../assets/validation/sulfur_vapour_density.svg#only-light){ width="85%" }
+![Difference between calculated and measured density of sulfur vapour against pressure, for S2 to S8 and for S2 alone](../assets/validation/sulfur_vapour_density_dark.svg#only-dark){ width="85%" }
+
+**How to read the plot.** The x-axis is the pressure and the y-axis is code minus data. Filled marks are the code with S$_2$ to S$_8$, crosses are a gas of S$_2$ alone. The dotted lines mark the limit of the root mean square and end at 5 atm, where the test ends. A pass means that the filled marks left of this end scatter by less than the limit. To the right the ideal gas gets too thin, by up to 13 % below 30 atm and by 40 % at 144 atm.
+
+??? info "Test details"
+    - Reference: Rau et al. (1973)[^cite-rau1973], Table 3; `tests/validation/data/rau1973_sulfur.csv`.
+    - Tolerance: 1.5 % for the mean difference and 3.5 % for the root mean square, for the 40 states below 5 atm; a gas of S$_2$ alone must miss the mean by more than 20 %.
+    - Test id: `tests/test_sulfur.py::test_density_matches_the_measured_vapour`
+    - Command: `pytest tests/test_sulfur.py::test_density_matches_the_measured_vapour`
+
 ## Related code and pages
 
 - `src/calliope/chemistry.py` (`ModifiedKeq.__init__`, `ModifiedKeq.__call__`): constructor and modified constant.
 - `src/calliope/chemistry.py` (`ModifiedKeq.schaefer_*`, `ModifiedKeq.janaf_*`): per-reaction coefficient methods.
+- `src/calliope/sulfur.py` (`ln_constants`, `allotrope_pressures`): the constants and pressures of S$_3$ to S$_8$.
 - [Equilibrium chemistry](../Explanations/equilibrium_chemistry.md): the explanation page.
 
 ## References
@@ -206,3 +250,5 @@ A box "Test details" ends each case.
 [^cite-oneilleggins2002]: H. St. C. O'Neill, S. M. Eggins, *[The effect of melt composition on trace element partitioning: an experimental investigation of the activity coefficients of FeO, NiO, CoO, MoO$_2$ and MoO$_3$ in silicate melts](https://doi.org/10.1016/S0009-2541(01)00414-4)*, Chemical Geology, 186, 151-181, 2002. [SciX](https://scixplorer.org/abs/2002ChGeo.186..151O/abstract). The IW expression of the code uses the free energy of Fe + 0.5 O$_2$ = FeO(liquid) in their Table 6, p. 163.
 [^cite-schaeferfegley2017]: L. Schaefer, B. Fegley, *[Redox states of initial atmospheres outgassed on rocky planets and planetesimals](https://doi.org/10.3847/1538-4357/aa784f)*, The Astrophysical Journal, 843, 120, 2017. [SciX](https://scixplorer.org/abs/2017ApJ...843..120S/abstract).
 [^cite-mcbride2002]: B. J. McBride, M. J. Zehe, S. Gordon, *[NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species](https://ntrs.nasa.gov/citations/20020085330)*, NASA/TP-2002-211556, NASA Glenn Research Center, 2002.
+[^cite-braune1951]: H. Braune, S. Peter, V. Neveling, *[Die Dissoziation des Schwefeldampfes](https://doi.org/10.1515/zna-1951-0105)*, Zeitschrift für Naturforschung A, 6, 32-37, 1951.
+[^cite-rau1973]: H. Rau, T. R. N. Kutty, J. R. F. Guedes de Carvalho, *[Thermodynamics of sulphur vapour](https://doi.org/10.1016/S0021-9614(73)80045-X)*, The Journal of Chemical Thermodynamics, 5, 833-844, 1973.

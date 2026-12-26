@@ -15,6 +15,7 @@ from .constants import (
     molar_mass_rock,
     noble_gases,
     ocean_moles,
+    sulfur_allotropes,
     volatile_species,
 )
 from .h2_melt import MASS_RATIO, P_JOIN, X_CRIT, h2_ppmw, is_miscible
@@ -52,6 +53,7 @@ from .solubility import (
     SolubilityNobleGas,
     SolubilityS2,
 )
+from .sulfur import allotrope_pressures
 
 log = logging.getLogger('fwl.' + __name__)
 
@@ -416,6 +418,20 @@ def _with_fO2_model(ddict, fO2_model):
     return {**ddict, 'fO2_model': fO2_model}
 
 
+def _has_sulfur_vapour(ddict):
+    """Whether the gas holds S3 to S8 beside S2: ``ddict['sulfur_vapour']``, default False."""
+    value = ddict.get('sulfur_vapour', False)
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError(f'sulfur_vapour must be True or False, got {value!r}')
+    return bool(value)
+
+
+def _output_species(ddict):
+    """Gases with their own output fields: the reaction network, S3 to S8 and noble gases."""
+    allotropes = sulfur_allotropes if _has_sulfur_vapour(ddict) else []
+    return list(volatile_species) + allotropes + list(_active_noble(ddict))
+
+
 def _get_partial_pressures(pin, fO2_shift, ddict):
     """Partial pressures [bar] of all 11 species from the 4 primaries.
 
@@ -428,7 +444,8 @@ def _get_partial_pressures(pin, fO2_shift, ddict):
 
     `pin` provides H2O, CO2, N2, S2; the other 7 species are derived
     via equilibrium constants and the fO2 buffer ``ddict['fO2_model']``
-    (default ``DEFAULT_FO2_MODEL``).
+    (default ``DEFAULT_FO2_MODEL``). With ``ddict['sulfur_vapour']`` the gas
+    also holds S3 to S8 in equilibrium with S2.
     """
 
     p_d = {s: 0.0 for s in volatile_species}
@@ -476,6 +493,9 @@ def _get_partial_pressures(pin, fO2_shift, ddict):
         gamma = ModifiedKeq('janaf_H2S', buffer)
         gamma = gamma(ddict['T_magma'], fO2_shift)
         p_d['H2S'] = (gamma * pin['S2'] * p_d['H2'] ** 2) ** 0.5
+
+    if _has_sulfur_vapour(ddict):
+        p_d.update(allotrope_pressures(pin['S2'], ddict['T_magma']))
 
     # Noble gases are monatomic and inert: there is no equilibrium to
     # evaluate, so each partial pressure passes straight through from the
@@ -602,6 +622,9 @@ def _atmosphere_mass(pin, fO2_shift, ddict):
         mass_atm_d['S'] += mass_atm_d['SO2'] / molar_mass['SO2']
     if is_included('H2S', ddict):
         mass_atm_d['S'] += mass_atm_d['H2S'] / molar_mass['H2S']
+    if _has_sulfur_vapour(ddict):
+        for atoms, gas in enumerate(sulfur_allotropes, start=3):
+            mass_atm_d['S'] += atoms * mass_atm_d[gas] / molar_mass[gas]
     mass_atm_d['S'] *= molar_mass['S']
 
     for e in element_list_chnos:
@@ -1117,7 +1140,8 @@ def _log_pressure_start(
     The draws are log-uniform and come from a generator of their own, so the start depends on
     the inputs alone. They span ``P_GUESS_MIN_BAR`` to ``p_guess_max``, and for S2 the same
     width below the pressure whose SO2 is ``p_guess_max`` (5e-21 bar for 1e5 bar of SO2 at
-    IW+18 and 1500 K).
+    IW+18 and 1500 K). With ``sulfur_vapour``, none of S3 to S8 is above ``p_guess_max``
+    either.
 
     Parameters
     ----------
@@ -1177,9 +1201,12 @@ def _log_pressure_start(
     rng, best, best_rank = np.random.default_rng(LOG_START_SEED), None, (True, LOG_START_MAX)
     with np.errstate(**({'all': 'ignore'} if hide_warnings else {})):
         top = np.full(target.size, np.log(p_guess_max))
-        so2 = get_partial_pressures({**dict.fromkeys(primaries, 0.0), 'S2': 1.0}, ddict)['SO2']
-        if so2 > 0.0:  # p_SO2 = so2 * p_S2^0.5; 0 without SO2
-            top[3] = min(top[3], 2.0 * (top[3] - np.log(so2)))
+        gas = get_partial_pressures({**dict.fromkeys(primaries, 0.0), 'S2': 1.0}, ddict)
+        if gas['SO2'] > 0.0:  # p_SO2 = p_SO2(1 bar) * p_S2^0.5; 0 without SO2
+            top[3] = min(top[3], 2.0 * (top[3] - np.log(gas['SO2'])))
+        if _has_sulfur_vapour(ddict):  # p_k = p_k(1 bar) * p_S2^(k/2)
+            for atoms, s in enumerate(sulfur_allotropes, start=3):
+                top[3] = min(top[3], 2.0 / atoms * np.log(p_guess_max / gas[s]))
         bottom = top - (np.log(p_guess_max) - np.log(P_GUESS_MIN_BAR))
         starts = ('held', 'none', None)
         for _ in range(LOG_START_DRAWS):
@@ -1278,6 +1305,8 @@ def equilibrium_atmosphere(
         'none'). ``melt_oxygen`` names the O that S and N in the melt set free from the
         silicate and that ``O_kg_total`` counts, one of ``MELT_OXYGEN`` (default
         'sulfide_nitride'); the state of this solve does not depend on it.
+        ``sulfur_vapour`` (bool, default False) adds S3 to S8 in equilibrium with S2 to the
+        gas, with their own output fields.
     hide_warnings : bool, default True
         Hide floating point runtime warnings of `scipy` and `numpy` for poor guesses.
     rtol : float, default 1e-5
@@ -1357,8 +1386,8 @@ def equilibrium_atmosphere(
     ------
     ValueError
         If a budget is negative, complex or not finite, ``p_guess`` is incomplete,
-        ``solubility_H2`` is not one of ``H2_LAWS``, or ``melt_oxygen`` is not one of
-        ``MELT_OXYGEN``.
+        ``solubility_H2`` is not one of ``H2_LAWS``, ``melt_oxygen`` is not one of
+        ``MELT_OXYGEN``, or ``sulfur_vapour`` is not a bool.
     RuntimeError
         If ``fO2_shift_IW`` puts O2 above ``P_CEILING_BAR``, no attempt gives a root or a
         fallback, or the H2 of the melt fails a check of ``_check_h2_in_melt``.
@@ -1366,6 +1395,7 @@ def equilibrium_atmosphere(
 
     ddict = _with_fO2_model(ddict, fO2_model)
     ddict = _with_melt_oxygen(_with_h2_law(ddict))
+    _has_sulfur_vapour(ddict)  # a wrong value raises here, not in the search
     # a call without a generator draws exactly as before: rng is passed only when given
     draw_kw = {} if rng is None else {'rng': rng}
 
@@ -1589,7 +1619,7 @@ def equilibrium_atmosphere(
     # Active noble gases join the reaction-network species and elements in the
     # output schema, so their partial pressures, reservoir masses, mole
     # counts, and atmospheric ratios are reported alongside the CHNOS fields.
-    out_species = list(volatile_species) + list(active)
+    out_species = _output_species(ddict)
     out_elements = list(element_list_chnos) + list(active)
 
     # CALLIOPE has no solid-mantle reservoir; every `_kg_solid` field
@@ -2055,6 +2085,8 @@ def equilibrium_atmosphere_authoritative_O(
         'none'). ``melt_oxygen`` names the O from the silicate that the O budget counts, one
         of ``MELT_OXYGEN`` (default 'sulfide_nitride'): 'none', 'sulfide' (1 O per S) or
         'sulfide_nitride' (also 1.5 O per N(3-)). Here it changes the state.
+        ``sulfur_vapour`` (bool, default False) adds S3 to S8 in equilibrium with S2 to the
+        gas, with their own output fields.
     fO2_hint : float, default 4.0
         Initial guess for the IW-buffer offset (log10 units). The fO2 search of a
         cold start begins at the hint clipped to [-6, +8]; a random first attempt
@@ -2206,6 +2238,7 @@ def equilibrium_atmosphere_authoritative_O(
     """
     ddict = _with_fO2_model(ddict, fO2_model)
     ddict = _with_melt_oxygen(_with_h2_law(ddict))
+    _has_sulfur_vapour(ddict)  # a wrong value raises here, not in the search
 
     # Active noble gases are appended after the O residual, so the residual
     # (and target) order is H, C, N, S, O, then each active noble gas.
@@ -2522,7 +2555,7 @@ def equilibrium_atmosphere_authoritative_O(
 
     # Output: the keys of equilibrium_atmosphere (active noble gases included) plus
     # fO2_shift_derived, O_res, dlnO_dlog10fO2 and fO2_shift_uncertainty.
-    out_species = list(volatile_species) + list(active)
+    out_species = _output_species(ddict)
     out_elements = list(element_list_chnos) + list(active)
 
     outdict = {'M_atm': 0.0, 'P_surf': 0.0}

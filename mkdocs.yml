@@ -29,6 +29,7 @@ nav:
       - Coupled-loop driver: Tutorials/coupled_loop.md
       - Hydrogen in a hot magma ocean: Tutorials/h2_melt.md
       - Freezing with much sulfur: Tutorials/melt_oxygen.md
+      - Sulfur vapour while a planet cools: Tutorials/sulfur_vapour.md
       - Metal reservoir: Tutorials/metal_reservoir.md
       - Add a new partition law: Tutorials/partition_law.md
       - Core and mantle split: Tutorials/core_split.md
@@ -76,6 +77,7 @@ nav:
           - Solubility: Reference/api/calliope.solubility.md
           - Hydrogen in the melt: Reference/api/calliope.h2_melt.md
           - Oxygen from sulfur and nitrogen: Reference/api/calliope.melt_oxygen.md
+          - Sulfur vapour: Reference/api/calliope.sulfur.md
           - Oxygen fugacity: Reference/api/calliope.oxygen_fugacity.md
           - IW buffer above 100 GPa: Reference/api/calliope.iw_pressure.md
           - Structure: Reference/api/calliope.structure.md

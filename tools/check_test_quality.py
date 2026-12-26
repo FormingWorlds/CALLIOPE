@@ -83,6 +83,7 @@ PHYSICS_SOURCES = {
     'solubility.py',
     'solve.py',
     'structure.py',
+    'sulfur.py',
 }
 
 # Utility sources are exempt from the physics-invariant / reference-pinned

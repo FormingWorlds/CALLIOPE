@@ -103,6 +103,37 @@ $$
 !!! note "On the doubled-form notation"
     The "doubled form" for SO$_2$, H$_2$S, NH$_3$ is a notational trick: rather than parameterising the formation constant $K_f$ for $\tfrac{1}{2}A + B \to AB$, CALLIOPE stores $K_f^2$ (which is $K$ for $A + 2B \to 2AB$). This lets the `Geq * p_S2 * p_O2^2` product in `solve.py` be square-rooted in one go to recover the formation product, which is more numerically stable when partial pressures span 12 dex than computing the formation constant and multiplying by a half-power directly. Whatever it gains in stability it costs in clarity, which is why the test file ties the analytical $K_f$ form back to the code form for every doubled-form species.
 
+## Sulfur vapour: S$_2$ to S$_8$ { #sulfur-vapour }
+
+S$_2$ is not the only molecule of sulfur vapour. When the gas is dense or cool, S$_2$ joins into larger molecules with 3 to 8 atoms:
+
+$$
+\tfrac{k}{2}\,\mathrm{S_2} \rightleftharpoons \mathrm{S}_k, \qquad p_{\mathrm{S}_k} = K_k(T)\; p_{\mathrm{S_2}}^{k/2}, \qquad k = 3 \ldots 8.
+$$
+
+The setting `sulfur_vapour` of `ddict` adds these 6 gases to the solve. It is `False` by default, and the gas then holds all of this sulfur as S$_2$. The setting has no new unknown: S$_2$ stays the primary species, and the other 6 follow from it. Redox plays no part, because every molecule holds only sulfur.
+
+**Why it matters.** Three things follow from the powers $k/2$.
+
+- **Pressure and temperature decide.** With 1 bar of S$_2$, the large molecules hold 0.8 % of the sulfur of the vapour at 2000 K, 2.3 % at 1500 K and 31.5 % at 1000 K. At 1700 K and 4000 bar they hold 77 %.
+- **The mass above the ground stays the same.** The surface pressure is the weight of the gas per area, so a gas of sulfur alone has the same surface pressure with and without the setting. It has fewer molecules, so its mean molar mass is higher.
+- **The other gases change too.** H$_2$S and SO$_2$ are in equilibrium with S$_2$, whose pressure falls. The [tutorial](../Tutorials/sulfur_vapour.md) shows both effects on 1 planet.
+
+**The constants.** Rau et al. (1973)[^cite-rau1973] measured the density of sulfur vapour and give for each molecule the heat capacity $C_p = a + bT + c/T^2$ (their Table 1) and the enthalpy and entropy at 298.15 K (their Table 2). `sulfur.py` integrates them to the free energy $G_k(T) = H_k - T S_k$ and uses
+
+$$
+\ln K_k = \frac{\tfrac{k}{2}\,G_2 - G_k}{RT} + \left(1 - \tfrac{k}{2}\right) \ln\frac{1\,\mathrm{atm}}{1\,\mathrm{bar}}.
+$$
+
+The last term changes the unit of pressure from the 1 atm of the tables to bar. The [validation page](../Validation/chemistry.md#atoms-per-molecule-of-sulfur-vapour) compares the result with 2 sets of measured densities.
+
+**Limits.**
+
+- The constants are fits to data between 473 and 1273 K. Above 1273 K they are extrapolated.
+- The gas is ideal. Near the critical point of sulfur (1313 K) the measured vapour is denser than the ideal one: the densities differ by up to 13 % below 30 atm and by up to 40 % at 144 atm.
+- CALLIOPE does not check whether the sulfur condenses. A surface that is colder than the dew point of the vapour needs an atmosphere model that rains out sulfur.
+- The melt dissolves S$_2$ by its own pressure. No solubility law for the larger molecules exists in the code.
+
 ## Speciation tree
 
 `get_partial_pressures(pin, ddict)` in `solve.py` walks the eleven species in this order, with each species conditional on its `_included` flag:
@@ -121,6 +152,8 @@ $$
 | 10 | SO$_2$ | requires S$_2$ + O$_2$ | $p_\mathrm{SO_2} = \sqrt{G^{\mathrm{SO_2}} \cdot p_\mathrm{S_2} \cdot p_\mathrm{O_2}^2}$ |
 | 11 | H$_2$S | requires S$_2$ + H$_2$ | $p_\mathrm{H_2S} = \sqrt{G^{\mathrm{H_2S}} \cdot p_\mathrm{S_2} \cdot p_\mathrm{H_2}^2}$ |
 
+With `sulfur_vapour`, a 12th step adds S$_3$ to S$_8$ from the S$_2$ pressure ([Sulfur vapour](#sulfur-vapour)).
+
 After the walk, every `p_d[s]` is clipped to be non-negative. The function returns the dictionary that downstream pieces (atmospheric mass, dissolved mass) consume.
 
 ## Why this is the right level of detail
@@ -134,8 +167,10 @@ For application contexts that require Cl-bearing species, sub-ideal real-gas eff
 - [Oxygen fugacity](oxygen_fugacity.md): how the IW buffer enters the modified equilibrium constants
 - [Mass balance & solver](mass_balance.md): how the four primary partial pressures are determined from the elemental conservation constraints
 - [Solubility laws](solubility.md): how the dissolved-volatile masses close the system
+- [Sulfur vapour in a cooling atmosphere](../Tutorials/sulfur_vapour.md): the setting `sulfur_vapour` on 1 planet
 
 [^cite-bower2022]: D. J. Bower, K. Hakim, P. A. Sossi, P. Sanan, *[Retention of water in terrestrial magma oceans and carbon-rich early atmospheres](https://doi.org/10.3847/PSJ/ac5fb1)*, The Planetary Science Journal, 3, 93, 2022. [SciX](https://scixplorer.org/abs/2022PSJ.....3...93B/abstract).
 [^cite-bower2025]: D. J. Bower, M. A. Thompson, K. Hakim, M. Tian, P. A. Sossi, *[Diversity of low-mass planet atmospheres in the C-H-O-N-S-Cl system with interior dissolution, nonideality, and condensation: application to TRAPPIST-1e and sub-Neptunes](https://doi.org/10.3847/1538-4357/ae1479)*, The Astrophysical Journal, 995, 59, 2025. [SciX](https://scixplorer.org/abs/2025ApJ...995...59B/abstract).
 [^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov/)*, Journal of Physical and Chemical Reference Data Monograph 9, 1998.
 [^cite-schaeferfegley2017]: L. Schaefer, B. Fegley, *[Redox states of initial atmospheres outgassed on rocky planets and planetesimals](https://doi.org/10.3847/1538-4357/aa784f)*, The Astrophysical Journal, 843, 120, 2017. [SciX](https://scixplorer.org/abs/2017ApJ...843..120S/abstract).
+[^cite-rau1973]: H. Rau, T. R. N. Kutty, J. R. F. Guedes de Carvalho, *[Thermodynamics of sulphur vapour](https://doi.org/10.1016/S0021-9614(73)80045-X)*, The Journal of Chemical Thermodynamics, 5, 833-844, 1973.

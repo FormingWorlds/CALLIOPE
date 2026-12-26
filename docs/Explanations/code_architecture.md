@@ -14,6 +14,7 @@ src/calliope/
 ├── solubility.py            # solubility classes of the reactive and noble gases
 ├── h2_melt.py               # H2 in silicate melt, activity model
 ├── melt_oxygen.py           # O from the silicate per S and N, S and N limits of a melt
+├── sulfur.py                # S3 to S8 in equilibrium with S2
 ├── solve.py                 # speciation, mass balance, outer solver
 ├── metal.py                 # partition file reader, partition laws, named laws, metal reservoir masses
 ├── core_split.py            # core and mantle split of a bulk inventory
@@ -70,6 +71,10 @@ The H$_2$ law `'basalt_gilmore26'`: `h2_mole_fraction` and `h2_ppmw` give the H$
 ### `melt_oxygen.py`
 
 The settings of `ddict['melt_oxygen']` with the oxygen that each S and each nitride N of the melt sets free, and `sulfur_limit`, the largest S content of a melt. `solve.py` counts this oxygen in the O balance and compares the melt with the limits. See [Oxygen from dissolved sulfur and nitrogen](melt_oxygen.md).
+
+### `sulfur.py`
+
+The equilibrium constants of S$_3$ to S$_8$ and their partial pressures from that of S$_2$. `solve.py` uses them when `ddict['sulfur_vapour']` is `True`. See [Sulfur vapour](equilibrium_chemistry.md#sulfur-vapour).
 
 ### `solve.py`
 
