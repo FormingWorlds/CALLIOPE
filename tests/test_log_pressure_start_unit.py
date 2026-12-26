@@ -42,12 +42,16 @@ from calliope.solve import equilibrium_atmosphere, equilibrium_atmosphere_author
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
+# the first stored state of each solve, IW-6 with little S, and the gas of free O2 at 1000 K
+REDUCED = {mode: next(iter(STATES[mode].values())) for mode in ('buffered', 'o_budget')}
+FREE_O2 = next(s for s in STATES['o_budget'].values() if s['opts']['T_magma'] == 1000.0)
+
 
 @pytest.mark.parametrize('nguess', [1, 4])
 @pytest.mark.parametrize('mode', ['buffered', 'o_budget'])
 def test_start_is_searched_once_and_draws_follow(monkeypatch, mode, nguess):
     """After a poor p_guess: 1 search if an attempt is left, then a random draw per attempt."""
-    state = STATES[mode][{'buffered': 'c04', 'o_budget': 'c01_free_O2_1000K'}[mode]]
+    state = REDUCED[mode] if mode == 'buffered' else FREE_O2
     poor = dict.fromkeys((*PRIMARIES, *noble_gases), 1e3) | {'fO2_shift_IW': 0.0}
     names = {
         'buffered': ('_log_pressure_start', 'get_initial_pressures'),
@@ -81,7 +85,7 @@ def test_start_is_the_root_when_fsolve_stops_early(monkeypatch):
     out = _solve(equilibrium_atmosphere, target, d, **KW)
     assert len(calls) == 1
     np.testing.assert_allclose(calls[0][:4], [out[s + '_bar'] for s in PRIMARIES])
-    _assert_root(out, STATES['buffered']['c04'], rel=1e-6)
+    _assert_root(out, REDUCED['buffered'], rel=1e-6)
 
 
 @pytest.mark.parametrize('factor', [1.08, 1.00001])
@@ -91,7 +95,7 @@ def test_start_is_the_root_when_fsolve_claims_a_worse_point(monkeypatch, mode, f
 
     8 % more S2 misses S by 4 %; 1e-5 more passes the tolerance and closes S less well.
     """
-    state = STATES[mode]['c04' if mode == 'buffered' else 'c04_4000K']
+    state = REDUCED[mode]
     solver = {
         'buffered': equilibrium_atmosphere,
         'o_budget': equilibrium_atmosphere_authoritative_O,
