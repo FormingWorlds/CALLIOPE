@@ -35,9 +35,9 @@ print(f"O budget                    {start['O_kg_total']:.3e} kg")
 ```
 
 ```text
-O of gas, H2O, CO2 and CO   3.495e+21 kg
-O from the silicate         2.177e+21 kg
-O budget                    1.318e+21 kg
+O of gas, H2O, CO2 and CO   3.587e+21 kg
+O from the silicate         2.182e+21 kg
+O budget                    1.405e+21 kg
 ```
 
 More than half of the oxygen in the gas and in the dissolved H$_2$O, CO$_2$ and CO came out of the silicate. The budget is what is left when the silicate has taken it back. This is the number that stays constant when the planet cools.
@@ -57,8 +57,8 @@ print(f"O set free by S {by_s:.3e} kg, by N {by_n:.3e} kg")
 ```
 
 ```text
-100.0% of the S and 8.0% of the N are ions in the melt
-O set free by S 2.011e+21 kg, by N 1.661e+20 kg
+100.0% of the S and 8.2% of the N are ions in the melt
+O set free by S 2.011e+21 kg, by N 1.707e+20 kg
 ```
 
 The sum is the oxygen from the silicate of step 1. Sulfur gives 92 % of it. On a more reduced planet with more nitrogen, the nitride gives most.
@@ -91,13 +91,13 @@ for law in ('none', 'sulfide', 'sulfide_nitride'):
 ```
 
 ```text
-the melt holds 0.915 wt% S at 1850 K, above the limit of 0.83 wt%: a separate sulfide would form, which the solve leaves out, so the split of S between gas and melt is uncertain (melt_overfull = 1)
-none             -1.80  -0.97  +0.62  +1.98  +3.11   SO2       65 bar  H2    19 bar
-sulfide          -1.81  -0.99  +0.26  +0.61  +0.73   SO2    0.045 bar  H2   141 bar
-sulfide_nitride  -2.19  -1.37  -0.04  +0.35  +0.48   SO2     0.02 bar  H2   170 bar
+the melt holds 0.936 wt% S at 1850 K, above the limit of 0.83 wt%: a separate sulfide would form, which the solve leaves out, so the split of S between gas and melt is uncertain (melt_overfull = 1)
+none             -1.81  -1.00  +0.57  +1.97  +3.14   SO2       73 bar  H2    18 bar
+sulfide          -1.82  -1.02  +0.25  +0.66  +0.85   SO2    0.068 bar  H2   124 bar
+sulfide_nitride  -2.33  -1.54  -0.11  +0.35  +0.57   SO2    0.027 bar  H2   153 bar
 ```
 
-The columns are the offsets from the buffer at 50, 30, 10, 5 and 1 % melt. All 3 rows rise. The melt holds 99.7 % of the water at the start and gives it back to the gas while it freezes, and a gas with more water per H$_2$ is more oxidised. Without the oxygen from the silicate (`'none'`) the planet ends at IW+3.1 with 65 bar of SO$_2$. With it, the silicate takes back most of the oxygen, and the gas stays rich in H$_2$.
+The columns are the offsets from the buffer at 50, 30, 10, 5 and 1 % melt. All 3 rows rise. The melt holds 99.8 % of the water at the start and gives it back to the gas while it freezes, and a gas with more water per H$_2$ is more oxidised. Without the oxygen from the silicate (`'none'`) the planet ends at IW+3.1 with 73 bar of SO$_2$. With it, the silicate takes back most of the oxygen, and the gas stays rich in H$_2$.
 
 ## Step 4: too much sulfur for the melt
 
@@ -110,7 +110,7 @@ print(f"melt_overfull {out['melt_overfull']}")
 ```
 
 ```text
-S 28211 ppmw, limit 3374 ppmw
+S 28363 ppmw, limit 3374 ppmw
 N 9 ppmw, limit 95000 ppmw
 melt_overfull 1
 ```

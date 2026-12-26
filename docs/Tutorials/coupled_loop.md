@@ -105,7 +105,7 @@ for j, phi in enumerate(phi_grid):
     p_guess = {s: float(res[f'{s}_bar']) for s in ('H2O', 'CO2', 'N2', 'S2')}
 ```
 
-As $\Phi$ drops, H$_2$O and S$_2$ rise by a factor of about 4: shrinking the melt reservoir squeezes the previously-dissolved volatiles into the atmosphere. The other species are set by the gas-phase equilibria at fixed $T$ and $\Delta\mathrm{IW}$, so they follow: H$_2$ rises with H$_2$O, CH$_4$ by about 16 as $p_{\mathrm{H_2}}^2$, NH$_3$ by about 8 as $p_{\mathrm{H_2}}^{1.5}$, H$_2$S by about 8 as $p_{\mathrm{H_2}}\,p_{\mathrm{S_2}}^{0.5}$ and SO$_2$ by 2 as $p_{\mathrm{S_2}}^{0.5}$. CO and CO$_2$ rise by only about 7 % and N$_2$ by 1 %, because most of them was already in the gas at $\Phi = 1$.
+As $\Phi$ drops, H$_2$O and S$_2$ rise by a factor of about 4: shrinking the melt reservoir squeezes the previously-dissolved volatiles into the atmosphere. The other species are set by the gas-phase equilibria at fixed $T$ and $\Delta\mathrm{IW}$, so they follow: H$_2$ rises with H$_2$O, CH$_4$ by about 17 as $p_{\mathrm{H_2}}^2$, NH$_3$ by about 8 as $p_{\mathrm{H_2}}^{1.5}$, H$_2$S by about 8 as $p_{\mathrm{H_2}}\,p_{\mathrm{S_2}}^{0.5}$ and SO$_2$ by 2 as $p_{\mathrm{S_2}}^{0.5}$. CO and CO$_2$ rise by only about 8 % and N$_2$ by 1 %, because most of them was already in the gas at $\Phi = 1$.
 
 ## Step 4: plot both phases
 
@@ -149,7 +149,7 @@ fig.savefig('coupled_loop.pdf')
 
 In panel (a) the atmosphere stays carbon-dominated across the whole cooling range; CO is the dominant species throughout (CO/CO$_2$ ratio falls modestly as $T$ drops). The fastest-moving species are CH$_4$ (rises by 4 orders of magnitude) and SO$_2$ (falls by 3 to 4); S$_2$ falls and H$_2$S rises by 1 to 2 orders, so sulfur speciation is a sensitive marker of cooling at this redox.
 
-Panel (b) shows the magma-volume effect cleanly. As $\Phi$ drops the shrinking melt reservoir pushes H$_2$O and S$_2$ into the atmosphere and the species tied to them by the gas-phase equilibria rise with them; CO, CO$_2$ and N$_2$ change little in relative terms. The total surface pressure rises by about 9 % across the $\Phi = 1 \to 0.5$ step, and CO, CO$_2$, H$_2$O and H$_2$ supply almost all of the 130 bar increase.
+Panel (b) shows the magma-volume effect cleanly. As $\Phi$ drops the shrinking melt reservoir pushes H$_2$O and S$_2$ into the atmosphere and the species tied to them by the gas-phase equilibria rise with them; CO, CO$_2$ and N$_2$ change little in relative terms. The total surface pressure rises by about 9 % across the $\Phi = 1 \to 0.5$ step, and CO, CO$_2$, H$_2$O and H$_2$ supply almost all of the 126 bar increase.
 
 The wall-time annotation is the most pedagogically important number on the plot. The time of a single step, the cold start included, varies from run to run, so the annotation shows no fixed split between steps; warm steps typically take about a millisecond each in both phases, even though phase 2 changes a different state variable than phase 1. This is what makes long PROTEUS runs ($10^4$ or more outer-loop iterations) feasible: each CALLIOPE call costs essentially nothing once the basin is found.
 

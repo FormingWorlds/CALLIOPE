@@ -16,14 +16,20 @@ This page lists the implemented laws, the experimental sources behind each, and 
 
 | Composition | Law | Source | $\alpha$ (ppmw bar$^{-1/\beta}$) | $\beta$ |
 |---|---|---|---:|---:|
-| `peridotite` (default) | $524\, p^{0.5}$ | Sossi et al. (2023)[^cite-sossi2023] | 524 | 2 |
+| `peridotite` (default) | $663\, p^{0.5}$ | Sossi et al. (2023)[^cite-sossi2023], with the absorption coefficient of Bondar et al. (2026)[^cite-bondar2026] | 663 | 2 |
 | `basalt_dixon` | $965\, p^{0.5}$ | Dixon et al. (1995)[^cite-dixon1995], refit by Sossi | 965 | 2 |
 | `basalt_wilson` | $215\, p^{0.7}$ | Hamilton et al. (1964)[^cite-hamilton1964]; Wilson & Head (1981)[^cite-wilsonhead1981] | 215 | 1/0.7 |
 | `anorthite_diopside` | $727\, p^{0.5}$ | Newcombe et al. (2017)[^cite-newcombe2017] | 727 | 2 |
 | `lunar_glass` | $683\, p^{0.5}$ | Newcombe et al. (2017)[^cite-newcombe2017] | 683 | 2 |
 
-!!! note "About the `peridotite` constant 524"
-    Sossi et al. (2023)[^cite-sossi2023] report two values for the prefactor depending on the FTIR absorption coefficient used: $\alpha = 524 \pm 16$ ppmw bar$^{-0.5}$ from the basaltic-glass calibration ($\epsilon_{3550} = 6.3$ m$^2$ mol$^{-1}$), and $\alpha = 647$ ppmw bar$^{-0.5}$ from the peridotite-glass calibration. CALLIOPE uses 524 to match the value adopted in Nicholls et al. (2024)[^cite-nicholls2024] and the PROTEUS-side fiducial; the label `peridotite` refers to the *experimental melt composition* (Sossi et al. (2023) used a peridotitic starting composition), not to the spectroscopic-calibration choice. If you want the full peridotite-glass calibration, instantiate `SolubilityH2O('peridotite')` and override the constant manually, or wait for an upstream change.
+!!! note "About the `peridotite` constant 663"
+    Sossi et al. (2023)[^cite-sossi2023] measured the infrared light that the water in peridotite glass absorbs. The water content follows from this absorbance divided by an absorption coefficient, so a smaller coefficient means more water. With the coefficient of basalt glass, 63 L mol$^{-1}$ cm$^{-1}$, they give $\alpha = 524 \pm 16$ ppmw bar$^{-0.5}$ (Eq. 11). Bondar et al. (2026)[^cite-bondar2026] measured $49.8 \pm 2.6$ L mol$^{-1}$ cm$^{-1}$ on peridotite glasses (Sect. 3.3). CALLIOPE uses this value:
+
+    $$
+    \alpha = 524 \times \frac{63}{49.8} = 663\ \mathrm{ppmw\,bar^{-0.5}}.
+    $$
+
+    The error of the coefficient alone gives 630 to 699. Sossi et al. also state 647, from an earlier coefficient of 51 L mol$^{-1}$ cm$^{-1}$. The [validation page](../Validation/solubility.md#water-in-peridotite-melt) compares the law with the measured glasses and names the weak points.
 
 The choice between peridotite (default) and basalt is one of the larger uncertainties in early magma-ocean modelling. Bower et al. (2022)[^cite-bower2022] Table 1 compares all five compositions across the relevant pressure range; Nicholls et al. (2024)[^cite-nicholls2024] uses peridotite as the fiducial, consistent with CALLIOPE's default.
 
@@ -124,7 +130,7 @@ For H$_2$, use the setting above. For other reduced species, the [atmodeller](ht
 
 | Species (`composition`) | Source | Calibration $T$ | Calibration $p$ | Calibration $f_{\mathrm{O}_2}$ |
 |---|---|---|---|---|
-| H$_2$O `peridotite` (default) | Sossi et al. (2023)[^cite-sossi2023] | 2173 K (1900 $^\circ$C) | 1 atm total ($f_\mathrm{H_2O}\le 0.027$ bar) | IW-1.9 to IW+6.0 |
+| H$_2$O `peridotite` (default) | Sossi et al. (2023)[^cite-sossi2023], Bondar et al. (2026)[^cite-bondar2026] | 2173 K (1900 $^\circ$C) | 1 atm total ($f_\mathrm{H_2O}\le 0.027$ bar) | IW-1.9 to IW+6.0 |
 | H$_2$O `basalt_dixon` | Dixon et al. (1995)[^cite-dixon1995] | 1473 K (1200 $^\circ$C) | 176-717 bar $p_\mathrm{H_2O}$ | $\sim$QFM ($\approx$ IW+3.5 to IW+5) |
 | H$_2$O `basalt_wilson` | Hamilton et al. (1964)[^cite-hamilton1964] | 1373 K (1100 $^\circ$C) | 1000-6000 bar $p_\mathrm{H_2O}$ | unbuffered for the pressure series (separate 1000-bar buffer series used MH, FMQ, MW buffers) |
 | H$_2$O `anorthite_diopside` | Newcombe et al. (2017)[^cite-newcombe2017] | 1623 K (1350 $^\circ$C) | 1 atm | IW-2.3 to IW+4.8 |
@@ -154,6 +160,7 @@ The laws are evaluated formally outside their calibration ranges to keep the sol
 
 [^cite-armstrong2015]: L. S. Armstrong, M. M. Hirschmann, B. D. Stanley, E. G. Falksen, S. D. Jacobsen, *[Speciation and solubility of reduced C-O-H-N volatiles in mafic melt: implications for volcanism, atmospheric evolution, and deep volatile cycles in the terrestrial planets](https://doi.org/10.1016/j.gca.2015.07.007)*, Geochimica et Cosmochimica Acta, 171, 283-302, 2015. [SciX](https://scixplorer.org/abs/2015GeCoA.171..283A/abstract).
 [^cite-ardia2013]: P. Ardia, M. M. Hirschmann, A. C. Withers, B. D. Stanley, *[Solubility of CH$_4$ in a synthetic basaltic melt, with applications to atmosphere-magma ocean-core partitioning of volatiles and to the evolution of the Martian atmosphere](https://doi.org/10.1016/j.gca.2013.03.028)*, Geochimica et Cosmochimica Acta, 114, 52-71, 2013. [SciX](https://scixplorer.org/abs/2013GeCoA.114...52A/abstract).
+[^cite-bondar2026]: D. Bondar, A. C. Withers, D. Di Genova, A. Zandonà, H. Bureau, H. Khodja, A. Kurnosov, H. Fei, T. Katsura, *[Compositional dependence of molar absorptivities for infrared absorption bands of H2O in rhyolitic to peridotitic glasses](https://doi.org/10.1016/j.chemgeo.2026.123668)*, Chemical Geology, 722, 123668, 2026.
 [^cite-bower2022]: D. J. Bower, K. Hakim, P. A. Sossi, P. Sanan, *[Retention of water in terrestrial magma oceans and carbon-rich early atmospheres](https://doi.org/10.3847/PSJ/ac5fb1)*, The Planetary Science Journal, 3, 93, 2022. [SciX](https://scixplorer.org/abs/2022PSJ.....3...93B/abstract).
 [^cite-chaudhari2025]: A. Chaudhari, M. Masotta, S. Shcheka, H. Keppler, *[The solubility of molecular hydrogen in silicate melts and the origin of hydrogen in the interiors of terrestrial planets](https://doi.org/10.1007/s00410-025-02272-y)*, Contributions to Mineralogy and Petrology, 180, 84, 2025.
 [^cite-dasgupta2022]: R. Dasgupta, E. Falksen, A. Pal, C. Sun, *[The fate of nitrogen during parent body partial melting and accretion of the inner Solar System bodies at reducing conditions](https://doi.org/10.1016/j.gca.2022.09.012)*, Geochimica et Cosmochimica Acta, 336, 291-307, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.336..291D/abstract).

@@ -124,7 +124,7 @@ The result is below (with `np.random.seed(0)`, which sets the random start guess
 | N | 39 | 41.7 % | 1 |
 | S | 173 | 98.8 % | 1 |
 
-The surface pressure falls from 8.02 bar without metal to 6.95 bar with metal. The atmosphere here is mostly C species, and almost no C goes into the metal at these conditions, so the pressure changes little. The H in the gas falls by a factor of about 140, from $2.27 \times 10^{17}$ kg to $1.58 \times 10^{15}$ kg.
+The surface pressure falls from 7.89 bar without metal to 6.95 bar with metal. The atmosphere here is mostly C species, and almost no C goes into the metal at these conditions, so the pressure changes little. The H in the gas falls by a factor of about 140, from $1.40 \times 10^{17}$ kg to $9.89 \times 10^{14}$ kg.
 
 Steps 1, 2 and 4 of the [metal reservoir tutorial](../Tutorials/metal_reservoir.md) run this case and print these numbers. Its step 1 says why this metal mass and these conditions, step 4 shows the case with O and Si in `'partition'` mode, and step 5 explains the flags of N and S.
 

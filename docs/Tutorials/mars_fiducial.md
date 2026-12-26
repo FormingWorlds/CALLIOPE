@@ -64,11 +64,11 @@ print(f'Mars : P_surf = {mars_out["P_surf"]:6.1f} bar, M_atm = {mars_out["M_atm"
 You should see (default Hirschmann (2021)[^cite-hirschmann2021] IW buffer):
 
 ```
-Earth: P_surf = 1376.3 bar, M_atm = 7.16e+21 kg
-Mars : P_surf =  222.7 bar, M_atm = 8.67e+20 kg
+Earth: P_surf = 1374.8 bar, M_atm = 7.15e+21 kg
+Mars : P_surf =  221.8 bar, M_atm = 8.63e+20 kg
 ```
 
-With `'fO2_model': 'fischer'` added to `ddict` you get $1334.7$ and $213.6$ bar instead, because at $T = 2500$ K the Fischer buffer is $0.49$ dex more reducing.
+With `'fO2_model': 'fischer'` added to `ddict` you get $1333.0$ and $212.6$ bar instead, because at $T = 2500$ K the Fischer buffer is $0.49$ dex more reducing.
 
 Two things are worth noticing:
 

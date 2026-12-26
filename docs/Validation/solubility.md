@@ -38,33 +38,32 @@ Each case below says why the check exists, what it tests, how we know the right 
 
 ## Water in peridotite melt
 
-**Why this check exists.** `SolubilityH2O()` with no argument uses the peridotite law, the default of the package. A wrong constant, the constant of another melt composition, or a wrong exponent changes the dissolved water at every pressure.
+**Why this check exists.** `SolubilityH2O()` with no argument uses the peridotite law, the default of the package. Its constant depends on an infrared absorption coefficient, which converts the light that a glass absorbs into its water content. The coefficient of the wrong type of glass changes the dissolved water at every pressure by the same factor.
 
-**What it tests.** The law is a power law, $\mathrm{ppmw} = c\,p^{n}$, with $c$ = 524 ppmw bar$^{-0.5}$ and $n$ = 0.5. At $p$ = 100 bar the code must give 5240 ppmw, to a relative 1e-12, and at $p$ = 0 it must give 0. The test also requires that the result differs by more than 1000 ppmw from the basalt law of Dixon et al. (1995)[^cite-dixon1995] ($c$ = 965, 9650 ppmw) and from an exponent of 1 (52400 ppmw), and that it lies between 1e3 and 1e4 ppmw.
+**What it tests.** The law is $\mathrm{ppmw} = c\,p^{0.5}$ with $c$ = 663 ppmw bar$^{-0.5}$. We fit $c$ to 11 glass beads that were molten at about 2173 K and 1 bar in a gas with water. The constant of the code must agree with this fit to 2 standard errors. The value 524, which holds for the coefficient of basalt glass, must miss by more than 5 standard errors.
 
-**How we know the right answer.** Sossi et al. (2023)[^cite-sossi2023] fit $c$ = 524 ppmw bar$^{-0.5}$ and $n$ = 0.5 to their experiments on peridotite melt (a published benchmark).
+**How we know the right answer.** Sossi et al. (2023)[^cite-sossi2023] give the absorbance of each bead in Table 1. We convert it to water with their Eq. 1 and with 49.8 L mol$^{-1}$ cm$^{-1}$, the coefficient that Bondar et al. (2026)[^cite-bondar2026] measured on peridotite glass (Sect. 3.3). With 63 L mol$^{-1}$ cm$^{-1}$, the same steps give the water contents printed in Table 1 to 0.06 ppmw. We subtract the water of the blank bead Per-5, as the paper does. Some water comes from the H$_2$ of the gas. We subtract it with the H$_2$ term of their Eq. 11.
 
 **Why it matters.** The solubility of water decides how much water stays in the magma ocean and how much goes into the atmosphere.
 
-![Dissolved water against pressure on log axes, the code law and the Dixon law, with the value and the 2 wrong values at 100 bar](../assets/validation/solubility_h2o_peridotite.svg#only-light){ width="80%" }
-![Dissolved water against pressure on log axes, the code law and the Dixon law, with the value and the 2 wrong values at 100 bar](../assets/validation/solubility_h2o_peridotite_dark.svg#only-dark){ width="80%" }
+![Water in the glass beads against the square root of the water fugacity, with the law for 663 and for 524 ppmw at 1 bar](../assets/validation/solubility_h2o_beads.svg#only-light){ width="80%" }
+![Water in the glass beads against the square root of the water fugacity, with the law for 663 and for 524 ppmw at 1 bar](../assets/validation/solubility_h2o_beads_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Both axes are logarithmic. The solid line is the code law and the dashed line is the Dixon basalt law of the code; both give context. The test asserts the code value at 100 bar (circle) against $524 \times 100^{0.5}$ = 5240 ppmw (square), to a relative 1e-12, too small to see. The 2 crosses at 100 bar are the wrong values that the test holds. They lie at 9650 ppmw (Dixon constant) and 52400 ppmw (exponent of 1). A pass means that the circle sits in the square and both crosses lie more than 1000 ppmw from it.
+**How to read the plot.** The x-axis is the square root of the water fugacity, so the law is a straight line through 0. Circles are the beads with an error of 1 $\sigma$. The solid line is the law of CALLIOPE and the dashed line is the law with 524. A pass means that every circle lies within 1.5 $\sigma$ of the solid line. All circles lie above the dashed line, by 1.0 to 2.9 $\sigma$. The fit gives 666 $\pm$ 12 ppmw bar$^{-0.5}$.
+
+**Known limits.**
+
+- The beads hold 0.004 to 0.017 % water. The glasses that gave the new coefficient hold 1.8 to 4.7 %. We assume that the coefficient is the same at a low water content, and no measurement tests this.
+- The 2 groups drew the baseline under the absorption peak in different ways. This changes the height of the peak and so the coefficient that belongs to it.
+- The error of the new coefficient, 5 %, moves the constant between 630 and 699. It moves the beads and the law together, so this plot does not show it.
+- The data cover fugacities up to 0.027 bar. CALLIOPE uses the law up to thousands of bar.
+- CALLIOPE leaves out the water that H$_2$ makes in the melt. In a gas with much H$_2$, the melt holds more water than the law gives.
 
 ??? info "Test details"
-    - Reference: Sossi et al. (2023)[^cite-sossi2023] peridotite H2O fit: `ppmw = 524 * p^0.5`.
-    - Tolerance: relative 1e-12 at 100 bar; more than 1000 ppmw from the Dixon et al. (1995) basalt law and from an exponent of 1.
-    - Test id: `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_matches_sossi_2023_fit`
-    - Command: `pytest tests/test_solubility.py -k peridotite_default_matches_sossi`
-
-??? note "Worked numbers"
-    At p = 100 bar:
-
-    ```
-    ppmw = 524 * sqrt(100) = 5240
-    ```
-
-    The Dixon et al. (1995) basalt constant (`const = 965`) would give 9650, 84 % higher at the same pressure. An exponent of 1.0 would give 52400, 10 times higher.
+    - Reference: Sossi et al. (2023)[^cite-sossi2023], Table 1 and Eqs. 1, 2 and 11; Bondar et al. (2026)[^cite-bondar2026], Sect. 3.3. The file `tests/validation/data/sossi2023_beads.csv` lists all 14 beads. The fit leaves out the 3 beads from a gas without water or with only a trace (Per-1, Per-2 and the blank Per-5).
+    - Tolerance: 2 standard errors of the fit (24 ppmw bar$^{-0.5}$) for the constant, and 1.5 $\sigma$ for each bead.
+    - Test id: `tests/test_solubility.py::TestSolubilityH2O::test_peridotite_default_lies_on_the_glass_beads`
+    - Command: `pytest tests/test_solubility.py -k glass_beads --validation-plots`
 
 ## Sulfur at 2500 K
 
@@ -159,6 +158,7 @@ Each case below says why the check exists, what it tests, how we know the right 
 
 ## References
 
+[^cite-bondar2026]: D. Bondar, A. C. Withers, D. Di Genova, A. Zandonà, H. Bureau, H. Khodja, A. Kurnosov, H. Fei, T. Katsura, *[Compositional dependence of molar absorptivities for infrared absorption bands of H2O in rhyolitic to peridotitic glasses](https://doi.org/10.1016/j.chemgeo.2026.123668)*, Chemical Geology, 722, 123668, 2026.
 [^cite-dasgupta2022]: R. Dasgupta, E. Falksen, A. Pal, C. Sun, *[The fate of nitrogen during parent body partial melting and accretion of the inner Solar System bodies at reducing conditions](https://doi.org/10.1016/j.gca.2022.09.012)*, Geochimica et Cosmochimica Acta, 336, 291-307, 2022. [SciX](https://scixplorer.org/abs/2022GeCoA.336..291D/abstract).
 [^cite-dixon1995]: J. E. Dixon, E. M. Stolper, J. R. Holloway, *[An experimental study of water and carbon dioxide solubilities in mid-ocean ridge basaltic liquids. Part I: Calibration and solubility models](https://doi.org/10.1093/oxfordjournals.petrology.a037267)*, Journal of Petrology, 36, 1607-1631, 1995. [SciX](https://scixplorer.org/abs/1995JPet...36.1607D/abstract).
 [^cite-fischer2011]: R. A. Fischer, A. J. Campbell, G. A. Shofner, O. T. Lord, P. Dera, V. B. Prakapenka, *[Equation of state and phase diagram of FeO](https://doi.org/10.1016/j.epsl.2011.02.025)*, Earth and Planetary Science Letters, 304, 496-502, 2011. [SciX](https://scixplorer.org/abs/2011E%26PSL.304..496F/abstract).

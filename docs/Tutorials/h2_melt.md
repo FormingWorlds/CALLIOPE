@@ -64,11 +64,11 @@ for law in ('none', 'basalt_chaudhari25', 'basalt_gilmore26'):
 ```
 
 ```text
-solubility_H2 'basalt_chaudhari25' is extrapolated at 2173.0 K and 4.89e+03 bar; it rests on 0.5-2 GPa at 1673 K
-solubility_H2 'basalt_gilmore26' is extrapolated at 2173.0 K and 4.32e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
-none                 P    5155 bar  H2 gas 1.33e+22 kg  H2 melt 0.00e+00 kg
-basalt_chaudhari25   P    4893 bar  H2 gas 1.26e+22 kg  H2 melt 9.13e+20 kg
-basalt_gilmore26     P    4315 bar  H2 gas 1.11e+22 kg  H2 melt 2.94e+21 kg
+solubility_H2 'basalt_chaudhari25' is extrapolated at 2173.0 K and 4.54e+03 bar; it rests on 0.5-2 GPa at 1673 K
+solubility_H2 'basalt_gilmore26' is extrapolated at 2173.0 K and 4.02e+03 bar; it rests on 0.5-3 GPa at 1673-1723 K and 2-10 GPa at 2500-3500 K
+none                 P    4770 bar  H2 gas 1.23e+22 kg  H2 melt 0.00e+00 kg
+basalt_chaudhari25   P    4537 bar  H2 gas 1.17e+22 kg  H2 melt 8.46e+20 kg
+basalt_gilmore26     P    4017 bar  H2 gas 1.03e+22 kg  H2 melt 2.76e+21 kg
 ```
 
 The 2 warnings say that 2173 K lies outside the measured and the simulated range. Each comes once per Python process. No data test a law at this state, so the difference between the settings shows how uncertain the result is.
@@ -95,12 +95,12 @@ for law, out in start.items():
 ```
 
 ```text
-none                 P    5203 bar  H2   4690 bar  H2O   489 bar  IW-2.06
-basalt_chaudhari25   P    4938 bar  H2   4450 bar  H2O   464 bar  IW-2.06
-basalt_gilmore26     P    1946 bar  H2   1424 bar  H2O   480 bar  IW-1.04
+none                 P    4821 bar  H2   4344 bar  H2O   453 bar  IW-2.06
+basalt_chaudhari25   P    4585 bar  H2   4130 bar  H2O   431 bar  IW-2.06
+basalt_gilmore26     P    1801 bar  H2   1327 bar  H2O   433 bar  IW-1.07
 ```
 
-With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the oxygen budget did not change.
+With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure changes by only 4 %. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the oxygen budget did not change.
 
 ## Step 4: is there still a surface?
 
@@ -122,7 +122,7 @@ True
 False
 ```
 
-At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1946 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
+At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1801 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
 
 ## Where next
 

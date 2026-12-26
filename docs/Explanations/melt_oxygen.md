@@ -63,14 +63,14 @@ CALLIOPE raises a `ValueError` for a budget below the lowest one. A lowest budge
 
 Take a molten mantle with the mass of the Earth's mantle. It has 100 ppmw (parts per million by weight) of H and of C, 300 ppmw of N and 1000 ppmw of S. It starts at 2800 K and IW-3. It then cools along a simple path that this page sets: 2250 K at 50 % melt, 1850 K at 10 %, 1750 K at 5 % and 1650 K at 1 %.
 
-All of the sulfur and 8 % of the nitrogen are ions in the melt at the start. They have set $2.18 \times 10^{21}$ kg of oxygen free. This is 62 % of the $3.50 \times 10^{21}$ kg in the volatiles, so the budget is $1.32 \times 10^{21}$ kg.
+All of the sulfur and 8 % of the nitrogen are ions in the melt at the start. They have set $2.18 \times 10^{21}$ kg of oxygen free. This is 61 % of the $3.59 \times 10^{21}$ kg in the volatiles, so the budget is $1.40 \times 10^{21}$ kg.
 
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path.svg#only-light){ width="80%" }
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path_dark.svg#only-dark){ width="80%" }
 
 **How to read the plot.** The planet freezes from left to right. Left: the oxygen fugacity with the 3 settings. An open circle marks a melt with more sulfur than it can hold ([below](#overfull)). Right: 3 gases with `'none'` (dashed) and `'sulfide_nitride'` (solid).
 
-At 1 % melt the planet is at IW+3.1 without the oxygen from the silicate, at IW+0.7 with sulfide, and at IW+0.5 with both. The gas shows it. From `'none'` to `'sulfide_nitride'`, SO$_2$ falls from 65 to 0.02 bar, and H$_2$ rises from 19 to 170 bar.
+At 1 % melt the planet is at IW+3.1 without the oxygen from the silicate, at IW+0.9 with sulfide, and at IW+0.6 with both. The gas shows it. From `'none'` to `'sulfide_nitride'`, SO$_2$ falls from 73 to 0.03 bar, and H$_2$ rises from 18 to 153 bar.
 
 **Where this is checked.** [A planet on its way to 1 % melt](../Validation/melt_oxygen.md#a-planet-on-its-way-to-1-melt).
 
@@ -91,7 +91,7 @@ The median effect of these planets grows as the melt freezes, because the ions t
 
 A planet becomes more oxidised when its melt holds more of the ions than at the start. This can happen while much melt is left, because a very hot melt can dissolve less sulfur or nitrogen than a cooler one.
 
-An example has 1000 ppmw of H and of N, and 100 ppmw of C and of S. It starts at 3700 K and IW+2. At 50 % melt and 2000 K, the melt holds 9 % more sulfur than at the start. The planet is then 0.03 log units more oxidised with `'sulfide_nitride'` than with `'none'`. At 1 % melt the sulfur is back in the gas, and the planet is 0.2 log units more reduced.
+An example has 1000 ppmw of H and of N, and 100 ppmw of C and of S. It starts at 3700 K and IW+2. At 50 % melt and 2000 K, the melt holds 13 % more sulfur than at the start. The planet is then 0.06 log units more oxidised with `'sulfide_nitride'` than with `'none'`. At 1 % melt the sulfur is back in the gas, and the planet is 0.2 log units more reduced.
 
 Under a heavy gas nitrogen can do the same, often above 82 000 bar, where its law [has no data](#limits).
 

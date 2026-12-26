@@ -112,7 +112,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How we know the right answer.** The oxygen of a closed planet does not change. The test counts the atoms from the returned pressures and dissolved masses and from the nitrogen law, with 0, 1 or 1.5 O per ion as the setting says. A count with the numbers of another setting must fail.
 
-**Why it matters.** The 3 settings end at IW+3.1, IW+0.7 and IW+0.5, with 65, 0.045 and 0.02 bar of SO$_2$.
+**Why it matters.** The 3 settings end at IW+3.1, IW+0.9 and IW+0.6, with 73, 0.068 and 0.027 bar of SO$_2$.
 
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path.svg#only-light){ width="80%" }
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path_dark.svg#only-dark){ width="80%" }
@@ -152,7 +152,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ??? info "Test details"
     - Reference: sign of the O balance (analytical).
-    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.37 and 0.50 within 0.01; less than 0.06 at 10 ppmw; 0.032 and -0.21 within 0.005 for the planet with the hot start.
+    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.37 and 0.50 within 0.01; less than 0.06 at 10 ppmw; 0.056 and -0.21 within 0.005 for the planet with the hot start.
     - Test id: `tests/test_melt_oxygen_planets.py::test_the_shift_follows_the_o_that_the_silicate_takes_back`
     - Command: `pytest tests/test_melt_oxygen_planets.py -k takes_back`
 
@@ -188,7 +188,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How we know the right answer.** The ranges are those of the papers: 1 bar for the sulfur runs (Gaillard et al. (2022)[^cite-gaillard2022]), and 1 bar to 8.2 GPa and IW-8.3 to IW+8.7 for nitrogen (Dasgupta et al. (2022)[^cite-dasgupta2022], p. 300).
 
-**Why it matters.** The nitrogen data hold more than 90 % of these states, and the sulfur data none: each planet has at least 57 bar. No experiment tests the sulfur law at these pressures.
+**Why it matters.** The nitrogen data hold more than 90 % of these states, and the sulfur data none: each planet has at least 55 bar. No experiment tests the sulfur law at these pressures.
 
 ![Pressure and oxygen fugacity of 10 planets that freeze, against the range of the sulfur and nitrogen data](../assets/validation/melt_oxygen_range.svg#only-light){ width="80%" }
 ![Pressure and oxygen fugacity of 10 planets that freeze, against the range of the sulfur and nitrogen data](../assets/validation/melt_oxygen_range_dark.svg#only-dark){ width="80%" }
@@ -199,7 +199,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ??? info "Test details"
     - Reference: ranges of Gaillard et al. (2022), O'Neill & Mavrogenes (2002) and Dasgupta et al. (2022).
-    - Tolerance: 57 bar and 32 000 bar, the smallest and the largest pressure, within 2 %; 90 to 100 % of the states inside the nitrogen data.
+    - Tolerance: 55.8 bar and 35 600 bar, the smallest and the largest pressure, within 2 %; 90 to 100 % of the states inside the nitrogen data.
     - Test id: `tests/test_melt_oxygen_planets.py::test_the_planets_lie_above_the_pressure_of_the_sulfur_data`
     - Command: `pytest tests/test_melt_oxygen_planets.py -k sulfur_data`
 
