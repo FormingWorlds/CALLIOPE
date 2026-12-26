@@ -100,9 +100,9 @@ $$
 
 where $x_\mathrm{FeO}$ is the melt FeO content in wt%, exposed as the constructor kwarg `SolubilityS2(x_FeO=...)` and defaulting to $10$ wt% (Earth-mantle reference). The $0.5\,\ln(p_\mathrm{S_2}/f_{\mathrm{O}_2})$ term ties the solubility to redox state: at fixed $p_\mathrm{S_2}$, more reducing conditions ($f_{\mathrm{O}_2}$ smaller) increase the dissolved sulfur (sulfide regime); more oxidising conditions decrease it.
 
-The law holds at any pressure above zero, so the melt takes up S from the smallest trace on: $4 \times 10^{24}$ kg of melt at IW-4 and 1500 K hold $10^{14}$ kg of S under $2.5 \times 10^{-23}$ bar of S$_2$. `get_target_from_pressures` counts this S in the budget. At $p_\mathrm{S_2} \le 0$ the function returns 0.
+The runs behind this law are [at 1 bar](melt_oxygen.md#limits). CALLIOPE evaluates it at any pressure above zero, so the melt takes up S from the smallest trace on: $4 \times 10^{24}$ kg of melt at IW-4 and 1500 K hold $10^{14}$ kg of S under $2.5 \times 10^{-23}$ bar of S$_2$. `get_target_from_pressures` counts this S in the budget. At $p_\mathrm{S_2} \le 0$ the function returns 0.
 
-The slope of 0.5 in $\ln(p_\mathrm{S_2}/f_{\mathrm{O}_2})$ says that each S enters the melt as S$^{2-}$ in the place of 1 O. CALLIOPE counts this O, and 1.5 O per N of the first term of the N$_2$ law, in the [O balance](melt_oxygen.md). It also reports the [largest S content](melt_oxygen.md#when-the-melt-is-full) that a melt holds before a separate sulfide forms.
+The slope of 0.5 in $\ln(p_\mathrm{S_2}/f_{\mathrm{O}_2})$ says that each S enters the melt as S$^{2-}$ in the place of 1 O. CALLIOPE counts this O, and 1.5 O per N of the first term of the N$_2$ law, in the [O balance](melt_oxygen.md). It also reports the [largest S content](melt_oxygen.md#overfull) that a melt holds before a separate sulfide forms.
 
 ### H$_2$ - `SolubilityH2(composition='none')` { #h2-law }
 

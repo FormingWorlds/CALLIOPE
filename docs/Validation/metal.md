@@ -85,7 +85,7 @@ Inputs, outputs and the placeholder laws are on the [metal reservoir page](../Re
 
 **Why this check exists.** The authoritative-O solve has its own path through the code. If that path leaves out the metal term or gives it a wrong factor, its result differs from the solve with the larger melt.
 
-**What it tests.** The same comparison as in [Equal D is a larger melt](#equal-d-is-a-larger-melt), now with the authoritative-O solve, $D$ = 30 and no O in the metal. The larger melt also holds the O of its dissolved species, and its S and N set more O free. So its O budget is larger by $D M_\mathrm{metal}$ times the O mass fraction of the melt in the solve with metal, less the O that its S and N set free.
+**What it tests.** The same comparison as in [Equal D is a larger melt](#equal-d-is-a-larger-melt), now with the authoritative-O solve, $D$ = 30 and no O in the metal. The larger melt holds more O in dissolved species, and its S and N set more O free. Both grow with the mass of the melt, so its O budget is larger by $(D M_\mathrm{metal} / M_\mathrm{melt})\,(M_\mathrm{O}^\mathrm{melt} - M_\mathrm{O}^\mathrm{sil})$. All masses are in kg and come from the solve with metal: the melt, the O of its dissolved species and the [O from the silicate](melt_oxygen.md).
 
 **How we know the right answer.** As before, the two solves have the same element balance. So they must give the same partial pressures and the same oxygen fugacity.
 

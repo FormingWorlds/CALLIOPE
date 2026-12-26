@@ -28,7 +28,7 @@ $$
 
 where the unknown is the five-vector $\mathbf{x} = (p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2}, \Delta\mathrm{IW})$. The per-species column masses $m_v^\mathrm{atm}$ and dissolved masses $m_v^\mathrm{melt}$ are computed from the [same physics functions](mass_balance.md#atmospheric-column-mass) as the buffered mode; $\Delta\mathrm{IW}$ is read from $\mathbf{x}[4]$, and the residual vector has five entries (one per element in H, C, N, S, O).
 
-$m_e^\mathrm{sil}$ is 0 for H, C, N and S. For O it is the mass that dissolved sulfide and nitride set free from the silicate, `O_kg_from_silicate`: this O is in the gas and the melt, but it comes from the rock and not from the budget. The O budget can therefore be below 0. The setting `melt_oxygen` selects what counts ([Oxygen from dissolved sulfur and nitrogen](melt_oxygen.md)).
+$m_e^\mathrm{sil}$ is 0 for H, C, N and S. For O it is the mass that dissolved sulfide and nitride set free from the silicate, `O_kg_from_silicate`: this O is in the gas and the melt, but it comes from the rock and not from the budget. The O budget can therefore be below 0, down to a [lowest value](melt_oxygen.md#budget). The setting `melt_oxygen` selects what counts ([Oxygen from dissolved sulfur and nitrogen](melt_oxygen.md)).
 
 The private versions `_atmosphere_mass` and `_dissolved_mass` accept `fO2_shift` as a positional argument, which lets both solver modes consume identical physics through one set of functions. The five-residual function is `solve.func_authoritative_O`:
 
@@ -157,7 +157,7 @@ Limits of the bound:
 - **First order.** At oxidised roots, where $S$ changes fast with $\Delta\mathrm{IW}$, a lower O budget can move $\Delta\mathrm{IW}$ further than the bound says.
 - **No mass floor.** The bound leaves out the 10 kg floor of the per-element test. This matters only for budgets below about $10\,\mathrm{kg} / r_\mathrm{tol}$.
 - **Metal reservoir.** The bound leaves out how the metal composition responds to the budgets, because the derivatives are taken at the metal partition of the last inner solve.
-- **$S$ zero or not computable**, for example with an O budget of 0 and no O from the silicate. `fO2_shift_uncertainty` is then infinite, and `dlnO_dlog10fO2` is 0 or NaN.
+- **$S$ zero or not computable.** This holds with an O budget of 0 and no O from the silicate. It also holds for a planet without H and C whose melt keeps nearly all S and N, because the O from the silicate then hardly depends on $\Delta\mathrm{IW}$. `fO2_shift_uncertainty` is then infinite, and `dlnO_dlog10fO2` is 0 or NaN.
 - **Not the error of the root.** The bound is not the error of the returned root for the given budgets; `fsolve` usually takes that error far below the tolerance.
 
 ### Typical values

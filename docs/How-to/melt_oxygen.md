@@ -1,6 +1,6 @@
 # Run a planet with much sulfur or nitrogen
 
-This page is for a solve with more than about 100 ppmw of S or N per mass of the mantle, or a start more than 3 log units below the iron-wüstite buffer. For such planets the oxygen that S and N set free from the melt changes the result. The [explanation](../Explanations/melt_oxygen.md) gives the reasons, the [tutorial](../Tutorials/melt_oxygen.md) a planet to run.
+This page is for a planet with more than about 100 ppmw of S or N per mass of the mantle. It is also for a start more than 3 log units below the iron-wüstite buffer. For such planets, the oxygen that S and N set free from the melt changes the result. The [explanation](../Explanations/melt_oxygen.md) gives the reasons, the [tutorial](../Tutorials/melt_oxygen.md) a planet to run.
 
 ## 1. Take the oxygen budget from the same setting
 
@@ -20,12 +20,17 @@ Take the budget from `O_kg_total`. The sum of `O_kg_atm` and `O_kg_liquid` is th
 If you have an oxygen mass of your own, ask what it counts. If it is the oxygen of gas and dissolved volatiles, subtract the oxygen from the silicate at that state:
 
 ```python
-o_budget = o_volatiles - 0.49903 * s_melt_kg - 1.71332 * n_nitride_kg
+from calliope.melt_oxygen import oxygen_per_kg
+
+per_s, per_n = oxygen_per_kg('sulfide_nitride')  # the setting of your solve
+o_budget = o_volatiles - per_s * s_melt_kg - per_n * n_nitride_kg
 ```
+
+All masses are in kg. Count only the nitrogen that is nitride, the output `N_kg_nitride`.
 
 ## 2. Accept a budget of 0 or below
 
-A planet with little H and C can have a negative oxygen budget. Pass it as it is. CALLIOPE raises a `ValueError` only below the lowest possible value, all S and N as ions in the melt, or below 0 without melt.
+A planet with little H and C can have a negative oxygen budget. Pass it as it is, and do not set it to 0. CALLIOPE raises a `ValueError` only below the [lowest possible value of your setting](../Explanations/melt_oxygen.md#budget). That is 0 with `'none'` and without melt.
 
 A negative budget has no state once the melt is gone, because a gas cannot hold less than no oxygen. In a real planet, iron of the silicate would give the missing oxygen. End the run while some melt is left, or model the iron.
 
@@ -36,6 +41,7 @@ A negative budget has no state once the melt is gone, because a gas cannot hold 
 | `melt_overfull` = 1 | the melt holds more S or N than it can | use the offset with care; do not use the split of that element between gas and mantle |
 | `S_ppmw_melt` > `S_ppmw_limit` | sulfur is the reason | in a real planet a sulfide liquid would hold the rest |
 | `N_ppmw_melt` > `N_ppmw_limit` | nitrogen is the reason | in a real planet a nitride would hold the rest |
+| `melt_overfull` = 0 with 3.6 wt% of N or more | a nitride can form here too | treat the split of N as uncertain |
 
 The log has 1 warning per element and Python process, so check the outputs and not the log when you run many planets.
 

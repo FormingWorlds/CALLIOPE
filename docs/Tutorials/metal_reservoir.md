@@ -296,7 +296,7 @@ O budget 1.2582e+20 kg, gas + melt O 1.3062e+20 kg
 O_kg_core 1.940e+21 kg
 ```
 
-This is a round trip: the O of a buffered solve, given back as a budget, must give back the $\Delta\mathrm{IW}$ of that buffered solve. The solve returns +0.5. Gas and melt hold 4 % more O than the budget, the O that [dissolved sulfur and nitrogen](../Explanations/melt_oxygen.md) set free from the silicate. The metal holds about 15 times more O than the gas and the melt, and none of it is counted in the budget. The guess `p_guess` holds the 4 primary partial pressures and `fO2_shift_IW`; without it, the solve starts from random guesses and took 41 to 63 s here in 3 runs with different random starts, instead of a fraction of a second.
+This is a round trip: the O of a buffered solve, given back as a budget, must give back the $\Delta\mathrm{IW}$ of that buffered solve. The solve returns +0.5. Gas and melt hold 4 % more O than the budget, the O that [dissolved sulfur and nitrogen](../Explanations/melt_oxygen.md) set free from the silicate. The metal holds about 15 times more O than the gas and the melt, and none of it is counted in the budget. The guess `p_guess` holds the 4 primary partial pressures and `fO2_shift_IW`; without it, the solve first [searches for the $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve), which gives the same result here.
 
 ## Where to go next
 

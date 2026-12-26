@@ -4,7 +4,7 @@
 
 This page checks how much oxygen dissolved sulfur and nitrogen set free from a silicate melt, and what that does to a planet that freezes. The [explanation](../Explanations/melt_oxygen.md) derives the 2 reactions.
 Validation means that a test runs the code on a case where another source gives the right answer, and checks the result against a stated tolerance.
-The sources here are laboratory runs, published limits, a balance that can be solved by hand, and a count of the atoms that does not use the solver.
+The sources here are laboratory runs, published limits and a balance that can be solved by hand. One more is a count of the atoms that does not use the solver.
 If this oxygen is wrong, a planet rich in sulfur or nitrogen gets the wrong oxygen fugacity when it freezes, and so the wrong gas.
 Each case says why the check exists, what it tests, how we know the right answer and why it matters, and a box "Test details" ends it.
 
@@ -17,9 +17,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## 1 oxygen per sulfur
 
-**Why this check exists.** The code counts 1 O per S. A count of 2, or of none, gives a wrong budget that still closes, so no balance inside the code can find it.
+**Why this check exists.** The code counts 1 O per S. A count of 2, or of none, gives a wrong budget that still closes, so no balance inside the code can find it. Only measurements can tell.
 
-**What it tests.** If each S takes the place of 1 O, the sulfur content of a melt rises with the square root of the ratio of S$_2$ to O$_2$ in the gas. A fit of 133 measured contents must give a power between 0.45 and 0.55. The test also fits O$_2$ alone, with the power of S$_2$ free, and it compares the sulfur capacity of each melt with the printed one.
+**What it tests.** Suppose that each S takes the place of 1 O. The sulfur content of a melt then rises with the square root of the ratio of S$_2$ to O$_2$ in the gas. A fit of 133 measured contents must give a power between 0.45 and 0.55. The test also fits O$_2$ alone, with the power of S$_2$ free, and it compares the sulfur capacity of each melt with the printed one. At the end it asks that the count of the code lies within 2 s.d. of the fit.
 
 **How we know the right answer.** O'Neill & Mavrogenes (2002)[^cite-oneillmavrogenes2002] equilibrated 13 melts with gases of known S$_2$ and O$_2$ at 1673 K and 1 bar. The fit uses their contents and their errors, and not the law of the code.
 
@@ -30,7 +30,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Each step of the horizontal axis to the right is 10 times more sulfur in a melt with 1 O per S. The dashed line is the law of the code without FeO, because these melts have none. The dotted line is what 2 O per S would give. The marks must follow the slope of the dashed line. The grey bars show the 13 melts together; 2 of them are drawn with their errors.
 
-**Known limit.** The fit gives a power of 0.479, so 0.96 O per S. This is 4 % below 1 and more than the formal error of the fit, which is 1 %.
+**Known limit.** The fit gives a power of 0.479 ± 0.014, so 0.96 ± 0.03 O per S. The runs share 12 gas mixtures, and an error in 1 mixture moves all glasses of it. The error of the fit counts this. If each run had its own error only, it would be 0.01, and 1 would lie outside 2 s.d.
 
 ??? info "Test details"
     - Reference: O'Neill & Mavrogenes (2002), Table 2 (contents) and Table 1 (capacities).
@@ -40,9 +40,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## 1.5 oxygen per nitrogen
 
-**Why this check exists.** The code counts 1.5 O per nitride N. The number 1 is an easy slip, because it is right for sulfur.
+**Why this check exists.** The code counts 1.5 O per nitride N. The number 1 is an easy slip, because it is right for sulfur. As for sulfur, only measurements can tell.
 
-**What it tests.** If each N takes the place of 1.5 O, the nitrogen content of a reduced melt falls with the power -0.75 of the oxygen fugacity. The test fits this power for 5 melts and turns it into O per N. The weighted mean must lie at most 2 s.d. from 1.5, and more than 2 s.d. from 1 and 2.
+**What it tests.** Suppose that each N takes the place of 1.5 O. Then the nitrogen content of a reduced melt falls with the power -0.75 of the oxygen fugacity. The test fits this power for 5 melts and turns it into O per N. The weighted mean must lie at most 2 s.d. from the count of the code, and more than 2 s.d. from 1 and 2.
 
 **How we know the right answer.** Libourel et al. (2003)[^cite-libourel2003] measured nitrogen in 1 basalt melt, and Boulliung et al. (2020)[^cite-boulliung2020] in 4 other melts, at 1 atm and 1673 to 1698 K. The fit uses only runs in which nitride holds most of the nitrogen.
 
@@ -53,13 +53,14 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Left: the measured contents and the nitride term of the code (dashed). The fits use the filled marks; at the open marks N$_2$ molecules or crystals hold much of the nitrogen. Right: O per N of each melt with 2 s.d. The solid line is the 1.5 of the code, the dotted lines are 1 and 2. The mean must touch the solid line and neither dotted line.
 
-**Known limit.** The melt KH/C4 gives 1.21 ± 0.11, so 1.5 lies 2.7 s.d. above it. It has 67 wt% SiO$_2$, more than each of the other 4. The mean is 1.42 ± 0.06 with it. Without it and CC3 it is 1.54 ± 0.07.
+**Known limit.** The melt KH/C4 gives 1.21 ± 0.11, so 1.5 lies 2.7 s.d. above it. It has 67 wt% SiO$_2$, more than each of the other 4. The mean is 1.42 ± 0.06 with it. Without it and CC3 it is 1.54 ± 0.07. The nitride term of the code is a fit with 1.39. With 1.39 in place of 1.5, the offsets of the [143 planets](#the-sign-of-the-effect-on-143-planets) change by 0.002 in the median. The largest change is 0.04 at 50 % melt and 0.56 at 1 % melt, for starts at IW-4 or below.
 
 ??? info "Test details"
     - Reference: Libourel et al. (2003), Table 2; Boulliung et al. (2020), Table 3.
     - Tolerance: 1.5 within 2 s.d. of the mean and of 4 melts, within 3 s.d. of KH/C4; 1 and 2 more than 2 s.d. from the mean.
     - Test id: `tests/test_melt_oxygen.py::test_each_nitrogen_takes_the_place_of_1_5_oxygen`
     - Command: `pytest tests/test_melt_oxygen.py -k each_nitrogen`
+    - Effect of 1.39: `tests/test_melt_oxygen_planets.py::test_the_fitted_o_per_n_moves_only_the_most_reduced_planets`
 
 ## The gas once no melt is left
 
@@ -105,13 +106,13 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## A planet on its way to 1 % melt
 
-**Why this check exists.** A planet model calls the solver again and again while the melt freezes. An error that is small in each call can add up.
+**Why this check exists.** A planet model calls the solver again and again while the melt freezes, and each call starts from the last state. No state on the way may lose oxygen.
 
-**What it tests.** 1 planet with 1000 ppmw S and 300 ppmw N freezes in 9 steps from molten to 1 % melt, with each of the 3 settings. The atoms of O must stay constant to 1 part in $10^5$ over the path.
+**What it tests.** 1 planet with 1000 ppmw S and 300 ppmw N freezes over 9 states from molten to 1 % melt, with each of the 3 settings. Each state gets the oxygen budget of the molten start. The atoms of O must stay constant to 1 part in $10^5$ over the path.
 
 **How we know the right answer.** The oxygen of a closed planet does not change. The test counts the atoms from the pressures and the solubility laws, with 0, 1 or 1.5 O per ion as the setting says. A count with the numbers of another setting must fail.
 
-**Why it matters.** The 3 settings end at IW+3.1, IW+0.7 and IW+0.5, with 65, 0.04 and 0.02 bar of SO$_2$.
+**Why it matters.** The 3 settings end at IW+3.1, IW+0.7 and IW+0.5, with 65, 0.045 and 0.02 bar of SO$_2$.
 
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path.svg#only-light){ width="80%" }
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path_dark.svg#only-dark){ width="80%" }
@@ -132,16 +133,24 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How we know the right answer.** The sign follows from the balance alone. The volatiles have less oxygen than at the start by exactly what the silicate took back, and less oxygen at the same H, C, N and S means a lower oxygen fugacity.
 
-**Why it matters.** The map shows which planets need the oxygen from the silicate: below about 10 ppmw of S and N it changes the offset by at most 0.05.
+**Why it matters.** The map shows which planets need the oxygen from the silicate:
+
+| S and N, each | 50 % melt | 10 % melt | 1 % melt |
+|---:|---:|---:|---:|
+| 10 ppmw | 0 to 0.04 | 0.01 to 0.05 | 0.02 to 0.05 |
+| 100 ppmw | 0 to 0.3 | 0.07 to 0.4 | 0.15 to 0.5 |
+| 1000 ppmw | 0.01 to 1.0 | 0.7 to 3.7 | 1.4 to 6.5 |
+
+*Range of the difference in the IW offset for starts from IW-5 to IW+1.*
 
 ![Difference in oxygen fugacity between the settings sulfide_nitride and none, against the start and the S and N content, at 50, 10, 5 and 1 percent melt](../assets/validation/melt_oxygen_map.avif#only-light){ width="80%" }
 ![Difference in oxygen fugacity between the settings sulfide_nitride and none, against the start and the S and N content, at 50, 10, 5 and 1 percent melt](../assets/validation/melt_oxygen_map_dark.avif#only-dark){ width="80%" }
 
-**How to read the plot.** Each panel is 1 melt fraction. The colour is how much lower the oxygen fugacity is with `'sulfide_nitride'`, in log10 units. Above the dashed line the melt holds more S or N than it can. The effect must grow from the first panel to the last.
+**How to read the plot.** Each panel is 1 melt fraction. The colour is how much lower the oxygen fugacity is with `'sulfide_nitride'`, in log10 units. The median colour must grow from the first panel to the last; a single planet can lose a little on the way. Above the dashed line the melt holds more S or N than it can. The line turns at the left of the 10 % and 5 % panels, because some strongly reduced melts can hold their sulfur.
 
 ??? info "Test details"
     - Reference: sign of the O balance (analytical).
-    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.37 and 0.50 within 0.01.
+    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.37 and 0.50 within 0.01; less than 0.06 at 10 ppmw.
     - Test id: `tests/test_melt_oxygen_planets.py::test_the_shift_follows_the_o_that_the_silicate_takes_back`
     - Command: `pytest tests/test_melt_oxygen_planets.py -k takes_back`
 
@@ -149,19 +158,25 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** The output marks a melt with more sulfur than it can hold. A wrong limit gives a wrong mark.
 
-**What it tests.** Near the buffer the limit must give the sulfur content at which 1 basalt forms a sulfide liquid, to 1 %. Far below the buffer it must equal a published equation for reduced melts.
+**What it tests.** Near the buffer the limit is saturation in liquid FeS. The test writes this law again from the paper and compares it with the code at 4 pressures up to 25 000 bar. Put into the same law, the capacity and the FeO of 1 basalt must give its published sulfur content to 1 %. Far below the buffer the limit must equal a published equation for reduced melts. Other tests check the mark itself, for planets with too much of 1 element, of both and of none.
 
-**How we know the right answer.** Thomas & Wood (2026)[^cite-thomas2026] give 2147 ppm for their basalt at 1673 K and 1 bar. The test puts their sulfur capacity and their FeO content in place of those of the code. Namur et al. (2016)[^cite-namur2016] give the equation for reduced melts (Eq. 10).
+**How we know the right answer.** Thomas & Wood (2026)[^cite-thomas2026] give the law (Eq. 29), the pressure term of the capacity (Eq. 15) and 2147 ppm for their basalt at 1673 K and 1 bar. Namur et al. (2016)[^cite-namur2016] give the equation for reduced melts (Eq. 10).
 
 **Why it matters.** Above the limit the split of sulfur between gas and mantle is uncertain, and a reader of the output must know it.
 
-**Known limit.** 1 constant of the code, the activity of FeO, is set so that the basalt value comes out. The 1 % therefore checks the code and its units, not the law.
+![Largest sulfur content of a melt against the oxygen fugacity at 2000 K, at 1 bar and at 25000 bar, with the 2 published laws](../assets/validation/melt_oxygen_limit.svg#only-light){ width="80%" }
+![Largest sulfur content of a melt against the oxygen fugacity at 2000 K, at 1 bar and at 25000 bar, with the 2 published laws](../assets/validation/melt_oxygen_limit_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The dotted lines are saturation in liquid FeS, the dashed lines the law for reduced melts. Each mark of the code must lie on the higher of the 2 lines of its colour. At high pressure a melt near the buffer holds less sulfur, and a reduced melt holds more.
+
+**Known limit.** The activity coefficient of FeO, 1.38, is set so that the basalt value comes out. The 1 % therefore checks the code and its units, not the law. The basalt was measured at 1 bar, and the page has no measured limit at high pressure.
 
 ??? info "Test details"
     - Reference: Thomas & Wood (2026), Eqs. 15 and 29 and the value for their basalt; Namur et al. (2016), Eq. 10.
-    - Tolerance: 1 % for the basalt; 1e-10 for the equation.
+    - Tolerance: 1 % for the basalt; 0.1 % for saturation in FeS; 1e-10 for the equation of reduced melts.
     - Test id: `tests/test_melt_oxygen.py::test_sulfur_limit_matches_the_2_published_laws`
     - Command: `pytest tests/test_melt_oxygen.py -k published_laws`
+    - The mark: `tests/test_melt_oxygen_checks.py::test_1_element_over_its_limit_marks_the_melt`
 
 ## Where the laws have data
 

@@ -145,8 +145,8 @@ The four families with one-line examples:
 | Family | Example |
 |---|---|
 | Conservation | `assert kg_atm + kg_liquid + kg_solid == pytest.approx(kg_total, rel=1e-6)` |
-| Positivity / boundedness | `assert 0.0 <= mole_frac <= 1.0 for mole_frac in result.values()` |
-| Monotonicity / symmetry | `assert log10_fO2(T=2000) < log10_fO2(T=1500)` along an isobaric buffer |
+| Positivity / boundedness | `assert all(0.0 <= x <= 1.0 for x in mole_fractions.values())` |
+| Monotonicity / symmetry | `assert log10_fO2(T=2000) > log10_fO2(T=1500)` along an isobaric buffer |
 | Pinned value with discrimination guard | (see the example above) |
 
 The ten physics sources (`chemistry.py`, `core_split.py`, `h2_melt.py`, `iw_pressure.py`, `melt_oxygen.py`, `metal.py`, `oxygen_fugacity.py`, `solubility.py`, `solve.py`, `structure.py`) must each carry at least one such test in the matching `tests/test_<source>.py`.

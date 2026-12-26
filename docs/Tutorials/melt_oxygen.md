@@ -90,7 +90,7 @@ for law in ('none', 'sulfide', 'sulfide_nitride'):
 ```
 
 ```text
-the melt holds 0.915 wt% S at 1850 K, above the limit of 0.868 wt%: a separate sulfide would form, which the solve leaves out, so the split of S between gas and melt is uncertain (melt_overfull = 1)
+the melt holds 0.915 wt% S at 1850 K, above the limit of 0.83 wt%: a separate sulfide would form, which the solve leaves out, so the split of S between gas and melt is uncertain (melt_overfull = 1)
 none             -1.80  -0.97  +0.62  +1.98  +3.11   SO2       65 bar  H2    19 bar
 sulfide          -1.81  -0.99  +0.26  +0.61  +0.73   SO2    0.045 bar  H2   141 bar
 sulfide_nitride  -2.19  -1.37  -0.04  +0.35  +0.48   SO2     0.02 bar  H2   170 bar
@@ -109,7 +109,7 @@ print(f"melt_overfull {out['melt_overfull']}")
 ```
 
 ```text
-S 28211 ppmw, limit 3725 ppmw
+S 28211 ppmw, limit 3374 ppmw
 N 9 ppmw, limit 95000 ppmw
 melt_overfull 1
 ```

@@ -119,7 +119,7 @@ A warm-started sweep prints something like `worst-case residual: 2.4e-12`. Closu
 
 ![Two-mode round-trip closure](../assets/figures/tutorials/two_modes_round_trip.png)
 
-*Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. Worst-case absolute residual ($\sim 2 \times 10^{-12}$ dex on this warm-started sweep) reflects the solver's mass-balance tolerance, not a calibration mismatch.*
+*Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. Worst-case absolute residual ($\sim 1 \times 10^{-11}$ dex on this warm-started sweep) reflects the solver's mass-balance tolerance, not a calibration mismatch.*
 
 If your version of this plot does not land on the diagonal, the most likely cause is a missing or mis-typed `'O'` key in the authoritative-O target dict, or reading `auth['fO2_shift_IW']` (which is the unused input slot) instead of `auth['fO2_shift_derived']`.
 
