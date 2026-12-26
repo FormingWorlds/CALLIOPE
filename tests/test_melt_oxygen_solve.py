@@ -457,7 +457,7 @@ def test_a_metal_keeps_the_o_budget_of_gas_and_melt(law):
 def test_a_melt_with_too_much_s_or_n_has_a_mark_and_1_warning_each(caplog):
     """1 wt% S and N in a mantle with 1 % melt: contents above 2 limits, 1 log line for each."""
     options, budget = _planet(PLANETS['sulfur_and_nitrogen_1_percent'], 1750.0, 0.01)
-    options['fO2_shift_IW'] = -8.7  # N follows S into the melt only this far below IW
+    options['fO2_shift_IW'] = -8.7  # reduced: S and N are both far above their limits
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
         for _ in range(2):
             out = equilibrium_atmosphere(budget, options, **TIGHT)

@@ -115,8 +115,8 @@ def test_buffered_cold_start_needs_one_attempt(name):
 def test_o_budget_cold_start_needs_one_attempt(name, hint):
     """With the O budget, one attempt reaches the root from a hint far from it.
 
-    The states are 8 planets at 4000 K, 4 planets with no N and little C at 29 to 79 % melt,
-    and 4 states of free O2 at IW+14 to IW+36.
+    The states are 8 planets at 4000 K, 4 states of 3 planets with no N and little C at 29 to
+    79 % melt, and 4 states of free O2 at IW+14 to IW+36.
     """
     state = STATES['o_budget'][name]
     solver, target = equilibrium_atmosphere_authoritative_O, state['target']
