@@ -81,6 +81,7 @@ def _calliope_ddict(
         'Phi_global': Phi_global,
         'T_magma': T_magma,
         'fO2_shift_IW': 0.0,
+        'melt_oxygen': 'none',  # atmodeller counts the O of gas and melt alone
     }
     all_species = ('H2O', 'CO2', 'H2', 'CO', 'CH4', 'N2', 'NH3', 'S2', 'SO2', 'H2S')
     for sp in all_species:

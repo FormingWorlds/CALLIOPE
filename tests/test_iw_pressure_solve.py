@@ -31,6 +31,8 @@ def test_a_solve_with_sastre27_equals_a_solve_with_hirschmann():
     d |= {'T_magma': 2500.0, 'fO2_shift_IW': 0.0}
     for sp in volatile_species:
         d[f'{sp}_included'], d[f'{sp}_initial_bar'] = 1, 0.0
+    # the N law reads Delta-IW, so the O from nitride would depend on the name of the buffer
+    d['melt_oxygen'] = 'sulfide'
     target = {'H': 1.5e20, 'C': 1.5e19, 'N': 8.0e18, 'S': 8.0e20}
     np.random.seed(0)
     cold = equilibrium_atmosphere(target, dict(d), print_result=False, nguess=500)

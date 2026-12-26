@@ -175,6 +175,10 @@ The wrapper does not pass `metal_mass`, so a PROTEUS run solves gas and melt onl
 
 After the writeback, `wrapper.run_outgassing` recomputes `M_atm` from the per-species `_kg_atm` sum (defensive: catches any internal inconsistency in the result dict).
 
+### What the O budget counts { #what-the-o-budget-counts }
+
+`O_kg_total` is the O of gas and melt less the [O from the silicate](melt_oxygen.md), as the setting `melt_oxygen` counts it. Its value means something else with each setting. All calls for 1 planet therefore need the same setting: the first one, each later one and those after a restart. An O budget from a CALLIOPE without this count is that of `melt_oxygen = 'none'`.
+
 ## Where the binodal lives
 
 If `config.outgas.h2_binodal = true`, `wrapper.run_outgassing` calls `apply_binodal_h2` *after* CALLIOPE returns. This applies the Rogers et al. (2025)[^cite-rogers2025] H$_2$-MgSiO$_3$ miscibility correction as a post-processing step on top of the CALLIOPE equilibrium. CALLIOPE itself does not know about miscibility; it produces the ideal-mixing baseline that the binodal then perturbs.

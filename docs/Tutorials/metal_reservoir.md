@@ -273,12 +273,12 @@ How to read the plot:
 
 ## Step 7: the authoritative-O solve with metal
 
-The [authoritative-O solve](../Explanations/authoritative_oxygen.md) takes the O of the gas and the melt as a budget and finds the oxygen fugacity. With metal, the metal O is not part of this budget, because it comes from the FeO of the rock. Give the metal 0.1 wt% O, solve with the buffer, and give the gas and melt O of that solve back as a budget:
+The [authoritative-O solve](../Explanations/authoritative_oxygen.md) takes an O budget and finds the oxygen fugacity. With metal, the metal O is not part of this budget, because it comes from the FeO of the rock. Give the metal 0.1 wt% O, solve with the buffer, and give the O budget of that solve back:
 
 ```python
 metal_o = {**metal, 'w_O_core': 0.001}  # 0.1 wt% O in the metal
 buffered = equilibrium_atmosphere(target, {**ddict, **metal_o}, print_result=False)
-o_budget = buffered['O_kg_total']  # gas and melt O
+o_budget = buffered['O_kg_total']  # O of gas and melt less the O from the silicate
 
 guess = {s: buffered[f'{s}_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
 guess['fO2_shift_IW'] = ddict['fO2_shift_IW']
@@ -292,11 +292,11 @@ print(f"O_kg_core {auth['O_kg_core']:.3e} kg")
 
 ```text
 fO2_shift_derived +0.500000 (buffered input +0.5)
-O budget 1.3062e+20 kg, gas + melt O 1.3062e+20 kg
+O budget 1.2582e+20 kg, gas + melt O 1.3062e+20 kg
 O_kg_core 1.940e+21 kg
 ```
 
-This is a round trip: the O of a buffered solve, given back as a budget, must give back the $\Delta\mathrm{IW}$ of that buffered solve. The solve returns +0.5, and the gas and melt O equal the budget. The metal holds about 15 times more O than the gas and the melt, and none of it is counted in the budget. The guess `p_guess` holds the 4 primary partial pressures and `fO2_shift_IW`; without it, the solve starts from random guesses and took 41 to 63 s here in 3 runs with different random starts, instead of a fraction of a second.
+This is a round trip: the O budget of a buffered solve goes back into the other solve, which returns the same $\Delta\mathrm{IW}$, +0.5. A metal can also allow [more than 1 value for the same budget](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve); the hint or the guess then selects one. Gas and melt hold 4 % more O than the budget, the O that [dissolved sulfur and nitrogen](../Explanations/melt_oxygen.md) set free from the silicate. The metal holds about 15 times more O than the gas and the melt, and none of it is counted in the budget. The guess `p_guess` holds the 4 primary partial pressures and `fO2_shift_IW`; without it, the solve first [searches for the $\Delta\mathrm{IW}$](../Explanations/authoritative_oxygen.md#cold-start-from-the-buffered-solve), which gives the same result here.
 
 ## Where to go next
 

@@ -98,6 +98,13 @@ class SolubilityS2(Solubility):
         self.x_FeO = x_FeO
         super().__init__(composition)
 
+    def ln_capacity(self, temp):
+        """ln of the sulfide capacity ``S (fO2/fS2)^0.5`` [ppmw] of the Gaillard law.
+
+        ``x_FeO`` [wt%] is set on the instance, by default 10 (Earth-mantle reference).
+        """
+        return 13.8426 - 26.476e3 / temp + 0.124 * self.x_FeO
+
     def gaillard(self, p, temp, fO2_shift):
         # Gaillard et al., 2022
         # https://doi.org/10.1016/j.epsl.2021.117255
@@ -109,9 +116,7 @@ class SolubilityS2(Solubility):
         # ln(p / fO2) from the logarithms, as the quotient underflows for a trace p [bar]
         ln_ratio = np.log(p) - np.log(10.0) * self.fO2_model(temp, fO2_shift)
 
-        # calculate log(Ss); x_FeO [wt%] is set on the instance, default
-        # 10.0 wt% (Earth-mantle reference).
-        out = 13.8426 - 26.476e3 / temp + 0.124 * self.x_FeO + 0.5 * ln_ratio
+        out = self.ln_capacity(temp) + 0.5 * ln_ratio
 
         # convert to concentration ppmw
         out = np.exp(out)  # * 10000.0
@@ -189,7 +194,12 @@ class SolubilityN2(Solubility):
         return ppmw
 
     def dasgupta(self, p, ptot, temp, fO2_shift):
-        """Dasgupta et al. (2022)"""
+        """Dasgupta et al. (2022), Eq. 10 [ppmw N]: nitride and N2 molecules."""
+        nitride, molecular = self.dasgupta_parts(p, ptot, temp, fO2_shift)
+        return nitride + molecular
+
+    def dasgupta_parts(self, p, ptot, temp, fO2_shift):
+        """The 2 terms of :meth:`dasgupta` [ppmw N]: N as nitride, and N as N2 molecules."""
 
         # convert bar to GPa
         pb_N2 = p * 1.0e-4
@@ -197,11 +207,8 @@ class SolubilityN2(Solubility):
 
         pb_tot = max(pb_tot, 1e-15)
 
-        # calculate N2 concentration in melt
-        ppmw = pb_N2**0.5 * np.exp(5908.0 * pb_tot**0.5 / temp - 1.6 * fO2_shift)
-        ppmw += pb_N2 * self.dasfac_2
-
-        return ppmw
+        nitride = pb_N2**0.5 * np.exp(5908.0 * pb_tot**0.5 / temp - 1.6 * fO2_shift)
+        return nitride, pb_N2 * self.dasfac_2
 
 
 class SolubilityCH4(Solubility):

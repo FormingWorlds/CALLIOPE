@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_solve.py::test_round_trip_self_consistency_at_earth_fiducial; command: pytest tests/test_solve.py::test_round_trip_self_consistency_at_earth_fiducial --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[1, 1.0, 1.0, 1.0, 0.0, 2.0, 2.0, 2.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [[5, 0.0, 1.0, 0.4, -0.1, 1.95, 2.05, 1.9899999999999998, 0.009999999999999962]], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "log"], "categories": [null, null], "lines": [[1, 1.0, 1.0, 1.0, 0.0, 21.088032690022274, 21.088032690022274, 21.088032690022274, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [[5, 0.0, 1.0, 0.4, -0.1, 18.0, 22.0, 19.6, 0.40000000000000013]], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_solve.py::test_round_trip_self_consistency_at_earth_fiducial; command: pytest tests/test_solve.py::test_round_trip_self_consistency_at_earth_fiducial --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[1, 1.0, 1.0, 1.0, 0.0, 2.0, 2.0, 2.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [[5, 0.0, 1.0, 0.4, -0.1, 1.95, 2.05, 1.9899999999999998, 0.009999999999999962]], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "log"], "categories": [null, null], "lines": [[1, 1.0, 1.0, 1.0, 0.0, 20.916832692324263, 20.916832692324263, 20.916832692324263, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [[5, 0.0, 1.0, 0.4, -0.1, 18.0, 22.0, 19.6, 0.40000000000000013]], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1720,7 +1720,7 @@ z
    </g>
    <g id="line2d_85">
     <g clip-path="url(#pf23583473b)">
-     <use xlink:href="#m4e214ecc18" x="444.77764" y="78.184723" style="fill: #10151b; stroke: #10151b"/>
+     <use xlink:href="#m4e214ecc18" x="444.77764" y="84.07338" style="fill: #10151b; stroke: #10151b"/>
     </g>
    </g>
    <g id="patch_9">

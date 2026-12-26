@@ -77,6 +77,7 @@ PHYSICS_SOURCES = {
     'core_split.py',
     'h2_melt.py',
     'iw_pressure.py',
+    'melt_oxygen.py',
     'metal.py',
     'oxygen_fugacity.py',
     'solubility.py',

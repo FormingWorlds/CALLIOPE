@@ -110,11 +110,12 @@ class TestTargetDValueValidation:
     @pytest.mark.parametrize('elem', ['H', 'C', 'N', 'S', 'O'])
     def test_negative_value_raises_valueerror(self, elem):
         """A negative element budget raises ValueError with a 'non-negative'
-        message for any of the five elements."""
+        message for any of the five elements; O can be negative with ``melt_oxygen``."""
         t = _target()
         t[elem] = -1.0
+        d = _ddict() | {'melt_oxygen': 'none'}
         with pytest.raises(ValueError, match='non-negative'):
-            equilibrium_atmosphere_authoritative_O(t, _ddict(), **_base_kwargs())
+            equilibrium_atmosphere_authoritative_O(t, d, **_base_kwargs())
 
     @pytest.mark.parametrize('elem', ['H', 'C', 'N', 'S', 'O'])
     def test_nan_value_raises_valueerror(self, elem):

@@ -470,7 +470,10 @@ class TestConvergenceFailure:
         )
         with pytest.raises(RuntimeError, match=message):
             equilibrium_atmosphere_authoritative_O(
-                dict(_earth_target_HCNS(), O=o_kg), _ddict(), fO2_hint=4.0, print_result=False
+                dict(_earth_target_HCNS(), O=o_kg),
+                _ddict() | {'melt_oxygen': 'none'},  # else S and N in the melt balance 1e12 kg
+                fO2_hint=4.0,
+                print_result=False,
             )
         assert 10 < len(solves) <= 20
 

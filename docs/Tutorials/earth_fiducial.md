@@ -37,7 +37,8 @@ At high $\Delta\mathrm{IW}$, this carbon-rich inventory gives an atmosphere of C
 # The O budget of the backend-comparison page comes from the O'Neill 2002 buffer,
 # so pin it here. The library default is Hirschmann 2021 (see note below).
 ddict = {**planet, 'T_magma': T_magma, 'Phi_global': 1.0,
-         'fO2_shift_IW': diw_anchor, 'fO2_model': 'oneill'}
+         'fO2_shift_IW': diw_anchor, 'fO2_model': 'oneill',
+         'melt_oxygen': 'none'}  # the O of gas and melt, as atmodeller counts it
 for sp in volatile_species:
     ddict[f'{sp}_included']    = 1
     ddict[f'{sp}_initial_bar'] = 0.0
@@ -61,7 +62,7 @@ H2O               = 5.59 bar
 CO2               = 1483 bar
 ```
 
-This is the Earth volatile-O budget at IW+3.5 under the O'Neill & Eggins (2002) buffer. The backend-comparison page uses $1.241 \times 10^{22}$ kg, 0.3 % more, because its stored atmodeller results belong to that budget.
+This is the Earth volatile-O budget at IW+3.5 under the O'Neill & Eggins (2002) buffer. The backend-comparison page uses $1.241 \times 10^{22}$ kg, 0.3 % more, because its stored atmodeller results belong to that budget. Without the line `'melt_oxygen': 'none'` the budget is $1.192 \times 10^{22}$ kg: it then leaves out the O that [dissolved sulfur and nitrogen](../Explanations/melt_oxygen.md) set free from the silicate. The gas is the same with both settings, because $\Delta\mathrm{IW}$ is fixed.
 
 !!! note "Running with the default buffer"
     The library default IW buffer is Hirschmann (2021)[^cite-hirschmann2021]; dropping `'fO2_model': 'oneill'` from `ddict` does not reproduce the backend-comparison numbers. At $T = 2000$ K Hirschmann sits $0.35$ dex above O'Neill, so the same $\Delta\mathrm{IW} = +3.5$ is more oxidising and Step 2 prints `O_kg_total = 1.265e+22 kg`, `P_surf = 1764 bar`, `H2O = 5.59 bar`, `CO2 = 1565 bar`. Step 3 still closes the round trip, because the buffered and authoritative-O calls share the same `ddict` and therefore the same buffer. Never mix buffers between the two steps: the derived O budget is only meaningful on the buffer that produced it. See [Oxygen fugacity](../Explanations/oxygen_fugacity.md) for how the three buffers compare.

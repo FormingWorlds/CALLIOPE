@@ -321,7 +321,8 @@ def test_authoritative_o_reports_the_shift_against_the_chosen_buffer():
     from calliope.oxygen_fugacity import OxygenFugacity
 
     T, dIW = 1800.0, 2.0
-    ddict = _earth_ddict(T=T, dIW=dIW)
+    # without nitride O, which depends on the buffer through the Delta-IW of the N law
+    ddict = _earth_ddict(T=T, dIW=dIW) | {'melt_oxygen': 'sulfide'}
     target = _earth_target_HCNS()
     np.random.seed(0)
     fwd = equilibrium_atmosphere(
@@ -366,7 +367,7 @@ def test_authoritative_o_dissolved_n_follows_the_shift_on_each_buffer():
     from calliope.oxygen_fugacity import OxygenFugacity
 
     T, dIW = 3000.0, -2.0
-    ddict = _earth_ddict(T=T, dIW=dIW)
+    ddict = _earth_ddict(T=T, dIW=dIW) | {'melt_oxygen': 'sulfide'}
     target = _earth_target_HCNS()
     np.random.seed(0)
     fwd = equilibrium_atmosphere(
@@ -959,7 +960,7 @@ _POLISH_GATE = 5.0e19 * 1e-5 + 1e10 + solve_mod.TRUNC_MASS
 def _polish_check(residual, tol=_POLISH_TOL, p_max=max):
     """The acceptance rule of the buffered solve, for a stubbed residual and the pressures alone."""
 
-    def closes(r):
+    def closes(r, _):
         return np.amax(r[:4]) <= _POLISH_GATE and np.all(r[4:] <= tol[4:])
 
     return lambda x: solve_mod._checked_state(
@@ -1338,7 +1339,8 @@ def test_fallback_warns_on_every_call(monkeypatch, caplog):
 
 
 def test_fallback_that_empties_a_budget_warns_once(monkeypatch, caplog):
-    """A fallback state that empties a budget gives the fallback warning only."""
+    """A fallback state that empties a budget gives one warning about its solve. Its melt holds
+    more S than it can, which has its own warning."""
     _stub_buffered(
         monkeypatch,
         [-1.0, 5.0, 1.0, 0.5],
@@ -1350,7 +1352,11 @@ def test_fallback_that_empties_a_budget_warns_once(monkeypatch, caplog):
         p_guess=None,
         **{**_COLD, 'nguess': 1},
     )
-    warned = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    warned = [
+        r
+        for r in caplog.records
+        if r.levelno >= logging.WARNING and 'melt_overfull' not in r.getMessage()
+    ]
     assert len(warned) == 1
     assert 'tolerance for N (1e+15 kg' in warned[0].getMessage()
 
