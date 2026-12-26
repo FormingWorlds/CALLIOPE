@@ -2623,9 +2623,10 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     each metal mass fraction, or exchange step, is at most ``tol_w_core`` (default 1e-6)
     of its value, plus 1e-15; that bounds the last step, not the error. The dIW of a pass
     uses the metal before its O and Si move. If no offset holds the O budget at the D of a
-    pass, the next pass starts, 1 time, from ``_settled_metal``. The metal O comes from the silicate FeO and never enters the
-    volatile O budget; with ``o_budget`` (the authoritative-O solve) gas and melt O, less the
-    O from sulfide and nitride, close on ``target_d['O']``.
+    pass, the next pass starts, 1 time, from ``_settled_metal``. The metal O comes from the
+    silicate FeO and never enters the volatile O budget; with ``o_budget`` (the
+    authoritative-O solve) gas and melt O, less the O from sulfide and nitride, close on
+    ``target_d['O']``.
     The closure check uses the acceptance gate of the solve: the largest H, C, N, S
     budget times ``rtol`` plus ``atol`` for ``equilibrium_atmosphere``, each budget
     times ``rtol`` (at least 10 kg) with ``o_budget``. ``<e>_kg_total`` stays gas plus
