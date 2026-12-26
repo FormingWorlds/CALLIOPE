@@ -257,10 +257,11 @@ def test_the_second_start_does_not_take_the_last_pass_of_the_first(offset, monke
 
     monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', search)
     guess = offset and dict.fromkeys(('H2O', 'CO2', 'N2', 'S2'), 1.0) | {'fO2_shift_IW': offset}
-    equilibrium_atmosphere_authoritative_O(
+    out = equilibrium_atmosphere_authoritative_O(
         budget | {'O': o_kg}, planet, p_guess=guess, fO2_hint=0.0, nguess=2, **TIGHT
     )
     assert metal_starts == [offset or 0.0]
+    assert out['O_kg_total'] == pytest.approx(o_kg, rel=1e-7)
 
 
 def _failed_check(outdict, ddict):
