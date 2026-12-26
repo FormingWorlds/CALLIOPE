@@ -64,7 +64,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] simulated both fluids from first principles (Extended Data Table 1) and give the 2 critical temperatures in the text (p. 61).
 
-**Why it matters.** The boundary sets the largest H$_2$ content of a magma ocean and the output `H2_miscible`.
+**Why it matters.** The boundary sets the largest H$_2$ content of a magma ocean and, from 2 GPa up, the output `H2_miscible`.
 
 ![Temperature against H2 fraction of the melt at the pressures of 4 simulated pairs, with the pairs and 2 published critical temperatures](../assets/validation/h2_melt_phases.svg#only-light){ width="80%" }
 ![Temperature against H2 fraction of the melt at the pressures of 4 simulated pairs, with the pairs and 2 published critical temperatures](../assets/validation/h2_melt_phases_dark.svg#only-dark){ width="80%" }
@@ -78,6 +78,29 @@ Each case says why the check exists, what it tests, how we know the right answer
     - Tolerance: 150 K for the 4 pairs; 0.05 in the fraction at 2.05 and 9.58 GPa; 50 K for the critical temperatures.
     - Test id: `tests/test_h2_melt.py::test_simulated_phases_lie_on_the_coexistence_curve`
     - Command: `pytest tests/test_h2_melt.py -k simulated_phases`
+
+## Where gas and melt are 1 fluid
+
+**Why this check exists.** The output `H2_miscible` says where the split into gas and melt is only a convention. The simulated law covers 2 to 10 GPa, and CALLIOPE extends the rule to lower pressure. A limit at 2 GPa alone misses hot H$_2$-rich planets. The temperature alone marks planets that have a surface.
+
+**What it tests.** The code computes the flag for melt under pure H$_2$ at the pressure and temperature of 14 simulations. The flag must be 1 for the 10 runs that ended as 1 fluid and 0 for the 4 runs that ended as 2 fluids. It must also hold with each pressure moved up and down by its published error.
+
+**How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] list the state at the end of each run in Extended Data Table 1. 5 of the 14 runs lie between 1.41 and 1.89 GPa, so they also test the extension below 2 GPa.
+
+**Why it matters.** Where the flag is 1, only the total mass of H has a meaning, not its split. A wrong flag makes a user trust or reject the wrong states of a hydrogen-rich planet.
+
+![Temperature against pressure with the line above which the code has 1 fluid under pure H2, and 14 simulations that ended as 1 or 2 fluids](../assets/validation/h2_melt_one_fluid.svg#only-light){ width="80%" }
+![Temperature against pressure with the line above which the code has 1 fluid under pure H2, and 14 simulations that ended as 1 or 2 fluids](../assets/validation/h2_melt_one_fluid_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Above the line, the code has 1 fluid under pure H$_2$. The solid part is the critical temperature, and the dashed part is the extension below 2 GPa. Filled circles are runs that ended as 1 fluid, open squares runs that ended as 2. The bars are the published errors of the pressure. A pass means that each circle lies above the line and each square below it.
+
+**Known limit.** The test uses pure H$_2$. The 4 runs with 1 fluid below 2 GPa have an H$_2$ fraction of 0.46 to 0.57 in the whole box. For a melt with this fraction under a mixed gas the flag is 0 below 2 GPa, so the rule can miss 1 fluid there. The runs at 6000 and 8000 K lie above the 5000 K where the fit of the fugacity ends.
+
+??? info "Test details"
+    - Reference: Gilmore & Stixrude (2026), Extended Data Table 1.
+    - Tolerance: none; all 14 flags agree, at the pressure and at the pressure plus and minus its error.
+    - Test id: `tests/test_h2_melt.py::test_1_fluid_where_the_simulations_end_with_1`
+    - Command: `pytest tests/test_h2_melt.py -k simulations_end`
 
 ## Fugacity of molecular H$_2$
 

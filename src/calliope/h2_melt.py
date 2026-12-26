@@ -84,9 +84,14 @@ def critical_temperature(p_total):
     return (1.0 + p / PI) / (1.0 / TAU + LAM_CRIT * R_gas)
 
 
-def is_miscible(p_total, temp):
-    """True where the gas and the melt are 1 fluid: P >= 2 GPa and T above the critical one."""
-    return p_total >= P_JOIN and temp > critical_temperature(p_total)
+def is_miscible(p_total, temp, x):
+    """True where the gas and a melt with the H2 mole fraction ``x`` are 1 fluid.
+
+    From 2 GPa up this is each melt with H2 above the critical temperature. Below 2 GPa, an
+    extension of the paper, the melt must also hold more H2 than ``X_CRIT``: it is then no
+    longer the H2-poor one of 2 fluids. Under pure H2 both rules meet at the critical point.
+    """
+    return temp > critical_temperature(p_total) and x > (0.0 if p_total >= P_JOIN else X_CRIT)
 
 
 @lru_cache(maxsize=1)

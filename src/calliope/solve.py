@@ -17,7 +17,7 @@ from .constants import (
     ocean_moles,
     volatile_species,
 )
-from .h2_melt import h2_ppmw, is_miscible
+from .h2_melt import MASS_RATIO, P_JOIN, X_CRIT, h2_ppmw, is_miscible
 from .metal import (
     _OXIDES,
     KLB1,
@@ -701,14 +701,12 @@ def _check_h2_in_melt(outdict, ddict):
             )
     if law == 'basalt_gilmore26':
         pressure, temp = outdict['P_surf'], ddict['T_magma']
-        present = outdict['H2_kg_liquid'] > 0.0  # needs melt and H2 in the gas
-        outdict['H2_miscible'] = int(present and is_miscible(pressure, temp))
-        ppmw_to_kg = 1e-6 * ddict['M_mantle'] * ddict['Phi_global']
-        most = ppmw_to_kg * h2_ppmw(pressure, pressure, temp)
-        if not outdict['H2_kg_liquid'] <= most * (1.0 + 1e-9):
-            raise RuntimeError(
-                f'the melt holds {outdict["H2_kg_liquid"]!r} kg of H2, under pure H2 {most!r} kg'
-            )
+        h2, melt = outdict['H2_kg_liquid'], ddict['M_mantle'] * ddict['Phi_global']  # kg
+        x = h2 / (h2 + MASS_RATIO * melt) if h2 > 0.0 else 0.0  # mole fraction of H2
+        outdict['H2_miscible'] = int(is_miscible(pressure, temp, x))
+        most = 1e-6 * melt * h2_ppmw(pressure, pressure, temp)
+        if not h2 <= most * (1.0 + 1e-9):
+            raise RuntimeError(f'the melt holds {h2!r} kg of H2, under pure H2 {most!r} kg')
 
 
 def _warn_h2_law(outdict, ddict):
@@ -724,6 +722,11 @@ def _warn_h2_law(outdict, ddict):
             f'H2 and melt mix in any proportion {state}; the split into gas and melt is a '
             'convention there'
         )
+        if p < P_JOIN:
+            found['miscible'] += (
+                f'. Below 2 GPa this is an extension of the law, for a melt with an H2 mole '
+                f'fraction above {X_CRIT:.3f}'
+            )
     ranges = H2_RANGES[law]
     if not any(p0 <= p <= p1 and t0 <= t <= t1 for p0, p1, t0, t1 in ranges.values()):
         found['range'] = (
