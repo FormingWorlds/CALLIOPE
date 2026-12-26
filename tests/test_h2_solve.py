@@ -307,11 +307,10 @@ def test_a_state_that_breaks_a_check_is_refused(key, factor, message):
 
 
 def _state(mass, pressure):
-    """Result of a solve whose melt holds ``mass`` [kg] of H2 and nothing else."""
+    """Synthetic input of the melt check: ``mass`` [kg] of dissolved H2 at ``pressure`` [bar]."""
     melt = {f'{s}_kg_liquid': 0.0 for s in (*volatile_species, 'O')}
-    moles = mass / molar_mass['H2']
-    melt |= {'H2_kg_liquid': mass, 'H_kg_liquid': 2.0 * moles * molar_mass['H']}
-    return {**melt, 'P_surf': pressure}
+    h_mass = 2.0 * (mass / molar_mass['H2']) * molar_mass['H']
+    return melt | {'H2_kg_liquid': mass, 'H_kg_liquid': h_mass, 'P_surf': pressure}
 
 
 @pytest.mark.physics_invariant
@@ -329,7 +328,7 @@ def test_the_melt_under_pure_h2_passes_the_check():
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('melt', [1.0, 0.3], ids=['molten', 'melt_0.3'])
 def test_below_2_gpa_the_flag_follows_the_h2_content_of_the_melt(melt):
-    """At 1.9 GPa and 4500 K the flag starts at the critical fraction, 10.16 % of the dry melt.
+    """At 1.9 GPa and 4500 K the flag starts above the critical fraction, 10.16 % of the melt.
 
     The content is per mass of melt: per mass of mantle it would be 0.3 times that at 30 % melt.
     """
@@ -409,25 +408,59 @@ def test_flag_and_warnings_of_a_miscible_state(caplog):
 
 @pytest.mark.physics_invariant
 def test_a_melt_of_mostly_h2_below_2_gpa_is_1_fluid_with_the_gas(caplog):
-    """1 Earth mass with 25 % of H at IW-4 and 4500 K: 1.6 GPa, and more H2 than silicate.
+    """At IW-4 and 4500 K, H of 0.25 % and 25 % of the mantle mass gives the flags 0 and 1.
 
-    The log line says that the rule below 2 GPa is an extension. With 100 times less H the
-    planet keeps a surface at the same temperature, and the flag stays 0.
+    At 1.6 GPa the second melt holds 5.7 mol of H2 per mol of MgO and SiO2. Only this solve logs
+    that the rule below 2 GPa is an extension. A solve with its O budget finds it again.
     """
-    planet = {**_planet('basalt_gilmore26'), 'T_magma': 4500.0, 'fO2_shift_IW': -4.0}
+    planet = _planet('basalt_gilmore26') | {'T_magma': 4500.0, 'fO2_shift_IW': -4.0}
+    rich, mixing = {**RICH, 'H': 1.0e24}, 'mix in any proportion'
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
         thin = _solve({**RICH, 'H': 1.0e22}, planet)
         assert thin['H2_miscible'] == 0 < thin['H2_kg_liquid']
-        assert not [r for r in caplog.records if 'mix in any proportion' in r.getMessage()]
-        out = _solve({**RICH, 'H': 1.0e24}, planet)
+        assert not any(mixing in line for line in caplog.messages)
+        out = _solve(rich, planet)
     assert 1.4e4 < out['P_surf'] < 2.0e4
-    assert out['H2_kg_liquid'] > 0.102 * planet['M_mantle']
+    oxide_moles = 2.0 * planet['M_mantle'] / 0.1004  # MgO and SiO2; 0.1004 kg/mol MgSiO3
+    assert out['H2_kg_liquid'] / molar_mass['H2'] / oxide_moles == pytest.approx(5.7, rel=0.02)
     assert out['H2_miscible'] == 1
     assert out['H_kg_atm'] + out['H_kg_liquid'] == pytest.approx(1.0e24, rel=1e-5)
-    lines = [
-        r.getMessage() for r in caplog.records if 'mix in any proportion' in r.getMessage()
-    ]
-    assert len(lines) == 1 and 'extension' in lines[0] and '0.717' in lines[0]
+    lines = [line for line in caplog.messages if mixing in line]
+    assert len(lines) == 1 and 'extension' in lines[0] and 'about 0.717' in lines[0]
+    guess = {s: out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')} | {'fO2_shift_IW': -4.0}
+    budget = equilibrium_atmosphere_authoritative_O(
+        rich | {'O': out['O_kg_total']}, planet, p_guess=guess, print_result=False
+    )
+    assert budget['H2_miscible'] == 1 and budget['P_surf'] < 2.0e4
+    assert budget['fO2_shift_derived'] == pytest.approx(-4.0, abs=2e-3)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('deep_first', [True, False], ids=['falling', 'rising'])
+def test_each_rule_of_the_flag_has_its_own_warning(deep_first, caplog):
+    """A planet that crosses 2 GPa logs both rules in 1 process, in either direction."""
+    planet = _planet('basalt_gilmore26') | {'T_magma': 4500.0}
+    states = [{'H2_kg_liquid': 2.0e24, 'P_surf': p, 'H2_miscible': 1} for p in (2.5e4, 1.6e4)]
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+        for state in (states if deep_first else states[::-1]) * 2:
+            calsolve._warn_h2_law(state, planet)
+    lines = [line for line in caplog.messages if 'mix in any proportion' in line]
+    assert len(lines) == 2
+    assert ['extension' in line for line in lines] == [not deep_first, deep_first]
+
+
+@pytest.mark.physics_invariant
+def test_only_molecular_h2_counts_for_the_flag_below_2_gpa():
+    """1.26 GPa at IW-4: the H2 of the melt lies below the critical content, all its H above.
+
+    H in water and CH4 also dissolves, but only H2 mixes with the silicate as the second fluid.
+    """
+    planet = _planet('basalt_gilmore26') | {'T_magma': 4500.0, 'fO2_shift_IW': -4.0}
+    out = _solve({**RICH, 'H': 4.67e23}, planet)
+    critical = MASS_RATIO * X_CRIT / (1.0 - X_CRIT) * planet['M_mantle']
+    all_h_as_h2 = out['H_kg_liquid'] * molar_mass['H2'] / (2.0 * molar_mass['H'])
+    assert out['H2_kg_liquid'] < critical < all_h_as_h2
+    assert out['H2_miscible'] == 0
 
 
 @pytest.mark.parametrize(

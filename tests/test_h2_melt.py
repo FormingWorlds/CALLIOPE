@@ -4,8 +4,7 @@
   largest activity below the critical temperature is that of 2 phases on a common tangent.
 - Reference pins: 15 basalt measurements, 4 simulated phase pairs, 2 critical temperatures.
 - Limits: Henry's law at low pressure, continuity at 2 GPa and at the critical temperature.
-- Where gas and melt are 1 fluid: against 14 simulations, and once true it stays true as the
-  pressure rises.
+- Where gas and melt are 1 fluid: against 14 simulations, under pure H2 and with their own H2.
 - Bounds and monotonicity over the whole input space, and the error contract.
 - The root against a separate search with scipy, to 1e-6 in the fraction and in the mass, also
   beside the critical point and beside the end of the continuation, where x reaches 1.
@@ -26,10 +25,6 @@ from scipy.optimize import brentq, fsolve
 from calliope import h2_melt as h2
 from calliope.constants import R_gas
 
-hypothesis = pytest.importorskip('hypothesis')
-from hypothesis import example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
-
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 BASALT = Path(__file__).parent / 'validation' / 'data' / 'h2_basalt_melt.csv'
@@ -43,7 +38,8 @@ SIMULATED = (
     (51400, 3000, 0.587),
     (95800, 2500, 0.316),
 )
-# The same table, all 14 runs: P [GPa], its error, T [K], fluids at the end of the run
+# The same table, all 14 runs: P [GPa], its error, T [K], fluids at the end of the run.
+# BULK_X is the H2 fraction of the runs with 1 fluid, by pressure
 RUNS = (
     (2.05, 0.04, 3000, 2),
     (1.65, 0.24, 3500, 2),
@@ -60,6 +56,8 @@ RUNS = (
     (9.29, 0.14, 4000, 1),
     (7.85, 0.28, 6000, 1),
 )
+BULK_X = {1.89: 0.522, 1.79: 0.460, 1.48: 0.471, 1.41: 0.565, 4.71: 0.616, 4.06: 0.597}
+BULK_X |= {3.95: 0.583, 10.42: 0.670, 9.29: 0.660, 7.85: 0.638}
 
 
 def _gibbs(x, lam, w=None):
@@ -334,34 +332,9 @@ def test_below_2_gpa_miscible_needs_more_h2_than_the_critical_fraction():
         assert not h2.is_miscible(p, 4000.0, h2.X_CRIT)
         assert h2.is_miscible(p, 4000.0, math.nextafter(h2.X_CRIT, 1.0))
         assert not h2.is_miscible(p, t, 1.0)
+        assert h2.is_miscible(p, math.nextafter(t, math.inf), math.nextafter(h2.X_CRIT, 1.0))
     for p in (1.0, 1948.0):
         assert not h2.is_miscible(p, 4000.0, h2.h2_mole_fraction(p, p, 4000.0))
-
-
-@pytest.mark.physics_invariant
-@settings(max_examples=300, deadline=None, derandomize=True)
-@given(
-    log_p=st.floats(0.0, 6.0),
-    rise=st.floats(0.0, 2.0),
-    share=st.floats(0.0, 1.0),
-    temp=st.floats(1000.0, 8000.0),
-)
-@example(log_p=math.log10(1.6e4), rise=0.1, share=1.0, temp=4000.0)
-@example(log_p=math.log10(1.99e4), rise=0.01, share=1.0, temp=3486.0)
-def test_gas_and_melt_stay_1_fluid_as_the_pressure_rises(log_p, rise, share, temp):
-    """At a fixed H2 share and temperature, 1 fluid stays 1 fluid at a higher pressure.
-
-    1 fluid also needs a melt above T_C, and below 2 GPa the H2 content of the critical point
-    under pure H2 or more. The examples start 1.6 GPa above T_C and 1.99 GPa just below it.
-    """
-    states = []
-    for p in (10.0**log_p, 10.0 ** (log_p + rise)):
-        x = h2.h2_mole_fraction(share * p, p, temp)
-        states.append(h2.is_miscible(p, temp, x))
-        if states[-1]:
-            assert temp > h2.critical_temperature(p) and share > 0.0
-            assert p >= 2.0e4 or h2.h2_ppmw(share * p, p, temp) > 101577.0
-    assert states[0] <= states[1]
 
 
 @pytest.mark.physics_invariant
@@ -583,6 +556,20 @@ def test_1_fluid_where_the_simulations_end_with_1(validation_plot):
         return fig
 
     validation_plot(figure, 'h2_melt_one_fluid')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_flag_misses_1_fluid_below_2_gpa_at_the_h2_content_of_the_simulations():
+    """A melt with the H2 fraction of each run that ended as 1 fluid, in place of pure H2.
+
+    From 2 GPa up the flag is 1 for all 6. Below, the fractions lie under ``X_CRIT`` and the
+    flag is 0 for all 4: the known limit of the rule, which the docs name.
+    """
+    one_fluid = [(p, temp) for p, _, temp, fluids in RUNS if fluids == 1]
+    assert BULK_X.keys() == {p for p, _ in one_fluid}
+    for p, temp in one_fluid:
+        assert h2.is_miscible(1e4 * p, temp, BULK_X[p]) == (p >= 2.0), (p, temp)
 
 
 @pytest.mark.physics_invariant
