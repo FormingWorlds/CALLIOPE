@@ -182,7 +182,7 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
     """The start metal takes other S and N, and then no offset has this O budget.
 
     The search settles the metal at each offset, so its state stands: the metal needs no
-    further pass. The 2 attempts of a pass are its guess and the search.
+    further pass. A failed attempt from the guess of a pass is enough to start it.
     """
     budget, temp, more, sign = WITH_METAL[name]
     budget = dict(zip('HCNS', budget))
@@ -202,7 +202,7 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
     for hint in (-6.0, 0.0):
         monkeypatch.setattr(calsolve, 'mass_D', mass_d)
         out = equilibrium_atmosphere_authoritative_O(
-            budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=2, **TIGHT
+            budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
         )
         counted = _count_o(out, planet, out['fO2_shift_derived']) * molar_mass['O']
         size = _tolerance(out, start['O_kg_total'], 1.0)
@@ -225,7 +225,7 @@ def test_a_metal_whose_passes_alternate_returns_its_state(hint):
     budget = {'H': 1e20, 'C': 0.0, 'N': 0.0, 'S': 1e22}
     start = equilibrium_atmosphere(budget, planet, **TIGHT)
     out = equilibrium_atmosphere_authoritative_O(
-        budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=2, **TIGHT
+        budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
     )
     assert start['O_kg_total'] < -2e21
     assert out['fO2_shift_derived'] == pytest.approx(-6.0, abs=1e-3)
@@ -329,7 +329,10 @@ def test_the_sensitivity_is_the_slope_of_the_budget_or_none(budget, temp, melt, 
         assert math.isnan(out['dlnO_dlog10fO2']) and out['fO2_shift_uncertainty'] == math.inf
 
 
-@pytest.mark.parametrize('rtol', [math.nan, math.inf, -0.1])
+@pytest.mark.parametrize(
+    'rtol',
+    [math.nan, math.inf, -0.1, True, None, '1e-5', pytest.param(10**400, id='over_float')],
+)
 @pytest.mark.parametrize(
     'solve', [equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O]
 )
