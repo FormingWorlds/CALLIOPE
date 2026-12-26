@@ -408,11 +408,12 @@ def test_the_mark_starts_above_the_limit():
     """A melt at the N limit has no mark, a melt with the next larger content has one."""
     planet = _options(1700.0, 1.0, -8.0, melt_oxygen='none', M_mantle=1e6)
     masses = dict.fromkeys(('S', 'N_nitride', 'O_from_silicate'), 0.0)
-    for n_kg, mark in ((9.5e4, 0), (np.nextafter(9.5e4, np.inf), 1)):
+    limit = 9.5e4
+    for n_kg, mark in ((limit, 0), (np.nextafter(limit, np.inf), 1)):
         out = {'P_surf': 100.0, 'O_kg_total': 0.0}
         calsolve._add_melt_content(out, masses | {'N': n_kg}, -8.0, planet)
         assert out['N_ppmw_melt'] == n_kg  # 1 kg is 1 ppmw of this melt
-        assert out['N_ppmw_limit'] == 9.5e4 and out['melt_overfull'] == mark
+        assert out['N_ppmw_limit'] == limit and out['melt_overfull'] == mark
 
 
 @pytest.mark.physics_invariant
