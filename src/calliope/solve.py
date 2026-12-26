@@ -2692,6 +2692,8 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False, start=None):
     if start:
         w, settled_d, kwargs['p_guess'] = start
         fixed = {el: w[el] for el in fixed}
+        # a search from another hint can find a second offset that closes at this D
+        kwargs['fO2_hint'] = kwargs['p_guess']['fO2_shift_IW']
     trial = '_fO2_search' in ddict  # a trial offset gives no warning about its state
     for _ in range(30):
         d_iw = _metal_diw(ddict, w, oxides)
