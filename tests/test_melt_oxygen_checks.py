@@ -264,6 +264,32 @@ def test_the_second_start_does_not_take_the_last_pass_of_the_first(offset, monke
     assert out['O_kg_total'] == pytest.approx(o_kg, rel=1e-7)
 
 
+def test_a_pass_that_finds_no_solution_starts_again_with_a_settled_metal(monkeypatch):
+    """A pass without a search has only random draws; if they find no root, the metal settles."""
+    budget = {'H': 6e20, 'C': 2e20, 'N': 1.6e20, 'S': 2e20}
+    planet = _options(iw=-3.0, partition_table=load_partition_table(), **METAL)
+    o_kg = equilibrium_atmosphere(budget, planet, **TIGHT)['O_kg_total']
+    real_search, settled = calsolve._warm_start_authoritative_O, []
+    real_settled = calsolve._settled_metal
+
+    def search(target_d, ddict, *args):
+        if '_metal_D' in ddict:
+            raise RuntimeError('no start for this pass')
+        return real_search(target_d, ddict, *args)
+
+    def settle(*args):
+        settled.append(real_settled(*args))
+        return settled[-1]
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', search)
+    monkeypatch.setattr(calsolve, '_settled_metal', settle)
+    out = equilibrium_atmosphere_authoritative_O(
+        budget | {'O': o_kg}, planet, nguess=1, nsolve=5, random_seed=0, **TIGHT
+    )
+    assert len(settled) == 1
+    assert out['fO2_shift_derived'] == pytest.approx(-3.0, abs=1e-4)
+
+
 def _failed_check(outdict, ddict):
     """Stand-in for ``_check_h2_in_melt`` that refuses each state but those of a search."""
     if '_fO2_search' not in ddict:
