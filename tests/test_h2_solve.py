@@ -23,7 +23,7 @@ import pytest
 
 from calliope import solve as calsolve
 from calliope.constants import molar_mass, volatile_species
-from calliope.h2_melt import h2_ppmw
+from calliope.h2_melt import MASS_RATIO, X_CRIT, h2_ppmw
 from calliope.solubility import H2_LAWS, SolubilityH2
 from calliope.solve import (
     dissolved_mass,
@@ -306,23 +306,40 @@ def test_a_state_that_breaks_a_check_is_refused(key, factor, message):
         calsolve._check_h2_in_melt({**out, key: out[key] * factor}, planet)
 
 
+def _state(mass, pressure):
+    """Result of a solve whose melt holds ``mass`` [kg] of H2 and nothing else."""
+    melt = {f'{s}_kg_liquid': 0.0 for s in (*volatile_species, 'O')}
+    moles = mass / molar_mass['H2']
+    melt |= {'H2_kg_liquid': mass, 'H_kg_liquid': 2.0 * moles * molar_mass['H']}
+    return {**melt, 'P_surf': pressure}
+
+
 @pytest.mark.physics_invariant
 def test_the_melt_under_pure_h2_passes_the_check():
     """The largest H2 mass, that under pure H2, is a valid state, and 1 part in 1e8 more is not."""
     planet = {**_planet('basalt_gilmore26'), 'T_magma': 2000.0}
     held = 1e-6 * planet['M_mantle'] * planet['Phi_global'] * h2_ppmw(3e4, 3e4, 2000.0)
-
-    def state(mass):
-        melt = {f'{s}_kg_liquid': 0.0 for s in (*volatile_species, 'O')}
-        moles = mass / molar_mass['H2']
-        melt |= {'H2_kg_liquid': mass, 'H_kg_liquid': 2.0 * moles * molar_mass['H']}
-        return {**melt, 'P_surf': 3e4}
-
-    passed = state(held)
+    passed = _state(held, 3e4)
     calsolve._check_h2_in_melt(passed, planet)
     assert held > 0.0 and passed['H2_miscible'] == 0
     with pytest.raises(RuntimeError, match='under pure H2'):
-        calsolve._check_h2_in_melt(state(held * (1.0 + 1e-8)), planet)
+        calsolve._check_h2_in_melt(_state(held * (1.0 + 1e-8), 3e4), planet)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('melt', [1.0, 0.3], ids=['molten', 'melt_0.3'])
+def test_below_2_gpa_the_flag_follows_the_h2_content_of_the_melt(melt):
+    """At 1.9 GPa and 4500 K the flag starts at the critical fraction, 10.16 % of the dry melt.
+
+    The content is per mass of melt: per mass of mantle it would be 0.3 times that at 30 % melt.
+    """
+    planet = {**_planet('basalt_gilmore26'), 'T_magma': 4500.0, 'Phi_global': melt}
+    critical = MASS_RATIO * X_CRIT / (1.0 - X_CRIT)
+    assert critical == pytest.approx(0.10158, rel=1e-4)
+    for factor, flag in ((0.3, 0), (1.0 - 1e-6, 0), (1.0 + 1e-6, 1), (3.0, 1)):
+        state = _state(factor * critical * melt * planet['M_mantle'], 1.9e4)
+        calsolve._check_h2_in_melt(state, planet)
+        assert state['H2_miscible'] == flag
 
 
 @pytest.mark.physics_invariant
@@ -384,9 +401,33 @@ def test_flag_and_warnings_of_a_miscible_state(caplog):
     lines = [r.getMessage() for r in caplog.records]
     assert sum('mix in any proportion' in line for line in lines) == 1
     assert sum('is extrapolated' in line for line in lines) == 1
+    assert not any('extension' in line for line in lines)
     # below the critical temperature the 2 phases are real
     cool = _solve(deep, {**planet, 'T_magma': 2300.0})
     assert cool['P_surf'] > 2.0e4 and cool['H2_miscible'] == 0
+
+
+@pytest.mark.physics_invariant
+def test_a_melt_of_mostly_h2_below_2_gpa_is_1_fluid_with_the_gas(caplog):
+    """1 Earth mass with 25 % of H at IW-4 and 4500 K: 1.6 GPa, and more H2 than silicate.
+
+    The log line says that the rule below 2 GPa is an extension. With 100 times less H the
+    planet keeps a surface at the same temperature, and the flag stays 0.
+    """
+    planet = {**_planet('basalt_gilmore26'), 'T_magma': 4500.0, 'fO2_shift_IW': -4.0}
+    with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+        thin = _solve({**RICH, 'H': 1.0e22}, planet)
+        assert thin['H2_miscible'] == 0 < thin['H2_kg_liquid']
+        assert not [r for r in caplog.records if 'mix in any proportion' in r.getMessage()]
+        out = _solve({**RICH, 'H': 1.0e24}, planet)
+    assert 1.4e4 < out['P_surf'] < 2.0e4
+    assert out['H2_kg_liquid'] > 0.102 * planet['M_mantle']
+    assert out['H2_miscible'] == 1
+    assert out['H_kg_atm'] + out['H_kg_liquid'] == pytest.approx(1.0e24, rel=1e-5)
+    lines = [
+        r.getMessage() for r in caplog.records if 'mix in any proportion' in r.getMessage()
+    ]
+    assert len(lines) == 1 and 'extension' in lines[0] and '0.717' in lines[0]
 
 
 @pytest.mark.parametrize(

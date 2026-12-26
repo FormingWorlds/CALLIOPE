@@ -4,6 +4,8 @@
   largest activity below the critical temperature is that of 2 phases on a common tangent.
 - Reference pins: 15 basalt measurements, 4 simulated phase pairs, 2 critical temperatures.
 - Limits: Henry's law at low pressure, continuity at 2 GPa and at the critical temperature.
+- Where gas and melt are 1 fluid: against 14 simulations, and once true it stays true as the
+  pressure rises.
 - Bounds and monotonicity over the whole input space, and the error contract.
 - The root against a separate search with scipy, to 1e-6 in the fraction and in the mass, also
   beside the critical point and beside the end of the continuation, where x reaches 1.
@@ -24,6 +26,10 @@ from scipy.optimize import brentq, fsolve
 from calliope import h2_melt as h2
 from calliope.constants import R_gas
 
+hypothesis = pytest.importorskip('hypothesis')
+from hypothesis import example, given, settings  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 BASALT = Path(__file__).parent / 'validation' / 'data' / 'h2_basalt_melt.csv'
@@ -36,6 +42,23 @@ SIMULATED = (
     (16500, 3500, 0.458),
     (51400, 3000, 0.587),
     (95800, 2500, 0.316),
+)
+# The same table, all 14 runs: P [GPa], its error, T [K], fluids at the end of the run
+RUNS = (
+    (2.05, 0.04, 3000, 2),
+    (1.65, 0.24, 3500, 2),
+    (1.89, 0.22, 4000, 1),
+    (1.79, 0.12, 5000, 1),
+    (1.48, 0.07, 6000, 1),
+    (1.41, 0.03, 8000, 1),
+    (5.14, 0.10, 3000, 2),
+    (4.71, 0.05, 3500, 1),
+    (4.06, 0.05, 4000, 1),
+    (3.95, 0.05, 5000, 1),
+    (9.58, 0.10, 2500, 2),
+    (10.42, 0.06, 3000, 1),
+    (9.29, 0.14, 4000, 1),
+    (7.85, 0.28, 6000, 1),
 )
 
 
@@ -289,14 +312,56 @@ def test_mass_beside_the_critical_point_and_beside_the_end_of_the_continuation(p
 
 
 @pytest.mark.physics_invariant
-def test_miscible_starts_above_the_critical_temperature_and_at_2_gpa():
-    """At T_C the flag is still False, 1 rounding step above it True, and never below 2 GPa."""
+def test_miscible_starts_above_the_critical_temperature_for_any_h2_from_2_gpa_up():
+    """At T_C the flag is still False, 1 rounding step above it True; without H2 it is False."""
     for p in (2.0e4, 2.1e4, 3.0e4, 4.0e4, 5.0e4, 7.0e4, 1.0e5, 3.0e5):
         t = h2.critical_temperature(p)
-        assert not h2.is_miscible(p, math.nextafter(t, 0.0)) and not h2.is_miscible(p, t)
-        assert h2.is_miscible(p, math.nextafter(t, math.inf))
-    assert not h2.is_miscible(math.nextafter(2.0e4, 0.0), 4000.0)
-    assert not h2.is_miscible(1948.0, 4000.0)
+        for x in (1e-6, 0.5, 1.0):
+            assert not h2.is_miscible(p, math.nextafter(t, 0.0), x)
+            assert not h2.is_miscible(p, t, x)
+            assert h2.is_miscible(p, math.nextafter(t, math.inf), x)
+        assert not h2.is_miscible(p, t + 500.0, 0.0)
+
+
+@pytest.mark.physics_invariant
+def test_below_2_gpa_miscible_needs_more_h2_than_the_critical_fraction():
+    """Below 2 GPa the melt must hold more H2 than ``X_CRIT``, and be above T_C.
+
+    A magma ocean at 4000 K under 1 bar of H2 has a surface, although the law has no gap there.
+    """
+    below, t = math.nextafter(2.0e4, 0.0), h2.critical_temperature(2.0e4)
+    for p in (1.0, 1.5e4, below):
+        assert not h2.is_miscible(p, 4000.0, h2.X_CRIT)
+        assert h2.is_miscible(p, 4000.0, math.nextafter(h2.X_CRIT, 1.0))
+        assert not h2.is_miscible(p, t, 1.0)
+    for p in (1.0, 1948.0):
+        assert not h2.is_miscible(p, 4000.0, h2.h2_mole_fraction(p, p, 4000.0))
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=300, deadline=None, derandomize=True)
+@given(
+    log_p=st.floats(0.0, 6.0),
+    rise=st.floats(0.0, 2.0),
+    share=st.floats(0.0, 1.0),
+    temp=st.floats(1000.0, 8000.0),
+)
+@example(log_p=math.log10(1.6e4), rise=0.1, share=1.0, temp=4000.0)
+@example(log_p=math.log10(1.99e4), rise=0.01, share=1.0, temp=3486.0)
+def test_gas_and_melt_stay_1_fluid_as_the_pressure_rises(log_p, rise, share, temp):
+    """At a fixed H2 share and temperature, 1 fluid stays 1 fluid at a higher pressure.
+
+    1 fluid also needs a melt above T_C, and below 2 GPa the H2 content of the critical point
+    under pure H2 or more. The examples start 1.6 GPa above T_C and 1.99 GPa just below it.
+    """
+    states = []
+    for p in (10.0**log_p, 10.0 ** (log_p + rise)):
+        x = h2.h2_mole_fraction(share * p, p, temp)
+        states.append(h2.is_miscible(p, temp, x))
+        if states[-1]:
+            assert temp > h2.critical_temperature(p) and share > 0.0
+            assert p >= 2.0e4 or h2.h2_ppmw(share * p, p, temp) > 101577.0
+    assert states[0] <= states[1]
 
 
 @pytest.mark.physics_invariant
@@ -426,7 +491,7 @@ def test_simulated_phases_lie_on_the_coexistence_curve(validation_plot):
     published = {2.0e4: 3500.0, 1.0e5: 2600.0}
     for p, temp in published.items():
         assert h2.critical_temperature(p) == pytest.approx(temp, abs=50.0)
-        assert h2.is_miscible(p, temp + 100.0) and not h2.is_miscible(p, temp - 100.0)
+        assert h2.is_miscible(p, temp + 100.0, 0.5) and not h2.is_miscible(p, temp - 100.0, 0.5)
     # P/PI with the wrong sign raises the critical temperature with pressure
     assert h2.critical_temperature(1.0e5) < h2.critical_temperature(2.0e4) - 500.0
 
@@ -461,6 +526,63 @@ def test_simulated_phases_lie_on_the_coexistence_curve(validation_plot):
         return fig
 
     validation_plot(figure, 'h2_melt_phases')
+
+
+def _one_fluid_under_pure_h2(p, temp):
+    """The flag of a melt under pure H2 at ``p`` [bar] and ``temp`` [K]."""
+    return h2.is_miscible(p, temp, h2.h2_mole_fraction(p, p, temp))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_1_fluid_where_the_simulations_end_with_1(validation_plot):
+    """Under pure H2 the flag is that of the 14 runs of Gilmore & Stixrude (2026).
+
+    Extended Data Table 1, also with the pressure moved by its error. 4 runs with 1 fluid lie
+    below 2 GPa, so a limit at 2 GPa alone misses them. The pair at 1.65 GPa is hotter than
+    T_C at 2 GPa, so the temperature alone would wrongly call it 1 fluid.
+    """
+    for p, error, temp, fluids in RUNS:
+        for pressure in (p - error, p, p + error):
+            one = _one_fluid_under_pure_h2(1e4 * pressure, temp)
+            assert one == (fluids == 1), (pressure, temp)
+    assert sum(p < 2.0 and fluids == 1 for p, _, _, fluids in RUNS) == 4
+    assert RUNS[1][2] > h2.critical_temperature(1e4 * RUNS[1][0])
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.8))
+
+        def start(p):
+            """Temperature [K] at which pure H2 at ``p`` [GPa] and the melt become 1 fluid."""
+            low, high = 2000.0, 8500.0
+            for _ in range(40):
+                mid = 0.5 * (low + high)
+                low, high = (
+                    (low, mid) if _one_fluid_under_pure_h2(1e4 * p, mid) else (mid, high)
+                )
+            return high
+
+        for low, high, style, label in (
+            (1.0, 1.99999, '--', 'code, extension below 2 GPa'),
+            (2.0, 12.0, '-', 'code, critical temperature'),
+        ):
+            pressures = np.geomspace(low, high, 60)
+            ax.plot(pressures, [start(p) for p in pressures], style, label=label)
+        for fluids, marker, face in ((1, 'o', None), (2, 's', 'none')):
+            p, error, temp = zip(*(run[:3] for run in RUNS if run[3] == fluids))
+            label = f'simulation ends with {fluids} fluid' + 's' * (fluids - 1)
+            ax.errorbar(p, temp, xerr=error, fmt=marker, mfc=face, capsize=3, label=label)
+        ax.set(xscale='log', xlim=(0.95, 12.5), ylim=(2000, 8500))
+        ax.set_xticks([1, 2, 5, 10], ['1', '2', '5', '10'])
+        ax.minorticks_off()
+        ax.set(xlabel='pressure of pure H$_2$ [GPa]', ylabel='temperature [K]')
+        ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.02), ncols=2, fontsize='small')
+        fig.tight_layout()
+        return fig
+
+    validation_plot(figure, 'h2_melt_one_fluid')
 
 
 @pytest.mark.physics_invariant
