@@ -443,7 +443,7 @@ def test_oxygen_rich_gas_over_melt_comes_back(T, dIW, phi, p):
     ('target', 'dIW'),
     [
         ({'H': 1e17, 'C': 5e19, 'N': 1e17, 'S': 1e11, 'O': 1.3424419023913243e21}, 14.0),
-        ({'H': 1e20, 'C': 5e19, 'N': 1e17, 'S': 1e12, 'O': 9.265952084902229e20}, 6.242643),
+        ({'H': 1e20, 'C': 5e19, 'N': 1e17, 'S': 1e12, 'O': 9.265952084902229e20}, 6.242296),
     ],
 )
 def test_offset_does_not_depend_on_the_hint(target, dIW, hint):

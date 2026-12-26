@@ -199,9 +199,8 @@ def test_the_fitted_o_per_n_moves_only_the_most_reduced_planets(monkeypatch):
     assert (moved > 0.0).all()
     assert np.median(moved, axis=(0, 1)) == pytest.approx([0.002] * 4, abs=1e-3)
     assert moved.max(axis=(0, 1)) == pytest.approx([0.04, 0.28, 0.49, 0.58], abs=0.01)
-    assert moved[:, OFFSET == -3.0].max(axis=(0, 1)) == pytest.approx(
-        [0.031, 0.053, 0.049, 0.051], abs=1e-3
-    )
+    at_iw_minus_3 = moved[:, OFFSET.tolist().index(-3.0)]
+    assert at_iw_minus_3.max(axis=0) == pytest.approx([0.031, 0.053, 0.049, 0.051], abs=1e-3)
     assert moved[:, OFFSET > -3.0].max() < 0.05
 
 
