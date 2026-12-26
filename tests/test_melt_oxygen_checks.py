@@ -194,7 +194,7 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
     def search(*args):
         out = settled(*args)
         monkeypatch.setattr(calsolve, 'mass_D', lambda *a: pytest.fail('one more metal pass'))
-        passes.append(1)
+        passes.append(out[2])
         return out
 
     monkeypatch.setattr(calsolve, '_settled_metal', search)
@@ -210,6 +210,8 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
         assert out['fO2_shift_derived'] == pytest.approx(
             -8.0, abs=max(1e-3, 2 * out['fO2_shift_uncertainty'])
         )
+        for gas in ('H2O', 'CO2', 'N2', 'S2'):  # the state goes on as the guess of the pass
+            assert passes[-1][gas] == pytest.approx(out[gas + '_bar'], rel=1e-3)
     assert len(passes) == 2
 
 
@@ -283,6 +285,24 @@ def test_a_guess_that_is_the_state_returns_at_a_tight_tolerance():
     assert start['O_kg_total'] < -1e21
     assert out['fO2_shift_derived'] == pytest.approx(-5.27, abs=1e-9)
     assert out['O_kg_total'] == pytest.approx(start['O_kg_total'], rel=1e-11)
+
+
+@pytest.mark.parametrize(
+    ('guess', 'start'), [(None, 4.0), ({'fO2_shift_IW': -3.0}, -3.0), ({'H2O': 1.0}, 4.0)]
+)
+def test_the_search_of_a_settled_metal_starts_at_the_offset_of_the_guess(
+    guess, start, monkeypatch
+):
+    """Without an offset in the guess it starts at the hint."""
+
+    def search(_target, _options, hint, *_args):
+        raise RuntimeError(f'start at {hint}')
+
+    monkeypatch.setattr(calsolve, '_warm_start_authoritative_O', search)
+    names = ('hide_warnings', 'rtol', 'atol', 'xtol', 'nsolve', 'p_guess_max', 'random_seed')
+    kwargs = dict.fromkeys(names) | {'fO2_hint': 4.0, 'p_guess': guess}
+    with pytest.raises(RuntimeError, match=f'start at {start}$'):
+        calsolve._settled_metal({}, {}, kwargs)
 
 
 @pytest.mark.physics_invariant
@@ -359,6 +379,17 @@ def test_a_tolerance_that_is_no_finite_number_from_0_is_refused(solve, rtol):
         budget = {'H': h_kg, 'C': 2e20, 'N': 1.6e20, 'S': 2e20, 'O': -1e24}
         with pytest.raises(ValueError, match='rtol must be'):
             solve(budget, _options(), **TIGHT | {'rtol': rtol})
+
+
+@pytest.mark.physics_invariant
+def test_a_tolerance_of_0_leaves_the_smallest_error_of_10_kg():
+    """Budgets of 1000 kg close at ``rtol`` 0, because each balance may miss 10 kg."""
+    budget = dict.fromkeys('HCNS', 1e3)
+    out = equilibrium_atmosphere(budget, _options(), **TIGHT | {'rtol': 0.0})
+    assert not out['fallback']
+    for e in 'HCNS':
+        held = out[e + '_kg_atm'] + out[e + '_kg_liquid']
+        assert held == pytest.approx(1e3, abs=10.0)
 
 
 @pytest.mark.physics_invariant

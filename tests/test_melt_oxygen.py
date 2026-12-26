@@ -335,7 +335,11 @@ def test_sulfur_limit_matches_the_2_published_laws(validation_plot, legend_clear
 
 @pytest.mark.physics_invariant
 def test_sulfur_limit_is_bounded_and_rises_with_reduction_and_temperature():
-    """Between 1000 and 6000 K, 0 and 1e6 bar, IW-14 and IW+8: 0 < limit <= 1e6 ppmw."""
+    """Between 1000 and 6000 K, 0 and 1e6 bar, IW-14 and IW+8: 0 < limit <= 1e6 ppmw.
+
+    The laws have no range in temperature; the function takes 1 K and more.
+    """
+    assert 0.0 <= mo.sulfur_limit(1.0, 1.0, -7.0) <= 1e6
     grid = [
         [
             [mo.sulfur_limit(t, p, f) for f in np.linspace(-40.0, 2.0, 30)]
