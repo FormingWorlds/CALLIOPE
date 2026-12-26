@@ -49,13 +49,13 @@ SETTINGS = tuple(ATOMS)
 METAL = dict(metal_mass=1.9e24, P_eq=40.0, T_eq=3500.0, dIW_eq=-2.0, dIW_eq_mode='parameter')
 METAL |= dict(O_mode_core='fixed', w_O_core=0.03, Si_mode_core='fixed', w_Si_core=0.0)
 EARTH = {'M_mantle': 4.03e24, 'gravity': 9.81, 'radius': 6.371e6}
-# 4 planets of a model grid: mass [Earth masses], core fraction, H, C, N, S [ppmw of the
-# mantle] and the IW offset at the start. The first tests the S term, the second the N term.
+# 4 invented planets: mass [Earth masses], core fraction, H, C, N, S [ppmw of the mantle] and the
+# IW offset at the start. The first tests the S term, the second the N term.
 PLANETS = {
-    'sulfur_rich': (0.764, 0.526, 4250.0, 106.0, 13.9, 2650.0, 1.88),
-    'nitrogen_rich_reduced': (2.24, 0.298, 264.0, 155.0, 3970.0, 435.0, -3.23),
-    'nitrogen_rich_hydrogen_gas': (2.91, 0.165, 1550.0, 19.5, 5410.0, 25.3, -4.70),
-    'sulfur_and_nitrogen_1_percent': (0.7, 0.7, 10.0, 10.0, 1e4, 1e4, -6.0),
+    'sulfur_rich': (3.0, 0.48, 2800.0, 130.0, 15.0, 2200.0, 0.68),
+    'nitrogen_rich_reduced': (5.6, 0.16, 100.0, 62.0, 3200.0, 760.0, -3.2),
+    'nitrogen_rich_hydrogen_gas': (4.6, 0.27, 920.0, 13.0, 5500.0, 29.0, -5.0),
+    'sulfur_and_nitrogen_1_percent': (1.5, 0.48, 35.0, 17.0, 1e4, 1e4, -6.0),
 }
 RIGHT = mo.O_PER_SULFIDE_S, mo.O_PER_NITRIDE_N
 # faults of the 2 terms: O [kg/kg] per S and per nitride N, and whether all N counts
