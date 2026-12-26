@@ -53,7 +53,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Left: the measured nitrogen, divided by the square root of the N$_2$ pressure \[ppm atm$^{-1/2}$\], against the IW offset. The dashed line is the nitride term of the code. The fits use the filled marks; at the open marks N$_2$ molecules or crystals hold much of the nitrogen. Only the values of CM-1 have the N$_2$ molecules taken off, with the solubility that Libourel et al. (2003) give. Right: O per N of each melt, with an error bar of 2 s.d. The solid line is the 1.5 of the code, the dotted lines are 1 and 2. The error bar of the mean must cross the solid line and neither dotted line.
 
-**Known limit.** The melt KH/C4 gives 1.21 ± 0.11, so 1.5 lies 2.7 s.d. above it. It has 67 wt% SiO$_2$, more than each of the other 4. The mean is 1.42 ± 0.06 with it. Without it and CC3 it is 1.54 ± 0.07. The nitride term of the code is a fit with 1.39. With 1.39 in place of 1.5, the offsets of the [143 planets](#the-sign-of-the-effect-on-143-planets) change by 0.002 in the median. The largest change is 0.04 at 50 % melt and 0.56 at 1 % melt, for starts at IW-4 or below.
+**Known limit.** The melt KH/C4 gives 1.21 ± 0.11, so 1.5 lies 2.7 s.d. above it. It has 67 wt% SiO$_2$, more than each of the other 4. The mean is 1.42 ± 0.06 with it. Without it and CC3 it is 1.54 ± 0.07. The nitride term of the code is a fit with 1.39. With 1.39 in place of 1.5, the offsets of the [143 planets](#the-sign-of-the-effect-on-143-planets) change by 0.002 in the median. The largest change is 0.04 at 50 % melt and 0.58 at 1 % melt, for starts at IW-4 or below.
 
 ??? info "Test details"
     - Reference: Libourel et al. (2003), Table 2; Boulliung et al. (2020), Table 3.
@@ -112,7 +112,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How we know the right answer.** The oxygen of a closed planet does not change. The test counts the atoms from the returned pressures and dissolved masses and from the nitrogen law, with 0, 1 or 1.5 O per ion as the setting says. A count with the numbers of another setting must fail.
 
-**Why it matters.** The 3 settings end at IW+3.1, IW+0.7 and IW+0.5, with 65, 0.045 and 0.02 bar of SO$_2$.
+**Why it matters.** The 3 settings end at IW+3.1, IW+0.9 and IW+0.6, with 73, 0.068 and 0.027 bar of SO$_2$.
 
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path.svg#only-light){ width="80%" }
 ![Oxygen fugacity and gas pressures of a planet that freezes from molten to 1 percent melt, with the 3 settings](../assets/validation/melt_oxygen_path_dark.svg#only-dark){ width="80%" }
@@ -137,9 +137,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 | S and N, each | 50 % melt | 10 % melt | 1 % melt |
 |---:|---:|---:|---:|
-| 10 ppmw | 0 to 0.04 | 0.01 to 0.05 | 0.02 to 0.05 |
-| 100 ppmw | 0 to 0.3 | 0.07 to 0.4 | 0.15 to 0.5 |
-| 1000 ppmw | 0.01 to 1.0 | 0.7 to 3.7 | 1.4 to 6.5 |
+| 10 ppmw | 0 to 0.03 | 0.01 to 0.04 | 0.03 to 0.05 |
+| 100 ppmw | 0 to 0.3 | 0.09 to 0.4 | 0.18 to 0.5 |
+| 1000 ppmw | 0 to 1.0 | 0.8 to 3.5 | 1.4 to 6.3 |
 
 *Range of the difference in the IW offset for starts from IW-5 to IW+1.*
 
@@ -148,11 +148,11 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How to read the plot.** Each panel is 1 melt fraction. The horizontal axis is the IW offset of the molten start, the vertical axis the content of S and of N \[ppmw of the mantle\]. The colour is how much lower the oxygen fugacity is with `'sulfide_nitride'`, in log10 units. The median colour must grow from the first panel to the last; a single planet can lose a little on the way. Above the dashed line the melt holds more S or N than it can. The line turns at the left of the 10 % and 5 % panels, because some strongly reduced melts can hold their sulfur.
 
-**Known limit.** The 143 planets cool along 1 simple path: 2800 K molten, then 2250, 1850, 1750 and 1650 K. It does not follow the melting temperature of each planet, because the case tests the solve and not real planets. At the melting temperature that belongs to each surface pressure all signs are the same, and the median at 1 % melt is 0.49 in place of 0.50.
+**Known limit.** The 143 planets cool along 1 simple path: 2800 K molten, then 2250, 1850, 1750 and 1650 K. It does not follow the melting temperature of each planet, because the case tests the solve and not real planets. At the melting temperature that belongs to each surface pressure all signs are the same, and the median at 1 % melt is 0.61 in place of 0.59.
 
 ??? info "Test details"
     - Reference: sign of the O balance (analytical).
-    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.37 and 0.50 within 0.01; less than 0.06 at 10 ppmw; 0.032 and -0.21 within 0.005 for the planet with the hot start.
+    - Tolerance: the sign on each of the 572 states; the median difference 0.04, 0.21, 0.38 and 0.59 within 0.01; less than 0.06 at 10 ppmw; 0.056 and -0.21 within 0.005 for the planet with the hot start.
     - Test id: `tests/test_melt_oxygen_planets.py::test_the_shift_follows_the_o_that_the_silicate_takes_back`
     - Command: `pytest tests/test_melt_oxygen_planets.py -k takes_back`
 
@@ -188,7 +188,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **How we know the right answer.** The ranges are those of the papers: 1 bar for the sulfur runs (Gaillard et al. (2022)[^cite-gaillard2022]), and 1 bar to 8.2 GPa and IW-8.3 to IW+8.7 for nitrogen (Dasgupta et al. (2022)[^cite-dasgupta2022], p. 300).
 
-**Why it matters.** The nitrogen data hold more than 90 % of these states, and the sulfur data none: each planet has at least 57 bar. No experiment tests the sulfur law at these pressures.
+**Why it matters.** The nitrogen data hold more than 90 % of these states, and the sulfur data none: each planet has at least 55 bar. No experiment tests the sulfur law at these pressures.
 
 ![Pressure and oxygen fugacity of 10 planets that freeze, against the range of the sulfur and nitrogen data](../assets/validation/melt_oxygen_range.svg#only-light){ width="80%" }
 ![Pressure and oxygen fugacity of 10 planets that freeze, against the range of the sulfur and nitrogen data](../assets/validation/melt_oxygen_range_dark.svg#only-dark){ width="80%" }
@@ -199,7 +199,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ??? info "Test details"
     - Reference: ranges of Gaillard et al. (2022), O'Neill & Mavrogenes (2002) and Dasgupta et al. (2022).
-    - Tolerance: 57 bar and 32 000 bar, the smallest and the largest pressure, within 2 %; 90 to 100 % of the states inside the nitrogen data.
+    - Tolerance: 55.8 bar and 35 600 bar, the smallest and the largest pressure, within 2 %; 90 to 100 % of the states inside the nitrogen data.
     - Test id: `tests/test_melt_oxygen_planets.py::test_the_planets_lie_above_the_pressure_of_the_sulfur_data`
     - Command: `pytest tests/test_melt_oxygen_planets.py -k sulfur_data`
 

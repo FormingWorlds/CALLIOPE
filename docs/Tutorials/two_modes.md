@@ -49,7 +49,7 @@ O_kg = buffered['O_kg_total']
 print(f'Buffered mode: dIW input = {ddict["fO2_shift_IW"]:+.2f}, O_kg_total = {O_kg:.3e} kg')
 ```
 
-You should see something like `Buffered mode: dIW input = +1.00, O_kg_total = 9.894e+21 kg`. This is the O budget that belongs to $\Delta\mathrm{IW} = +1$ for these H, C, N and S masses: the O of gas and melt less the [O that dissolved sulfur and nitrogen set free](../Explanations/melt_oxygen.md). It is a derived output, not a free parameter.
+You should see something like `Buffered mode: dIW input = +1.00, O_kg_total = 9.895e+21 kg`. This is the O budget that belongs to $\Delta\mathrm{IW} = +1$ for these H, C, N and S masses: the O of gas and melt less the [O that dissolved sulfur and nitrogen set free](../Explanations/melt_oxygen.md). It is a derived output, not a free parameter.
 
 ## Step 2: pass that O back through the authoritative-O entry point
 

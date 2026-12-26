@@ -1,10 +1,10 @@
 quantity,value
 T_magma_K,2000.0
-cal_fischer_dIW,3.7951061435273274
-cal_oneill_dIW,3.553119989812973
+cal_fischer_dIW,3.7950184568862633
+cal_oneill_dIW,3.553032303184397
 atm_dIW,3.075478874307803
-cal_fischer_P_total_bar,1702.4654605568342
-cal_oneill_P_total_bar,1702.465364323444
+cal_fischer_P_total_bar,1701.3073685533273
+cal_oneill_P_total_bar,1701.3072723202258
 atm_P_total_bar,1781.8439554067547
 empirical_low_dIW,1.0
 empirical_high_dIW,5.0

@@ -92,10 +92,10 @@ print('budget: ' + ', '.join(f'{el} {target[el]:.3e}' for el in ('H', 'C', 'N', 
 The output:
 
 ```text
-P_surf: 8.02 bar without metal, 6.95 bar with metal
+P_surf: 7.89 bar without metal, 6.95 bar with metal
 el  D_metal  w_core     kg_core    kg_total   bulk       metal share
-H   22.14    7.304e-05  1.417e+20  1.330e+19  1.550e+20  0.9142
-C   0.08284  7.169e-08  1.391e+17  1.536e+19  1.550e+19  0.0090
+H   22.14    7.304e-05  1.417e+20  1.329e+19  1.550e+20  0.9142
+C   0.08284  7.170e-08  1.391e+17  1.536e+19  1.550e+19  0.0090
 N   39       1.731e-06  3.359e+18  4.701e+18  8.060e+18  0.4167
 S   173      4.105e-04  7.964e+20  9.565e+18  8.060e+20  0.9881
 budget: H 1.550e+20, C 1.550e+19, N 8.060e+18, S 8.060e+20
@@ -109,7 +109,7 @@ How to read the columns:
 - The bulk inventory of an element is `<e>_kg_total + <e>_kg_core`. It equals the budget in `target` (the last line): no mass is lost or made.
 - The metal share is the bulk inventory in the metal, `<e>_kg_core` over the bulk. The keys say `core` for the metal reservoir.
 
-Most of the H and S goes into the metal, and almost no C. The atmosphere of this planet is mostly CO and CO$_2$, so the surface pressure falls only from 8.02 to 6.95 bar.
+Most of the H and S goes into the metal, and almost no C. The atmosphere of this planet is mostly CO and CO$_2$, so the surface pressure falls only from 7.89 to 6.95 bar.
 
 A solve with `metal_mass` = 0 is the solve without metal. Its result holds `<e>_kg_core` = 0 for H, C, N and S and none of the other metal keys:
 
@@ -258,7 +258,7 @@ for i in (0, 4, 8, 12):
 dIW_eq -3.00: H 0.971, C 0.0263, N 0.0569, S 0.926
 dIW_eq -2.00: H 0.95, C 0.0154, N 0.171, S 0.97
 dIW_eq -1.00: H 0.914, C 0.00897, N 0.417, S 0.988
-dIW_eq +0.00: H 0.857, C 0.00523, N 0.718, S 0.995
+dIW_eq +0.00: H 0.857, C 0.00524, N 0.718, S 0.995
 ```
 
 ![Log plot of the metal share of H, C, N and S against dIW_eq from -3 to 0: H and S near 1, N rising from 0.06 to 0.7, C falling from 0.026 to 0.005](../assets/figures/tutorials/metal_core_share.png)
