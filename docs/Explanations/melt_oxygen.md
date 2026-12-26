@@ -55,7 +55,7 @@ The setting changes a solve with an [oxygen budget](authoritative_oxygen.md). A 
 
 **The budget can be 0 or negative.** This is no error. A planet with little H and C and much S has little oxygen in its volatiles, and all of it can come from the silicate. The lowest budget has all S and all N as ions in the melt; $M_\mathrm{S}$ and $M_\mathrm{N}$ are the budgets of S and N \[kg\]. Without melt it is 0.
 
-CALLIOPE raises a `ValueError` for a budget below the lowest one. It allows the error of a solve: the part `rtol` of the lowest budget, or 10 kg if that is more. A budget that passes can still have no state, and the solve then ends with a `RuntimeError`.
+CALLIOPE raises a `ValueError` for a budget below the lowest one. A lowest budget below 0 has a margin, the tolerance of the oxygen balance there: `rtol` of it, or 10 kg if that is more. A lowest budget of 0 has none. A budget that passes can still have no state, and the solve then ends with a `RuntimeError`.
 
 **Where this is checked.** [The gas once no melt is left](../Validation/melt_oxygen.md#the-gas-once-no-melt-is-left).
 

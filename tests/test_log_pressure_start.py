@@ -937,6 +937,28 @@ def test_metal_gives_the_o_mass_a_minimum(hint, share, solves):
             solver(target, d, fO2_hint=hint, **KW)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('w_o', [0.0, 0.02, 0.05])
+def test_o_exchange_near_the_o_minimum_does_not_depend_on_the_start_metal(w_o):
+    """The O budget is 0.05 % above a minimum of the O mass. The settled metal has 3.3 wt% O;
+    at the partition of a start metal with less, no offset holds this budget."""
+    d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
+    d.update(P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0, O_mode_core='partition')
+    target = {'H': 1e20, 'C': 1e23, 'N': 1e19, 'S': 1e18}
+    at = {
+        f: equilibrium_atmosphere(target, d | {'fO2_shift_IW': f}, **KW) for f in (1, 1.75, 3)
+    }
+    o_kg = {f: state['O_kg_total'] for f, state in at.items()}
+    assert o_kg[1.75] * 1.001 < min(o_kg[1], o_kg[3])
+    target['O'] = 1.0005 * o_kg[1.75]
+    solver = equilibrium_atmosphere_authoritative_O
+    out = _solve(solver, target, d | {'w_O_core': w_o}, fO2_hint=4.0, **KW)
+    found = out['fO2_shift_derived']
+    assert 1.0 < found < 3.0 and out['w_O_core'] == pytest.approx(0.0332, abs=1e-4)
+    held = equilibrium_atmosphere(target, d | {'fO2_shift_IW': found}, **KW)
+    assert held['O_kg_total'] == pytest.approx(target['O'], rel=2e-4)
+
+
 # metal planets whose O mass has a minimum between 2 samples of the search: options, budgets [kg],
 # and the 2 samples, 2 dex apart, as hints. The O budget is 0.3 % above the minimum.
 O_WITH_METAL = {

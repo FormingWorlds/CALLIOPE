@@ -85,7 +85,7 @@ $D$ depends on the metal (through the composition terms, the mole basis and, in 
 
 For O and Si in `'partition'` mode (see the next section), a pass can take less than the step that the exchange asks for. The stop test for these 2 elements uses the full step, not the part that was taken.
 
-At most 30 passes run; then the solve raises `RuntimeError`. `tol_w_core` bounds the last step, not the error of the result. After the loop, a closure check confirms that gas, melt and metal hold the budget of each of H, C, N and S, within the tolerance of the solve.
+At most 30 passes run; then the solve raises `RuntimeError`. With an O budget it first [starts once more](../Reference/api/calliope.solve.md#search-of-the-buffer-offset). `tol_w_core` bounds the last step, not the error of the result. After the loop, a closure check confirms that gas, melt and metal hold the budget of each of H, C, N and S, within the tolerance of the solve.
 
 ## O and Si: exchange with the silicate FeO
 

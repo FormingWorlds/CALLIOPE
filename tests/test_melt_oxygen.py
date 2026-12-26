@@ -183,14 +183,13 @@ def _nitrogen():
     yield 'CM-1', iw, (n - molecular) / np.sqrt(p), sd / np.sqrt(p), iw > -7.0
     table = _rows('boulliung2020_nitrogen.csv')
     for name in ('AND1', 'MO2', 'CC3', 'KH/C4'):
-        iw, n, sd = np.array(
-            [
-                [float(r[k] or 'nan') for k in ('dIW', 'solubility', 'solubility_sd')]
-                for r in table
-                if r['melt'] == name
-            ]
+        columns = ('dIW', 'N_ppm', 'solubility', 'solubility_sd')
+        iw, ppm, n, sd = np.array(
+            [[float(r[k] or 'nan') for k in columns] for r in table if r['melt'] == name]
         ).T
-        yield name, iw, n, sd, iw < -2.5
+        # down to IW-1.5 the table divides by p(N2), not by its root; p(N2) = ppm / n there
+        root = np.where(iw >= -1.5, np.sqrt(ppm / n), 1.0)
+        yield name, iw, n * root, sd * root, iw < -2.5
 
 
 @pytest.mark.physics_invariant
