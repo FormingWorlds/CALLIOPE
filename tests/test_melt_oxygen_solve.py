@@ -4,8 +4,9 @@
   planets against a separate search with an atom count that is written here.
 - Conservation: ``O_kg_total`` is the O of gas and dissolved H2O, CO2 and CO, less 1 O per S
   and 1.5 O per nitride N of the melt, with and without a metal.
-- 'none' gives the numbers of the code without the 2 terms (`tests/data/no_melt_oxygen_reference.npz`), and
-  the solve at a given fO2 has the same state with each setting.
+- 'none' gives the numbers of the code without the 2 terms
+  (`tests/data/no_melt_oxygen_reference.npz`), and the solve at a given fO2 has the same state
+  with each setting.
 - Error contract: an unknown setting, and an O budget below the lowest one, stop the solve
   before the search.
 - Marks and warnings of a melt with more S or N than it can hold.

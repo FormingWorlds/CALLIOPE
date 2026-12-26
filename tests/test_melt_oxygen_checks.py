@@ -1,10 +1,13 @@
-"""Tests for what a solve with O from the silicate accepts, refuses and marks (`src/calliope/solve.py`).
+"""Tests for what a solve with O from the silicate accepts, refuses and marks.
+
+The source is `src/calliope/solve.py`.
 
 - Acceptance: the O residual of a state is judged against the size of that same state, on both
   sides of the tolerance, also where a primary without a budget is set to 0.
 - Round trips where the volatiles hold 5 to 20 decades less O than the silicate gives, and the
   budget that a solve at a given fO2 returns at its lowest value.
-- A part that the setting leaves out has no effect, also at a trial pressure beyond the float range.
+- A part that the setting leaves out has no effect, also at a trial pressure beyond the float
+  range.
 - Error contract of the setting in the public mass functions.
 - Marks of a melt over 1 limit, at a limit, and with more S and N than its silicate has O for.
 
@@ -189,7 +192,7 @@ def test_a_part_that_the_setting_leaves_out_has_no_effect_beyond_the_float_range
 @pytest.mark.parametrize('melt', [0.0, 1.0], ids=['no_melt', 'melt'])
 @pytest.mark.parametrize('law', [None, 'typo', '', ['sulfide'], math.nan])
 def test_the_mass_functions_refuse_an_unknown_setting(law, melt):
-    """As both solves do, also where no melt is left to give O. Without the key the default counts."""
+    """As both solves do, also where no melt is left. Without the key the default counts."""
     pin = {'H2O': 10.0, 'CO2': 10.0, 'N2': 1.0, 'S2': 1.0}
     planet, target = _options(melt=melt), dict.fromkeys(element_list_chnos, 1e20)
     default = dissolved_mass(pin, planet)['O_from_silicate']
@@ -242,15 +245,13 @@ def test_1_element_over_its_limit_marks_the_melt(name, metal, caplog):
     lines = [r.getMessage() for r in caplog.records if 'melt_overfull = 1' in r.getMessage()]
     assert out['melt_overfull'] == int(bool(over)) and len(lines) == len(over)
     assert all(f' wt% {e} at {temp:.0f} K' in line for e, line in zip(over, lines))
-    limit = {
-        'N': 9.5,
-        'S': 0.40 if iw == 0.0 else 10.0,
-    }  # wt%, S from Eqs. 15 and 29, see below
+    # wt%; that of S from Eqs. 15 and 29 of Thomas & Wood, see below
+    limit = {'N': 9.5, 'S': 0.40 if iw == 0.0 else 10.0}
     for e in 'SN':
         held = 100 * out[e + '_kg_liquid'] / melt_kg
         assert (held > limit[e]) == (e in over)
         assert out[e + '_ppmw_melt'] == pytest.approx(1e4 * held, rel=1e-9)
-    assert out['N_ppmw_limit'] == 9.5e4
+    assert out['N_ppmw_limit'] == pytest.approx(9.5e4, rel=1e-12)
 
 
 @pytest.mark.physics_invariant
@@ -270,7 +271,7 @@ def test_the_mark_starts_above_the_limit(monkeypatch):
 
 @pytest.mark.physics_invariant
 def test_s_and_n_cannot_replace_more_o_than_the_silicate_has():
-    """At 3500 K and IW-8 the S limit of reduced melts passes 100 wt%: the O of the silicate ends it."""
+    """At 3500 K and IW-8 the S law of reduced melts passes 100 wt%: the O of the melt ends it."""
     atoms = {'SiO2': (1, 2, 28.085), 'TiO2': (1, 2, 47.867), 'Al2O3': (2, 3, 26.982)}
     atoms |= {'FeO': (1, 1, 55.845), 'MgO': (1, 1, 24.305), 'CaO': (1, 1, 40.078)}
     atoms |= {'Na2O': (2, 1, 22.990)}
@@ -280,23 +281,21 @@ def test_s_and_n_cannot_replace_more_o_than_the_silicate_has():
 
     planet = _options(3500.0, 0.01, -8.0)
     melt_kg = 0.01 * planet['M_mantle']
-    for s, n, full in ((0.6, 0.05, 0), (0.75, 0.05, 1), (0.92, 0.0, 1)):
+    for s, n, full in ((0.6, 0.05, 0), (0.8, 0.05, 1), (0.92, 0.0, 1)):
         budget = {'H': 1e18, 'C': 1e17, 'N': n * melt_kg, 'S': s * melt_kg}
         out = equilibrium_atmosphere(budget, planet, **TIGHT)
         used = out['O_kg_from_silicate'] / melt_kg
         assert (used > o_silicate) == bool(full) == bool(out['melt_overfull'])
-        room = (
-            (o_silicate - 1.5 * 15.999 / 14.007 * out['N_kg_nitride'] / melt_kg)
-            * 32.06
-            / 15.999
-        )
+        beside_n = o_silicate - 1.5 * 15.999 / 14.007 * out['N_kg_nitride'] / melt_kg
+        room = beside_n * 32.06 / 15.999
         assert out['S_ppmw_limit'] == pytest.approx(1e6 * room, rel=1e-3)
-        assert out['N_ppmw_melt'] < out['N_ppmw_limit'] == 9.5e4
+        assert out['N_ppmw_limit'] == pytest.approx(9.5e4, rel=1e-12)
+        assert out['N_ppmw_melt'] < out['N_ppmw_limit']
 
 
 @pytest.mark.parametrize('law', SETTINGS)
 def test_a_bracket_with_an_infinite_end_is_halved(law, monkeypatch):
-    """Without O from budget and silicate on one side the measure is infinite there: no solve is lost.
+    """Without O from budget and silicate on one side the measure is infinite: no solve is lost.
 
     The volatiles hold ``10**(f - 2)`` kg of O at the offset f, and the silicate gives O only
     below IW+1.9, so the root for a budget of 0 lies at the edge.

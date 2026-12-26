@@ -1,8 +1,8 @@
 """Property tests of the O from the silicate in `src/calliope/solve.py` over its whole input.
 
 Every test runs with ``derandomize=True``, so the examples repeat across runs. For H, C, N and
-S of 0 or 1e17 to 1e23 kg, a melt fraction of 0 or 1e-3 to 1, 1500 to 3500 K, IW-8 to IW+6 and the 3
-values of ``melt_oxygen``:
+S of 0 or 1e17 to 1e23 kg, a melt fraction of 0 or 1e-3 to 1, 1500 to 3500 K, IW-8 to IW+6 and
+the 3 values of ``melt_oxygen``:
 
 - ``O_kg_total`` is the O that a count of the atoms from the pressures gives, and it is never
   below the budget with all S and all N in the melt.

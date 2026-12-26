@@ -960,7 +960,7 @@ _POLISH_GATE = 5.0e19 * 1e-5 + 1e10 + solve_mod.TRUNC_MASS
 def _polish_check(residual, tol=_POLISH_TOL, p_max=max):
     """The acceptance rule of the buffered solve, for a stubbed residual and the pressures alone."""
 
-    def closes(r):
+    def closes(r, _):
         return np.amax(r[:4]) <= _POLISH_GATE and np.all(r[4:] <= tol[4:])
 
     return lambda x: solve_mod._checked_state(
