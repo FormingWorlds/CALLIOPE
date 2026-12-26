@@ -309,22 +309,19 @@ def test_the_offset_finds_each_fault_of_the_2_terms(fault, monkeypatch):
     assert max(moved) > 0.05
 
 
-def _here():
-    """Platform and libraries that set the last digits of a solve."""
-    where = platform.system(), platform.machine(), np.__version__, scipy.__version__
-    return ' '.join(where)
-
-
 @pytest.mark.physics_invariant
 def test_without_the_2_terms_every_number_is_that_of_the_code_without_them():
     """40 solves of 10 planets: equal in each bit on the platform of the file, else to 1e-6."""
     stored = np.load(REFERENCE)
     names, n = [str(k) for k in stored['keys']], 0
+    here = platform.system(), platform.machine(), np.__version__, scipy.__version__
+    same = str(stored['platform']) == ' '.join(here)
+    keep = [i for i, k in enumerate(names) if not k.endswith('_res')]
+    loose = dict(rtol=1e-5, nguess=60, print_result=False, opt_solver=False)
     for row, fixed, free in zip(stored['planets'], stored['fixed'], stored['free']):
         *planet, melt, temp = (float(v) for v in row)
         options, budget = _planet(planet, temp, melt)
         options['melt_oxygen'] = 'none'
-        loose = dict(rtol=1e-5, nguess=60, print_result=False, opt_solver=False)
         a = equilibrium_atmosphere(budget, options, **loose)
         b = equilibrium_atmosphere_authoritative_O(
             budget | {'O': a['O_kg_total']}, options, fO2_hint=0.0, random_seed=1, **loose
@@ -333,10 +330,9 @@ def test_without_the_2_terms_every_number_is_that_of_the_code_without_them():
             got = np.array([float(out.get(k, math.nan)) for k in names])
             np.testing.assert_array_equal(np.isfinite(got), np.isfinite(want))
             n += np.isfinite(want).sum()
-            if str(stored['platform']) == _here():
+            if same:
                 np.testing.assert_array_equal(got, want)
             else:  # the residuals are rounding noise
-                keep = [i for i, k in enumerate(names) if not k.endswith('_res')]
                 np.testing.assert_allclose(got[keep], want[keep], rtol=1e-6)
             assert out['O_kg_from_silicate'] == 0.0
     assert n == 6380

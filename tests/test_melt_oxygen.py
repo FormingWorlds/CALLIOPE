@@ -132,8 +132,7 @@ def test_each_sulfur_takes_the_place_of_1_oxygen(validation_plot, legend_clear):
         mean = np.sum((ln_c / sigma**2)[pick]) / np.sum((1 / sigma**2)[pick])
         assert mean == pytest.approx(printed, abs=0.05), name
     # the law without FeO lies inside the range of these 13 melts without FeO
-    law = SolubilityS2()
-    law.x_FeO = 0.0
+    law = SolubilityS2(x_FeO=0.0)
     assert min(CAPACITY.values()) < law.ln_capacity(1673.15) < max(CAPACITY.values())
 
     def figure():
@@ -198,8 +197,8 @@ def _nitrogen():
 @pytest.mark.reference_pinned
 def test_each_nitrogen_takes_the_place_of_1_5_oxygen(validation_plot, legend_clear):
     """N contents of 5 reduced melts: N = C pN2^0.5 fO2^(-n/2) with n = 1.5 O per N."""
-    found = []
-    for _, iw, n, _, use in _nitrogen():
+    found, melts = [], list(_nitrogen())
+    for _, iw, n, _, use in melts:
         fit, cov = np.polyfit(iw[use], np.log10(n[use]), 1, cov=True)
         found.append((-2.0 * fit[0], 2.0 * math.sqrt(cov[0, 0])))
     value, error = np.array(found).T
@@ -229,7 +228,7 @@ def test_each_nitrogen_takes_the_place_of_1_5_oxygen(validation_plot, legend_cle
         fig, (left, right) = plt.subplots(1, 2, width_ratios=(1.4, 1))
         ink = plt.rcParams['text.color']
         colors = ('C0', 'C1', 'C2', 'C4', 'C5')
-        for k, (_, iw, n, sd, use) in enumerate(_nitrogen()):
+        for k, (_, iw, n, sd, use) in enumerate(melts):
             marker, color = 'os^Dv'[k], colors[k]
             left.plot(iw[use], n[use], marker, color=color, ms=5)
             left.plot(iw[~use], n[~use], marker, mfc='none', color=color, ms=5)
@@ -253,7 +252,7 @@ def test_each_nitrogen_takes_the_place_of_1_5_oxygen(validation_plot, legend_cle
             right.axvline(n_o, ls=style, color='C3', zorder=0)
         right.set(xlim=(0.7, 2.3), ylim=(5.6, -0.6), xlabel='O per N, 2 s.d.')
         right.set_xticks([1.0, 1.5, 2.0])
-        right.set_yticks(range(6), ['CM-1', 'AND1', 'MO2', 'CC3', 'KH/C4', 'mean'])
+        right.set_yticks(range(6), [name for name, *_ in melts] + ['mean'])
         right.minorticks_off()
         right.grid(False, axis='x')
         fig.tight_layout()

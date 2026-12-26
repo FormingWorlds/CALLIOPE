@@ -4,6 +4,7 @@
   the O budget of the molten start, for each of the 3 settings.
 - Sign and monotonicity: a planet ends more reduced than without the 2 terms where its melt
   gives back O, and the difference grows as the melt freezes.
+- Sensitivity: the offsets with the fitted 1.39 O per N of the N law in place of 1.5.
 - Range: the states of 10 planets against the pressures and fO2 of the data of the 2 laws.
 
 Commands: docs/How-to/build_tests.md.
@@ -16,6 +17,7 @@ import pytest
 from test_melt_oxygen import _rows
 from test_melt_oxygen_solve import ATOMS, REFERENCE, SETTINGS, _count_o, _options, _planet
 
+from calliope import melt_oxygen as mo
 from calliope.oxygen_fugacity import OxygenFugacity
 from calliope.solve import (
     equilibrium_atmosphere,
@@ -28,6 +30,9 @@ SOLVE = dict(rtol=1e-7, xtol=1e-10, print_result=False, opt_solver=False)
 # melt fraction and temperature [K] of a magma ocean that freezes
 MELT = (1.0, 0.8, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01)
 TEMP = (2800.0, 2600.0, 2250.0, 2000.0, 1938.0, 1850.0, 1750.0, 1693.0, 1650.0)
+# the 143 planets of the map: S and N each [ppmw], IW offset at the start, and their states
+CONTENT, OFFSET = np.geomspace(10.0, 3162.2777, 11), np.linspace(-5.0, 1.0, 13)
+MAP_STATES = tuple((MELT[k], TEMP[k]) for k in (0, 2, 5, 6, 8))
 
 
 def _freeze(ppmw, iw, law, states=tuple(zip(MELT, TEMP)), size=None):
@@ -67,17 +72,17 @@ def test_a_freezing_planet_keeps_the_atoms_of_its_start(validation_plot, legend_
     paths = {law: _freeze((100.0, 100.0, 300.0, 1000.0), -3.0, law) for law in SETTINGS}
     offset = {law: [out['fO2_shift_derived'] for out in outs] for law, outs in paths.items()}
     for law, outs in paths.items():
-        count = [
-            _count_o(out, _options(temp, melt), iw, *ATOMS[law])
-            for out, melt, temp, iw in zip(outs, MELT, TEMP, offset[law])
-        ]
-        assert count == pytest.approx([count[0]] * len(count), rel=1e-5), law
-        # the count of another setting is not constant, so the check separates the 3
-        for other in set(SETTINGS) - {law}:
-            wrong = [
-                _count_o(out, _options(temp, melt), iw, *ATOMS[other])
+        counts = {
+            setting: [
+                _count_o(out, _options(temp, melt), iw, *atoms)
                 for out, melt, temp, iw in zip(outs, MELT, TEMP, offset[law])
             ]
+            for setting, atoms in ATOMS.items()
+        }
+        count = counts.pop(law)
+        assert count == pytest.approx([count[0]] * len(count), rel=1e-5), law
+        # the count of another setting is not constant, so the check separates the 3
+        for other, wrong in counts.items():
             assert np.ptp(wrong) > 0.02 * abs(count[0]), (law, other)
     ends = [offset[law][-1] for law in SETTINGS]
     assert ends == pytest.approx([3.11, 0.73, 0.48], abs=0.02)
@@ -86,9 +91,8 @@ def test_a_freezing_planet_keeps_the_atoms_of_its_start(validation_plot, legend_
         import matplotlib.pyplot as plt
 
         fig, (left, right) = plt.subplots(1, 2)
-        names = ("'none'", "'sulfide'", "'sulfide_nitride'")
-        for k, (law, name) in enumerate(zip(SETTINGS, names)):
-            left.plot(MELT, offset[law], ('--', '-.', '-')[k], color=f'C{k}', label=name)
+        for k, law in enumerate(SETTINGS):
+            left.plot(MELT, offset[law], ('--', '-.', '-')[k], color=f'C{k}', label=repr(law))
             full = np.array([out['melt_overfull'] == 1 for out in paths[law]])
             x, y = np.array(MELT), np.array(offset[law])
             left.plot(x[~full], y[~full], 'o', color=f'C{k}')
@@ -124,8 +128,7 @@ def test_the_shift_follows_the_o_that_the_silicate_takes_back(validation_plot):
     With the 2 terms a planet is more reduced where its S and N in the melt hold less O than
     at the start, and only there. The reference is this sign, from the balance of O alone.
     """
-    states = tuple((MELT[k], TEMP[k]) for k in (0, 2, 5, 6, 8))
-    content, offset = np.geomspace(10.0, 3162.2777, 11), np.linspace(-5.0, 1.0, 13)
+    states, content, offset = MAP_STATES, CONTENT, OFFSET
     shift, back, over = np.empty((3, len(states) - 1, content.size, offset.size))
     for i, ppmw in enumerate(content):
         for j, iw in enumerate(offset):
@@ -175,6 +178,30 @@ def test_the_shift_follows_the_o_that_the_silicate_takes_back(validation_plot):
 
 
 @pytest.mark.physics_invariant
+def test_the_fitted_o_per_n_moves_only_the_most_reduced_planets(monkeypatch):
+    """The N law has a slope of 1.39 O per N, the code counts 1.5: the change of the offset.
+
+    Fewer O per N mean a smaller take-back, so each planet of the map ends less reduced.
+    """
+    moved = np.empty((CONTENT.size, OFFSET.size, len(MAP_STATES) - 1))
+    for i, ppmw in enumerate(CONTENT):
+        for j, iw in enumerate(OFFSET):
+            ends = []
+            for per_n in (1.5, 1.39):
+                rates = mo.O_PER_SULFIDE_S, mo.O_PER_NITRIDE_N * per_n / 1.5
+                monkeypatch.setitem(mo.MELT_OXYGEN, 'sulfide_nitride', rates)
+                outs = _freeze(
+                    (200.0, 100.0, ppmw, ppmw), float(iw), 'sulfide_nitride', MAP_STATES
+                )
+                ends.append([out['fO2_shift_derived'] for out in outs][1:])
+            moved[i, j] = np.subtract(ends[1], ends[0])
+    assert (moved > 0.0).all()
+    assert np.median(moved, axis=(0, 1)) == pytest.approx([0.002] * 4, abs=1e-3)
+    assert moved.max(axis=(0, 1)) == pytest.approx([0.04, 0.28, 0.38, 0.56], abs=0.01)
+    assert moved[:, OFFSET >= -3.0].max() < 0.05
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_the_planets_lie_above_the_pressure_of_the_sulfur_data(validation_plot, legend_clear):
     """States of 10 planets from molten to 1 % melt against the data of the 2 laws.
@@ -183,13 +210,11 @@ def test_the_planets_lie_above_the_pressure_of_the_sulfur_data(validation_plot, 
     Table 2; Gaillard et al. 2022: IW-1 to FMQ+0.1). The N law has runs from 1 bar to 8.2 GPa
     and IW-8.3 to IW+8.7 (Dasgupta et al. 2022, p. 300).
     """
-    paths = []
-    for *row, _, _ in np.unique(np.load(REFERENCE)['planets'][::2], axis=0):
-        size, _ = _planet(row, 2173.0, 1.0)
-        paths.append((size, row))
+    rows = np.unique(np.load(REFERENCE)['planets'][::2], axis=0)
     states = tuple((MELT[k], TEMP[k]) for k in (0, 2, 3, 5, 6, 8))
-    bar, iw = np.empty((2, len(paths), len(states)))
-    for k, (size, row) in enumerate(paths):
+    bar, iw = np.empty((2, len(rows), len(states)))
+    for k, (*row, _, _) in enumerate(rows):
+        size, _ = _planet(row, 2173.0, 1.0)
         outs = _freeze(row[2:6], row[6], 'sulfide_nitride', states, size)
         bar[k] = [out['P_surf'] for out in outs]
         iw[k] = [out['fO2_shift_derived'] for out in outs]
@@ -206,7 +231,7 @@ def test_the_planets_lie_above_the_pressure_of_the_sulfur_data(validation_plot, 
         fig, ax = plt.subplots()
         ax.fill_between([1.0, 8.2e4], -8.3, 8.7, color='C1', alpha=0.2, lw=0, label='N data')
         ax.vlines(1.0, runs.min(), runs.max(), color='C3', lw=8, label='S data')
-        for k in range(len(paths)):
+        for k in range(len(rows)):
             label = 'planets that freeze' if k == 0 else None
             ax.plot(bar[k], iw[k], '-', color='C0', alpha=0.5)
             ax.plot(bar[k, :1], iw[k, :1], 'o', color='C0', label=label)
