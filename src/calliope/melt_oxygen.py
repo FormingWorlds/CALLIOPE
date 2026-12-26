@@ -88,11 +88,11 @@ def sulfur_limit(temp, pressure, log10_fo2):
     Raises
     ------
     ValueError
-        If ``temp`` is not finite and above 0, ``pressure`` not finite and at least 0, or
+        If ``temp`` is not finite and at least 1, ``pressure`` not finite and at least 0, or
         ``log10_fo2`` not finite.
     """
     in_range = {
-        'temp': 0.0 < temp < math.inf,
+        'temp': 1.0 <= temp < math.inf,
         'pressure': 0.0 <= pressure < math.inf,
         'log10_fo2': math.isfinite(log10_fo2),
     }

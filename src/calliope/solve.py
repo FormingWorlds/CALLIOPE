@@ -138,8 +138,9 @@ _H2_WARNED = set()
 _OVERFULL_WARNED = set()
 
 # Smallest |slope| of the O budget [per dex, over the mass of ``_o_scale``] that the differences
-# of ``_o_budget_conditioning`` resolve where the budget is a difference of 2 large masses
-SLOPE_ROUND_OFF = 1e-9
+# of ``_o_budget_conditioning`` resolve where the budget is a difference of 2 large masses: their
+# round-off is a few 1e-10
+SLOPE_ROUND_OFF = 1e-8
 
 # Attempts allowed after the first fallback is stored, before the best one is returned. A
 # solvable trace budget (H 1e15 kg) reaches its root within 100 of them for ~85% of seeds.
@@ -168,8 +169,8 @@ def _checked_inputs(
     ----------
     target_d : dict
         Element budgets [kg]; each of ``elements`` must be a finite real number >= 0, the O
-        budget one >= the O that ``o_per_kg`` [kg/kg] takes off for all S and all N, less the
-        share ``rtol`` of it that a solve at a given fO2 can miss.
+        budget one >= the O that ``o_per_kg`` [kg/kg] takes off for all S and all N, less what
+        a solve at a given fO2 can miss: the share ``rtol`` of it, or ``TRUNC_MASS``.
     elements, names : tuple of str
         Elements of the balances, and keys of ``p_guess`` in the order of the unknowns.
     p_guess : dict or None
@@ -188,12 +189,15 @@ def _checked_inputs(
     ValueError
         If a budget or a start value breaks its rule, or a name is missing without a default.
     """
+    if not 0.0 <= rtol < math.inf:
+        raise ValueError(f'rtol must be a finite number from 0 on, got {rtol!r}.')
     budgets = {e: _as_float(target_d[e], f'target_d[{e!r}]') for e in elements}
     for e in elements:
-        least = 0.0
+        least = slack = 0.0
         if e == 'O' and any(o_per_kg):
             least = -_from_silicate(o_per_kg, budgets['S'], budgets['N'])
-        if target_d[e] < least * (1.0 + rtol):
+            slack = max(-rtol * least, TRUNC_MASS) if least else 0.0
+        if target_d[e] < least - slack:
             rule = (
                 'non-negative'
                 if least == 0.0
@@ -1408,7 +1412,7 @@ def equilibrium_atmosphere(
     n_unknown = 4 + len(active)
     elements = ('H', 'C', 'N', 'S') + active
     primaries = ('H2O', 'CO2', 'N2', 'S2') + active
-    target_d, guess = _checked_inputs(target_d, elements, p_guess, primaries)
+    target_d, guess = _checked_inputs(target_d, elements, p_guess, primaries, rtol=rtol)
 
     # Hard ub = P_CEILING_BAR is well above any realistic magma-ocean
     # surface pressure; it prevents trust-constr from exploring
@@ -1684,7 +1688,7 @@ class _FailedBufferedSolve(RuntimeError):
 
 
 class _NoOffsetHoldsO(RuntimeError):
-    """No solve of the whole offset range holds the O budget, without a metal."""
+    """Every offset of the range solves, and none holds the O budget."""
 
 
 def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
@@ -1734,11 +1738,12 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ------
     _NoOffsetHoldsO
         If every solve from end to end of the offset range holds more O than the budget, or
-        less. The solves are samples, so this is no proof; the caller ends without random draws.
+        less. The solves are samples, so this is no proof; the caller ends without random draws,
+        or with a metal calls ``_settled_metal``.
     RuntimeError
-        The same with a metal, where O(f) can turn between 2 samples; if no start in the window
-        gives a solve; or if the search stops (see above) with the O mass of every solve
-        outside the tolerance of the budget.
+        The same after a failed solve; if no start in the window gives a solve; or if the
+        search stops (see above) with the O mass of every solve outside the tolerance of the
+        budget.
     """
     active = _active_noble(ddict)
     buffered_target = {el: target_d[el] for el in ('H', 'C', 'N', 'S') + active}
@@ -1849,8 +1854,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         f = best[1][4]
         held = 'more' if solved[round(f, 12)][0] > 0.0 else 'less'
         last = '; last failed solve: %s' % list(failed.values())[-1] if failed else ''
-        # the C share of a metal changes with the offset, so O(f) can turn between 2 samples
-        error = RuntimeError if failed or '_metal_D' in ddict else _NoOffsetHoldsO
+        error = RuntimeError if failed else _NoOffsetHoldsO
         return error(
             'no state found that holds the O budget of %.3g kg between IW%+.0f and IW%+.1f: gas '
             'and melt hold %s O at each of the %d solved offsets, the nearest at IW%+.6f%s'
@@ -2141,8 +2145,7 @@ def equilibrium_atmosphere_authoritative_O(
         as ``equilibrium_atmosphere``), or if the O budget is below its lowest value.
     RuntimeError
         If the search finds no state that holds the O budget from ``FO2_HARD_MIN`` to the
-        offset of ``P_CEILING_BAR`` of O2, or if no attempt of ``nguess`` converges, as with
-        a metal, where draws follow a search without a state unless the budget is below 0; the
+        offset of ``P_CEILING_BAR`` of O2, or if no attempt of ``nguess`` converges; the
         message then includes the final pressures and fO2_shift attempt for diagnosis. Also if
         the H2 of the melt fails a check of ``_check_h2_in_melt``.
 
@@ -2153,7 +2156,8 @@ def equilibrium_atmosphere_authoritative_O(
     the O budget (``_warm_start_authoritative_O``). If
     fsolve does not converge from the search start but the start itself passes
     the per-element test, the start is the root. If the search fails, the
-    attempts start from random draws.
+    attempts start from random draws. With a metal, a pass without an offset
+    for the budget starts again from ``_settled_metal``.
 
     Mathematical model. The four existing mass-balance equations for
     H/C/N/S are extended with a fifth for O. The four primary
@@ -2618,7 +2622,8 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     alone with dIW from FeO stalls near K_D(O) x_FeO = 1/4. The passes stop when
     each metal mass fraction, or exchange step, is at most ``tol_w_core`` (default 1e-6)
     of its value, plus 1e-15; that bounds the last step, not the error. The dIW of a pass
-    uses the metal before its O and Si move. The metal O comes from the silicate FeO and never enters the
+    uses the metal before its O and Si move. If no offset holds the O budget at the D of a
+    pass, the next pass starts, 1 time, from ``_settled_metal``. The metal O comes from the silicate FeO and never enters the
     volatile O budget; with ``o_budget`` (the authoritative-O solve) gas and melt O, less the
     O from sulfide and nitride, close on ``target_d['O']``.
     The closure check uses the acceptance gate of the solve: the largest H, C, N, S
@@ -2677,11 +2682,8 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     tol = ddict.get('tol_w_core', 1e-6)
     active = _active_noble(ddict)
     out, last, resid, x_sum = None, {}, {}, math.inf
-    if o_budget and target_d['O'] < 0.0:
-        start = _settled_metal(target_d, ddict, kwargs)
-        w = {el: start[f'w_{el}_core'] for el in w}
-        fixed = {el: w[el] for el in fixed}
-        w_melt = {el: start[el + '_kg_liquid'] / m_melt for el in w_melt}
+    settled_d, searched = None, False
+    trial = '_fO2_search' in ddict  # a trial offset gives no warning about its state
     for _ in range(30):
         d_iw = _metal_diw(ddict, w, oxides)
         if partitioned:
@@ -2709,12 +2711,19 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
                 move = {el: 0.5 * v for el, v in move.items()}
             for el in partitioned:
                 fixed[el] += move[el]
-        d_mass = {
+        d_mass = settled_d or {
             el: mass_D(table[el], p_eq, t_eq, d_iw, {**w, **fixed}, w_melt, oxides, nbo_t)
             for el in ('H', 'C', 'N', 'S')
         }
-        inner = {**ddict, '_metal_D': d_mass}
-        out = solve(target_d, inner, **kwargs)
+        inner, settled_d = {**ddict, '_metal_D': d_mass}, None
+        try:
+            out = solve(target_d, inner, **kwargs)
+        except _NoOffsetHoldsO:
+            if searched:
+                raise
+            w, settled_d, kwargs['p_guess'] = _settled_metal(target_d, ddict, kwargs)
+            fixed, last, x_sum, searched = {el: w[el] for el in fixed}, {}, math.inf, True
+            continue
         kwargs['p_guess'] = {s: out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2') + active}
         if o_budget:
             kwargs['p_guess']['fO2_shift_IW'] = out['fO2_shift_derived']
@@ -2732,7 +2741,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         out['w_' + el + '_core'] = w[el]
     for el in ('H', 'C', 'N', 'S') + partitioned:
         out[el + '_D_out_of_range'] = int(out_of_range(table[el], p_eq, t_eq, d_iw))
-        if out[el + '_D_out_of_range']:
+        if out[el + '_D_out_of_range'] and not trial:
             _warn_metal_once(
                 el,
                 'range',
@@ -2743,14 +2752,14 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
         out['w_' + el + '_core'] = fixed[el]
         out[el + '_kg_core'] = fixed[el] * m_metal
     shift = out['fO2_shift_derived'] if o_budget else ddict['fO2_shift_IW']
-    if _above_carbon_maximum(kwargs['p_guess'], shift, inner):
+    if not trial and _above_carbon_maximum(kwargs['p_guess'], shift, inner):
         _warn_metal_once(
             'C',
             'states',
             'a solubility law of C is above its maximum here, and with C in the metal several '
             f'states can hold the same budgets; P_surf {out["P_surf"]:.0f} bar can be a higher one',
         )
-    out.update(_feo_exchange(out['O_kg_core'], out['Si_kg_core'], m_melt, oxides))
+    out.update(_feo_exchange(out['O_kg_core'], out['Si_kg_core'], m_melt, oxides, trial))
     rtol = kwargs['rtol']
     gate = max(target_d[el] for el in ('H', 'C', 'N', 'S')) * rtol + kwargs['atol'] + TRUNC_MASS
     for el in ('H', 'C', 'N', 'S') + (('O',) if o_budget else ()):
@@ -2776,10 +2785,10 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
 
 
 def _settled_metal(target_d, ddict, kwargs):
-    """State with a settled metal at the offset that holds an O budget below 0.
+    """Search of the offset that holds the O budget, with the metal settled at each offset.
 
-    At the D of the pure metal of the first pass, S and N have other shares in the melt, and
-    then no offset may hold such a budget. This search settles the metal at each offset.
+    At the D of the first passes S, N and C have other shares in the melt, and then no offset
+    may hold the budget.
 
     Parameters
     ----------
@@ -2788,12 +2797,18 @@ def _settled_metal(target_d, ddict, kwargs):
     ddict : dict
         Coupler options with the metal fields.
     kwargs : dict
-        Options of the authoritative-O solve.
+        Options of the authoritative-O solve; a ``p_guess`` gives the first offset.
 
     Returns
     -------
-    dict
-        Output of ``equilibrium_atmosphere`` with the metal at that offset.
+    w, d_mass, p_guess : dict
+        Metal mass fractions, mass-basis D of H, C, N and S, and pressures [bar] with
+        ``fO2_shift_IW`` of the state found.
+
+    Raises
+    ------
+    RuntimeError
+        If the search ends without a state (``_warm_start_authoritative_O``).
     """
     names = ('hide_warnings', 'rtol', 'atol', 'xtol', 'nsolve', 'p_guess_max')
     options = {k: kwargs[k] for k in names} | dict(
@@ -2801,23 +2816,31 @@ def _settled_metal(target_d, ddict, kwargs):
     )
     seed = kwargs['random_seed']
     rng = None if seed is None else np.random.default_rng(seed)
-    x = _warm_start_authoritative_O(target_d, ddict, kwargs['fO2_hint'], options, rng)
+    hint = (kwargs['p_guess'] or {}).get('fO2_shift_IW', kwargs['fO2_hint'])
+    x = _warm_start_authoritative_O(target_d, ddict, hint, options, rng)
     planet = {**ddict, 'fO2_shift_IW': x[4], '_fO2_search': True}
-    return equilibrium_atmosphere(target_d, planet, rng=rng, **options)
+    state = equilibrium_atmosphere(target_d, planet, rng=rng, **options)
+    gases = ('H2O', 'CO2', 'N2', 'S2') + _active_noble(ddict)
+    return (
+        {el: state[f'w_{el}_core'] for el in ('O', 'Si', 'H', 'C', 'N', 'S')},
+        {el: state[el + '_D_metal'] for el in ('H', 'C', 'N', 'S')},
+        {gas: state[gas + '_bar'] for gas in gases} | {'fO2_shift_IW': x[4]},
+    )
 
 
-def _feo_exchange(o_kg, si_kg, m_melt, oxides):
+def _feo_exchange(o_kg, si_kg, m_melt, oxides, trial):
     """Silicate FeO taken by the metal O and Si, against the FeO of the melt.
 
     FeO = Fe + O takes 1 FeO per metal O; SiO2 + 2 Fe = Si + 2 FeO gives back 2 per metal
     Si, so ``n_FeO_exchange = n_O - 2 n_Si`` [mol]. ``FeO_exchange_out_of_range`` is 1
-    when the exchange is more than 10 % of the melt FeO, in either sign.
+    when the exchange is more than 10 % of the melt FeO, in either sign; a ``trial`` state
+    logs no warning about it.
     """
     m_feo = _mass('Fe') + molar_mass['O']
     n_ex = o_kg / molar_mass['O'] - 2.0 * si_kg / _mass('Si')
     n_sil = m_melt * oxides.get('FeO', 0.0) / 100.0 / m_feo
     ratio = abs(n_ex) / n_sil if n_sil > 0 else (math.inf if n_ex else 0.0)
-    if ratio > 0.1:
+    if ratio > 0.1 and not trial:
         _warn_metal_once(
             'FeO',
             'exchange',

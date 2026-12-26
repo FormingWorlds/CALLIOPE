@@ -180,7 +180,7 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
     """The start metal takes other S and N, and then no offset has this O budget.
 
     The search settles the metal at each offset, so its state stands: the metal needs no
-    further pass.
+    further pass. The 2 attempts of a pass are its guess and the search.
     """
     budget, temp, more, sign = WITH_METAL[name]
     budget = dict(zip('HCNS', budget))
@@ -200,7 +200,7 @@ def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, mon
     for hint in (-6.0, 0.0):
         monkeypatch.setattr(calsolve, 'mass_D', mass_d)
         out = equilibrium_atmosphere_authoritative_O(
-            budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
+            budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=2, **TIGHT
         )
         counted = _count_o(out, planet, out['fO2_shift_derived']) * molar_mass['O']
         size = _tolerance(out, start['O_kg_total'], 1.0)
