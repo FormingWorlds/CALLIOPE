@@ -101,7 +101,7 @@ The columns are the offsets from the buffer at 50, 30, 10, 5 and 1 % melt. All 3
 
 ## Step 4: too much sulfur for the melt
 
-The warning of step 3 says that the melt holds more sulfur than it can. The last result, `'sulfide_nitride'` at 1 % melt, has the numbers:
+The warning in step 3 comes from the first setting, `'none'`, at 10 % melt and 1850 K. It says that the melt holds more sulfur than it can. CALLIOPE logs it once per Python process, so read the outputs of the later states. The last state of the loop, `'sulfide_nitride'` at 1 % melt, has these numbers:
 
 ```python
 print(f"S {out['S_ppmw_melt']:.0f} ppmw, limit {out['S_ppmw_limit']:.0f} ppmw")
@@ -115,7 +115,7 @@ N 9 ppmw, limit 95000 ppmw
 melt_overfull 1
 ```
 
-In a real planet the extra sulfur would form a separate sulfide. The oxygen count stays right, because such a sulfide sets the same 1 O per S free. The split of the sulfur between gas and mantle is uncertain. [How to run a planet with much sulfur or nitrogen](../How-to/melt_oxygen.md) says what to do with such a result.
+The sulfur is above its limit, the nitrogen is not. In a real planet the extra sulfur would form a separate sulfide. The oxygen count stays right, because such a sulfide sets the same 1 O per S free. The split of the sulfur between gas and mantle is uncertain. [How to run a planet with much sulfur or nitrogen](../How-to/melt_oxygen.md) says what to do with such a result.
 
 ## Where next
 

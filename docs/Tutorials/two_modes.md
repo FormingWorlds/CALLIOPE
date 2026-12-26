@@ -113,13 +113,13 @@ residuals = recovered - diw_grid
 print('worst-case residual:', np.max(np.abs(residuals)))
 ```
 
-A warm-started sweep prints something like `worst-case residual: 2.4e-12`. Closure holds at solver precision because both entry points solve the same underlying system; the residual reflects fsolve's `xtol`, not any chemistry difference. If you remove the `p_guess` threading, expect occasional grid points where the buffered call lands in a spurious basin and the closure residual jumps by several orders of magnitude.
+A warm-started sweep prints something like `worst-case residual: 1.1e-11`. Both entry points solve the same underlying system, so the residual is numerical and no difference in the chemistry. If you remove the `p_guess` threading, expect occasional grid points where the buffered call lands in a spurious basin and the closure residual jumps by several orders of magnitude.
 
 ## The goal of this tutorial
 
 ![Two-mode round-trip closure](../assets/figures/tutorials/two_modes_round_trip.png)
 
-*Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. Worst-case absolute residual ($\sim 1 \times 10^{-11}$ dex on this warm-started sweep) reflects the solver's mass-balance tolerance, not a calibration mismatch.*
+*Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. The largest absolute residual of this warm-started sweep is about $1 \times 10^{-11}$ dex.*
 
 If your version of this plot does not land on the diagonal, the most likely cause is a missing or mis-typed `'O'` key in the authoritative-O target dict, or reading `auth['fO2_shift_IW']` (which is the unused input slot) instead of `auth['fO2_shift_derived']`.
 

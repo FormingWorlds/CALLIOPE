@@ -30,9 +30,9 @@ All masses are in kg. Count only the nitrogen that is nitride, the output `N_kg_
 
 ## 2. Accept a budget of 0 or below
 
-A planet with little H and C can have a negative oxygen budget. Pass it as it is, and do not set it to 0. CALLIOPE raises a `ValueError` only below the [lowest possible value of your setting](../Explanations/melt_oxygen.md#budget). That is 0 with `'none'` and without melt.
+A planet with little H and C can have a negative oxygen budget. Pass it as it is, and do not set it to 0. CALLIOPE raises a `ValueError` only below the [lowest possible value of your setting](../Explanations/melt_oxygen.md#budget), with a margin of `rtol` of that value or 10 kg. The lowest value is 0 with `'none'` and without melt.
 
-A negative budget has no state once the melt is gone, because a gas cannot hold less than no oxygen. In a real planet, iron of the silicate would give the missing oxygen. End the run while some melt is left, or model the iron.
+A budget above the lowest one can still have no state. The solve then ends with a `RuntimeError` that names the nearest offset. A negative budget has none once the melt is gone, because a gas cannot hold less than no oxygen. In a real planet, iron of the silicate would give the missing oxygen. End the run while some melt is left, or model the iron.
 
 ## 3. Read the marks
 

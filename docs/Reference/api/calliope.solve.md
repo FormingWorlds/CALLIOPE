@@ -41,12 +41,12 @@ A buffered solve counts as failed if it stops with a runtime, arithmetic or valu
 The search ends at the first of these stops:
 
 - $|g| < 10^{-3}$ `rtol` (`WARM_START_LN_O_RTOL`): this buffered solve is the start.
-- No sign change in the whole range, no failed solve and no metal: `RuntimeError`, which names the O budget and the nearest $\Delta\mathrm{IW}$. The solve stops there too.
-- No sign change after a failed solve or with a metal, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
+- No sign change in the whole range and no failed solve: `RuntimeError`, which names the O budget and the nearest $\Delta\mathrm{IW}$. The solve stops there too, or with a metal goes on as below.
+- No sign change after a failed solve, 40 buffered solves (`WARM_START_MAX_SOLVES`), an interval $10^{-8}$ dex wide (`WARM_START_BRACKET_DEX`), or failed solves at a secant point and its midpoint: the attempts start from random draws, after a warning.
 
 At each stop after the first one, a buffered solve with $|M_\mathrm{held} - M_\mathrm{due}| \le \max(r_\mathrm{tol}\, M_\mathrm{due}, 10\ \mathrm{kg})$ is the start instead.
 
-**With a metal and an O budget below 0**, `_settled_metal` first runs this search with the metal settled at each $\Delta\mathrm{IW}$. Its result gives the first composition of the metal for the passes that follow.
+**With a metal**, each pass of the solve holds the partition coefficients of the last pass. Those of the first passes belong to a start metal, so no $\Delta\mathrm{IW}$ may hold the O budget there. At the first pass without a sign change, `_settled_metal` runs this search once more with the metal settled at each $\Delta\mathrm{IW}$. It starts at the $\Delta\mathrm{IW}$ of `p_guess`, or at `fO2_hint`. The passes then go on from the metal, the coefficients and the pressures of its result. If this search ends without a state, the solve ends with its error.
 
 Random draws take the 4 pressures log-uniform over $[10^{-12}, 10^5]$ bar, and $\Delta\mathrm{IW}$ at `fO2_hint` on the first attempt and from $\mathrm{Uniform}(-6, +8)$ on every restart.
 

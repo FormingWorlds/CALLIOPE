@@ -1,7 +1,7 @@
 # Backend comparison
 
 PROTEUS supports two outgassing backends with an authoritative-O entry point: CALLIOPE and [atmodeller](https://atmodeller.readthedocs.io/).
-On this page both invert the same closure: the user-supplied O budget is the O of the gas and the dissolved volatiles, and the IW-buffer offset $\Delta\mathrm{IW}$ becomes the fifth unknown. By default CALLIOPE takes the [O from the silicate](melt_oxygen.md) off this budget; the scripts here turn that off. The 2 codes implement the closure with different IW-buffer parameterisations, different solubility-law selections, different gas-phase equation-of-state choices, and different solver architectures.
+On this page both solve the same problem: the O budget is given, and the offset $\Delta\mathrm{IW}$ from the iron-wüstite (IW) buffer is the fifth unknown. The O budget here is the O of the gas and the dissolved volatiles. The scripts therefore run CALLIOPE with `melt_oxygen='none'`; its default takes the [O from the silicate](melt_oxygen.md) off the budget. The 2 codes solve this problem with different IW-buffer parameterisations, different solubility-law selections, different gas-phase equation-of-state choices, and different solver architectures.
 
 This page quantifies where the two backends agree and where they disagree, so that a user picking a backend for a coupled run can reason about the systematic that choice implies.
 

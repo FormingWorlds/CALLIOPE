@@ -289,8 +289,8 @@ def _namur_ppmw(temp, bar, log10_fo2):
 @pytest.mark.reference_pinned
 def test_sulfur_limit_matches_the_2_published_laws(validation_plot, legend_clear):
     """The larger of the FeS limit of Thomas & Wood (2026) and Eq. 10 of Namur et al. (2016)."""
-    # their basalt holds 2147 ppm at 1400 C and 1 bar: its capacity (Eq. 15: 0.3039 ppm) and its
-    # 8.27 mol% FeO with the coefficient 1.38, in place of the capacity and FeO of the peridotite
+    # they calculate 2147 ppm for a basalt at 1400 C and 1 bar: its capacity (Eq. 15: 0.3039 ppm)
+    # and its 8.27 mol% FeO with the coefficient 1.38, not capacity and FeO of the peridotite
     temp = 1673.15
     law = math.exp(SolubilityS2().ln_capacity(temp))
     basalt = _fes_ppmw(temp, 1.0) * (0.3039 / law) * 0.09941 / (1.38 * 0.0827)
