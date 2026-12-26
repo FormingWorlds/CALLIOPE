@@ -2,11 +2,12 @@
 
 Exercises the Henry's-law solubility models for H2O (Sossi et al. 2023 default with the
 absorption coefficient of Bondar et al. 2026, Dixon et al. 1995, Hamilton et al. 1964 /
-Wilson & Head 1981, Newcombe et al. 2017), S2 (Gaillard et al. 2022), and N2 (Dasgupta et al. 2022, Libourel et al. 2003).
+Wilson & Head 1981, Newcombe et al. 2017), S2 (Gaillard et al. 2022), and N2 (Dasgupta et
+al. 2022, Libourel et al. 2003).
 
 - Reference pins: H2O peridotite default against the glass beads of Sossi et al.
-  (2023); S2 default against the Gaillard et al. (2022) Earth-mantle numerics; N2 dasgupta prefactor against the published
-  composition coefficients.
+  (2023); S2 default against the Gaillard et al. (2022) Earth-mantle numerics; N2
+  dasgupta prefactor against the published composition coefficients.
 - Conservation: zero partial pressure returns identically zero; Henry's
   identity in the linear regime.
 - Monotonicity: dissolved ppmw increases with partial pressure for every
