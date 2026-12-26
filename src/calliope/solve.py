@@ -169,8 +169,8 @@ def _checked_inputs(
     ----------
     target_d : dict
         Element budgets [kg]; each of ``elements`` must be a finite real number >= 0, the O
-        budget one >= the O that ``o_per_kg`` [kg/kg] takes off for all S and all N, less what
-        a solve at a given fO2 can miss: the share ``rtol`` of it, or ``TRUNC_MASS``.
+        budget one >= the O that ``o_per_kg`` [kg/kg] takes off for all S and all N, less the
+        tolerance of the O balance there: the share ``rtol`` of it, or ``TRUNC_MASS``.
     elements, names : tuple of str
         Elements of the balances, and keys of ``p_guess`` in the order of the unknowns.
     p_guess : dict or None
@@ -189,7 +189,7 @@ def _checked_inputs(
     ValueError
         If a budget or a start value breaks its rule, or a name is missing without a default.
     """
-    if not 0.0 <= rtol < math.inf:
+    if not (_finite_number(rtol) and rtol >= 0.0):
         raise ValueError(f'rtol must be a finite number from 0 on, got {rtol!r}.')
     budgets = {e: _as_float(target_d[e], f'target_d[{e!r}]') for e in elements}
     for e in elements:
@@ -1688,7 +1688,7 @@ class _FailedBufferedSolve(RuntimeError):
 
 
 class _NoOffsetHoldsO(RuntimeError):
-    """Every offset of the range solves, and none holds the O budget."""
+    """Every sampled offset of the range solves, and none holds the O budget."""
 
 
 def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
@@ -1738,8 +1738,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
     ------
     _NoOffsetHoldsO
         If every solve from end to end of the offset range holds more O than the budget, or
-        less. The solves are samples, so this is no proof; the caller ends without random draws,
-        or with a metal calls ``_settled_metal``.
+        less. The solves are samples, so this is no proof; the solve ends without random draws,
+        or with a metal starts once more from ``_settled_metal``.
     RuntimeError
         The same after a failed solve; if no start in the window gives a solve; or if the
         search stops (see above) with the O mass of every solve outside the tolerance of the
@@ -2065,8 +2065,9 @@ def equilibrium_atmosphere_authoritative_O(
     nsolve : int, default 1500
         Maximum number of inner-solver iterations per attempt.
     nguess : int, default 7500
-        Maximum number of attempts of the five-unknown solve before giving up. Each
-        fixed-fO2 solve of the fO2 search has its own limit, ``WARM_START_NGUESS``.
+        Maximum number of attempts of the five-unknown solve before giving up, with a
+        metal at least 2 per pass. Each fixed-fO2 solve of the fO2 search has its own
+        limit, ``WARM_START_NGUESS``.
     print_result : bool, default True
         If True, log final outgassed partial pressures and derived
         fO2 at INFO level.
@@ -2156,8 +2157,9 @@ def equilibrium_atmosphere_authoritative_O(
     the O budget (``_warm_start_authoritative_O``). If
     fsolve does not converge from the search start but the start itself passes
     the per-element test, the start is the root. If the search fails, the
-    attempts start from random draws. With a metal, a pass without an offset
-    for the budget starts again from ``_settled_metal``.
+    attempts start from random draws. With a metal, a solve that fails, in a
+    pass or because the passes do not converge, starts once more from
+    ``_settled_metal``.
 
     Mathematical model. The four existing mass-balance equations for
     H/C/N/S are extended with a fifth for O. The four primary
@@ -2265,15 +2267,18 @@ def equilibrium_atmosphere_authoritative_O(
             xtol=xtol,
             p_guess=p_guess,
             nsolve=nsolve,
-            nguess=nguess,
+            nguess=max(nguess, 2),  # the guess of a pass, then the fO2 search
             print_result=print_result,
             opt_solver=opt_solver,
             random_seed=random_seed,
             p_guess_max=p_guess_max,
         )
-        out = _with_metal(
-            equilibrium_atmosphere_authoritative_O, target_d, ddict, kwargs, o_budget=True
-        )
+        args = equilibrium_atmosphere_authoritative_O, target_d, ddict, kwargs
+        try:
+            out = _with_metal(*args, o_budget=True)
+        except RuntimeError:
+            start = _settled_metal(target_d, ddict, kwargs)
+            out = _with_metal(*args, o_budget=True, start=start)
         _warn_state(out, ddict)
         return out
 
@@ -2600,7 +2605,7 @@ def equilibrium_atmosphere_authoritative_O(
     return outdict
 
 
-def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
+def _with_metal(solve, target_d, ddict, kwargs, o_budget=False, start=None):
     """Solve with a metal reservoir: fixed point on the metal composition.
 
     Each pass evaluates the mass-basis D of H, C, N and S on the metal and melt of the
@@ -2622,8 +2627,8 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     alone with dIW from FeO stalls near K_D(O) x_FeO = 1/4. The passes stop when
     each metal mass fraction, or exchange step, is at most ``tol_w_core`` (default 1e-6)
     of its value, plus 1e-15; that bounds the last step, not the error. The dIW of a pass
-    uses the metal before its O and Si move. If no offset holds the O budget at the D of a
-    pass, the next pass starts, 1 time, from ``_settled_metal``. The metal O comes from the
+    uses the metal before its O and Si move. The first pass takes the metal, the D and the
+    pressures of ``start`` (``_settled_metal``) if it is given. The metal O comes from the
     silicate FeO and never enters the volatile O budget; with ``o_budget`` (the
     authoritative-O solve) gas and melt O, less the O from sulfide and nitride, close on
     ``target_d['O']``.
@@ -2683,7 +2688,10 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
     tol = ddict.get('tol_w_core', 1e-6)
     active = _active_noble(ddict)
     out, last, resid, x_sum = None, {}, {}, math.inf
-    settled_d, searched = None, False
+    settled_d = None
+    if start:
+        w, settled_d, kwargs['p_guess'] = start
+        fixed = {el: w[el] for el in fixed}
     trial = '_fO2_search' in ddict  # a trial offset gives no warning about its state
     for _ in range(30):
         d_iw = _metal_diw(ddict, w, oxides)
@@ -2717,14 +2725,7 @@ def _with_metal(solve, target_d, ddict, kwargs, o_budget=False):
             for el in ('H', 'C', 'N', 'S')
         }
         inner, settled_d = {**ddict, '_metal_D': d_mass}, None
-        try:
-            out = solve(target_d, inner, **kwargs)
-        except _NoOffsetHoldsO:
-            if searched:
-                raise
-            w, settled_d, kwargs['p_guess'] = _settled_metal(target_d, ddict, kwargs)
-            fixed, last, x_sum, searched = {el: w[el] for el in fixed}, {}, math.inf, True
-            continue
+        out = solve(target_d, inner, **kwargs)
         kwargs['p_guess'] = {s: out[s + '_bar'] for s in ('H2O', 'CO2', 'N2', 'S2') + active}
         if o_budget:
             kwargs['p_guess']['fO2_shift_IW'] = out['fO2_shift_derived']
@@ -2789,7 +2790,7 @@ def _settled_metal(target_d, ddict, kwargs):
     """Search of the offset that holds the O budget, with the metal settled at each offset.
 
     At the D of the first passes S, N and C have other shares in the melt, and then no offset
-    may hold the budget.
+    may hold the budget; or the metal and the offset of the passes can swing around the state.
 
     Parameters
     ----------
