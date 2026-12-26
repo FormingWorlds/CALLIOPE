@@ -912,11 +912,11 @@ def test_held_law_is_its_maximum_over_all_lower_pressures_of_the_gas():
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('hint', [-6.0, 4.0, 8.0])
 @pytest.mark.parametrize(('share', 'solves'), [(1.0005, True), (0.99, False)])
-def test_metal_gives_the_o_mass_a_minimum(caplog, hint, share, solves):
+def test_metal_gives_the_o_mass_a_minimum(hint, share, solves):
     """Metal takes C from gas and melt, so their O mass has a minimum near IW+2 here.
 
     An O budget 0.05 % above the value at IW+2 has a root on each side of the minimum.
-    At 1 % below that value the search and the draws find no state.
+    At 1 % below that value no offset holds it, also with the metal settled at each offset.
     """
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
     d.update(P_eq=7.0, T_eq=3500.0, dIW_eq=-2.0)
@@ -933,10 +933,8 @@ def test_metal_gives_the_o_mass_a_minimum(caplog, hint, share, solves):
         assert abs(out['O_res']) <= 1e-4 * target['O']
         assert 0.0 < out['fO2_shift_derived'] < 4.0
     else:
-        with pytest.raises(RuntimeError, match='Could not find solution') as caught:
+        with pytest.raises(RuntimeError, match='no state found that holds the O budget'):
             solver(target, d, fO2_hint=hint, **KW)
-        assert caught.type is RuntimeError, 'with metal the search never says impossible'
-        assert any('no state found that holds the O budget' in m for m in caplog.messages)
 
 
 # metal planets whose O mass has a minimum between 2 samples of the search: options, budgets [kg],
