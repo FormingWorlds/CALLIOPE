@@ -233,6 +233,23 @@ def test_a_metal_whose_passes_alternate_returns_its_state(hint):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('hint', [0.0, 4.0])
+def test_a_settled_metal_keeps_its_state_beside_a_second_one(hint):
+    """With the partition of this H-rich metal held, 2 offsets close the budgets: IW+0.34, where
+    the metal settles, and IW+4.8. A search from a far hint finds the second one first."""
+    metal = METAL | {'metal_mass': 2.9e23, 'P_eq': 41.7, 'T_eq': 4450.0, 'w_O_core': 0.0}
+    planet = _options(3150.0, 1.0, 0.34, partition_table=load_partition_table(), **metal)
+    budget = {'H': 1.23e23, 'C': 7e19, 'N': 7e19, 'S': 5e20}
+    start = equilibrium_atmosphere(budget, planet, **TIGHT)
+    out = equilibrium_atmosphere_authoritative_O(
+        budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
+    )
+    assert start['w_H_core'] > 0.25
+    assert out['fO2_shift_derived'] == pytest.approx(0.34, abs=1e-4)
+    assert out['w_H_core'] == pytest.approx(start['w_H_core'], rel=1e-5)
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('element', 'o_per_kg'), [('S', 15.999 / 32.06), ('N', 23.9985 / 14.007)]
 )
