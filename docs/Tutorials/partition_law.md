@@ -195,8 +195,8 @@ for name, tab in (('placeholder', load_partition_table()), ('Tsutsumi 2025', tab
 ```
 
 ```text
-placeholder    D_H 22.14  H metal share 0.9142  H in gas 1.584e+15 kg  flag 0
-Tsutsumi 2025  D_H 33.3  H metal share 0.9413  H in gas 7.425e+14 kg  flag 0
+placeholder    D_H 22.14  H metal share 0.9142  H in gas 9.894e+14 kg  flag 0
+Tsutsumi 2025  D_H 33.3  H metal share 0.9413  H in gas 4.638e+14 kg  flag 0
 ```
 
 The new law gives $D_\mathrm{H}$ = 33.3, 1.5 times the placeholder value, and halves the H that is left in the gas. At these conditions the metal holds almost no C (the C law gives $D_\mathrm{C}$ = 0.08), so the C term of the new law is close to 0, and the difference comes from the new $a$, $b$ and $c$. In a metal with more C, the C term lowers $D_\mathrm{H}$. Both laws are in range here (flag 0). The C, N and S laws of the file are still placeholders, so the solve with the new table warns that the metal partition laws of C, N and S are placeholders.

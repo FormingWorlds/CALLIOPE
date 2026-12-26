@@ -595,7 +595,7 @@ def test_search_start_within_rtol_lies_within_its_bound(monkeypatch):
     result, and its bound covers the offset to the root."""
     target, d = _targets(10.0), _ddict(Phi=1.0)
     root = _solve_or_fail(dict(target), d, fO2_hint=2.0, random_seed=42, **SOLVE_KW)
-    assert root['dlnO_dlog10fO2'] == pytest.approx(1.64e-5, rel=1e-2)
+    assert root['dlnO_dlog10fO2'] == pytest.approx(1.63e-5, rel=1e-2)
     offset = root['fO2_shift_derived'] - 0.1
     kw = {k: v for k, v in SOLVE_KW.items() if k != 'nguess'}
     hcns = {el: target[el] for el in 'HCNS'}

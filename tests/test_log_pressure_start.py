@@ -99,8 +99,8 @@ def _assert_root(out, state, rel=3e-4):
 def test_buffered_cold_start_needs_one_attempt(name):
     """The 2173 K states of 8 planets with He to Xe close in one attempt at the stored root.
 
-    The primaries of c11 run from 2.8e-14 bar (N2) to 208 bar next to 2.3e5 bar of gas. A
-    wrong state that misses S by 29 % has 1.9e4 bar for c04 (root 2.5e4 bar).
+    The primaries of the sulfur-rich reduced planet run from 3.7e-14 bar (N2) to 203 bar next to
+    2.2e5 bar of gas.
     """
     state = STATES['buffered'][name]
     out = _solve(equilibrium_atmosphere, state['target'], _options(**state['opts']), **KW)
@@ -115,8 +115,8 @@ def test_buffered_cold_start_needs_one_attempt(name):
 def test_o_budget_cold_start_needs_one_attempt(name, hint):
     """With the O budget, one attempt reaches the root from a hint far from it.
 
-    The states are 8 planets at 4000 K, the last 4 states of 3 escape runs (no N, C at 5 %
-    or less of its start) and 4 states of free O2 at IW+14 to IW+36.
+    The states are 8 planets at 4000 K, 4 states of 3 planets with no N and little C at 29 to
+    79 % melt, and 4 states of free O2 at IW+14 to IW+36.
     """
     state = STATES['o_budget'][name]
     solver, target = equilibrium_atmosphere_authoritative_O, state['target']
@@ -158,8 +158,8 @@ def test_start_counts_the_metal_mass():
 
 
 def _low_offset_state():
-    """Budgets and options of the reduced state c04, whose S2 pressure is 3e-13 bar."""
-    state = STATES['buffered']['c04']
+    """Budgets and options of the reduced, sulfur-poor state, whose S2 pressure is 3e-13 bar."""
+    state = STATES['buffered']['reduced_sulfur_poor']
     return state['target'], _options(**state['opts'], fO2_model='sastre27')
 
 
@@ -380,7 +380,7 @@ def test_failed_guess_is_followed_by_the_start(monkeypatch):
     with pytest.raises(RuntimeError, match='max attempts, 1'):
         equilibrium_atmosphere(target, d, p_guess=guess, **KW)
     out = equilibrium_atmosphere(target, d, p_guess=guess, **{**KW, 'nguess': 2})
-    _assert_root(out, STATES['buffered']['c04'])
+    _assert_root(out, STATES['buffered']['reduced_sulfur_poor'])
 
 
 def test_good_guess_needs_no_search_of_the_offset(monkeypatch):
@@ -443,7 +443,7 @@ def test_oxygen_rich_gas_over_melt_comes_back(T, dIW, phi, p):
     ('target', 'dIW'),
     [
         ({'H': 1e17, 'C': 5e19, 'N': 1e17, 'S': 1e11, 'O': 1.3424419023913243e21}, 14.0),
-        ({'H': 1e20, 'C': 5e19, 'N': 1e17, 'S': 1e12, 'O': 9.265952084902229e20}, 6.242643),
+        ({'H': 1e20, 'C': 5e19, 'N': 1e17, 'S': 1e12, 'O': 9.265952084902229e20}, 6.242296),
     ],
 )
 def test_offset_does_not_depend_on_the_hint(target, dIW, hint):
@@ -642,8 +642,8 @@ def test_single_root_beside_a_flat_part_of_the_carbon_curve_is_found():
 # The 2 states above the lowest one for 1e22 kg H, 5e22 kg C, 1e20 kg N and S at IW+6 on the HEAVY
 # planet: primaries and total pressure [bar], from a least-squares solve in ln(p)
 HIGH_CO2_STATES = (
-    ((1.2925086829, 17619.429663, 11.267296352, 6.4242703801e-07), 17739.92),
-    ((1.2925086639, 39124.310516, 11.254803932, 6.4207088221e-07), 39338.91),
+    ((0.80737890925, 17619.145593, 11.267353482, 6.424473125e-07), 17739.15),
+    ((0.80737890161, 39124.722623, 11.254829616, 6.4208001156e-07), 39338.84),
 )
 
 
@@ -659,7 +659,8 @@ def test_every_solve_returns_the_root_of_low_co2_pressure(monkeypatch, mode):
     target = {'H': 1e22, 'C': 5e22, 'N': 1e20, 'S': 1e20}
     kw = {**KW, 'fO2_model': 'hirschmann'}
     low = _solve(equilibrium_atmosphere, target, d, **kw)
-    assert low['P_surf'] == pytest.approx(4408.42, rel=1e-4)
+    assert low['P_surf'] == pytest.approx(4407.994, rel=1e-4)
+    assert low['H2O_bar'] == pytest.approx(0.80737895, rel=1e-4)
     full = {**target, 'O': low['O_kg_total']}
     solver = equilibrium_atmosphere_authoritative_O
     if mode == 'metal':
@@ -753,15 +754,15 @@ LOW_METAL_STATES = {
         {**EARTH, 'T_magma': 1300.0, 'metal_mass': 1.9e24, 'T_eq': 1800.0, 'P_eq': 1.0}
         | {'dIW_eq': -3.2, 'fO2_shift_IW': -6.0},
         [
-            ({'H2O': 0.007520995, 'CO2': 0.37996566}, 12853.60),
-            ({'H2O': 0.00127709472, 'CO2': 19.9989301}, 73240.22),
+            ({'H2O': 0.007569380584, 'CO2': 0.3724664019}, 12749.39),
+            ({'H2O': 0.001274941274, 'CO2': 20.0199299}, 73256.76),
         ],
     ),
     'H and C, 1 state': (
         {'C': 1.3e23, 'H': 2.1e22},
         {**EARTH, 'T_magma': 1250.0, 'metal_mass': 1.9e24, 'T_eq': 1800.0, 'P_eq': 1.0}
         | {'dIW_eq': -3.1, 'fO2_shift_IW': -5.2},
-        [({'H2O': 0.0329588281, 'CO2': 0.4262026004}, 16012.05)],
+        [({'H2O': 0.03340584374, 'CO2': 0.4106143225}, 15836.38)],
     ),
 }
 
@@ -1030,8 +1031,8 @@ def test_2_offsets_less_than_0_001_dex_apart_are_seen_at_a_strict_tolerance(hint
     """An O budget 2e-9 above the minimum of O(f) has roots at IW+2.08189 and IW+2.08253."""
     d = _options((), **EARTH, T_magma=2000.0, Phi_global=1.0, metal_mass=1.94e24)
     d.update(_metal_D={'H': 97.0, 'C': 111.0, 'N': 12.0, 'S': 67.0}, melt_oxygen='none')
-    target = {'H': 1e20, 'C': 5e22, 'N': 1e19, 'S': 1e18, 'O': 1.082847413467701e22}
-    roots = (2.081890962, 2.082534434)
+    target = {'H': 1e20, 'C': 5e22, 'N': 1e19, 'S': 1e18, 'O': 1.0828474004450813e22}
+    roots = (2.081890927, 2.082534398)
     for shift in (*roots, np.mean(roots)):
         opts = {**d, 'fO2_model': 'hirschmann', 'fO2_shift_IW': shift}
         mass = _mass_at_fitted_pressures([8e-5, 1720, 2, 1e-11], 'HCNS', target, opts)

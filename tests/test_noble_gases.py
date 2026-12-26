@@ -447,11 +447,11 @@ def test_chnos_only_solve_is_unchanged_by_noble_gas_support():
     # Values of this CHNOS-only solve at seed 17; an inactive noble gas that leaks into the mean
     # molar mass moves them. Only S2 depends on the IW buffer, through its solubility law: the
     # value is for the Hirschmann (2021) default, and the Fischer buffer gives 4.506e-8.
-    assert out['H2O_bar'] == pytest.approx(4.0844429849e-01, rel=1e-6)
-    assert out['CO2_bar'] == pytest.approx(5.1936704868e01, rel=1e-6)
-    assert out['N2_bar'] == pytest.approx(5.6066338860e-01, rel=1e-6)
+    assert out['H2O_bar'] == pytest.approx(2.5525958980e-01, rel=1e-6)
+    assert out['CO2_bar'] == pytest.approx(5.2002697420e01, rel=1e-6)
+    assert out['N2_bar'] == pytest.approx(5.6156939840e-01, rel=1e-6)
     assert out['S2_bar'] == pytest.approx(1.9848810623e-07, rel=1e-5)
-    assert out['atm_kg_per_mol'] == pytest.approx(4.3639799394e-02, rel=1e-6)
+    assert out['atm_kg_per_mol'] == pytest.approx(4.3714308940e-02, rel=1e-6)
 
 
 @pytest.mark.physics_invariant

@@ -31,7 +31,7 @@ earth_hcns = {'H': 5.6e20, 'C': 3.1e21, 'N': 3.7e19, 'S': 1.0e21}
 
 ## Step 2: derive the volatile-O reference via buffered mode
 
-At high $\Delta\mathrm{IW}$, this carbon-rich inventory gives an atmosphere of CO$_2$ at $P_\mathrm{surf} \approx 1694$ bar with only $p_\mathrm{H_2O} \approx 5.6$ bar. A solve in bar and kg from a random start can miss the small H$_2$O pressure. CALLIOPE [starts in $\ln p$](../Explanations/mass_balance.md#start-in-ln-p) instead, where each element has the same weight. The call therefore needs no `p_guess`:
+At high $\Delta\mathrm{IW}$, this carbon-rich inventory gives an atmosphere of CO$_2$ at $P_\mathrm{surf} \approx 1693$ bar with only $p_\mathrm{H_2O} \approx 3.5$ bar. A solve in bar and kg from a random start can miss the small H$_2$O pressure. CALLIOPE [starts in $\ln p$](../Explanations/mass_balance.md#start-in-ln-p) instead, where each element has the same weight. The call therefore needs no `p_guess`:
 
 ```python
 # The O budget of the backend-comparison page comes from the O'Neill 2002 buffer,
@@ -57,15 +57,15 @@ Expected output:
 
 ```
 derived O_kg_total = 1.237e+22 kg
-P_surf            = 1694 bar
-H2O               = 5.59 bar
-CO2               = 1483 bar
+P_surf            = 1693 bar
+H2O               = 3.50 bar
+CO2               = 1484 bar
 ```
 
 This is the Earth volatile-O budget at IW+3.5 under the O'Neill & Eggins (2002) buffer. The backend-comparison page uses $1.241 \times 10^{22}$ kg, 0.3 % more, because its stored atmodeller results belong to that budget. Without the line `'melt_oxygen': 'none'` the budget is $1.192 \times 10^{22}$ kg: it then leaves out the O that [dissolved sulfur and nitrogen](../Explanations/melt_oxygen.md) set free from the silicate. The gas is the same with both settings, because $\Delta\mathrm{IW}$ is fixed.
 
 !!! note "Running with the default buffer"
-    The library default IW buffer is Hirschmann (2021)[^cite-hirschmann2021]; dropping `'fO2_model': 'oneill'` from `ddict` does not reproduce the backend-comparison numbers. At $T = 2000$ K Hirschmann sits $0.35$ dex above O'Neill, so the same $\Delta\mathrm{IW} = +3.5$ is more oxidising and Step 2 prints `O_kg_total = 1.265e+22 kg`, `P_surf = 1764 bar`, `H2O = 5.59 bar`, `CO2 = 1565 bar`. Step 3 still closes the round trip, because the buffered and authoritative-O calls share the same `ddict` and therefore the same buffer. Never mix buffers between the two steps: the derived O budget is only meaningful on the buffer that produced it. See [Oxygen fugacity](../Explanations/oxygen_fugacity.md) for how the three buffers compare.
+    The library default IW buffer is Hirschmann (2021)[^cite-hirschmann2021]; dropping `'fO2_model': 'oneill'` from `ddict` does not reproduce the backend-comparison numbers. At $T = 2000$ K Hirschmann sits $0.35$ dex above O'Neill, so the same $\Delta\mathrm{IW} = +3.5$ is more oxidising and Step 2 prints `O_kg_total = 1.265e+22 kg`, `P_surf = 1763 bar`, `H2O = 3.50 bar`, `CO2 = 1566 bar`. Step 3 still closes the round trip, because the buffered and authoritative-O calls share the same `ddict` and therefore the same buffer. Never mix buffers between the two steps: the derived O budget is only meaningful on the buffer that produced it. See [Oxygen fugacity](../Explanations/oxygen_fugacity.md) for how the three buffers compare.
 
 !!! note "Why a CO$_2$-dominated atmosphere here, not steam?"
     The cause is melt solubility, not bulk inventory. Earth's BSE inventory contains $\sim 5.6 \times 10^{23}$ mol H and $\sim 2.6 \times 10^{23}$ mol C, so hydrogen atoms outnumber carbon atoms by a factor of two. But at $\Phi = 1$ most of the H stays *dissolved* in the silicate melt because H$_2$O is roughly two orders of magnitude more soluble in basalt than CO$_2$ is; most of the C outgases. The atmosphere therefore looks CO$_2$-dominated even though the bulk volatile budget is H-rich. See [Speciation phase diagram](phase_diagram.md) for the same regime mapped across $(T, \Delta\mathrm{IW})$.
@@ -96,7 +96,7 @@ Expected output: `residual` $\lesssim 10^{-9}$ dex, i.e. essentially zero (the e
 
 ![Earth fiducial closure](../assets/figures/tutorials/earth_fiducial.png)
 
-*Earth fiducial reproduced from scratch. The cream band represents the Frost & McCammon (2008)[^cite-frostmccammon2008] empirical Earth-mantle range, $\Delta\mathrm{IW} \in [+1, +5]$ (a conversion of their stated FMQ $\pm 2$ dex upper-mantle window onto the IW reference). The dotted vertical is the Sossi et al. (2020)[^cite-sossi2020] upper-mantle anchor, $\Delta\mathrm{IW} = +3.50$. The solid line is the CALLIOPE recovered value after the buffered $\to$ authoritative-O round-trip. The summary box reports the derived O budget, the absolute closure residual (a few parts in $10^9$), and the converged surface pressure. The reproduced CALLIOPE line sits exactly on the Sossi anchor, as it should: the entire workflow is constructed to land on this value.*
+*Earth fiducial reproduced from scratch. The cream band represents the Frost & McCammon (2008)[^cite-frostmccammon2008] empirical Earth-mantle range, $\Delta\mathrm{IW} \in [+1, +5]$ (a conversion of their stated FMQ $\pm 2$ dex upper-mantle window onto the IW reference). The dotted vertical is the Sossi et al. (2020)[^cite-sossi2020] upper-mantle anchor, $\Delta\mathrm{IW} = +3.50$. The solid line is the CALLIOPE recovered value after the buffered $\to$ authoritative-O round-trip. The summary box reports the derived O budget, the closure residual (about $-9 \times 10^{-12}$ dex), and the converged surface pressure. The reproduced CALLIOPE line sits exactly on the Sossi anchor, as it should: the entire workflow is constructed to land on this value.*
 
 If your reproduced figure does not show the CALLIOPE line on the Sossi anchor, compare `P_surf` and the $p_\mathrm{H_2O}$ of Step 2 with the values above, and check that both steps use the same `fO2_model`.
 
