@@ -72,7 +72,8 @@ from calliope.solve import equilibrium_atmosphere_authoritative_O
 
 path = ((0.5, 2250.0), (0.3, 2000.0), (0.1, 1850.0), (0.05, 1750.0), (0.01, 1650.0))
 for law in ('none', 'sulfide', 'sulfide_nitride'):
-    first = equilibrium_atmosphere(budget, molten | {'melt_oxygen': law}, print_result=False)
+    molten['melt_oxygen'] = law
+    first = equilibrium_atmosphere(budget, molten, print_result=False)
     offsets, last = [], -3.0
     for melt, temp in path:
         out = equilibrium_atmosphere_authoritative_O(

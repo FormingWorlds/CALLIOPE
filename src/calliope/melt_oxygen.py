@@ -67,7 +67,7 @@ def sulfur_limit(temp, pressure, log10_fo2):
     """S of a melt at sulfide saturation [ppmw], the larger of 2 published limits.
 
     A melt with 10 wt% FeO saturates in liquid FeS (Thomas & Wood 2026, Eq. 29 with the
-    capacity of :class:`SolubilityS2` at 1 bar and its pressure term, Eq. 15); a reduced melt
+    capacity of ``SolubilityS2`` at 1 bar and its pressure term, Eq. 15); a reduced melt
     without FeO holds more S (Namur et al. 2016, Eq. 10). Each pressure term stops at the
     highest pressure of its runs.
 

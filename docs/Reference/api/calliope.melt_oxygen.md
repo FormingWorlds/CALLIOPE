@@ -2,7 +2,7 @@
 
 This module gives the oxygen that S and N in the melt set free from the silicate, and the S and N contents above which a solve marks its melt. A solve reads the setting from `ddict['melt_oxygen']`. It can return contents above the limits: it then sets `melt_overfull` = 1 and logs a warning. [Oxygen from dissolved sulfur and nitrogen](../../Explanations/melt_oxygen.md) derives the numbers and names the papers.
 
-| Name | Value or inputs | Meaning |
+| Constant&nbsp;or&nbsp;function | Value or inputs | Meaning |
 |---|---|---|
 | `MELT_OXYGEN` | `'none'`, `'sulfide'`, `'sulfide_nitride'` | settings, each with its oxygen \[kg/kg\] per S and per nitride N of the melt |
 | `DEFAULT_MELT_OXYGEN` | `'sulfide_nitride'` | setting of a solve without the key |
