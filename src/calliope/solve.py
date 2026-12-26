@@ -1696,8 +1696,14 @@ class _NoState(RuntimeError):
     """A solve that ends without a state; one with a metal and an O budget starts once more."""
 
 
-class _NoOffsetHoldsO(_NoState):
-    """Every sampled offset of the range solves, and none holds the O budget."""
+class NoOffsetHoldsO(_NoState):
+    """No IW offset of the range gives a state that holds the O budget.
+
+    ``equilibrium_atmosphere_authoritative_O`` raises it only after a search of the whole range
+    in which no solve failed, and gas and melt hold more O than the budget at each solved
+    offset, or less at each. The message says which. The solves are samples up to 2 dex apart.
+    Any other end without a state is another ``RuntimeError``.
+    """
 
 
 def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
@@ -1745,7 +1751,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
 
     Raises
     ------
-    _NoOffsetHoldsO
+    NoOffsetHoldsO
         If every solve from end to end of the offset range holds more O than the budget, or
         less. The solves are samples, so this is no proof; the solve ends without random draws,
         or with a metal starts once more from ``_settled_metal``.
@@ -1863,7 +1869,7 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
         f = best[1][4]
         held = 'more' if solved[round(f, 12)][0] > 0.0 else 'less'
         last = '; last failed solve: %s' % list(failed.values())[-1] if failed else ''
-        error = RuntimeError if failed else _NoOffsetHoldsO
+        error = RuntimeError if failed else NoOffsetHoldsO
         return error(
             'no state found that holds the O budget of %.3g kg between IW%+.0f and IW%+.1f: gas '
             'and melt hold %s O at each of the %d solved offsets, the nearest at IW%+.6f%s'
@@ -2153,11 +2159,14 @@ def equilibrium_atmosphere_authoritative_O(
     TypeError, ValueError
         If ``p_guess``, ``solubility_H2`` or ``melt_oxygen`` fails validation (same contract
         as ``equilibrium_atmosphere``), or if the O budget is below its lowest value.
+    NoOffsetHoldsO
+        If the search walks from ``FO2_HARD_MIN`` to the offset of ``P_CEILING_BAR`` of O2
+        without a failed solve, and gas and melt hold more O than the budget at each solved
+        offset, or less at each.
     RuntimeError
-        If the search finds no state that holds the O budget from ``FO2_HARD_MIN`` to the
-        offset of ``P_CEILING_BAR`` of O2, or if no attempt of ``nguess`` converges; the
-        message then includes the final pressures and fO2_shift attempt for diagnosis. Also if
-        the H2 of the melt fails a check of ``_check_h2_in_melt``.
+        If no attempt of ``nguess`` converges; the message then includes the final pressures
+        and fO2_shift attempt for diagnosis. Also if the H2 of the melt fails a check of
+        ``_check_h2_in_melt``.
 
     Notes
     -----
@@ -2333,7 +2342,7 @@ def equilibrium_atmosphere_authoritative_O(
                 warnings.filterwarnings('ignore', category=UserWarning)
             try:
                 return _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng)
-            except _NoOffsetHoldsO:
+            except NoOffsetHoldsO:
                 raise
             except (RuntimeError, ArithmeticError, ValueError) as exc:
                 log.warning('fO2 search for a consistent start failed (%s); random draws', exc)
@@ -2479,7 +2488,7 @@ def equilibrium_atmosphere_authoritative_O(
         if success and not searched and _above_carbon_maximum(pin, sol[4], ddict):
             try:
                 low = _best_candidate(checked, elem_tolerance, search())
-            except _NoOffsetHoldsO:
+            except NoOffsetHoldsO:
                 low = None
             sol = _of_lower_pressure(low, sol, gases)
 

@@ -483,7 +483,7 @@ class TestConvergenceFailure:
         real = solve_mod.equilibrium_atmosphere
 
         def fails_at_the_end(target, ddict, **kwargs):
-            if ddict['fO2_shift_IW'] == -12.0:
+            if ddict['fO2_shift_IW'] < -11.99:
                 raise RuntimeError('stub: no state')
             return real(target, ddict, **kwargs)
 
