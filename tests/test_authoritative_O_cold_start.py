@@ -452,7 +452,8 @@ def test_raising_residual_at_the_search_start_is_a_failed_attempt(monkeypatch):
         err = None
     except Exception as exc:
         err = exc
-    assert type(err) is RuntimeError, repr(err)
+    assert isinstance(err, RuntimeError), repr(err)
+    assert 'Could not find solution' in str(err)
     assert 'authoritative-O mode' in str(err)
 
 
@@ -488,7 +489,8 @@ def test_overflow_in_an_attempt_is_a_failed_attempt(monkeypatch, site):
         err = None
     except Exception as exc:
         err = exc
-    assert type(err) is RuntimeError, repr(err)
+    assert isinstance(err, RuntimeError), repr(err)
+    assert 'Could not find solution' in str(err)
     assert 'authoritative-O mode' in str(err)
     assert len(attempts) == 2
 

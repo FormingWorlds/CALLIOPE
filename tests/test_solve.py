@@ -1339,7 +1339,8 @@ def test_fallback_warns_on_every_call(monkeypatch, caplog):
 
 
 def test_fallback_that_empties_a_budget_warns_once(monkeypatch, caplog):
-    """A fallback state that empties a budget gives the fallback warning only."""
+    """A fallback state that empties a budget gives one warning about its solve. Its melt holds
+    more S than it can, which has its own warning."""
     _stub_buffered(
         monkeypatch,
         [-1.0, 5.0, 1.0, 0.5],
@@ -1351,7 +1352,11 @@ def test_fallback_that_empties_a_budget_warns_once(monkeypatch, caplog):
         p_guess=None,
         **{**_COLD, 'nguess': 1},
     )
-    warned = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    warned = [
+        r
+        for r in caplog.records
+        if r.levelno >= logging.WARNING and 'melt_overfull' not in r.getMessage()
+    ]
     assert len(warned) == 1
     assert 'tolerance for N (1e+15 kg' in warned[0].getMessage()
 
