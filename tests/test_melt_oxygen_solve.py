@@ -397,6 +397,10 @@ def test_an_o_budget_below_the_lowest_one_is_refused(law, melt, least, monkeypat
             budget | {'O': least - 2e-4 * abs(least) - 1e10}, options, nguess=1, **TIGHT
         )
     assert not calls
+    with pytest.raises(ValueError, match=r"target_d\['O'\] must be .* \[kg\]"):
+        equilibrium_atmosphere_authoritative_O(
+            dict.fromkeys('HCNS', 0.0) | {'O': -1e-3}, options, nguess=1, **TIGHT
+        )
     # just above it the input passes, and the search runs
     try:
         equilibrium_atmosphere_authoritative_O(

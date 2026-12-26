@@ -460,7 +460,10 @@ def test_element_balance_across_75_case_grid(monkeypatch):
                 for el in checked_elements:
                     given = out_s['O_kg_from_silicate'] if el == 'O' else 0.0
                     tol_s = (
-                        max(RTOL_DERIVED * (float(target[el]) + given), float(TRUNC_MASS))
+                        max(
+                            RTOL_DERIVED * (max(float(target[el]), 0.0) + given),
+                            float(TRUNC_MASS),
+                        )
                         if case['mode'] == 'authoritative_O'
                         else hcns_max * RTOL_DERIVED + ATOL_KG + float(TRUNC_MASS)
                     )

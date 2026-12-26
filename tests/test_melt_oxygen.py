@@ -360,6 +360,7 @@ def test_sulfur_limit_is_bounded_and_rises_with_reduction_and_temperature():
         ((math.nan, 1.0, -7.0), 'temp'),
         ((math.inf, 1.0, -7.0), 'temp'),
         ((0.0, 1.0, -7.0), 'temp'),
+        ((1e-305, 1.0, -7.0), 'temp'),
         ((2000.0, math.nan, -7.0), 'pressure'),
         ((2000.0, -1.0, -7.0), 'pressure'),
         ((2000.0, 1.0, math.nan), 'log10_fo2'),

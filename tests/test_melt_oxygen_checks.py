@@ -9,6 +9,8 @@ The source is `src/calliope/solve.py`.
 - A part that the setting leaves out has no effect, also at a trial pressure beyond the float
   range.
 - Error contract of the setting in the public mass functions.
+- Round trips with a metal, where only a settled metal can hold the budget.
+- The sensitivity to the offset against a separate slope of the O budget.
 - Marks of a melt over 1 limit, at a limit, and with more S and N than its silicate has O for.
 
 Commands: docs/How-to/build_tests.md.
@@ -21,12 +23,13 @@ import math
 
 import numpy as np
 import pytest
-from test_melt_oxygen_solve import SETTINGS, TIGHT, _count_o, _options
+from test_melt_oxygen_solve import TIGHT, _count_o, _options
 
 from calliope import melt_oxygen as mo
 from calliope import solve as calsolve
 from calliope.constants import element_list_chnos, molar_mass
 from calliope.metal import KLB1, load_partition_table
+from calliope.solubility import SolubilityN2
 from calliope.solve import (
     dissolved_mass,
     equilibrium_atmosphere,
@@ -74,12 +77,9 @@ def test_sulfur_without_a_budget_gives_no_o_tolerance(budget, temp, more, guess)
     """The guess has S2, the planet has no S: the state that returns has none and closes its O."""
     kw = dict(rtol=1e-5, xtol=1e-6, nguess=20, random_seed=0, print_result=False)
     guess = {'CO2': 0.0, 'N2': 0.0, 'H2O': 0.0} | guess
-    try:
-        out = equilibrium_atmosphere_authoritative_O(
-            budget, _options(temp, **more), p_guess=guess, opt_solver=False, **kw
-        )
-    except RuntimeError:
-        return  # no state is an answer too, a state that misses its budget is not
+    out = equilibrium_atmosphere_authoritative_O(
+        budget, _options(temp, **more), p_guess=guess, opt_solver=False, **kw
+    )
     assert out['S2_bar'] == out['O_kg_from_silicate'] == 0.0
     held = out['O_kg_atm'] + out['O_kg_liquid'] - budget['O']
     assert abs(held) <= _tolerance(out, budget['O'], 1e-5)
@@ -154,22 +154,170 @@ def test_the_budget_of_a_melt_with_almost_all_s_and_n_returns_a_state(budget, iw
         assert math.isnan(out['dlnO_dlog10fO2']) and out['fO2_shift_uncertainty'] == math.inf
 
 
+# H, C, N, S [kg], temperature [K], what the metal has beside METAL, and the sign of the O budget
+WITH_METAL = {
+    'below_0': ((1e18, 1e17, 1e21, 1e20), 2173.0, {}, -1),
+    's_alone': ((0.0, 0.0, 0.0, 3.2e22), 1700.0, {'dIW_eq_mode': 'from_FeO'}, -1),
+    'o_partition': (
+        (1e19, 5e20, 1e21, 2e20),
+        2173.0,
+        {'dIW_eq_mode': 'from_FeO', 'O_mode_core': 'partition', 'w_O_core': 0.05},
+        1,
+    ),
+    'si_partition': (
+        (1e18, 5e20, 1e21, 2e20),
+        2173.0,
+        {'dIW_eq_mode': 'from_FeO', 'Si_mode_core': 'partition', 'w_Si_core': 0.15}
+        | {'w_O_core': 0.0},
+        1,
+    ),
+}
+
+
 @pytest.mark.physics_invariant
-def test_a_metal_and_a_budget_below_0_return_the_offset():
-    """The first metal partition holds other S and N, where no offset has this O budget."""
-    budget = {'H': 1e18, 'C': 1e17, 'N': 1e21, 'S': 1e20}
-    planet = _options(2173.0, 1.0, -8.0, partition_table=load_partition_table(), **METAL)
+@pytest.mark.parametrize('name', WITH_METAL)
+def test_a_metal_returns_a_budget_that_its_first_partition_cannot_hold(name, monkeypatch):
+    """The start metal takes other S and N, and then no offset has this O budget.
+
+    The search settles the metal at each offset, so its state stands: the metal needs no
+    further pass.
+    """
+    budget, temp, more, sign = WITH_METAL[name]
+    budget = dict(zip('HCNS', budget))
+    planet = _options(temp, 1.0, -8.0, partition_table=load_partition_table(), **METAL | more)
     start = equilibrium_atmosphere(budget, planet, **TIGHT)
-    assert start['O_kg_total'] < -2e20
-    kw = TIGHT | dict(random_seed=0, nguess=5)
+    assert math.copysign(1.0, start['O_kg_total']) == sign
+    settled, passes = calsolve._settled_metal, []
+
+    def search(*args):
+        out = settled(*args)
+        monkeypatch.setattr(calsolve, 'mass_D', lambda *a: pytest.fail('one more metal pass'))
+        passes.append(1)
+        return out
+
+    monkeypatch.setattr(calsolve, '_settled_metal', search)
+    mass_d = calsolve.mass_D
     for hint in (-6.0, 0.0):
+        monkeypatch.setattr(calsolve, 'mass_D', mass_d)
         out = equilibrium_atmosphere_authoritative_O(
-            budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, **kw
+            budget | {'O': start['O_kg_total']}, planet, fO2_hint=hint, nguess=1, **TIGHT
         )
-        assert out['O_kg_total'] == pytest.approx(start['O_kg_total'], rel=1e-7)
+        counted = _count_o(out, planet, out['fO2_shift_derived']) * molar_mass['O']
+        size = _tolerance(out, start['O_kg_total'], 1.0)
+        assert counted == pytest.approx(start['O_kg_total'], abs=2e-8 * size)
         assert out['fO2_shift_derived'] == pytest.approx(
             -8.0, abs=max(1e-3, 2 * out['fO2_shift_uncertainty'])
         )
+    assert len(passes) == 2
+
+
+@pytest.mark.physics_invariant
+def test_a_budget_within_10_kg_of_the_lowest_one_is_a_budget():
+    """A state can miss a small S budget by 10 kg, and its O budget then lies 5 kg lower."""
+    budget = {'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1e5, 'O': -(1e5 + 5.0) * 15.999 / 32.06}
+    out = equilibrium_atmosphere_authoritative_O(budget, _options(1500.0), nguess=1, **TIGHT)
+    assert abs(out['O_res']) <= 10.0 and out['O_kg_total'] < -4.98e4
+    with pytest.raises(ValueError, match=r"target_d\['O'\] must be at least"):
+        equilibrium_atmosphere_authoritative_O(budget | {'O': -5e4}, _options(1500.0), **TIGHT)
+
+
+@pytest.mark.physics_invariant
+def test_a_guess_that_is_the_state_returns_at_a_tight_tolerance():
+    """At rtol 1e-12 the search from a far hint cannot close, the offset of the guess can."""
+    budget = {'H': 1e18, 'C': 1e17, 'N': 1e21, 'S': 1e20}
+    table = load_partition_table()
+    for e in 'HCNS':  # D = 1 for each element
+        table[e] |= {'basis': 'mass', 'eps': {}} | dict.fromkeys('abcde', 0.0)
+    metal = METAL | {'metal_mass': 1e24, 'w_O_core': 0.0, 'partition_table': table}
+    planet, tight = _options(1800.0, 0.5, -5.27, **metal), TIGHT | dict(rtol=1e-12, xtol=1e-12)
+    start = equilibrium_atmosphere(budget, planet, **tight)
+    guess = {g: start[g + '_bar'] for g in ('H2O', 'CO2', 'N2', 'S2')} | {'fO2_shift_IW': -5.27}
+    out = equilibrium_atmosphere_authoritative_O(
+        budget | {'O': start['O_kg_total']}, planet, p_guess=guess, nguess=2, **tight
+    )
+    assert start['O_kg_total'] < -1e21
+    assert out['fO2_shift_derived'] == pytest.approx(-5.27, abs=1e-9)
+    assert out['O_kg_total'] == pytest.approx(start['O_kg_total'], rel=1e-11)
+
+
+@pytest.mark.physics_invariant
+def test_the_trial_offsets_of_a_metal_give_no_warning_about_the_state(monkeypatch, caplog):
+    """A trial at IW+4 lies above the CO2 maximum, the state at IW-8 does not. A later state
+    that does gets the warning: a trial has not used it up."""
+    monkeypatch.setattr(calsolve, '_METAL_WARNED', set())
+    budget = {'H': 1e18, 'C': 2e21, 'N': 5e22, 'S': 5e21}
+    planet = _options(1700.0, 1.0, -8.0, partition_table=load_partition_table(), **METAL)
+    target = budget | {'O': equilibrium_atmosphere(budget, planet, **TIGHT)['O_kg_total']}
+
+    def warned(solve, *args, **kw):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
+            out = solve(*args, **kw, **TIGHT)
+        return out, 'solubility law of C is above its maximum' in caplog.text
+
+    out, said = warned(equilibrium_atmosphere_authoritative_O, target, planet, fO2_hint=4.0)
+    assert out['fO2_shift_derived'] == pytest.approx(-8.0, abs=1e-3)
+    assert out['P_surf'] < 1000.0 and not said
+    out, said = warned(equilibrium_atmosphere, budget, planet | {'fO2_shift_IW': 4.0})
+    assert out['P_surf'] > 5000.0 and said
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('budget', 'temp', 'melt', 'iw', 'resolved'),
+    [
+        ((6e20, 2e20, 1.6e20, 2e20), 2173.0, 1.0, 1.0, True),
+        ((1e18, 1e17, 1e22, 1e20), 1700.0, 0.1, -5.0, True),
+        ((0.0, 0.0, 1e21, 0.0), 1500.0, 1.0, -8.0, True),
+        ((0.0, 0.0, 1e21, 1e21), 1500.0, 1.0, -8.0, True),
+        ((0.0, 0.0, 2e17, 0.0), 3100.0, 1.0, -9.0, False),
+        ((0.0, 0.0, 2e20, 0.0), 1800.0, 1.0, -11.0, False),
+        ((0.0, 0.0, 1e19, 0.0), 2500.0, 1.0, -10.0, False),
+        ((0.0, 0.0, 0.0, 1e19), 1500.0, 1.0, -8.0, False),
+    ],
+    ids=['above_0', 'below_0', 'n', 'n_and_s', 'n_iw_9', 'n_iw_11', 'n_iw_10', 's'],
+)
+def test_the_sensitivity_is_the_slope_of_the_budget_or_none(budget, temp, melt, iw, resolved):
+    """The slope of a separate O count between 2 offsets, over the O of the silicate plus a
+    budget above 0. Below 1e-8 the difference of the solve is round-off, and it says so.
+
+    The count takes the ions as all S and N less what gas and N2 molecules hold, so it keeps
+    its digits where the melt holds nearly everything.
+    """
+    budget, planet = dict(zip('HCNS', budget)), _options(temp, melt, iw)
+    melt_kg = melt * planet['M_mantle']
+
+    def count(f):
+        out = equilibrium_atmosphere(budget, planet | {'fO2_shift_IW': f}, **TIGHT)
+        n2 = SolubilityN2('dasgupta').dasgupta_parts(out['N2_bar'], out['P_surf'], temp, f)[1]
+        no_ion = 15.999 / 32.06 * out['S_kg_atm']
+        no_ion += 1.5 * 15.999 / 14.007 * (out['N_kg_atm'] + 1e-6 * n2 * melt_kg)
+        return out['O_kg_atm'] + out['O_kg_liquid'] + no_ion
+
+    start = equilibrium_atmosphere(budget, planet, **TIGHT)
+    size = _tolerance(start, start['O_kg_total'], 1.0)
+    slope = (count(iw + 0.01) - count(iw - 0.01)) / 0.02 / size
+    out = equilibrium_atmosphere_authoritative_O(
+        budget | {'O': start['O_kg_total']}, planet, fO2_hint=iw, nguess=1, **TIGHT
+    )
+    assert (slope > 1e-8) == resolved
+    if resolved:
+        assert out['dlnO_dlog10fO2'] == pytest.approx(slope, rel=1e-3)
+        assert 0.0 < out['fO2_shift_uncertainty'] < 1e-3
+    else:
+        assert math.isnan(out['dlnO_dlog10fO2']) and out['fO2_shift_uncertainty'] == math.inf
+
+
+@pytest.mark.parametrize('rtol', [math.nan, math.inf, -0.1])
+@pytest.mark.parametrize(
+    'solve', [equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O]
+)
+def test_a_tolerance_that_is_no_finite_number_from_0_is_refused(solve, rtol):
+    """An infinite one lets each budget pass, NaN hides a negative one."""
+    for h_kg in (6e20, -6e20):
+        budget = {'H': h_kg, 'C': 2e20, 'N': 1.6e20, 'S': 2e20, 'O': -1e24}
+        with pytest.raises(ValueError, match='rtol must be'):
+            solve(budget, _options(), **TIGHT | {'rtol': rtol})
 
 
 @pytest.mark.physics_invariant
@@ -257,17 +405,14 @@ def test_1_element_over_its_limit_marks_the_melt(name, metal, caplog):
 
 @pytest.mark.physics_invariant
 def test_the_mark_starts_above_the_limit():
-    """A melt at the N limit has no mark, a melt just above it has one."""
-    planet = _options(1700.0, 0.1, -8.0, melt_oxygen='none')
-    content = 1e-6 * 9.5e4 * planet['M_mantle'] * 0.1
-    masses = {'S': 0.0, 'N': content, 'N_nitride': content, 'O_from_silicate': 0.0}
-    marks = {}
-    for name, n_kg in (('at', content), ('above', np.nextafter(content, np.inf) * (1 + 1e-15))):
+    """A melt at the N limit has no mark, a melt with the next larger content has one."""
+    planet = _options(1700.0, 1.0, -8.0, melt_oxygen='none', M_mantle=1e6)
+    masses = dict.fromkeys(('S', 'N_nitride', 'O_from_silicate'), 0.0)
+    for n_kg, mark in ((9.5e4, 0), (np.nextafter(9.5e4, np.inf), 1)):
         out = {'P_surf': 100.0, 'O_kg_total': 0.0}
         calsolve._add_melt_content(out, masses | {'N': n_kg}, -8.0, planet)
-        marks[name] = out['melt_overfull'], out['N_ppmw_melt']
-    assert marks['at'] == (0, pytest.approx(9.5e4, rel=1e-12))
-    assert marks['above'][0] == 1 and marks['above'][1] > 9.5e4
+        assert out['N_ppmw_melt'] == n_kg  # 1 kg is 1 ppmw of this melt
+        assert out['N_ppmw_limit'] == 9.5e4 and out['melt_overfull'] == mark
 
 
 @pytest.mark.physics_invariant
@@ -294,8 +439,7 @@ def test_s_and_n_cannot_replace_more_o_than_the_silicate_has():
         assert out['N_ppmw_melt'] < out['N_ppmw_limit']
 
 
-@pytest.mark.parametrize('law', SETTINGS)
-def test_a_bracket_with_an_infinite_end_is_halved(law, monkeypatch):
+def test_a_bracket_with_an_infinite_end_is_halved(monkeypatch):
     """Without O from budget and silicate on one side the measure is infinite: no solve is lost.
 
     The gas holds ``10**(f + 3)`` kg of O. The silicate gives ``10**(5 - f)`` kg up to IW+1.9
@@ -314,7 +458,7 @@ def test_a_bracket_with_an_infinite_end_is_halved(law, monkeypatch):
 
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', solve)
     target = {'H': 1e20, 'C': 0.0, 'N': 0.0, 'S': 1e20, 'O': 0.0}
-    planet = _options(melt_oxygen=law)
-    x = calsolve._warm_start_authoritative_O(target, planet, 4.0, {'rtol': 1e-8}, None)
+    x = calsolve._warm_start_authoritative_O(target, _options(), 4.0, {'rtol': 1e-8}, None)
     assert x[4] == pytest.approx(1.0, abs=1e-6)  # 10**(f + 3) = 10**(5 - f)
+    assert calls[:4] == [4.0, 2.0, 0.0, 1.0]  # infinite at 4 and 2, so 1 is the middle
     assert len(calls) < 30

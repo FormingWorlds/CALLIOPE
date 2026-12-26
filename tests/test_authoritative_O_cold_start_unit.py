@@ -363,13 +363,13 @@ def test_failed_offset_is_no_proof_that_no_state_exists(monkeypatch):
     assert caught.type is RuntimeError
 
 
-def test_with_a_metal_the_search_does_not_say_that_no_offset_fits(monkeypatch):
-    """With metal O(f) can turn between 2 samples: the error leaves the random draws open."""
+def test_with_a_metal_the_search_says_that_no_offset_fits(monkeypatch):
+    """The metal of another pass can hold the budget: the metal solve reads this error."""
     _mock_buffered(monkeypatch, lambda f: 0.1 * f - 5.0)
     metal = {**HOT, '_metal_D': dict.fromkeys('HCNS', 1.0)}
     with pytest.raises(RuntimeError, match='no state found that holds the O budget') as caught:
         calsolve._warm_start_authoritative_O(TARGET, metal, 2.0, {}, None)
-    assert caught.type is RuntimeError
+    assert caught.type is calsolve._NoOffsetHoldsO
 
 
 def test_root_on_the_other_side_of_the_start_is_found(monkeypatch):
