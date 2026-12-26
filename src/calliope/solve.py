@@ -1885,8 +1885,8 @@ def _warm_start_authoritative_O(target_d, ddict, fO2_hint, solve_kw, rng):
             return xb
         side = 0
         while abs(b - a) > WARM_START_BRACKET_DEX:
-            finite = math.isfinite(vb - va)  # g is infinite without O on the other side
-            c = (a * vb - b * va) / (vb - va) if finite else 0.5 * (a + b)
+            span = vb - va  # g is infinite without O on the other side
+            c = (a * vb - b * va) / span if math.isfinite(span) else 0.5 * (a + b)
             try:
                 vc, xc = ln_ratio(c)
             except _FailedBufferedSolve:
@@ -1978,7 +1978,7 @@ def _o_budget_conditioning(sol, ddict, target_d):
     elems = ['H', 'C', 'N', 'S', 'O'] + list(_active_noble(ddict))
     m = np.array([target_d[elems[i]] for i in keep])
     slope = float(dO_df / o_kg)
-    if o_kg > max(target_d['O'], 0.0) and abs(slope) < SLOPE_ROUND_OFF:
+    if o_kg > target_d['O'] and abs(slope) < SLOPE_ROUND_OFF:
         slope = float('nan')
     return slope, float(np.sum(np.abs(dO_dm * m)) / o_kg)
 

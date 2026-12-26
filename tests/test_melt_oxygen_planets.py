@@ -183,18 +183,18 @@ def test_the_fitted_o_per_n_moves_only_the_most_reduced_planets(monkeypatch):
 
     Fewer O per N mean a smaller take-back, so each planet of the map ends less reduced.
     """
+
+    def offsets(ppmw, iw, per_n):
+        rates = mo.O_PER_SULFIDE_S, mo.O_PER_NITRIDE_N * per_n / 1.5
+        monkeypatch.setitem(mo.MELT_OXYGEN, 'sulfide_nitride', rates)
+        outs = _freeze((200.0, 100.0, ppmw, ppmw), float(iw), 'sulfide_nitride', MAP_STATES)
+        return [out['fO2_shift_derived'] for out in outs[1:]]
+
     moved = np.empty((CONTENT.size, OFFSET.size, len(MAP_STATES) - 1))
     for i, ppmw in enumerate(CONTENT):
         for j, iw in enumerate(OFFSET):
-            ends = []
-            for per_n in (1.5, 1.39):
-                rates = mo.O_PER_SULFIDE_S, mo.O_PER_NITRIDE_N * per_n / 1.5
-                monkeypatch.setitem(mo.MELT_OXYGEN, 'sulfide_nitride', rates)
-                outs = _freeze(
-                    (200.0, 100.0, ppmw, ppmw), float(iw), 'sulfide_nitride', MAP_STATES
-                )
-                ends.append([out['fO2_shift_derived'] for out in outs][1:])
-            moved[i, j] = np.subtract(ends[1], ends[0])
+            baseline = offsets(ppmw, iw, 1.5)
+            moved[i, j] = np.subtract(offsets(ppmw, iw, 1.39), baseline)
     assert (moved > 0.0).all()
     assert np.median(moved, axis=(0, 1)) == pytest.approx([0.002] * 4, abs=1e-3)
     assert moved.max(axis=(0, 1)) == pytest.approx([0.04, 0.28, 0.38, 0.56], abs=0.01)

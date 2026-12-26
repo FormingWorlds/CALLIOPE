@@ -41,7 +41,6 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
         held = np.inf if bad(f) == 'inf' else O_TARGET * np.exp(ln_ratio_of_f(f))
         return {
             'fallback': bad(f) == 'fallback',
-            'O_kg_total': held,
             'O_kg_atm': held,
             'O_kg_liquid': 0.0,
             'O_kg_from_silicate': 0.0,
@@ -264,14 +263,13 @@ def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
 def test_a_budget_near_or_below_0_is_found_where_silicate_gives_o(monkeypatch, budget, hint):
     """O of the volatiles rises as 10^f and that from the silicate falls as 10^(-f/2).
 
-    The budget is their difference, in units of O_TARGET; it is met 9 decades below them.
+    The budget is their difference, in units of O_TARGET, down to 1e-7 of each of the 2.
     """
 
     def fake(hcns, ddict, **kwargs):
         f = ddict['fO2_shift_IW']
         given, held = O_TARGET * 10.0 ** (-f / 2), O_TARGET * 10.0**f
-        out = {'fallback': False, 'O_kg_from_silicate': given, 'O_kg_total': held - given}
-        out |= {'O_kg_atm': held, 'O_kg_liquid': 0.0}
+        out = {'O_kg_atm': held, 'O_kg_liquid': 0.0, 'O_kg_from_silicate': given}
         return out | dict.fromkeys(('H2O_bar', 'CO2_bar', 'N2_bar', 'S2_bar'), 1.0)
 
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)

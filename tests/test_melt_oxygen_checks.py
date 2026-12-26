@@ -120,24 +120,24 @@ def test_an_o_residual_passes_up_to_the_tolerance_of_its_state(iw, miss, monkeyp
 
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
-    ('budget', 'temp', 'iw'),
+    ('budget', 'iw'),
     [
-        ({'H': 0.0, 'C': 0.0, 'N': 1e19, 'S': 0.0}, 1500.0, -6.0),
-        ({'H': 0.0, 'C': 0.0, 'N': 1e21, 'S': 0.0}, 1500.0, -8.0),
-        ({'H': 0.0, 'C': 0.0, 'N': 1e21, 'S': 1e21}, 1500.0, -8.0),
-        ({'H': 1e6, 'C': 1e6, 'N': 1e21, 'S': 1e21}, 1500.0, -8.0),
-        ({'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1e19}, 1500.0, -8.0),
-        ({'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1.1e21}, 1500.0, -10.0),
-        ({'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1e20}, 1500.0, -4.0),
+        ({'H': 0.0, 'C': 0.0, 'N': 1e19, 'S': 0.0}, -6.0),
+        ({'H': 0.0, 'C': 0.0, 'N': 1e21, 'S': 0.0}, -8.0),
+        ({'H': 0.0, 'C': 0.0, 'N': 1e21, 'S': 1e21}, -8.0),
+        ({'H': 1e6, 'C': 1e6, 'N': 1e21, 'S': 1e21}, -8.0),
+        ({'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1e19}, -8.0),
+        ({'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1.1e21}, -10.0),
+        ({'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1e20}, -4.0),
     ],
     ids=['n_trace', 'n', 'n_and_s', 'trace_h_and_c', 's', 's_iw_10', 's_iw_4'],
 )
-def test_the_budget_of_a_melt_with_almost_all_s_and_n_returns_a_state(budget, temp, iw):
+def test_the_budget_of_a_melt_with_almost_all_s_and_n_returns_a_state(budget, iw):
     """The volatiles hold 14 to 20 decades less O than the silicate gives; 1 attempt is enough.
 
     The gas then no longer changes the budget, so S alone cannot fix the offset: the solve says so.
     """
-    planet = _options(temp, 1.0, iw)
+    planet = _options(1500.0, 1.0, iw)
     start = equilibrium_atmosphere(budget, planet, **TIGHT)
     given = start['O_kg_from_silicate']
     assert 0.0 < start['O_kg_atm'] + start['O_kg_liquid'] < 1e-13 * given
@@ -180,8 +180,8 @@ def test_a_part_that_the_setting_leaves_out_has_no_effect_beyond_the_float_range
     with np.errstate(over='ignore'):
         for law, per_s in (('none', 0.0), ('sulfide', mo.O_PER_SULFIDE_S)):
             planet = _options(1500.0, melt_oxygen=law)
-            assert calsolve._dissolved_mass(pin, -500.0, planet)['N_nitride'] == math.inf
             held = calsolve._dissolved_mass(pin, -500.0, planet)
+            assert held['N_nitride'] == math.inf
             assert held['O_from_silicate'] == pytest.approx(per_s * held['S'], rel=1e-12)
             residual = func_authoritative_O(trial, planet, target)[4]
             gas = calsolve._atmosphere_mass(pin, -500.0, planet)['O']
@@ -216,12 +216,12 @@ def test_a_metal_solve_refuses_an_unknown_setting_before_the_first_pass(law, mon
             solve(budget, planet, **TIGHT)
 
 
-# S and N of the melt [wt%], temperature [K] and offset, and the elements over their limit
+# S and N in the melt [wt%], IW offset [dex] and elements above their limits at 1700 K
 OVERFULL = {
-    's_only': (0.6, 0.0, 1700.0, 0.0, 'S'),
-    'n_only': (0.0, 12.0, 1700.0, -8.0, 'N'),
-    'n_with_little_s': (0.1, 12.0, 1700.0, -8.0, 'N'),
-    'neither': (0.2, 1.0, 1700.0, -6.0, ''),
+    's_only': (0.6, 0.0, 0.0, 'S'),
+    'n_only': (0.0, 12.0, -8.0, 'N'),
+    'n_with_little_s': (0.1, 12.0, -8.0, 'N'),
+    'neither': (0.2, 1.0, -6.0, ''),
 }
 
 
@@ -232,7 +232,8 @@ OVERFULL = {
 )
 def test_1_element_over_its_limit_marks_the_melt(name, metal, caplog):
     """The mark, the warnings and the contents agree with limits that are written here."""
-    s, n, temp, iw, over = OVERFULL[name]
+    temp = 1700.0
+    s, n, iw, over = OVERFULL[name]
     planet = _options(temp, 0.1, iw)
     melt_kg = 0.1 * planet['M_mantle']
     # the melt holds almost all S and N, so the budget is the content of the melt
@@ -255,9 +256,9 @@ def test_1_element_over_its_limit_marks_the_melt(name, metal, caplog):
 
 
 @pytest.mark.physics_invariant
-def test_the_mark_starts_above_the_limit(monkeypatch):
-    """A content equal to the limit is no mark, the next number above it is one."""
-    planet = _options(1700.0, 0.1, -8.0) | {'melt_oxygen': 'none'}
+def test_the_mark_starts_above_the_limit():
+    """A melt at the N limit has no mark, a melt just above it has one."""
+    planet = _options(1700.0, 0.1, -8.0, melt_oxygen='none')
     content = 1e-6 * 9.5e4 * planet['M_mantle'] * 0.1
     masses = {'S': 0.0, 'N': content, 'N_nitride': content, 'O_from_silicate': 0.0}
     marks = {}
@@ -297,8 +298,8 @@ def test_s_and_n_cannot_replace_more_o_than_the_silicate_has():
 def test_a_bracket_with_an_infinite_end_is_halved(law, monkeypatch):
     """Without O from budget and silicate on one side the measure is infinite: no solve is lost.
 
-    The volatiles hold ``10**(f - 2)`` kg of O at the offset f, and the silicate gives O only
-    below IW+1.9, so the root for a budget of 0 lies at the edge.
+    The gas holds ``10**(f + 3)`` kg of O. The silicate gives ``10**(5 - f)`` kg up to IW+1.9
+    and none above it, so the 2 masses are equal at IW+1.
     """
     calls = []
 
@@ -309,12 +310,7 @@ def test_a_bracket_with_an_infinite_end_is_halved(law, monkeypatch):
         given = 0.0 if f > 1.9 else 10.0 ** (5.0 - f)
         gas = dict.fromkeys(('H2O_bar', 'CO2_bar', 'N2_bar', 'S2_bar'), 1.0)
         held = 10.0 ** (f + 3.0)
-        return gas | {
-            'O_kg_atm': held,
-            'O_kg_liquid': 0.0,
-            'O_kg_total': held - given,
-            'O_kg_from_silicate': given,
-        }
+        return gas | {'O_kg_atm': held, 'O_kg_liquid': 0.0, 'O_kg_from_silicate': given}
 
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', solve)
     target = {'H': 1e20, 'C': 0.0, 'N': 0.0, 'S': 1e20, 'O': 0.0}
