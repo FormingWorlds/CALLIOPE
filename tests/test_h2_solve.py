@@ -438,15 +438,19 @@ def test_a_melt_of_mostly_h2_below_2_gpa_is_1_fluid_with_the_gas(caplog):
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('deep_first', [True, False], ids=['falling', 'rising'])
 def test_each_rule_of_the_flag_has_its_own_warning(deep_first, caplog):
-    """A planet that crosses 2 GPa logs both rules in 1 process, in either direction."""
+    """A planet that crosses 2 GPa logs both rules in 1 process, in either direction.
+
+    The rule of the paper starts at exactly 2 GPa. The log gives the pressure with 4 digits.
+    """
     planet = _planet('basalt_gilmore26') | {'T_magma': 4500.0}
-    states = [{'H2_kg_liquid': 2.0e24, 'P_surf': p, 'H2_miscible': 1} for p in (2.5e4, 1.6e4)]
+    states = [{'H2_kg_liquid': 2.0e24, 'P_surf': p, 'H2_miscible': 1} for p in (2.0e4, 16338.0)]
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
         for state in (states if deep_first else states[::-1]) * 2:
             calsolve._warn_h2_law(state, planet)
     lines = [line for line in caplog.messages if 'mix in any proportion' in line]
     assert len(lines) == 2
     assert ['extension' in line for line in lines] == [not deep_first, deep_first]
+    assert '1.634e+04 bar' in lines[1 if deep_first else 0]
 
 
 @pytest.mark.physics_invariant
