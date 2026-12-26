@@ -1701,8 +1701,8 @@ class NoOffsetHoldsO(_NoState):
 
     ``equilibrium_atmosphere_authoritative_O`` raises it only after a search of the whole range
     in which no solve failed, and gas and melt hold more O than the budget at each solved
-    offset, or less at each. The message says which. The solves are samples up to 2 dex apart.
-    Any other end without a state is another ``RuntimeError``.
+    offset, or less at each, by more than the tolerance. The message says which. The solves are
+    samples up to 2 dex apart. Any other end without a state is another ``RuntimeError``.
     """
 
 
@@ -2162,7 +2162,7 @@ def equilibrium_atmosphere_authoritative_O(
     NoOffsetHoldsO
         If the search walks from ``FO2_HARD_MIN`` to the offset of ``P_CEILING_BAR`` of O2
         without a failed solve, and gas and melt hold more O than the budget at each solved
-        offset, or less at each.
+        offset, or less at each, by more than the tolerance.
     RuntimeError
         If no attempt of ``nguess`` converges; the message then includes the final pressures
         and fO2_shift attempt for diagnosis. Also if the H2 of the melt fails a check of
