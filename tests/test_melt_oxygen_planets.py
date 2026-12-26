@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from test_melt_oxygen import _rows
-from test_melt_oxygen_solve import REFERENCE, SETTINGS, _count_o, _options, _planet
+from test_melt_oxygen_solve import ATOMS, REFERENCE, SETTINGS, _count_o, _options, _planet
 
 from calliope.oxygen_fugacity import OxygenFugacity
 from calliope.solve import (
@@ -28,8 +28,6 @@ SOLVE = dict(rtol=1e-7, xtol=1e-10, print_result=False, opt_solver=False)
 # melt fraction and temperature [K] of a magma ocean that freezes
 MELT = (1.0, 0.8, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01)
 TEMP = (2800.0, 2600.0, 2250.0, 2000.0, 1938.0, 1850.0, 1750.0, 1693.0, 1650.0)
-# O atoms from the silicate per S and per nitride N that each setting counts
-ATOMS = {'none': (0.0, 0.0), 'sulfide': (1.0, 0.0), 'sulfide_nitride': (1.0, 1.5)}
 
 
 def _freeze(ppmw, iw, law, states=tuple(zip(MELT, TEMP)), size=None):

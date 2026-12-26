@@ -38,9 +38,12 @@ def _mock_buffered(monkeypatch, ln_ratio_of_f, bad=lambda f: False):
             raise RuntimeError('fixed-fO2 solve failed')
         if isinstance(bad(f), type):
             raise bad(f)('arithmetic failure in the fixed-fO2 solve')
+        held = np.inf if bad(f) == 'inf' else O_TARGET * np.exp(ln_ratio_of_f(f))
         return {
             'fallback': bad(f) == 'fallback',
-            'O_kg_total': np.inf if bad(f) == 'inf' else O_TARGET * np.exp(ln_ratio_of_f(f)),
+            'O_kg_total': held,
+            'O_kg_atm': held,
+            'O_kg_liquid': 0.0,
             'O_kg_from_silicate': 0.0,
             'H2O_bar': 36.0 + f,
             'CO2_bar': 6.0,
@@ -256,26 +259,26 @@ def test_zero_O_budget_ends_at_the_lowest_offset(monkeypatch):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('budget', [1.0, 1e-9, 0.0, -1e-9, -0.9])
+@pytest.mark.parametrize('budget', [1.0, 1e-7, 0.0, -1e-7, -0.9])
 @pytest.mark.parametrize('hint', [-6.0, 1.0, 8.0])
 def test_a_budget_near_or_below_0_is_found_where_silicate_gives_o(monkeypatch, budget, hint):
     """O of the volatiles rises as 10^f and that from the silicate falls as 10^(-f/2).
 
-    The budget is their difference, in units of O_TARGET; 9 decades below them is still met.
+    The budget is their difference, in units of O_TARGET; it is met 9 decades below them.
     """
 
     def fake(hcns, ddict, **kwargs):
         f = ddict['fO2_shift_IW']
-        given = O_TARGET * 10.0 ** (-f / 2)
-        out = {'fallback': False, 'O_kg_from_silicate': given}
-        out['O_kg_total'] = O_TARGET * 10.0**f - given
+        given, held = O_TARGET * 10.0 ** (-f / 2), O_TARGET * 10.0**f
+        out = {'fallback': False, 'O_kg_from_silicate': given, 'O_kg_total': held - given}
+        out |= {'O_kg_atm': held, 'O_kg_liquid': 0.0}
         return out | dict.fromkeys(('H2O_bar', 'CO2_bar', 'N2_bar', 'S2_bar'), 1.0)
 
     monkeypatch.setattr(calsolve, 'equilibrium_atmosphere', fake)
     monkeypatch.setattr(calsolve, '_fO2_shift_ceiling', lambda d: calsolve.FO2_HARD_MAX)
     target = {**TARGET, 'O': budget * O_TARGET}
-    f = _search_or_fail(target, HOT, hint, {}, None)[4]
-    assert 10.0**f - 10.0 ** (-f / 2) == pytest.approx(budget, abs=1e-5)
+    f = _search_or_fail(target, HOT, hint, {'rtol': 1e-9}, None)[4]
+    assert 10.0**f - 10.0 ** (-f / 2) == pytest.approx(budget, abs=2e-9)
     assert -0.3 < f < 0.3
 
 

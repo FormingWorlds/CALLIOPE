@@ -71,7 +71,7 @@ def _cool(planet, budget, law):
             given = out['O_kg_from_silicate'] if e == 'O' else 0.0
             held, slack = (
                 out[e + '_kg_atm'] + out[e + '_kg_liquid'],
-                1.05e-5 * (abs(kg) + given),
+                1.05e-5 * (max(kg, 0.0) + given),
             )
             assert held - given == pytest.approx(kg, abs=slack)
             assert out[e + '_kg_total'] == pytest.approx(kg, abs=slack), (temp, e)

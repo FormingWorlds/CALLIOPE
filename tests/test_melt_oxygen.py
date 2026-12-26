@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from calliope import melt_oxygen as mo
+from calliope.metal import KLB1
 from calliope.solubility import SolubilityN2, SolubilityS2
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -58,14 +59,16 @@ def _sulfur():
     return melt, s2 * math.log(10), o2 * math.log(10), s, np.maximum(0.05, sd / s)
 
 
-def _slopes(melt, y, x, sigma):
-    """Weighted least squares of ``y`` with 1 constant per melt and 1 slope per row of ``x``."""
+def _slopes(melt, y, x, cov):
+    """Fit of ``y`` with 1 constant per melt and 1 slope per row of ``x``: slopes and errors.
+
+    The weights are the variances in ``cov``, the errors follow from the whole matrix.
+    """
     design = np.column_stack([melt == m for m in np.unique(melt)] + list(x)).astype(float)
-    weighted = design / sigma[:, None]
-    cov = np.linalg.inv(weighted.T @ weighted)
-    best = cov @ weighted.T @ (y / sigma)
+    weighted = design.T / np.diag(cov)
+    gain = np.linalg.solve(weighted @ design, weighted)
     n = len(x)
-    return best[-n:], np.sqrt(np.diag(cov))[-n:]
+    return (gain @ y)[-n:], np.sqrt(np.diag(gain @ cov @ gain.T))[-n:]
 
 
 @pytest.mark.physics_invariant
@@ -98,19 +101,27 @@ def test_each_sulfur_takes_the_place_of_1_oxygen(validation_plot, legend_clear):
     """O'Neill & Mavrogenes (2002), Table 2: S = C (fS2/fO2)^(n/2) with n = 1 O per S.
 
     The errors are those of the paper: 5 % or the scatter of the analyses for S, and 0.05 for
-    the log10 of each fugacity.
+    the log10 of each fugacity. The 133 glasses come from 12 gas mixtures, and all glasses of
+    1 mixture share the error of its fugacities.
     """
     melt, ln_s2, ln_o2, s, rel = _sulfur()
     assert s.size == 133 and set(melt) == set(CAPACITY)
-    sigma = np.sqrt(rel**2 + 2 * (0.5 * 0.05 * math.log(10)) ** 2)
-    (slope,), (error,) = _slopes(melt, np.log(s), [ln_s2 - ln_o2], sigma)
+    mixture = np.column_stack([ln_s2, ln_o2])
+    assert len(np.unique(mixture, axis=0)) == 12
+    shared = (mixture[:, None] == mixture[None]).all(axis=2)
+    cov = np.diag(rel**2) + 2 * (0.5 * 0.05 * math.log(10)) ** 2 * shared
+    sigma = np.sqrt(np.diag(cov))
+    (slope,), (error,) = _slopes(melt, np.log(s), [ln_s2 - ln_o2], cov)
     assert slope == pytest.approx(0.50, abs=0.05)
-    assert slope == pytest.approx(0.4785, abs=5e-4) and error < 0.01  # of this fit
+    assert (slope, error) == pytest.approx((0.4785, 0.0136), abs=5e-4)  # of this fit
+    # the code counts the O that the slope gives, within 2 s.d.
+    counted = mo.MELT_OXYGEN[mo.DEFAULT_MELT_OXYGEN][0] * 32.06 / 15.999
+    assert abs(2.0 * slope - counted) < 4.0 * error
     # 2 O per S, or S that takes no O, give 1 and 0; both lie 9 tolerances away
     assert min(abs(slope - 1.0), abs(slope)) > 0.45
 
     # the exponent of fO2 alone, with that of fS2 free: O per S = -2 d ln S / d ln fO2
-    (in_s2, in_o2), _ = _slopes(melt, np.log(s), [ln_s2, ln_o2], sigma)
+    (in_s2, in_o2), _ = _slopes(melt, np.log(s), [ln_s2, ln_o2], cov)
     assert -2.0 * in_o2 == pytest.approx(1.0, abs=0.1)
     assert in_s2 == pytest.approx(0.5, abs=0.05)
 
@@ -206,6 +217,8 @@ def test_each_nitrogen_takes_the_place_of_1_5_oxygen(validation_plot, legend_cle
         centre, spread = mean(pick)
         assert (centre, spread) == pytest.approx(pinned, abs=0.01)
         assert min(abs(centre - 1.0), abs(centre - 2.0)) > 2.0 * spread > abs(centre - 1.5)
+        counted = mo.MELT_OXYGEN[mo.DEFAULT_MELT_OXYGEN][1] * 14.007 / 15.999
+        assert abs(centre - counted) < 2.0 * spread  # the count of the code
     law = SolubilityN2('dasgupta')
     slope = np.diff([np.log10(law.dasgupta_parts(1.0, 1.0, 1698.0, x)[0]) for x in (-6, -5)])
     assert -2.0 * slope[0] == pytest.approx(1.39, abs=0.01)  # the exponent of the law itself
@@ -250,24 +263,76 @@ def test_each_nitrogen_takes_the_place_of_1_5_oxygen(validation_plot, legend_cle
     validation_plot(figure, 'melt_oxygen_nitrogen')
 
 
+def _fes_ppmw(temp, bar):
+    """S [ppmw] of a melt with 10 wt% FeO in balance with liquid FeS, Thomas & Wood (2026).
+
+    Eq. 29 with the capacity of the law of the code at 1 bar and the pressure term of Eq. 15.
+    The FeO content is that of the peridotite KLB-1 with 10 wt% FeO.
+    """
+    oxides = {'SiO2': 60.084, 'TiO2': 79.866, 'Al2O3': 101.961}
+    oxides |= {'MgO': 40.304, 'CaO': 56.077, 'Na2O': 61.979}
+    other = sum(KLB1[ox] / mass for ox, mass in oxides.items())
+    other *= 90.0 / sum(KLB1[ox] for ox in oxides)
+    feo = 10.0 / 71.844
+    activity = 1.38 * feo / (feo + other)
+    log_c = SolubilityS2().ln_capacity(temp) / math.log(10) - 0.0573 * bar / temp
+    log_s = -4.1925 + 1.019 * math.log10(temp) + 6380.0 / temp + log_c
+    return 10 ** (log_s - math.log10(activity) + 0.0455 * bar / temp)
+
+
+def _namur_ppmw(temp, bar, log10_fo2):
+    """S [ppmw] of a reduced melt at sulfide saturation, Namur et al. (2016), Eq. 10."""
+    ln_wt = 7.25 - 2.54e4 / temp + 0.04 * bar / temp - 0.551 * log10_fo2 + 0.402
+    return 1e4 * math.exp(ln_wt)
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_sulfur_limit_matches_the_2_published_laws():
-    """The 2147 ppm of a basalt (Thomas & Wood 2026) and Eq. 10 of Namur et al. (2016)."""
-    # near the buffer liquid FeS sets the limit. For their basalt: its capacity at 1400 C and
-    # 1 bar (Eq. 15: 3039 ppm) in place of the law, and its 8.27 mol% FeO at the same coefficient
+def test_sulfur_limit_matches_the_2_published_laws(validation_plot, legend_clear):
+    """The larger of the FeS limit of Thomas & Wood (2026) and Eq. 10 of Namur et al. (2016)."""
+    # their basalt holds 2147 ppm at 1400 C and 1 bar: its capacity (Eq. 15: 0.3039 ppm) and its
+    # 8.27 mol% FeO with the coefficient 1.38, in place of the capacity and FeO of the peridotite
     temp = 1673.15
     law = math.exp(SolubilityS2().ln_capacity(temp))
-    basalt = mo.sulfur_limit(temp, 1.0, -9.0) * (0.3039 / law) * mo.A_FEO / (1.38 * 0.0827)
+    basalt = _fes_ppmw(temp, 1.0) * (0.3039 / law) * 0.09941 / (1.38 * 0.0827)
     assert basalt == pytest.approx(2147.0, rel=0.01)
-    # an ideal melt gives 2956 ppm
-    assert abs(1.38 * basalt - 2147.0) > 500.0
-    # far below the buffer the limit is that of a melt without FeO
-    ln_wt = 7.25 - 2.54e4 / 1900.0 + 0.04 * 1e3 / 1900.0 - 0.551 * -15.0 + 0.402
-    assert mo.sulfur_limit(1900.0, 1e3, -15.0) == pytest.approx(
-        1e4 * math.exp(ln_wt), rel=1e-10
-    )
-    assert mo.sulfur_limit(1900.0, 1e3, -15.0) > 3.0 * mo.sulfur_limit(1900.0, 1e3, -9.0)
+    assert abs(1.38 * basalt - 2147.0) > 500.0  # an ideal melt gives 2956 ppm
+
+    # near the buffer FeS sets the limit; it falls with pressure, as the capacity does
+    for bar in (0.0, 1.0, 1e4, 2.5e4):
+        assert mo.sulfur_limit(temp, bar, -9.0) == pytest.approx(_fes_ppmw(temp, bar), rel=1e-3)
+    assert mo.sulfur_limit(temp, 1.0, -9.0) == pytest.approx(3856.0, rel=1e-3)
+    assert mo.sulfur_limit(temp, 2.5e4, -9.0) == pytest.approx(2569.0, rel=1e-3)
+    # far below the buffer the limit is that of a melt without FeO; it rises with pressure
+    for bar in (0.0, 1.0, 1e4, 2.5e4, 4e4):
+        assert mo.sulfur_limit(2000.0, bar, -13.0) == pytest.approx(
+            _namur_ppmw(2000.0, bar, -13.0), rel=1e-10
+        )
+    assert mo.sulfur_limit(2000.0, 4e4, -13.0) > 2.0 * mo.sulfur_limit(2000.0, 1.0, -13.0)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        ink = plt.rcParams['text.color']
+        fo2 = np.linspace(-16.0, -4.0, 200)
+        for k, bar in enumerate((1.0, 2.5e4)):
+            fes, namur = _fes_ppmw(2000.0, bar), [_namur_ppmw(2000.0, bar, x) for x in fo2]
+            ax.plot(fo2, np.full(fo2.size, fes) / 1e4, ':', color=f'C{k}')
+            ax.plot(fo2, np.array(namur) / 1e4, '--', color=f'C{k}')
+            code = [mo.sulfur_limit(2000.0, bar, x) / 1e4 for x in fo2[::14]]
+            ax.plot(fo2[::14], code, 'os'[k], color=f'C{k}', label=f'code, {bar:g} bar')
+        ax.plot([], [], ':', color=ink, label='liquid FeS')
+        ax.plot([], [], '--', color=ink, label='melt with little FeO')
+        ax.set(yscale='log', ylim=(0.05, 300), ylabel='largest S content [wt%]')
+        ax.set_xlabel(r'$\log_{10}\,(f_{\rm O_2}\,/\,{\rm bar})$ at 2000 K')
+        ax.minorticks_off()
+        ax.legend(loc='upper right', fontsize='small')
+        fig.tight_layout()
+        return fig
+
+    legend_clear(figure())
+    validation_plot(figure, 'melt_oxygen_limit')
 
 
 @pytest.mark.physics_invariant
@@ -284,10 +349,28 @@ def test_sulfur_limit_is_bounded_and_rises_with_reduction_and_temperature():
     assert np.isfinite(grid).all() and grid.min() > 0.0 and grid.max() == pytest.approx(1e6)
     assert (np.diff(grid, axis=2) <= 0.0).all()  # less S in a more oxidised melt
     assert (np.diff(grid, axis=0) >= 0.0).all()  # more S in a hotter melt
-    assert (np.diff(grid, axis=1) >= 0.0).all()
-    # each pressure term stops at the highest pressure of its runs
-    assert mo.sulfur_limit(2000.0, 4e4, -20.0) == mo.sulfur_limit(2000.0, 1e6, -20.0)
-    assert mo.sulfur_limit(2000.0, 2.5e4, -5.0) == mo.sulfur_limit(2000.0, 1e6, -5.0)
+    # each pressure term stops at the highest pressure of its runs, the first at 25 kbar
+    fes, namur = ([mo.sulfur_limit(2000.0, p, f) for p in (2e4, 2.5e4, 3e4)] for f in (-5, -13))
+    assert fes[0] > fes[1] == fes[2] and namur[0] < namur[1] < namur[2]
+    assert mo.sulfur_limit(2000.0, 4e4, -13.0) == mo.sulfur_limit(2000.0, 1e6, -13.0) < 1e6
+
+
+@pytest.mark.parametrize(
+    ('values', 'name'),
+    [
+        ((math.nan, 1.0, -7.0), 'temp'),
+        ((math.inf, 1.0, -7.0), 'temp'),
+        ((0.0, 1.0, -7.0), 'temp'),
+        ((2000.0, math.nan, -7.0), 'pressure'),
+        ((2000.0, -1.0, -7.0), 'pressure'),
+        ((2000.0, 1.0, math.nan), 'log10_fo2'),
+        ((2000.0, 1.0, -math.inf), 'log10_fo2'),
+    ],
+)
+def test_sulfur_limit_refuses_a_state_that_is_none(values, name):
+    """A NaN must not come out as the largest limit, which marks no melt."""
+    with pytest.raises(ValueError, match=name):
+        mo.sulfur_limit(*values)
 
 
 @pytest.mark.physics_invariant

@@ -25,6 +25,7 @@ import numpy as np
 import pytest
 import scipy
 from scipy.optimize import brentq
+from test_metal_solve import _metal
 
 from calliope import melt_oxygen as mo
 from calliope import solve as calsolve
@@ -41,7 +42,9 @@ pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
 REFERENCE = Path(__file__).parent / 'data' / 'no_melt_oxygen_reference.npz'
 MASS = {k: 1e3 * v for k, v in molar_mass.items()}  # g/mol, rounded for each species
 TIGHT = dict(rtol=1e-8, xtol=1e-10, print_result=False, opt_solver=False)
-SETTINGS = ('none', 'sulfide', 'sulfide_nitride')
+# setting -> O atoms from the silicate per S and per nitride N of the melt
+ATOMS = {'none': (0.0, 0.0), 'sulfide': (1.0, 0.0), 'sulfide_nitride': (1.0, 1.5)}
+SETTINGS = tuple(ATOMS)
 EARTH = {'M_mantle': 4.03e24, 'gravity': 9.81, 'radius': 6.371e6}
 # 4 planets of a model grid: mass [Earth masses], core fraction, H, C, N, S [ppmw of the
 # mantle] and the IW offset at the start. The first tests the S term, the second the N term.
@@ -88,11 +91,19 @@ def _planet(row, temp, melt):
     return _options(temp, melt, iw, **size), budget
 
 
+def _nitride(out, planet, iw):
+    """Nitride N of the melt [mol], from the pressures and the law of Dasgupta et al. (2022)."""
+    p_tot = sum(out[s + '_bar'] for s in volatile_species)
+    ppmw = (out['N2_bar'] / 1e4) ** 0.5 * math.exp(
+        5908.0 * (p_tot / 1e4) ** 0.5 / planet['T_magma'] - 1.6 * iw
+    )
+    return 1e-3 * ppmw * planet['M_mantle'] * planet['Phi_global'] / MASS['N']
+
+
 def _count_o(out, planet, iw, per_s=1.0, per_n=1.5):
     """O of gas and melt [mol], less ``per_s`` for each S and ``per_n`` for each nitride N.
 
-    From the pressures and the law of Dasgupta et al. (2022) for the nitride; it uses no
-    element sum and no gas mass of the solve.
+    From the pressures; it uses no element sum and no gas mass of the solve.
     """
     atoms = {
         s: {e: int(n or 1) for e, n in re.findall(r'([HCNOS])(\d*)', s)}
@@ -101,15 +112,12 @@ def _count_o(out, planet, iw, per_s=1.0, per_n=1.5):
     p = {s: out[s + '_bar'] for s in atoms}
     p_tot = sum(p.values())
     mean = sum(p[s] * MASS[s] for s in p) / p_tot
-    moles = 1e5 * 4 * math.pi * planet['radius'] ** 2 / planet['gravity'] / (1e-3 * mean)
-    gas = moles * sum(p[s] * a.get('O', 0) for s, a in atoms.items())
+    mol_per_bar = 1e5 * 4 * math.pi * planet['radius'] ** 2 / planet['gravity'] / (1e-3 * mean)
+    gas = mol_per_bar * sum(p[s] * a.get('O', 0) for s, a in atoms.items())
     kg = {s: out[s + '_kg_liquid'] for s in ('H2O', 'CO2', 'CO', 'S2')}
     melt = sum(1e3 * kg[s] / MASS[s] * atoms[s]['O'] for s in ('H2O', 'CO2', 'CO'))
-    ppmw = (p['N2'] / 1e4) ** 0.5 * math.exp(
-        5908.0 * (p_tot / 1e4) ** 0.5 / planet['T_magma'] - 1.6 * iw
-    )
-    nitride = 1e-3 * ppmw * planet['M_mantle'] * planet['Phi_global'] / MASS['N']
-    return gas + melt - per_s * 1e3 * kg['S2'] / MASS['S'] - per_n * nitride
+    sulfide = 1e3 * kg['S2'] / MASS['S']
+    return gas + melt - per_s * sulfide - per_n * _nitride(out, planet, iw)
 
 
 def _plant(monkeypatch, fault):
@@ -322,6 +330,7 @@ def test_without_the_2_terms_every_number_is_that_of_the_code_without_them():
         )
         for out, want in ((a, fixed), (b, free)):
             got = np.array([float(out.get(k, math.nan)) for k in names])
+            np.testing.assert_array_equal(np.isfinite(got), np.isfinite(want))
             n += np.isfinite(want).sum()
             if str(stored['platform']) == _here():
                 np.testing.assert_array_equal(got, want)
@@ -356,7 +365,7 @@ def test_the_state_at_a_given_fo2_has_the_same_numbers_with_each_setting():
 
 @pytest.mark.parametrize('law', [None, True, 1.5, 'Sulfide', ['sulfide']])
 def test_an_unknown_setting_stops_both_solves_before_the_search(law, monkeypatch):
-    """No state is searched, with and without a metal."""
+    """No state is searched."""
     monkeypatch.setattr(calsolve, '_checked_inputs', lambda *a, **k: pytest.fail('searched'))
     budget = {'H': 6e20, 'C': 2e20, 'N': 1.6e20, 'S': 2e20, 'O': 1e21}
     for solve in (equilibrium_atmosphere, equilibrium_atmosphere_authoritative_O):
@@ -475,9 +484,11 @@ def test_a_melt_with_too_much_s_or_n_has_a_mark_and_1_warning_each(caplog):
     assert frozen['melt_overfull'] == frozen['S_ppmw_melt'] == frozen['N_ppmw_melt'] == 0
 
 
-def test_the_search_and_the_metal_steps_log_no_warning_of_their_own(caplog):
+@pytest.mark.parametrize('metal', [{}, _metal(0.1, 1e20)], ids=['no_metal', 'metal'])
+def test_the_search_and_the_metal_steps_log_no_warning_of_their_own(metal, caplog):
     """A solve for the fO2 runs many inner solves; only the state it returns is reported."""
     options, budget = _planet(PLANETS['sulfur_and_nitrogen_1_percent'], 2173.0, 1.0)
+    options |= metal
     start = equilibrium_atmosphere(budget, options, **TIGHT)
     assert start['melt_overfull'] == 0
     with caplog.at_level(logging.WARNING, logger='fwl.calliope.solve'):
@@ -488,7 +499,7 @@ def test_the_search_and_the_metal_steps_log_no_warning_of_their_own(caplog):
             **TIGHT,
         )
     held = [r.getMessage() for r in caplog.records if 'melt_overfull = 1' in r.getMessage()]
-    marks = [f'{end[e + "_ppmw_melt"] / 1e4:.3g} wt% {e}' for e in 'SN']
     over = [e for e in 'SN' if end[e + '_ppmw_melt'] > end[e + '_ppmw_limit']]
     assert over and len(held) == len(over)
-    assert all(marks['SN'.index(e)] in line for e, line in zip(over, held))
+    for e, line in zip(over, held):
+        assert f'{end[e + "_ppmw_melt"] / 1e4:.3g} wt% {e}' in line

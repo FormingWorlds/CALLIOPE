@@ -342,7 +342,7 @@ def test_element_balance_across_75_case_grid(monkeypatch):
             )
             checked_elements = ('H', 'C', 'N', 'S') + case['nobles']
             assert math.isfinite(out['O_kg_total']), f'{case_id}: O_kg_total not finite'
-            assert out['O_kg_total'] > 0.0, f'{case_id}: O_kg_total <= 0'
+            assert out['O_kg_atm'] + out['O_kg_liquid'] > 0.0, f'{case_id}: no O'
 
         # Verify VMR normalization and hydrostatic total mass identity on every case.
         vmr_sum = sum(float(out.get(f'{sp}_vmr', 0.0)) for sp in SPECIES_STOICH)
@@ -388,11 +388,12 @@ def test_element_balance_across_75_case_grid(monkeypatch):
         hcns_max = max(float(target[k]) for k in ('H', 'C', 'N', 'S'))
         for el in checked_elements:
             t_kg = float(target[el])
+            given = out['O_kg_from_silicate'] if el == 'O' else 0.0
             if case['mode'] == 'authoritative_O' or el in noble_gases:
-                tol_kg = max(RTOL_DERIVED * t_kg, float(TRUNC_MASS))
+                tol_kg = max(RTOL_DERIVED * (max(t_kg, 0.0) + given), float(TRUNC_MASS))
             else:
                 tol_kg = hcns_max * RTOL_DERIVED + ATOL_KG + float(TRUNC_MASS)
-            rec_tot = rec[el]['total_kg'] - (out['O_kg_from_silicate'] if el == 'O' else 0.0)
+            rec_tot = rec[el]['total_kg'] - given
             assert out[f'{el}_res'] == pytest.approx(
                 out[f'{el}_kg_total'] - t_kg, rel=1.0e-11, abs=1.0
             ), f'{case_id} {el}: res mismatch'
@@ -457,12 +458,13 @@ def test_element_balance_across_75_case_grid(monkeypatch):
                     elements=checked_elements,
                 )
                 for el in checked_elements:
+                    given = out_s['O_kg_from_silicate'] if el == 'O' else 0.0
                     tol_s = (
-                        max(RTOL_DERIVED * float(target[el]), float(TRUNC_MASS))
+                        max(RTOL_DERIVED * (float(target[el]) + given), float(TRUNC_MASS))
                         if case['mode'] == 'authoritative_O'
                         else hcns_max * RTOL_DERIVED + ATOL_KG + float(TRUNC_MASS)
                     )
-                    err_s = abs(rec_s[el]['total_kg'] - float(target[el]))
+                    err_s = abs(rec_s[el]['total_kg'] - given - float(target[el]))
                     assert err_s <= tol_s, f'{case_id} seed={seed} {el}: {err_s!r} > {tol_s!r}'
 
                 for sp in (

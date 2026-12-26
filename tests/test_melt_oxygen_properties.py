@@ -1,7 +1,7 @@
 """Property tests of the O from the silicate in `src/calliope/solve.py` over its whole input.
 
 Every test runs with ``derandomize=True``, so the examples repeat across runs. For H, C, N and
-S from 0 to 1e23 kg, a melt fraction of 0 or 1e-3 to 1, 1500 to 3500 K, IW-8 to IW+6 and the 3
+S of 0 or 1e17 to 1e23 kg, a melt fraction of 0 or 1e-3 to 1, 1500 to 3500 K, IW-8 to IW+6 and the 3
 values of ``melt_oxygen``:
 
 - ``O_kg_total`` is the O that a count of the atoms from the pressures gives, and it is never
@@ -24,7 +24,7 @@ pytest.importorskip('hypothesis')
 
 from hypothesis import assume, example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
-from test_melt_oxygen_solve import SETTINGS, _count_o, _options  # noqa: E402
+from test_melt_oxygen_solve import ATOMS, SETTINGS, _count_o, _nitride, _options  # noqa: E402
 
 from calliope.constants import molar_mass  # noqa: E402
 from calliope.melt_oxygen import oxygen_per_kg  # noqa: E402
@@ -37,11 +37,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.timeout(300)]
 
 RTOL = 1e-7
 KW = dict(rtol=RTOL, xtol=1e-10, print_result=False, opt_solver=False, nguess=30)
-O_PER = {'none': (0.0, 0.0), 'sulfide': (1.0, 0.0), 'sulfide_nitride': (1.0, 1.5)}
-KG = st.floats(17.0, 23.0).map(lambda x: 10.0**x)
-BUDGET = st.fixed_dictionaries(
-    {'H': KG, 'C': KG, 'N': KG | st.just(0.0), 'S': KG | st.just(0.0)}
-)
+KG = st.just(0.0) | st.floats(17.0, 23.0).map(lambda x: 10.0**x)
+BUDGET = st.fixed_dictionaries({e: KG for e in 'HCNS'}).filter(lambda b: any(b.values()))
 MELT = st.just(0.0) | st.just(1.0) | st.floats(-3.0, 0.0).map(lambda x: 10.0**x)
 TEMP, IW, LAW = st.floats(1500.0, 3500.0), st.floats(-8.0, 6.0), st.sampled_from(SETTINGS)
 
@@ -53,13 +50,10 @@ def _least(budget, law, melt):
 
 
 def _start(budget, melt, temp, iw, law):
-    """Options and state at a given fO2, for inputs that have such a state."""
+    """Options and state at a given fO2; each of these budgets has one."""
     options = _options(temp, melt, iw, melt_oxygen=law)
-    try:
-        out = equilibrium_atmosphere(budget, options, **KW)
-    except RuntimeError:
-        assume(False)  # no state below the pressure ceiling
-    assume(not out['fallback'])
+    out = equilibrium_atmosphere(budget, options, **KW)
+    assert not out['fallback']
     return options, out
 
 
@@ -72,10 +66,12 @@ def test_the_o_budget_is_the_count_of_the_atoms(budget, melt, temp, iw, law):
     """Own count of the O atoms, and the bounds of the 2 terms."""
     options, out = _start(budget, melt, temp, iw, law)
     size = out['O_kg_atm'] + out['O_kg_liquid'] + out['O_kg_from_silicate']
-    counted = _count_o(out, options, iw, *O_PER[law]) * molar_mass['O']
+    counted = _count_o(out, options, iw, *ATOMS[law]) * molar_mass['O']
     assert abs(out['O_kg_total'] - counted) <= 1e-9 * size
     assert out['O_kg_from_silicate'] >= 0.0
     assert 0.0 <= out['N_kg_nitride'] <= out['N_kg_liquid']
+    nitride = _nitride(out, options, iw) * molar_mass['N']
+    assert out['N_kg_nitride'] == pytest.approx(nitride, rel=1e-9)
     if melt == 0.0 or law == 'none':
         assert out['O_kg_from_silicate'] == 0.0
     slack = 2 * RTOL * max(budget.values())
@@ -87,6 +83,8 @@ def test_the_o_budget_is_the_count_of_the_atoms(budget, melt, temp, iw, law):
 @settings(derandomize=True, max_examples=100, deadline=None)
 @given(budget=BUDGET, melt=MELT, temp=TEMP, iw=IW, law=LAW)
 @example({'H': 1e19, 'C': 1e19, 'N': 1e22, 'S': 1e22}, 0.5, 2173.0, -6.0, 'sulfide_nitride')
+@example({'H': 0.0, 'C': 0.0, 'N': 1e21, 'S': 0.0}, 1.0, 1500.0, -8.0, 'sulfide_nitride')
+@example({'H': 0.0, 'C': 0.0, 'N': 0.0, 'S': 1e19}, 1.0, 1500.0, -8.0, 'sulfide')
 def test_a_state_returns_from_its_own_o_budget(budget, melt, temp, iw, law):
     """The solve for the fO2 closes on the O budget, whichever sign it has."""
     options, out = _start(budget, melt, temp, iw, law)
@@ -96,7 +94,7 @@ def test_a_state_returns_from_its_own_o_budget(budget, melt, temp, iw, law):
     )
     found = back['fO2_shift_derived']
     size = back['O_kg_atm'] + back['O_kg_liquid'] + back['O_kg_from_silicate']
-    counted = _count_o(back, options, found, *O_PER[law]) * molar_mass['O']
+    counted = _count_o(back, options, found, *ATOMS[law]) * molar_mass['O']
     assert abs(counted - target['O']) <= 2 * RTOL * size + 10.0
     # a gas above the maximum of the CO2 law can have a second state with the same budget
     if max(out['CO2_bar'], back['CO2_bar']) < 1000.0:
@@ -144,7 +142,7 @@ def test_a_budget_that_is_no_finite_number_is_refused(law, melt, bad, element):
 )
 def test_only_the_3_names_are_a_setting(law):
     """Every other value stops the solve at a given fO2 with a ValueError."""
-    assume(law not in SETTINGS if isinstance(law, str) else True)
+    assume(law not in SETTINGS)
     budget = {'H': 6e20, 'C': 2e20, 'N': 1.6e20, 'S': 2e20}
     with pytest.raises(ValueError, match='melt_oxygen must be one of') as err:
         equilibrium_atmosphere(budget, _options(melt_oxygen=law), **KW)
