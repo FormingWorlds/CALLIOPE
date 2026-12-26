@@ -392,7 +392,7 @@ def test_element_balance_across_75_case_grid(monkeypatch):
                 tol_kg = max(RTOL_DERIVED * t_kg, float(TRUNC_MASS))
             else:
                 tol_kg = hcns_max * RTOL_DERIVED + ATOL_KG + float(TRUNC_MASS)
-            rec_tot = rec[el]['total_kg']
+            rec_tot = rec[el]['total_kg'] - (out['O_kg_from_silicate'] if el == 'O' else 0.0)
             assert out[f'{el}_res'] == pytest.approx(
                 out[f'{el}_kg_total'] - t_kg, rel=1.0e-11, abs=1.0
             ), f'{case_id} {el}: res mismatch'

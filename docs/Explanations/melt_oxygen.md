@@ -88,6 +88,8 @@ At 1 % melt the planet is at IW+3.1 without the oxygen from the silicate, at IW+
 
 The effect grows as the melt freezes, because the ions then lose their place. It is largest for a start far below the buffer. There nitrogen is nitride, and the volatiles hold little oxygen of their own.
 
+Above about $10^5$ bar the sign can turn. The nitride content of a melt rises there while it cools, so the melt takes up nitrogen and gives more oxygen to the gas. A planet with 20 000 ppmw of H and 8000 ppmw of N that starts at IW+3 becomes 0.005 log units more oxidised at 5 % melt.
+
 ## A melt with too much sulfur or nitrogen { #overfull }
 
 A melt cannot hold any amount of S or N. Above a limit, a separate sulfide liquid or a nitride forms. CALLIOPE has no such phase. It compares the contents with 2 limits and marks the state with `melt_overfull` = 1:

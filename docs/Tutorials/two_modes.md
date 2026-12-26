@@ -13,7 +13,7 @@ You should already have completed the [First run](firstrun.md) tutorial, which u
 ## The two entry points in one sentence each
 
 - **Buffered mode**: you supply $\Delta\mathrm{IW}$ via `ddict['fO2_shift_IW']`, the solver returns partial pressures and `O_kg_total` as a derived quantity.
-- **Authoritative-O mode**: you supply the total volatile O mass via `target_d['O']`, the solver returns partial pressures and `fO2_shift_derived` as the unknown.
+- **Authoritative-O mode**: you supply the O budget via `target_d['O']`, the solver returns partial pressures and `fO2_shift_derived` as the unknown.
 
 The conceptual page on [Authoritative-oxygen mode](../Explanations/authoritative_oxygen.md) explains why both exist; here we focus on the call signature and the round-trip.
 
@@ -49,7 +49,7 @@ O_kg = buffered['O_kg_total']
 print(f'Buffered mode: dIW input = {ddict["fO2_shift_IW"]:+.2f}, O_kg_total = {O_kg:.3e} kg')
 ```
 
-You should see something like `Buffered mode: dIW input = +1.00, O_kg_total = 1.039e+22 kg`. The total O is what the chemistry needed at $\Delta\mathrm{IW} = +1$ to balance the H, C, N, S budget against the buffer; it is a derived output, not a free parameter.
+You should see something like `Buffered mode: dIW input = +1.00, O_kg_total = 9.894e+21 kg`. This is the O budget that belongs to $\Delta\mathrm{IW} = +1$ for these H, C, N and S masses: the O of gas and melt less the [O that dissolved sulfur and nitrogen set free](../Explanations/melt_oxygen.md). It is a derived output, not a free parameter.
 
 ## Step 2: pass that O back through the authoritative-O entry point
 

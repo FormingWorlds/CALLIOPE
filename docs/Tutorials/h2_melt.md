@@ -95,9 +95,9 @@ for law, out in start.items():
 ```
 
 ```text
-none                 P    5202 bar  H2   4690 bar  H2O   489 bar  IW-2.06
-basalt_chaudhari25   P    4937 bar  H2   4450 bar  H2O   464 bar  IW-2.06
-basalt_gilmore26     P    1945 bar  H2   1425 bar  H2O   479 bar  IW-1.04
+none                 P    5203 bar  H2   4690 bar  H2O   489 bar  IW-2.06
+basalt_chaudhari25   P    4938 bar  H2   4450 bar  H2O   464 bar  IW-2.06
+basalt_gilmore26     P    1946 bar  H2   1424 bar  H2O   480 bar  IW-1.04
 ```
 
 With `'basalt_gilmore26'` the hot melt holds 84 % of the H$_2$, and the pressure is 63 % lower than without H$_2$ in the melt. The water pressure hardly changes. The ratio of water to H$_2$ sets the oxygen fugacity, so the gas becomes 1 log unit more oxidised, although the total mass of oxygen did not change.
@@ -122,7 +122,7 @@ True
 False
 ```
 
-At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1945 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
+At 2 GPa (20 000 bar) and 4000 K, H$_2$ and melt are 1 fluid. The planet of step 3 is as hot, but its gas has 1946 bar, below the 2 GPa from which CALLIOPE sets the flag, so its flag is 0. The last `False` means that `'basalt_chaudhari25'` has no such output. Where the flag is 1, use the total mass of H and not its split between gas and melt.
 
 ## Where next
 

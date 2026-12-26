@@ -128,7 +128,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 **Why this check exists.** The cases above use few planets. A solve that lands on a wrong state for some mixture would not show there.
 
-**What it tests.** 143 planets with 10 to 3162 ppmw of S and N each start molten between IW-5 and IW+1 and freeze to 50, 10, 5 and 1 % melt. Each must be more reduced with `'sulfide_nitride'` than with `'none'` where its melt has given oxygen back to the silicate, and only there.
+**What it tests.** 143 planets with 10 to 3162 ppmw of S and N each start molten between IW-5 and IW+1 and freeze to 50, 10, 5 and 1 % melt. Each must be more reduced with `'sulfide_nitride'` than with `'none'` where its melt has given oxygen back to the silicate, and only there. One more planet has a gas of $10^5$ bar and 20 000 ppmw of H and 8000 ppmw of N. Its cooling melt takes up nitride, so it must become more oxidised.
 
 **How we know the right answer.** The sign follows from the balance alone. The volatiles have less oxygen than at the start by exactly what the silicate took back, and less oxygen at the same H, C, N and S means a lower oxygen fugacity.
 

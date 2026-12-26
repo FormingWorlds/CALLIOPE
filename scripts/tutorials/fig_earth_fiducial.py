@@ -60,6 +60,7 @@ def collect() -> dict:
         'Phi_global': 1.0,
         'fO2_shift_IW': DIW_ANCHOR,
         'fO2_model': FO2_MODEL,
+        'melt_oxygen': 'none',  # the O of gas and melt, as atmodeller counts it
     }
     for sp in volatile_species:
         ddict[f'{sp}_included'] = 1

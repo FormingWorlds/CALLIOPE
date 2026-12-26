@@ -69,15 +69,15 @@ Inputs, outputs and the placeholder laws are on the [metal reservoir page](../Re
 
 **Why this check exists.** The metal O comes from the FeO of the rock, not from the volatile O of the gas and the melt. A code that counts the metal O as volatile O gets the oxygen fugacity of the planet wrong.
 
-**What it tests.** CALLIOPE can solve in 2 ways. The buffered solve takes the oxygen fugacity as an input, written as an offset from the IW buffer. The authoritative-O solve takes the total O of the gas and the melt as an input and finds the oxygen fugacity. First, a buffered solve at IW+2 with 1.9e24 kg of metal gives the O of its gas and melt. Its metal has $D$ = 30 for H, C, N and S and a metal-melt $\Delta\mathrm{IW}$ of -2. Then an authoritative-O solve gets that O as its budget and 0.1 wt% O in the metal. It must return IW+2, and the O of its gas and melt must equal the budget.
+**What it tests.** CALLIOPE can solve in 2 ways. The buffered solve takes the oxygen fugacity as an input, written as an offset from the IW buffer. The authoritative-O solve takes the O budget as an input and finds the oxygen fugacity. This budget is the O of gas and melt, less the O that [dissolved S and N](melt_oxygen.md) set free from the silicate. First, a buffered solve at IW+2 with 1.9e24 kg of metal gives its O budget. Its metal has $D$ = 30 for H, C, N and S and a metal-melt $\Delta\mathrm{IW}$ of -2. Then an authoritative-O solve gets that budget and 0.1 wt% O in the metal. It must return IW+2, and the O of its gas and melt, less the O from the silicate, must equal the budget.
 
-**How we know the right answer.** The second solve must recover the input of the first one (a round trip). The metal O (1.9e21 kg) is 22 times the gas and melt O (8.62e19 kg). If the code counted it in the budget, the result would be far from IW+2.
+**How we know the right answer.** The second solve must recover the input of the first one (a round trip). The metal O (1.9e21 kg) is 32 times the O budget (5.98e19 kg). If the code counted it in the budget, the result would be far from IW+2.
 
 **Why it matters.** PROTEUS can use the authoritative-O solve to follow the oxygen of a planet over time (`planet.fO2_source = "from_O_budget"`). The metal must not change that bookkeeping.
 
 ??? info "Test details"
     - Reference: round trip between the buffered and the authoritative-O solve (self-consistency).
-    - Tolerance: derived $\Delta\mathrm{IW}$ +2 to 1e-6; partial pressures relative 1e-6; gas and melt O equal the budget, and gas, melt and core of each of H, C, N and S equal theirs, to relative 1e-10 plus 10 kg. The metal O (1.9e21 kg) is 22 times the gas and melt O (8.62e19 kg), so charging it to the budget fails the test; partition-mode O (3.6 wt% in the metal, more than 100 times the budget) solves as well.
+    - Tolerance: derived $\Delta\mathrm{IW}$ +2 to 1e-6; partial pressures relative 1e-6; gas and melt O less the O from the silicate equal the budget, and gas, melt and core of each of H, C, N and S equal theirs, to relative 1e-10 plus 10 kg. The metal O (1.9e21 kg) is 32 times the O budget (5.98e19 kg), so charging it to the budget fails the test; partition-mode O (3.6 wt% in the metal, more than 100 times the budget) solves as well.
     - Test id: `tests/test_metal_solve.py::test_authoritative_o_budget_excludes_the_metal_o`, `tests/test_metal_solve.py::test_partition_o_far_above_the_o_budget_solves` (smoke tier)
     - Command: `pytest tests/test_metal_solve.py -k "excludes_the_metal_o or partition_o_far"`
 
@@ -85,7 +85,7 @@ Inputs, outputs and the placeholder laws are on the [metal reservoir page](../Re
 
 **Why this check exists.** The authoritative-O solve has its own path through the code. If that path leaves out the metal term or gives it a wrong factor, its result differs from the solve with the larger melt.
 
-**What it tests.** The same comparison as in [Equal D is a larger melt](#equal-d-is-a-larger-melt), now with the authoritative-O solve, $D$ = 30 and no O in the metal. The larger melt also holds the O of its dissolved species. So its O budget is larger by $D M_\mathrm{metal}$ times the O mass fraction of the melt in the solve with metal.
+**What it tests.** The same comparison as in [Equal D is a larger melt](#equal-d-is-a-larger-melt), now with the authoritative-O solve, $D$ = 30 and no O in the metal. The larger melt also holds the O of its dissolved species, and its S and N set more O free. So its O budget is larger by $D M_\mathrm{metal}$ times the O mass fraction of the melt in the solve with metal, less the O that its S and N set free.
 
 **How we know the right answer.** As before, the two solves have the same element balance. So they must give the same partial pressures and the same oxygen fugacity.
 

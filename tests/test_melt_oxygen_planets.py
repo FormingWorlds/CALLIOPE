@@ -146,6 +146,12 @@ def test_the_shift_follows_the_o_that_the_silicate_takes_back(validation_plot):
     assert size == pytest.approx([0.04, 0.21, 0.37, 0.50], abs=0.01)
     small = content < 11.0
     assert -shift[:, small].min() < 0.06  # 10 ppmw of each change no planet by 0.1 dex
+    # at 1e5 bar the cooling melt takes up nitride, so the same rule gives the other sign
+    wet = (2.0e4, 100.0, 8000.0, 100.0), 3.0
+    off, on = (_freeze(*wet, law, states[::3]) for law in ('none', 'sulfide_nitride'))
+    assert on[1]['P_surf'] > 1e5
+    assert on[1]['O_kg_from_silicate'] > on[0]['O_kg_from_silicate']
+    assert 0.003 < on[1]['fO2_shift_derived'] - off[1]['fO2_shift_derived'] < 0.007
 
     def figure():
         import matplotlib.pyplot as plt

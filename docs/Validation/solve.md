@@ -13,7 +13,7 @@ A box "Test details" at the end of each case gives the reference, the tolerance,
 The cases of the solve with a metal reservoir are on the [metal reservoir page](metal.md).
 
 **The 2 ways to call the solve.**
-The **O budget** is the mass of O in the gas and the melt together, `O_kg_total` \[kg\].
+The **O budget** is `O_kg_total` \[kg\]: the O of the gas and the melt together, less the O that [dissolved S and N](melt_oxygen.md) set free from the silicate.
 The **buffered solve**, `equilibrium_atmosphere(target, ddict)`, takes the oxygen fugacity as input: you give the shift $\Delta\mathrm{IW}$ from the iron-wüstite (IW) buffer in log10 units in `ddict['fO2_shift_IW']`. It returns the partial pressures, the mass of each species and the O budget that goes with them.
 The **authoritative-O solve**, `equilibrium_atmosphere_authoritative_O(target, ddict)`, takes the O budget as input in `target['O']` and finds the $\Delta\mathrm{IW}$ that matches it.
 It treats the oxygen fugacity as a fifth unknown and solves the 5 by 5 mass balance of the 4 primary partial pressures (H$_2$O, CO$_2$, N$_2$, S$_2$) and the oxygen fugacity.
@@ -30,7 +30,7 @@ The [metal reservoir page](metal.md) uses the same 2 names, and the [authoritati
 
 **Why this check exists.** The 2 solves share one chemistry. The buffered solve computes the O budget from the gas and melt that it finds; the authoritative-O solve must reach a given O budget. An error in how either solve counts O, or in the search for $\Delta\mathrm{IW}$, makes the 2 solves disagree on the same planet.
 
-**What it tests.** An Earth-like planet: $T$ = 1800 K, a fully molten mantle of 4.03e24 kg, budgets of 1.5e20 kg H, 1.5e19 kg C, 8.0e18 kg N and 8.0e20 kg S, every volatile species included, and the default IW buffer. The buffered solve with $\Delta\mathrm{IW}$ = 2 gives an O budget of 1.2247e21 kg; the test requires it between 1e18 and 1e22 kg. The authoritative-O solve with that O budget must then find $\Delta\mathrm{IW}$ = 2 to 0.05 dex. It finds 2.0000, and 5 other seeds of the random draws give the same value.
+**What it tests.** An Earth-like planet: $T$ = 1800 K, a fully molten mantle of 4.03e24 kg, budgets of 1.5e20 kg H, 1.5e19 kg C, 8.0e18 kg N and 8.0e20 kg S, every volatile species included, and the default IW buffer. The buffered solve with $\Delta\mathrm{IW}$ = 2 gives an O budget of 8.257e20 kg; the test requires it between 1e18 and 1e22 kg. The authoritative-O solve with that O budget must then find $\Delta\mathrm{IW}$ = 2 to 0.05 dex. It finds 2.0000, and 5 other seeds of the random draws give the same value.
 
 **How we know the right answer.** The authoritative-O solve starts from the O budget of the buffered solve, so the exact answer is the $\Delta\mathrm{IW}$ of the buffered solve (a check of one code against itself).
 
