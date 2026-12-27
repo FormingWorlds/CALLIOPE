@@ -29,16 +29,16 @@ DATA = Path(__file__).parent / 'validation' / 'data'
 ATOMS = np.arange(2, 9)
 R = 8.314462618  # [J/mol/K]
 ATM = 1.01325  # [bar]
-# Rau et al. (1973): A, 1e3 B, 1e-5 C of Table 1 [cal/K/mol] and the enthalpy [kcal/mol] of
-# Table 2 of S2 to S8
+# Rau et al. (1973), S2 to S8: A, 1e3 B, 1e-5 C of Table 1 [cal/K/mol], then enthalpy
+# [kcal/mol] and entropy [cal/K/mol] of Table 2
 RAU = {
-    2: (8.54, 0.28, -0.79, 31.20),
-    3: (12.854, 1.04, -1.554, 33.81),
-    4: (19.092, 0.783, -2.82, 34.84),
-    5: (25.558, 0.253, -3.771, 26.14),
-    6: (31.58, 0.12, -4.4, 24.36),
-    7: (37.038, 0.613, -4.723, 27.17),
-    8: (42.67, 0.86, -5.11, 24.32),
+    2: (8.54, 0.28, -0.79, 31.20, 54.40),
+    3: (12.854, 1.04, -1.554, 33.81, 64.39),
+    4: (19.092, 0.783, -2.82, 34.84, 74.22),
+    5: (25.558, 0.253, -3.771, 26.14, 73.74),
+    6: (31.58, 0.12, -4.4, 24.36, 84.60),
+    7: (37.038, 0.613, -4.723, 27.17, 97.41),
+    8: (42.67, 0.86, -5.11, 24.32, 102.76),
 }
 
 
@@ -126,8 +126,8 @@ def test_density_matches_the_measured_vapour(validation_plot, legend_clear):
     temp, p_atm, measured, _ = _columns('rau1973_sulfur.csv')
     assert temp.size == 110 and np.sum(p_atm < 5) == 40
 
-    def density(p, t, gas=None):
-        gas = _pressures(p * ATM, t) if gas is None else gas
+    def density(p, t):
+        gas = _pressures(p * ATM, t)
         return ATOMS / 2 @ gas * 1e5 * molar_mass['S2'] / (R * t)  # kg/m3 = mg/cm3
 
     code = np.array([density(*row) for row in zip(p_atm, temp)])
@@ -163,7 +163,7 @@ def test_slope_of_the_constants_is_the_enthalpy_of_the_reaction(temp):
     """d ln K / d(1/T) = -dH/R (van 't Hoff), with dH from an integral of the heat capacities."""
 
     def enthalpy(atoms):
-        a, b, c, h0 = RAU[atoms]
+        a, b, c, h0, _ = RAU[atoms]
         cp = quad(lambda t: a + 1e-3 * b * t + 1e5 * c / t**2, 298.15, temp, epsabs=1e-10)
         return 4.184 * (1e3 * h0 + cp[0])
 
@@ -181,12 +181,11 @@ def test_constants_at_900_kelvin():
 
     The values follow by hand from Tables 1 and 2 of Rau et al. (1973): G = H - T S of each
     molecule with its integrals of Cp and Cp/T. With 1 atm in place of 1 bar the constant of S8
-    moves by 0.039, with 298 K in place of 298.15 K by less than the tolerance.
+    moves by 0.039, with 298 K in place of 298.15 K by 0.001; both are far above the tolerance.
     """
 
     def gibbs(atoms):
-        a, b, c, h0 = RAU[atoms]
-        s0 = dict(zip(range(2, 9), (54.40, 64.39, 74.22, 73.74, 84.60, 97.41, 102.76)))[atoms]
+        a, b, c, h0, s0 = RAU[atoms]
         cp = [
             quad(lambda t, n=n: (a + 1e-3 * b * t + 1e5 * c / t**2) / t**n, 298.15, 900.0)
             for n in (0, 1)
@@ -199,7 +198,17 @@ def test_constants_at_900_kelvin():
     ]
     np.testing.assert_allclose(ln_constants(900.0), ln_k, atol=1e-7)
     assert ln_k[-1] - ln_k[0] > 1.0
-    assert abs(3 * np.log(ATM)) > 0.03  # the shift of S8 with the wrong unit
+
+
+@pytest.mark.parametrize('kind', [np.int16, np.float16, np.float32, int])
+def test_constants_depend_only_on_the_value_of_the_temperature(kind):
+    """Each number type gives the bits of a double, also in the cache, which nobody can change."""
+    ln_constants.cache_clear()
+    first = ln_constants(kind(1500))
+    ln_constants.cache_clear()
+    assert np.array_equal(first, ln_constants(1500.0))
+    with pytest.raises(ValueError, match='read-only'):
+        first[0] = 0.0
 
 
 @pytest.mark.physics_invariant
@@ -207,7 +216,7 @@ def test_pressure_follows_the_power_of_half_the_atoms():
     """p_k = K_k p_S2^(k/2): 4 times the S2 pressure gives 2^k times the pressure of S_k."""
     low, high = (np.array(list(allotrope_pressures(p, 1100.0).values())) for p in (0.3, 1.2))
     np.testing.assert_allclose(high / low, 2.0 ** np.arange(3, 9), rtol=1e-12)
-    assert list(allotrope_pressures(0.3, 1100.0)) == sulfur_allotropes
+    assert list(allotrope_pressures(0.3, 1100.0)) == list(sulfur_allotropes)
 
 
 @pytest.mark.physics_invariant
@@ -224,7 +233,8 @@ def test_limits_of_the_split():
 
 def test_molar_masses_are_multiples_of_s2():
     """The mass of S_k is k/2 of that of S2, so a split moves no mass."""
-    for atoms, gas in enumerate(sulfur_allotropes, start=3):
+    assert list(sulfur_allotropes.values()) == list(range(3, 9))
+    for gas, atoms in sulfur_allotropes.items():
         assert molar_mass[gas] / molar_mass['S2'] == pytest.approx(atoms / 2, rel=1e-15)
     assert molar_mass['S8'] == pytest.approx(0.25656, rel=1e-3)  # kg/mol
 
@@ -233,13 +243,14 @@ def test_molar_masses_are_multiples_of_s2():
 def test_no_s2_gives_no_larger_molecules(p_s2):
     """The state of a solver step without S2 has pressures of 0, not NaN."""
     gas = allotrope_pressures(p_s2, 1000.0)
-    assert list(gas) == sulfur_allotropes
+    assert list(gas) == list(sulfur_allotropes)
     assert all(p == 0.0 for p in gas.values())
 
 
 @pytest.mark.parametrize('temp', [0.0, -300.0, np.nan, np.inf])
 def test_wrong_temperature_raises(temp):
     """A temperature that is not positive and finite stops with its value in the message."""
-    with pytest.raises(ValueError, match='Temperature must be positive') as err:
-        allotrope_pressures(1.0, temp)
-    assert repr(float(temp)) in str(err.value)
+    for p_s2 in (1.0, 0.0):
+        with pytest.raises(ValueError, match='Temperature must be positive') as err:
+            allotrope_pressures(p_s2, temp)
+        assert repr(float(temp)) in str(err.value)

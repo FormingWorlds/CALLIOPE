@@ -1,4 +1,4 @@
-"""Property tests of `src/calliope/sulfur.py` and of the setting ``ddict['sulfur_vapour']``.
+"""Tests for `src/calliope/sulfur.py` and the setting ``ddict['sulfur_vapour']`` over their domains.
 
 Every test runs with ``derandomize=True``, so the examples repeat across runs. Domains: 200 to
 6000 K, S2 pressures of 0 or 1e-30 to 1e5 bar, and every kind of wrong value of the setting.
@@ -40,11 +40,11 @@ WRONG = (
 @settings(derandomize=True, max_examples=300, deadline=None)
 @given(temp=st.floats(200.0, 6000.0), log_p=st.floats(-30.0, 5.0), more=st.floats(1.001, 10.0))
 def test_pressures_are_positive_and_rise_with_s2(temp, log_p, more):
-    """No NaN and no negative pressure, and each pressure rises with the S2 pressure."""
+    """Each pressure is finite and not negative, and it rises with the S2 pressure."""
     p = 10.0**log_p
     low, high = (np.array(list(allotrope_pressures(x, temp).values())) for x in (p, more * p))
-    assert np.all(low >= 0.0) and not np.any(np.isnan(high))
-    seen = np.isfinite(high) & (low > 1e-290)
+    assert np.all(low >= 0.0) and np.all(np.isfinite(high))
+    seen = low > 1e-290
     assert np.all(high[seen] > low[seen])
 
 
