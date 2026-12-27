@@ -125,35 +125,46 @@ def test_start_pressure_of_s2_is_that_of_the_molecule():
     assert large['S'] > 1.3 * small['S']
 
 
-def test_start_pressure_that_no_solve_can_return_raises():
-    """The pressure of each gas has the limit of the solve, 1e7 bar.
-
-    At 900 K S8 passes it between 55 and 60 bar of S2, at 2300 K S7 passes it before S8.
-    """
-    options = _options(900.0) | {f'{s}_initial_bar': 0.0 for s in volatile_species}
+@pytest.mark.parametrize(
+    'temp, low, high, over',
+    [(900.0, 55.0, 60.0, 'S8'), (2300.0, 1.30e5, 1.40e5, 'S7')],
+    ids=['cool_S8', 'hot_S7'],
+)
+def test_start_pressure_that_no_solve_can_return_raises(temp, low, high, over):
+    """The pressure of each gas has the limit of the solve, 1e7 bar; the first gas depends on T."""
+    options = _options(temp) | {f'{s}_initial_bar': 0.0 for s in volatile_species}
     options |= {'H2O_initial_bar': 1.0, 'sulfur_vapour': True}
-    for temp, low, high in ((900.0, 55.0, 60.0), (2300.0, 1.30e5, 1.40e5)):
-        gas = allotrope_pressures(high, temp)
-        assert max(allotrope_pressures(low, temp).values()) < 1e7 < max(gas.values())
-        state = options | {'T_magma': temp}
-        assert calsolve.get_target_from_pressures(state | {'S2_initial_bar': low})['S'] > 0
-        with pytest.raises(ValueError, match='S2_initial_bar'):
-            calsolve.get_target_from_pressures(state | {'S2_initial_bar': high})
-        assert (gas['S8'] > 1e7) == (temp == 900.0)
+    assert max(allotrope_pressures(low, temp).values()) < 1e7
+    assert [s for s, p in allotrope_pressures(high, temp).items() if p > 1e7] == [over]
+    assert calsolve.get_target_from_pressures(options | {'S2_initial_bar': low})['S'] > 0
+    with pytest.raises(ValueError, match='S2_initial_bar'):
+        calsolve.get_target_from_pressures(options | {'S2_initial_bar': high})
 
 
-def test_thin_start_gas_counts_its_large_molecules():
-    """At 600 K, 9e-4 bar of S2 has 0.66 bar of S3 to S8, so the start gas is thick enough."""
-    options = _options(600.0) | {f'{s}_initial_bar': 0.0 for s in volatile_species}
+def test_thin_start_gas_counts_each_of_its_large_molecules():
+    """At 705.5 K, 9e-4 bar of S2 passes the limit of 1e-3 bar only with all of S3 to S8."""
+    options = _options(705.5) | {f'{s}_initial_bar': 0.0 for s in volatile_species}
     options |= {'S2_initial_bar': 9e-4}
+    large = allotrope_pressures(9e-4, 705.5).values()
+    total = 9e-4 + sum(large)
+    assert total - min(large) < 1e-3 < total
     with pytest.raises(Exception, match='too low'):
         calsolve.get_target_from_pressures(options)
     masses = calsolve.get_target_from_pressures(options | {'sulfur_vapour': True})
-    assert masses['S'] == pytest.approx(0.657 * 1e5 * AREA / 9.81, rel=2e-3)
+    # the smallest of the 6 pressures is 0.2 % of the total
+    assert masses['S'] == pytest.approx(total * 1e5 * AREA / 9.81, rel=5e-4)
+    with pytest.raises(Exception, match='too low'):
+        calsolve.get_target_from_pressures(
+            options | {'sulfur_vapour': True, 'S2_initial_bar': 8.9e-4}
+        )
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('melt, iw', [(0.0, 0.0), (0.02, 0.0), (0.0, 4.0)])
+@pytest.mark.parametrize(
+    'melt, iw',
+    [(0.0, 0.0), (0.02, 0.0), (0.0, 4.0), (0.02, 4.0)],
+    ids=['no_melt', 'little_melt', 'oxidised', 'oxidised_little_melt'],
+)
 def test_pressure_of_sulfur_alone(melt, iw):
     """The pressure is the weight of the sulfur and of the oxygen that SO2 takes from the buffer."""
     off, on = (
@@ -179,12 +190,34 @@ def test_pressure_of_sulfur_alone(melt, iw):
 
 
 @pytest.mark.physics_invariant
+def test_hydrogen_that_leaves_h2s_takes_oxygen():
+    """Less S2 moves hydrogen from H2S to H2O, whose oxygen raises the pressure without a melt."""
+    off, on = (
+        equilibrium_atmosphere(
+            dict(H=1e21, C=0.0, N=0.0, S=2e22),
+            _options(1400.0, 0.0, 3.0, sulfur_vapour=f),
+            **TIGHT,
+        )
+        for f in (False, True)
+    )
+    for out in (off, on):
+        assert 2 * out['H2S_mol_atm'] + 2 * out['H2O_mol_atm'] < 1e21 / molar_mass['H']
+        weight = (1e21 + 2e22 + out['O_kg_atm']) * 9.81 / AREA / 1e5
+        assert out['P_surf'] == pytest.approx(weight, rel=1e-3)
+    assert on['H2S_mol_atm'] < 0.95 * off['H2S_mol_atm']
+    assert on['H2O_mol_atm'] > 1.4 * off['H2O_mol_atm']
+    assert on['P_surf'] > 1.02 * off['P_surf']
+
+
+@pytest.mark.physics_invariant
 def test_warm_start_returns_the_state_of_the_cold_start(monkeypatch):
     """A solve from the pressures of a state near by gives the same state."""
     options = _options(1500.0, 0.05, sulfur_vapour=True)
     cold = equilibrium_atmosphere(BUDGET, options, **TIGHT)
     near = {s: 1.2 * cold[f'{s}_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
-    monkeypatch.delattr(calsolve, '_log_pressure_start')  # a cold start is an error here
+    monkeypatch.setattr(
+        calsolve, '_log_pressure_start', lambda *a, **k: pytest.fail('took a cold start')
+    )
     warm = equilibrium_atmosphere(BUDGET, options, p_guess=near, **TIGHT)
     for key in ('P_surf', 'S2_bar', 'S8_bar', 'S_kg_liquid'):
         assert warm[key] == pytest.approx(cold[key], rel=1e-7)
