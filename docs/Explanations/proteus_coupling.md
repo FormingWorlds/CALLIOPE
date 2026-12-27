@@ -164,7 +164,7 @@ For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrap
 | `<s>_kg_solid` | Always 0.0 (CALLIOPE does not partition into solid) |
 | `<s>_kg_total` | `_kg_atm + _kg_liquid + _kg_solid` |
 | `<s>_mol_atm/liquid/solid/total` | Same in mol |
-| `S3_S8_bar` | Sum of the partial pressures of S$_3$ to S$_8$, bar, with `sulfur_vapour`. The `S2` keys above except `S2_bar` then count the sulfur of all 7 molecules as S$_2$ |
+| `S3_S8_bar` | Sum of the partial pressures of S$_3$ to S$_8$, bar, with `sulfur_vapour`. PROTEUS calculates it from the fields of the 6 gases. The masses and moles of `S2` then count the sulfur of all 7 molecules as S$_2$, and every `<s>_vmr` is a share of the moles of this gas without S$_3$ to S$_8$, not `<s>_bar / P_surf` |
 | `P_surf` | Total surface pressure, bar |
 | `M_atm` | Total atmospheric mass, kg |
 | `atm_kg_per_mol` | Mean molecular mass, kg/mol |

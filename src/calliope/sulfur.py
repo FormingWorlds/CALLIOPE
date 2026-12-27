@@ -85,7 +85,8 @@ def allotrope_pressures(p_s2, temp):
     dict of str to float
         Partial pressures [bar] of the gases ``sulfur_allotropes``.
     """
-    ln_k, p_s2 = ln_constants(temp), float(p_s2)
+    ln_k = ln_constants(temp)
+    p_s2 = float(p_s2)
     if not p_s2 > 0.0:
         return dict.fromkeys(sulfur_allotropes, 0.0)
     with np.errstate(over='ignore'):

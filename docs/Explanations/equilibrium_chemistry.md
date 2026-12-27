@@ -121,12 +121,13 @@ Pressure and temperature decide how much of the sulfur is in the large molecules
 
 ### What changes in a solve
 
-The surface pressure is the weight of the gas per area, so it changes only when the mass of the gas changes.
+The surface pressure is the weight of the gas per area, so it changes only when the mass of the gas changes. A gas of sulfur alone above solid rock keeps its pressure: the same mass is above the ground, in fewer molecules, so the mean molar mass is higher. The pressure of S$_2$ falls, and this changes the mass of other gases in 3 ways:
 
-- **Without a melt, a gas with little SO$_2$ keeps its surface pressure.** The same mass of sulfur is above the ground, in fewer molecules, so the mean molar mass is higher.
-- **Above a melt, the gas holds more sulfur.** The melt dissolves S$_2$. The pressure of S$_2$ falls, so the melt holds less sulfur, and this raises the surface pressure.
-- **An oxidised gas can lose pressure.** With a fixed oxygen fugacity the mass of oxygen is free. Less S$_2$ means less SO$_2$, and the gas loses the oxygen of this SO$_2$. A gas of 10$^{23}$ kg of sulfur at 1700 K and IW+4 above solid rock falls from 23 431 to 20 078 bar.
-- **The other gases change too.** H$_2$S and SO$_2$ are in equilibrium with S$_2$, whose pressure falls. The higher mean molar mass also raises the partial pressure that a given mass of gas has. In step 2 of the [tutorial](../Tutorials/sulfur_vapour.md), at 1700 K, H$_2$S rises from 550 to 823 bar while S$_2$ falls from 3258 to 1439 bar.
+- **The melt holds less sulfur, which raises the pressure.** The melt dissolves S$_2$ by its pressure, so sulfur moves from the melt to the gas.
+- **Less SO$_2$ forms, which lowers the pressure.** With a fixed oxygen fugacity the mass of oxygen is free, and the gas loses the oxygen of this SO$_2$. A gas of 10$^{23}$ kg of sulfur at 1700 K and IW+4 above solid rock falls from 23 431 to 20 078 bar. Above a melt, this loss can be larger than the gain from the melt.
+- **Hydrogen moves from H$_2$S to H$_2$O, which raises the pressure.** Each new H$_2$O takes an oxygen atom from the buffer. A gas of 10$^{21}$ kg of hydrogen and 2 × 10$^{22}$ kg of sulfur at 1400 K and IW+3 above solid rock rises from 4254 to 4359 bar.
+
+The partial pressures of the other gases change too. H$_2$S and SO$_2$ are in equilibrium with S$_2$, whose pressure falls. The higher mean molar mass also raises the partial pressure that a given mass of gas has. In step 2 of the [tutorial](../Tutorials/sulfur_vapour.md), at 1700 K, H$_2$S rises from 550 to 823 bar while S$_2$ falls from 3258 to 1439 bar.
 
 ### The equilibrium constants of sulfur
 
