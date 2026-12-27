@@ -71,7 +71,7 @@ for temp in (2200.0, 1700.0, 1400.0):
 Three things to see:
 
 - The larger molecules take over as the planet cools: from 755 bar at 2200 K to 2040 bar at 1400 K, while S$_2$ falls to 498 bar.
-- The total pressure changes by 1 bar at most with the setting, because it is the weight of the gas above each square metre. The small difference is the oxygen in a little SO$_2$: this solve fixes the oxygen fugacity and not the mass of oxygen.
+- The total pressure changes by 1 bar at most with the setting, because this planet has no melt and the pressure is the weight of the gas above each square metre. The small difference is the oxygen in a little SO$_2$: this solve fixes the oxygen fugacity and not the mass of oxygen.
 - The mean molar mass at 1400 K doubles, from 59.0 to 123.2 g/mol. A gas with a higher molar mass has a smaller scale height, so the atmosphere is thinner.
 
 ## Step 3: the oxygen balance

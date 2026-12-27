@@ -122,7 +122,8 @@ Here $k$ is the number of atoms in a molecule, $p$ is a partial pressure in bar,
 ### What changes in a solve
 
 - **Pressure and temperature decide.** With 1 bar of S$_2$, S$_3$ to S$_8$ hold 0.8 % of the sulfur of the vapour at 2000 K, 2.3 % at 1500 K and 31.5 % at 1000 K. At 1700 K, in 4000 bar of sulfur vapour (all molecules together), they hold 77 %.
-- **The mass above the ground stays the same.** The surface pressure is the weight of the gas per area. A gas of sulfur alone therefore has the same surface pressure with and without the setting. It has fewer molecules, so its mean molar mass is higher.
+- **Without a melt, the mass above the ground stays the same.** The surface pressure is the weight of the gas per area. A gas of sulfur alone therefore has the same surface pressure with and without the setting. It has fewer molecules, so its mean molar mass is higher.
+- **Above a melt, the surface pressure rises.** The melt dissolves S$_2$. The pressure of S$_2$ falls, so the melt holds less sulfur and the gas holds more.
 - **The other gases change too.** H$_2$S and SO$_2$ are in equilibrium with S$_2$, whose pressure falls. The higher mean molar mass also raises the partial pressure that a given mass of gas has. In the [tutorial](../Tutorials/sulfur_vapour.md) the H$_2$S pressure rises although the S$_2$ pressure falls.
 
 ### The equilibrium constants of sulfur

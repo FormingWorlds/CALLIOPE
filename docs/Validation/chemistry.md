@@ -209,7 +209,7 @@ A box "Test details" ends each case.
 
 **How to read the plot.** The top panel shows the atoms per molecule against the pressure at 4 of the 12 temperatures. Lines are the code and marks are the data. Cold vapour is mostly S$_6$ to S$_8$, vapour at 1000 °C is S$_2$. The bottom panel shows code minus data for all 103 points, and the grey band is the limit of the root mean square, 2.5 %. A pass means a root mean square below 2.5 % and a mean within 1 % (not drawn). Single points can lie outside the band.
 
-**Known limit.** This case does not see small errors: a standard state of 1 bar in place of 1 atm still passes, and so does an enthalpy that is 1 % too high. `test_constants_at_900_kelvin` checks the constants at 900 K against a second calculation from the tables.
+**Known limit.** This case does not see small errors: a standard state of 1 bar in place of 1 atm still passes, and so does an enthalpy of S$_4$ or S$_5$ that is wrong by 4 kJ/mol, because these molecules are a small part of the vapour. `test_constants_at_900_kelvin` checks the constants at 900 K against a second calculation from the tables.
 
 ??? info "Test details"
     - Reference: Braune et al. (1951)[^cite-braune1951], Table 1, p. 33; `tests/validation/data/braune1951_sulfur.csv`.

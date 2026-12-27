@@ -433,7 +433,7 @@ def _output_species(ddict):
 
 
 def _get_partial_pressures(pin, fO2_shift, ddict):
-    """Partial pressures [bar] of all 11 species from the 4 primaries.
+    """Partial pressures [bar] of the gases of ``_output_species`` from the 4 primaries.
 
     Internal helper that takes ``fO2_shift`` as an explicit argument
     instead of reading ``ddict['fO2_shift_IW']``. The user-facing
@@ -519,7 +519,7 @@ def _get_partial_pressures(pin, fO2_shift, ddict):
 
 
 def get_partial_pressures(pin, ddict):
-    """Partial pressures [bar] of all 11 species from the 4 primaries.
+    """Partial pressures [bar] of the gases of ``_output_species`` from the 4 primaries.
 
     Thin wrapper around ``_get_partial_pressures`` that reads fO2_shift
     from ``ddict['fO2_shift_IW']``. Preserved bit-for-bit identical to
@@ -1265,6 +1265,13 @@ def get_target_from_pressures(ddict):
     p_tot = np.sum(list(pin_dict.values()))
     if p_tot < 1.0e-3:
         raise Exception('Initial surface pressure too low! (%.2e bar)' % p_tot)
+    if _has_sulfur_vapour(ddict):
+        p_large = max(allotrope_pressures(pin_dict['S2'], ddict['T_magma']).values())
+        if not p_large <= P_CEILING_BAR:
+            raise ValueError(
+                f'S2_initial_bar = {pin_dict["S2"]:g} bar at {ddict["T_magma"]:g} K has '
+                f'{p_large:.1e} bar of S3 to S8, above the limit of {P_CEILING_BAR:.0e} bar'
+            )
 
     mass_atm_d = atmosphere_mass(pin_dict, ddict)
     mass_int_d = dissolved_mass(pin_dict, ddict)
