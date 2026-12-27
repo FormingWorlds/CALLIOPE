@@ -34,6 +34,8 @@ h2_binodal   = false          # apply Rogers+2025 H2-MgSiO3 binodal override
   solubility  = true          # if false, force Phi_global = 0 (no melt dissolution)
 ```
 
+`outgas.sulfur_vapour = true` adds S$_3$ to S$_8$ to the gas (default `false`; [Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour)).
+
 The four primary species (`H2O`, `CO2`, `N2`, `S2`) **must** be included; the wrapper will refuse to run with any of them set to `false`. The seven secondary species can be disabled individually if you want a constrained sub-system (e.g. `include_NH3 = false` to suppress ammonia chemistry).
 
 ## Choosing the elemental-budget mode

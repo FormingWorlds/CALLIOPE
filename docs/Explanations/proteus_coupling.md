@@ -58,7 +58,7 @@ CALLIOPE is the cheapest of the five (a few tens of milliseconds per call vs. se
 | `fO2_shift_IW` | `config.outgas.fO2_shift_IW` |
 | `<s>_initial_bar` | `config.planet.gas_prs.get_pressure(s)` (only used when `volatile_mode == 'gas_prs'`) |
 | `<s>_included` | `config.outgas.calliope.is_included(s)` (per-species TOML flag) |
-| `sulfur_vapour` | `config.outgas.sulfur_vapour`. PROTEUS keeps the sum of the S$_3$ to S$_8$ pressures in `S3_S8_bar` |
+| `sulfur_vapour` | `config.outgas.sulfur_vapour` ([Sulfur vapour](equilibrium_chemistry.md#sulfur-vapour)) |
 
 For `volatile_mode == 'elements'`, the wrapper additionally translates the elemental-budget config:
 
@@ -164,6 +164,7 @@ For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrap
 | `<s>_kg_solid` | Always 0.0 (CALLIOPE does not partition into solid) |
 | `<s>_kg_total` | `_kg_atm + _kg_liquid + _kg_solid` |
 | `<s>_mol_atm/liquid/solid/total` | Same in mol |
+| `S3_S8_bar` | Sum of the partial pressures of S$_3$ to S$_8$, bar, with `sulfur_vapour`. The `S2` keys above except `S2_bar` then count the sulfur of all 7 molecules as S$_2$ |
 | `P_surf` | Total surface pressure, bar |
 | `M_atm` | Total atmospheric mass, kg |
 | `atm_kg_per_mol` | Mean molecular mass, kg/mol |

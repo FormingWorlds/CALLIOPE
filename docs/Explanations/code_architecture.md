@@ -75,7 +75,7 @@ The settings of `ddict['melt_oxygen']` with the oxygen that each S and each nitr
 
 ### `sulfur.py`
 
-The equilibrium constants of S$_3$ to S$_8$ and their partial pressures from that of S$_2$. It keeps the constants of the last 64 temperatures. `solve.py` uses them when `ddict['sulfur_vapour']` is `True`. See [Sulfur vapour](equilibrium_chemistry.md#sulfur-vapour).
+The equilibrium constants of S$_3$ to S$_8$ and their partial pressures from that of S$_2$. `solve.py` uses them when `ddict['sulfur_vapour']` is `True`. See [Sulfur vapour](equilibrium_chemistry.md#sulfur-vapour).
 
 ### `solve.py`
 
@@ -153,7 +153,7 @@ By design:
 - **No I/O beyond the partition files** (no NetCDF writes; the only file reads are the packaged partition files and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
 - **No threading** (deterministic single-threaded; PROTEUS provides parallelism by sweeping at the outer level).
 - **No JAX, no PyTorch** (pure NumPy + SciPy).
-- **Little state** (no class-level caches; 2 kinds of module-level record exist: the laws added with `register_law`, which last for one Python session, and the warnings already logged, each logged once per process).
+- **Little state** (no class-level caches; 3 kinds of module-level record exist: the laws added with `register_law`, which last for one Python session; the warnings already logged, each logged once per process; and the values that `h2_melt.py`, `iw_pressure.py` and `sulfur.py` keep to save time, which do not change a result).
 
 These omissions are deliberate: CALLIOPE is a calculation kernel, not a framework. Anything that needs framework-level features (logging, status files, retries, parallel sweeps, plotting orchestration) lives in the PROTEUS wrapper.
 
