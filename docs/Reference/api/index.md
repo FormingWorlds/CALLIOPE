@@ -35,6 +35,7 @@ src/calliope/
 ### Chemistry
 
 - [`calliope.chemistry`](calliope.chemistry.md) - `ModifiedKeq` class with eight model methods (`schaefer_C`, `schaefer_H`, `schaefer_CH4`, `janaf_CO`, `janaf_H2`, `janaf_SO2`, `janaf_H2S`, `janaf_NH3`) returning the modified equilibrium constant $G_\mathrm{eq}(T, f_{\mathrm{O}_2})$.
+- [`calliope.sulfur`](calliope.sulfur.md) - the equilibrium constants and partial pressures of S$_3$ to S$_8$. See [Sulfur vapour](../../Explanations/equilibrium_chemistry.md#sulfur-vapour).
 
 ### Solubility
 
@@ -43,10 +44,6 @@ src/calliope/
 - [`calliope.h2_melt`](calliope.h2_melt.md) - the H$_2$ law `'basalt_gilmore26'`: H$_2$ content of the melt, critical temperature and miscibility flag. See [H$_2$ in the melt](../../Explanations/h2_melt.md).
 
 - [`calliope.melt_oxygen`](calliope.melt_oxygen.md) - the oxygen that dissolved sulfide and nitride set free from the silicate, and the largest S and N contents of a melt. See [Oxygen from dissolved sulfur and nitrogen](../../Explanations/melt_oxygen.md).
-
-### Sulfur vapour
-
-- [`calliope.sulfur`](calliope.sulfur.md) - the equilibrium constants and partial pressures of S$_3$ to S$_8$. See [Sulfur vapour](../../Explanations/equilibrium_chemistry.md#sulfur-vapour).
 
 ### Oxygen fugacity
 

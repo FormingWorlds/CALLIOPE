@@ -2,10 +2,9 @@
 
 ## What this page checks
 
-This page checks the equilibrium constants that CALLIOPE uses to split the gas between reduced and oxidised species.
+This page checks the equilibrium constants that CALLIOPE uses to split the gas between molecules. Most cases check redox reactions, and the last 2 check the split of sulfur vapour into S$_2$ to S$_8$.
 An equilibrium constant $K$ fixes the ratio of the partial pressures of the products and reactants of a reaction at a given temperature.
 CALLIOPE folds the oxygen fugacity $f\mathrm{O_2}$ (defined below) into it: `ModifiedKeq` returns $G_\mathrm{eq} = 10^{\log_{10} K - \nu \log_{10} f\mathrm{O_2}}$, where $\nu$ is the exponent of the oxygen fugacity that the reaction method returns, and for example the H$_2$ pressure of the gas is $G_\mathrm{eq}$ of `janaf_H2` times the H$_2$O pressure (`src/calliope/solve.py`).
-The last 2 cases check the split of sulfur vapour into S$_2$ to S$_8$.
 Validation means that a test runs the code on a case where another source gives the right answer, and checks the result within a stated tolerance.
 If a constant is wrong, the gas has the wrong ratio of H$_2$ to H$_2$O, CO to CO$_2$, or H$_2$S and NH$_3$ to their parents, and the atmosphere that PROTEUS passes to the climate model is wrong.
 Each case below says why the check exists, what it tests, how we know the right answer and why it matters.
@@ -197,7 +196,7 @@ A box "Test details" ends each case.
 
 ## Atoms per molecule of sulfur vapour
 
-**Why this check exists.** `sulfur.py` splits sulfur vapour into S$_2$ to S$_8$ ([Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour)). A wrong heat capacity, enthalpy, entropy or unit in its constants puts the sulfur into the wrong molecules.
+**Why this check exists.** `sulfur.py` splits sulfur vapour into S$_2$ to S$_8$ ([Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour)). A large error in its constants gives the large molecules the wrong share, and the gas the wrong mean molar mass.
 
 **What it tests.** The mean number of atoms per molecule is 2 for a gas of S$_2$ and 8 for a gas of S$_8$. The test calculates this number at 103 states between 350 and 1000 °C and 0.03 and 1.1 bar and compares it with the measured one. The mean difference must be below 1 % and the root mean square below 2.5 %. The code gives -0.45 % and 1.73 %; the largest single difference is 5.0 %. A gas of S$_2$ alone misses the mean by 36 %.
 
@@ -208,7 +207,9 @@ A box "Test details" ends each case.
 ![Atoms per molecule of sulfur vapour against pressure at 4 temperatures, code and measurements, with the differences of all points](../assets/validation/sulfur_atoms_per_molecule.svg#only-light){ width="85%" }
 ![Atoms per molecule of sulfur vapour against pressure at 4 temperatures, code and measurements, with the differences of all points](../assets/validation/sulfur_atoms_per_molecule_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The top panel shows the atoms per molecule against the pressure at 4 of the 12 temperatures. Lines are the code and marks are the data. Cold vapour is mostly S$_6$ to S$_8$, vapour at 1000 °C is S$_2$. The bottom panel shows code minus data for all 103 points, and the grey band is the limit of the root mean square, 2.5 %. A pass means that the scatter of the points fits into this band; single points can lie outside it.
+**How to read the plot.** The top panel shows the atoms per molecule against the pressure at 4 of the 12 temperatures. Lines are the code and marks are the data. Cold vapour is mostly S$_6$ to S$_8$, vapour at 1000 °C is S$_2$. The bottom panel shows code minus data for all 103 points, and the grey band is the limit of the root mean square, 2.5 %. A pass means a root mean square below 2.5 % and a mean within 1 % (not drawn). Single points can lie outside the band.
+
+**Known limit.** This case does not see small errors: a standard state of 1 bar in place of 1 atm still passes, and so does an enthalpy that is 1 % too high. `test_constants_at_900_kelvin` checks the constants at 900 K against a second calculation from the tables.
 
 ??? info "Test details"
     - Reference: Braune et al. (1951)[^cite-braune1951], Table 1, p. 33; `tests/validation/data/braune1951_sulfur.csv`.
@@ -218,18 +219,20 @@ A box "Test details" ends each case.
 
 ## Density of sulfur vapour
 
-**Why this check exists.** The case above stays below 1.1 bar. This one goes to 5 atm, where more of the sulfur is in large molecules, and it shows where the ideal gas of CALLIOPE stops being good.
+**Why this check exists.** The case above stays below 1.1 bar. This one goes to 5 atm, where more of the sulfur is in large molecules. Its plot also shows where the ideal gas of CALLIOPE stops being good.
 
 **What it tests.** The density of the vapour at 40 states between 823 and 1073 K and 0.7 and 4.8 atm. The mean difference must be below 1.5 % and the root mean square below 3.5 %. The code gives -0.26 % and 2.71 %. A gas of S$_2$ alone is on average 50 % too thin. The plot also shows 70 states from 5 to 144 atm, up to 1273 K; the test does not assert them.
 
-**How we know the right answer.** Rau et al. (1973)[^cite-rau1973] sealed a known mass of sulfur into a known volume and measured the pressure while they heated it (their Table 3). They fitted some of the enthalpies and entropies that CALLIOPE uses to these densities, with a correction for the forces between the molecules. This case therefore checks the constants as they are typed into the code, and not the theory behind them.
+**How we know the right answer.** Rau et al. (1973)[^cite-rau1973] sealed a known mass of sulfur into a known volume and measured the pressure while they heated it (their Table 3).
 
 **Why it matters.** The surface of a cooling, sulfur-rich planet can have thousands of bar of sulfur. The comparison shows how large the error of an ideal gas is close to the critical point of sulfur, at 1313 K.
 
 ![Difference between calculated and measured density of sulfur vapour against pressure, for S2 to S8 and for S2 alone](../assets/validation/sulfur_vapour_density.svg#only-light){ width="85%" }
 ![Difference between calculated and measured density of sulfur vapour against pressure, for S2 to S8 and for S2 alone](../assets/validation/sulfur_vapour_density_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The x-axis is the pressure and the y-axis is code minus data. Filled marks are the code with S$_2$ to S$_8$, crosses are a gas of S$_2$ alone. The dotted lines mark the limit of the root mean square and end at 5 atm, where the test ends. A pass means that the filled marks left of this end scatter by less than the limit. To the right the ideal gas gets too thin, by up to 13 % below 30 atm and by 40 % at 144 atm.
+**How to read the plot.** The x-axis is the pressure and the y-axis is code minus data. Filled marks are the code with S$_2$ to S$_8$, crosses are a gas of S$_2$ alone. The dotted lines mark the limit of the root mean square and end at 5 atm, where the test ends. A pass means a root mean square below 3.5 % and a mean within 1.5 % (not drawn) for the 40 filled marks left of this end; single marks can lie outside the lines. To the right the ideal gas gets too thin, by up to 13 % below 30 atm and by 40 % at 144 atm.
+
+**Known limit.** Rau et al. (1973) fitted some of the enthalpies and entropies that CALLIOPE uses to these densities, with a correction for the forces between the molecules. This case therefore checks the constants as they are typed into the code, and not the theory behind them.
 
 ??? info "Test details"
     - Reference: Rau et al. (1973)[^cite-rau1973], Table 3; `tests/validation/data/rau1973_sulfur.csv`.

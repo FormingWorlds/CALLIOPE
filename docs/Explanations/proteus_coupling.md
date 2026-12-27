@@ -58,6 +58,7 @@ CALLIOPE is the cheapest of the five (a few tens of milliseconds per call vs. se
 | `fO2_shift_IW` | `config.outgas.fO2_shift_IW` |
 | `<s>_initial_bar` | `config.planet.gas_prs.get_pressure(s)` (only used when `volatile_mode == 'gas_prs'`) |
 | `<s>_included` | `config.outgas.calliope.is_included(s)` (per-species TOML flag) |
+| `sulfur_vapour` | `config.outgas.sulfur_vapour`. PROTEUS keeps the sum of the S$_3$ to S$_8$ pressures in `S3_S8_bar` |
 
 For `volatile_mode == 'elements'`, the wrapper additionally translates the elemental-budget config:
 

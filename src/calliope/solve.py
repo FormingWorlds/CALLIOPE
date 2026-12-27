@@ -53,7 +53,7 @@ from .solubility import (
     SolubilityNobleGas,
     SolubilityS2,
 )
-from .sulfur import allotrope_pressures
+from .sulfur import HALF_ATOMS, allotrope_pressures, ln_constants
 
 log = logging.getLogger('fwl.' + __name__)
 
@@ -428,8 +428,8 @@ def _has_sulfur_vapour(ddict):
 
 def _output_species(ddict):
     """Gases with their own output fields: the reaction network, S3 to S8 and noble gases."""
-    allotropes = sulfur_allotropes if _has_sulfur_vapour(ddict) else []
-    return list(volatile_species) + allotropes + list(_active_noble(ddict))
+    allotropes = sulfur_allotropes if _has_sulfur_vapour(ddict) else ()
+    return [*volatile_species, *allotropes, *_active_noble(ddict)]
 
 
 def _get_partial_pressures(pin, fO2_shift, ddict):
@@ -623,7 +623,7 @@ def _atmosphere_mass(pin, fO2_shift, ddict):
     if is_included('H2S', ddict):
         mass_atm_d['S'] += mass_atm_d['H2S'] / molar_mass['H2S']
     if _has_sulfur_vapour(ddict):
-        for atoms, gas in enumerate(sulfur_allotropes, start=3):
+        for gas, atoms in sulfur_allotropes.items():
             mass_atm_d['S'] += atoms * mass_atm_d[gas] / molar_mass[gas]
     mass_atm_d['S'] *= molar_mass['S']
 
@@ -1201,12 +1201,12 @@ def _log_pressure_start(
     rng, best, best_rank = np.random.default_rng(LOG_START_SEED), None, (True, LOG_START_MAX)
     with np.errstate(**({'all': 'ignore'} if hide_warnings else {})):
         top = np.full(target.size, np.log(p_guess_max))
-        gas = get_partial_pressures({**dict.fromkeys(primaries, 0.0), 'S2': 1.0}, ddict)
-        if gas['SO2'] > 0.0:  # p_SO2 = p_SO2(1 bar) * p_S2^0.5; 0 without SO2
-            top[3] = min(top[3], 2.0 * (top[3] - np.log(gas['SO2'])))
-        if _has_sulfur_vapour(ddict):  # p_k = p_k(1 bar) * p_S2^(k/2)
-            for atoms, s in enumerate(sulfur_allotropes, start=3):
-                top[3] = min(top[3], 2.0 / atoms * np.log(p_guess_max / gas[s]))
+        so2 = get_partial_pressures({**dict.fromkeys(primaries, 0.0), 'S2': 1.0}, ddict)['SO2']
+        if so2 > 0.0:  # p_SO2 = so2 * p_S2^0.5; 0 without SO2
+            top[3] = min(top[3], 2.0 * (top[3] - np.log(so2)))
+        if _has_sulfur_vapour(ddict):  # ln(p_k) = ln(K_k) + k/2 ln(p_S2)
+            tops = (np.log(p_guess_max) - ln_constants(ddict['T_magma'])) / HALF_ATOMS
+            top[3] = min(top[3], tops.min())
         bottom = top - (np.log(p_guess_max) - np.log(P_GUESS_MIN_BAR))
         starts = ('held', 'none', None)
         for _ in range(LOG_START_DRAWS):

@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 10 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 12 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 
@@ -44,7 +44,8 @@ Exports the static data CALLIOPE needs:
 - `M_earth`, `R_earth`, `R_core_earth`, `M_core_earth`, `ocean_moles`: planetary reference values for unit conversions.
 - `const_G`, `mol`, `R_gas`: physical constants.
 - `molar_mass`: dictionary mapping species names to kg/mol.
-- `volatile_species`: ordered list of the eleven species CALLIOPE handles.
+- `volatile_species`: ordered list of the eleven species of the reaction network.
+- `sulfur_allotropes`: the gases S$_3$ to S$_8$, with their number of atoms. They are part of the gas when `ddict['sulfur_vapour']` is `True`.
 - `element_list`: ordered list of the five elements (H, O, C, N, S).
 - `dict_colors`: colour scheme used in PROTEUS plots (so figures across the ecosystem stay consistent).
 
@@ -74,7 +75,7 @@ The settings of `ddict['melt_oxygen']` with the oxygen that each S and each nitr
 
 ### `sulfur.py`
 
-The equilibrium constants of S$_3$ to S$_8$ and their partial pressures from that of S$_2$. `solve.py` uses them when `ddict['sulfur_vapour']` is `True`. See [Sulfur vapour](equilibrium_chemistry.md#sulfur-vapour).
+The equilibrium constants of S$_3$ to S$_8$ and their partial pressures from that of S$_2$. It keeps the constants of the last 64 temperatures. `solve.py` uses them when `ddict['sulfur_vapour']` is `True`. See [Sulfur vapour](equilibrium_chemistry.md#sulfur-vapour).
 
 ### `solve.py`
 

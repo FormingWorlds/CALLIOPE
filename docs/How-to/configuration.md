@@ -83,9 +83,9 @@ A solve whose melt is above a limit logs 1 warning per element and Python proces
 
 | Key | Type | Units | Meaning |
 |---|---|---|---|
-| `sulfur_vapour` | bool | n/a | With `True` the gas also holds S$_3$ to S$_8$ in equilibrium with S$_2$. Default `False`: all of this sulfur is S$_2$. Any value that is not a bool raises `ValueError` before the solve. [Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour) explains the setting and its limits. |
+| `sulfur_vapour` | bool | n/a | With `True` the gas also holds S$_3$ to S$_8$ in equilibrium with S$_2$. Default `False`: the elemental sulfur of the gas is then all S$_2$. Any value that is not a bool raises `ValueError` before the solve. [Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour) explains the setting and its limits. |
 
-With `True`, both entry points add the output fields of `S3` to `S8`, with the same names as those of the other gases (`S8_bar`, `S8_vmr`, `S8_kg_atm`, and so on). `S2_bar` is the pressure of the S$_2$ molecules alone. The sulfur of all 7 molecules is in `S_kg_atm`.
+With `True`, both entry points add the output fields of `S3` to `S8`, with the same names as those of the other gases (`S8_bar`, `S8_vmr`, `S8_kg_atm`, and so on). `S2_bar` is the pressure of the S$_2$ molecules alone, and so is `S2_initial_bar`: a planet that starts from the same S$_2$ pressure then holds more sulfur. The sulfur of all 7 molecules is in `S_kg_atm`.
 
 ### Optional: metal reservoir
 

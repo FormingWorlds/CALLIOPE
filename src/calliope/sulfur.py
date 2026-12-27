@@ -1,10 +1,9 @@
 """Sulfur vapour in chemical equilibrium between S2 and the larger molecules S3 to S8.
 
-Below about 1800 K at the pressures of an outgassed atmosphere, S2 joins into molecules of 3 to
-8 atoms. The reaction ``k/2 S2 = S_k`` has the constant ``K_k = p_k / p_S2^(k/2)``, from the
-heat capacities, enthalpies and entropies of Rau, Kutty & Guedes de Carvalho (1973),
-J. Chem. Thermodyn. 5, 833, https://doi.org/10.1016/S0021-9614(73)80045-X. They are fits to
-measured vapour densities up to 1273 K; above that they are extrapolated.
+In dense or cool vapour, S2 joins into molecules of 3 to 8 atoms. The reaction ``k/2 S2 = S_k``
+has the constant ``K_k = p_k / p_S2^(k/2)``, from the heat capacities, enthalpies and entropies
+of Rau et al. (1973), J. Chem. Thermodyn. 5, 833. They are fits to measured vapour densities up
+to 1273 K; above that they are extrapolated.
 """
 
 from __future__ import annotations
@@ -12,16 +11,17 @@ from __future__ import annotations
 from functools import lru_cache
 
 import numpy as np
+from scipy.constants import atm, bar, calorie
 
 from .constants import R_gas, sulfur_allotropes
 
 T_REF = 298.15  # [K]
-ATM_BAR = 1.01325  # 1 atm, the standard state of the tables [bar]
-HALF_ATOMS = np.arange(2, 9) / 2  # k/2 of S2 to S8
+ATM_BAR = atm / bar  # 1 atm, the standard state of the tables [bar]
+HALF_ATOMS = np.array(list(sulfur_allotropes.values())) / 2  # k/2 of S3 to S8
 
 # S2 to S8: a, b, c of Cp = a + b T + c / T^2 (Table 1), enthalpy and entropy at 298.15 K and
-# 1 atm (Table 2); from cal, kcal, 1e-3 cal and 1e5 cal to J per mol and K (1 cal = 4.184 J)
-_RAU = 4.184 * np.array(
+# 1 atm (Table 2); from cal, kcal, 1e-3 cal and 1e5 cal to J per mol and K
+_RAU = calorie * np.array(
     [
         [8.540, 0.280e-3, -0.790e5, 31.20e3, 54.40],
         [12.854, 1.040e-3, -1.554e5, 33.81e3, 64.39],
@@ -46,8 +46,9 @@ def ln_constants(temp):
     Returns
     -------
     numpy.ndarray
-        ``ln(p_k / p_S2^(k/2))`` of S3 to S8, pressures in bar.
+        ``ln(p_k / p_S2^(k/2))`` of S3 to S8, pressures in bar. Read-only, as it is cached.
     """
+    temp = float(temp)  # numbers that are equal share 1 entry of the cache
     if not 0.0 < temp < np.inf:
         raise ValueError(f'Temperature must be positive and finite, got {temp!r}')
     a, b, c, h0, s0 = _RAU.T
@@ -55,8 +56,9 @@ def ln_constants(temp):
     s = s0 + a * np.log(temp / T_REF) + b * (temp - T_REF)
     s -= c / 2 * (1 / temp**2 - 1 / T_REF**2)
     g = h - temp * s
-    ln_k = (HALF_ATOMS * g[0] - g) / (R_gas * temp) + (1 - HALF_ATOMS) * np.log(ATM_BAR)
-    return ln_k[1:]
+    ln_k = (HALF_ATOMS * g[0] - g[1:]) / (R_gas * temp) + (1 - HALF_ATOMS) * np.log(ATM_BAR)
+    ln_k.flags.writeable = False
+    return ln_k
 
 
 def allotrope_pressures(p_s2, temp):
@@ -65,8 +67,8 @@ def allotrope_pressures(p_s2, temp):
     Parameters
     ----------
     p_s2 : float
-        Partial pressure of S2 [bar]. At or below 0, as in a trial state of a solver, all
-        pressures are 0.
+        Partial pressure of S2 [bar]. At or below 0 or NaN, as in a trial state of a solver,
+        all pressures are 0.
     temp : float
         Temperature [K].
 
@@ -75,8 +77,9 @@ def allotrope_pressures(p_s2, temp):
     dict of str to float
         Partial pressures [bar] of the gases ``sulfur_allotropes``.
     """
+    ln_k = ln_constants(float(temp))
     if not p_s2 > 0.0:
         return dict.fromkeys(sulfur_allotropes, 0.0)
     with np.errstate(over='ignore'):
-        p = np.exp(ln_constants(float(temp)) + HALF_ATOMS[1:] * np.log(p_s2))
+        p = np.exp(ln_k + HALF_ATOMS * np.log(p_s2))
     return dict(zip(sulfur_allotropes, p.tolist()))

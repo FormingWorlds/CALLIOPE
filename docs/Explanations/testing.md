@@ -135,7 +135,7 @@ Cross-cutting tests are the documented exception, not the rule:
 - `tests/test_equilibrium_paths.py`, `tests/test_partial_species.py`, `tests/test_stoichiometry.py`, `tests/test_targets.py`: solver-architecture tests that span the same three files.
 - `tests/test_metal_solve.py`, `tests/test_metal_fields.py`: the metal reservoir in the full solve and the checks of its `ddict` keys, which span `metal.py` and `solve.py`.
 - `tests/test_melt_oxygen_solve.py`, `tests/test_melt_oxygen_checks.py`, `tests/test_melt_oxygen_planets.py`, `tests/test_melt_oxygen_grid.py`, `tests/test_melt_oxygen_properties.py`: the oxygen from the silicate in the full solve, which spans `melt_oxygen.py` and `solve.py`.
-- `tests/test_sulfur_solve.py`, `tests/test_sulfur_properties.py`: S$_3$ to S$_8$ in the full solve, which span `sulfur.py` and `solve.py`.
+- `tests/test_sulfur_solve.py`: S$_3$ to S$_8$ in the full solve. `tests/test_sulfur_properties.py`: the pressures of S$_3$ to S$_8$ over a wide domain and the check of the `sulfur_vapour` setting. Both span `sulfur.py` and `solve.py`.
 
 When a new physics source is added, its 1:1 test file is created at the same time; its cases get a section on a page of the Validation tab when the first reference-pinned test for that source lands.
 

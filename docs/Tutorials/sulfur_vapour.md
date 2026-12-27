@@ -1,6 +1,6 @@
 # Sulfur vapour while a planet cools
 
-This tutorial cools a sulfur-rich planet with the size of the Earth from 2200 to 1400 K, once with S$_2$ as the only molecule of sulfur vapour and once with S$_2$ to S$_8$. [Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour) explains the equations.
+Sulfur vapour holds molecules of 2 to 8 atoms, and the mix changes with temperature. The mix sets the mean molar mass of a sulfur-rich atmosphere, and with it how thick the atmosphere is. This tutorial cools a sulfur-rich planet with the size of the Earth from 2200 to 1400 K, once with S$_2$ alone and once with S$_2$ to S$_8$. [Sulfur vapour](../Explanations/equilibrium_chemistry.md#sulfur-vapour) explains the equations.
 
 By the end of it you will:
 
@@ -71,7 +71,7 @@ for temp in (2200.0, 1700.0, 1400.0):
 Three things to see:
 
 - The larger molecules take over as the planet cools: from 755 bar at 2200 K to 2040 bar at 1400 K, while S$_2$ falls to 498 bar.
-- The total pressure does not change with the setting, because it is the weight of the gas above each square metre.
+- The total pressure changes by 1 bar at most with the setting, because it is the weight of the gas above each square metre. The small difference is the oxygen in a little SO$_2$: this solve fixes the oxygen fugacity and not the mass of oxygen.
 - The mean molar mass at 1400 K doubles, from 59.0 to 123.2 g/mol. A gas with a higher molar mass has a smaller scale height, so the atmosphere is thinner.
 
 ## Step 3: the oxygen balance
@@ -88,15 +88,18 @@ for vapour in (True, False):
     out = equilibrium_atmosphere_authoritative_O(
         budget_o, state | {'sulfur_vapour': vapour}, print_result=False, random_seed=1
     )
-    print(f"{vapour!s:5}  IW{out['fO2_shift_derived']:+.3f}  H2S {out['H2S_bar']:.0f} bar")
+    print(
+        f"{vapour!s:5}  IW{out['fO2_shift_derived']:+.3f}  H2S {out['H2S_bar']:.0f} bar  "
+        f"{out['H2S_kg_atm']:.3g} kg  {1e3 * out['atm_kg_per_mol']:.1f} g/mol"
+    )
 ```
 
 ```text
-True   IW+0.000  H2S 823 bar
-False  IW+0.085  H2S 549 bar
+True   IW+0.000  H2S 823 bar  1.64e+21 kg  89.1 g/mol
+False  IW+0.085  H2S 549 bar  1.65e+21 kg  58.9 g/mol
 ```
 
-The first line returns the IW+0 of step 2. Without the larger molecules the same oxygen gives a gas that is 0.085 log units more oxidised and holds a third less H$_2$S: the pressures of the gases that form from S$_2$ depend on the pressure of S$_2$, and so does the balance of the elements.
+The first line returns the IW+0 of step 2. Without S$_3$ to S$_8$, the same O budget gives an oxygen fugacity that is 0.085 log units higher. The H$_2$S pressure is then 549 bar in place of 823 bar, but the planet does not hold less H$_2$S: its mass changes by about 1 %. The pressure differs because the mean molar mass differs, 58.9 against 89.1 g/mol. In a gas with a lower mean molar mass, the same mass of H$_2$S has a lower partial pressure.
 
 ## Where next
 

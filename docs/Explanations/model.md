@@ -6,7 +6,7 @@ This page summarises the model assumptions, the variables it solves for, and how
 
 ## What is in the model
 
-- **Eleven gas-phase species** (`calliope.constants.volatile_species`): H$_2$O, CO$_2$, O$_2$, H$_2$, CH$_4$, CO, N$_2$, S$_2$, SO$_2$, H$_2$S, NH$_3$.
+- **Eleven gas-phase species** (`calliope.constants.volatile_species`): H$_2$O, CO$_2$, O$_2$, H$_2$, CH$_4$, CO, N$_2$, S$_2$, SO$_2$, H$_2$S, NH$_3$. The setting `sulfur_vapour` adds S$_3$ to S$_8$ ([Sulfur vapour](equilibrium_chemistry.md#sulfur-vapour)).
 - **Five elements**: H, C, N, S always solved. O is either a derived quantity set by the oxygen-fugacity buffer (buffered mode, `equilibrium_atmosphere`) or a fifth budgeted element with $\Delta\mathrm{IW}$ as the additional unknown (authoritative-O mode, `equilibrium_atmosphere_authoritative_O`). The two modes share all physics functions and differ only in their unknown set; see [Authoritative-oxygen mode](authoritative_oxygen.md).
 - **Six equilibrium reactions** (gas-phase, surface temperature):
 

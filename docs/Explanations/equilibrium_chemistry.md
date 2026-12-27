@@ -1,6 +1,6 @@
 # Equilibrium chemistry
 
-CALLIOPE assumes the gas phase above the magma ocean is in instantaneous chemical equilibrium at the surface temperature $T = T_\mathrm{magma}$ and at the oxygen fugacity $f_{\mathrm{O}_2}$ set by the magma redox state (see [Oxygen fugacity](oxygen_fugacity.md)). This page documents the six redox couples that produce the seven secondary species from the four primary unknowns.
+CALLIOPE assumes the gas phase above the magma ocean is in instantaneous chemical equilibrium at the surface temperature $T = T_\mathrm{magma}$ and at the oxygen fugacity $f_{\mathrm{O}_2}$ set by the magma redox state (see [Oxygen fugacity](oxygen_fugacity.md)). This page documents the six redox couples that produce the seven secondary species from the four primary unknowns. With the setting `sulfur_vapour`, S$_3$ to S$_8$ also form from S$_2$, without a redox reaction ([Sulfur vapour](#sulfur-vapour)).
 
 ## The modified equilibrium constant
 
@@ -105,33 +105,41 @@ $$
 
 ## Sulfur vapour: S$_2$ to S$_8$ { #sulfur-vapour }
 
-S$_2$ is not the only molecule of sulfur vapour. When the gas is dense or cool, S$_2$ joins into larger molecules with 3 to 8 atoms:
+Which molecules does sulfur vapour hold, and what changes when CALLIOPE counts them?
+
+The vapour holds molecules of 2 to 8 sulfur atoms, and dense or cool vapour holds more of the large ones. The setting `sulfur_vapour` of `ddict` adds the 6 gases S$_3$ to S$_8$ to the solve. It is `False` by default, and the elemental sulfur of the gas is then all S$_2$.
+
+With the setting, S$_2$ stays the primary species and the solve has no new unknown. The other 6 gases follow from S$_2$:
 
 $$
 \tfrac{k}{2}\,\mathrm{S_2} \rightleftharpoons \mathrm{S}_k, \qquad p_{\mathrm{S}_k} = K_k(T)\; p_{\mathrm{S_2}}^{k/2}, \qquad k = 3 \ldots 8.
 $$
 
-The setting `sulfur_vapour` of `ddict` adds these 6 gases to the solve. It is `False` by default, and the gas then holds all of this sulfur as S$_2$. The setting has no new unknown: S$_2$ stays the primary species, and the other 6 follow from it. Redox plays no part, because every molecule holds only sulfur.
+Here $k$ is the number of atoms in a molecule, $p$ is a partial pressure in bar, $K_k$ is the equilibrium constant and $T$ is the temperature in K. Redox plays no part, because every molecule holds only sulfur.
 
-**Why it matters.** Three things follow from the powers $k/2$.
+**Where this is checked.** [Atoms per molecule](../Validation/chemistry.md#atoms-per-molecule-of-sulfur-vapour) and [density of sulfur vapour](../Validation/chemistry.md#density-of-sulfur-vapour) compare the result with 2 sets of measured densities.
 
-- **Pressure and temperature decide.** With 1 bar of S$_2$, the large molecules hold 0.8 % of the sulfur of the vapour at 2000 K, 2.3 % at 1500 K and 31.5 % at 1000 K. At 1700 K and 4000 bar they hold 77 %.
-- **The mass above the ground stays the same.** The surface pressure is the weight of the gas per area, so a gas of sulfur alone has the same surface pressure with and without the setting. It has fewer molecules, so its mean molar mass is higher.
-- **The other gases change too.** H$_2$S and SO$_2$ are in equilibrium with S$_2$, whose pressure falls. The [tutorial](../Tutorials/sulfur_vapour.md) shows both effects on 1 planet.
+### What changes in a solve
 
-**The constants.** Rau et al. (1973)[^cite-rau1973] measured the density of sulfur vapour and give for each molecule the heat capacity $C_p = a + bT + c/T^2$ (their Table 1) and the enthalpy and entropy at 298.15 K (their Table 2). `sulfur.py` integrates them to the free energy $G_k(T) = H_k - T S_k$ and uses
+- **Pressure and temperature decide.** With 1 bar of S$_2$, S$_3$ to S$_8$ hold 0.8 % of the sulfur of the vapour at 2000 K, 2.3 % at 1500 K and 31.5 % at 1000 K. At 1700 K, in 4000 bar of sulfur vapour (all molecules together), they hold 77 %.
+- **The mass above the ground stays the same.** The surface pressure is the weight of the gas per area. A gas of sulfur alone therefore has the same surface pressure with and without the setting. It has fewer molecules, so its mean molar mass is higher.
+- **The other gases change too.** H$_2$S and SO$_2$ are in equilibrium with S$_2$, whose pressure falls. The higher mean molar mass also raises the partial pressure that a given mass of gas has. In the [tutorial](../Tutorials/sulfur_vapour.md) the H$_2$S pressure rises although the S$_2$ pressure falls.
+
+### The equilibrium constants of sulfur
+
+Rau et al. (1973)[^cite-rau1973] measured the density of sulfur vapour. For each molecule they give the heat capacity $C_p = a + bT + c/T^2$ (their Table 1) and the enthalpy and entropy at 298.15 K (their Table 2). `sulfur.py` integrates these to the free energy $G_k(T)$ of 1 mole of S$_k$ in J/mol, which is the enthalpy minus $T$ times the entropy. It then uses
 
 $$
-\ln K_k = \frac{\tfrac{k}{2}\,G_2 - G_k}{RT} + \left(1 - \tfrac{k}{2}\right) \ln\frac{1\,\mathrm{atm}}{1\,\mathrm{bar}}.
+\ln K_k = \frac{\tfrac{k}{2}\,G_2 - G_k}{RT} + \left(1 - \tfrac{k}{2}\right) \ln\frac{1\,\mathrm{atm}}{1\,\mathrm{bar}},
 $$
 
-The last term changes the unit of pressure from the 1 atm of the tables to bar. The [validation page](../Validation/chemistry.md#atoms-per-molecule-of-sulfur-vapour) compares the result with 2 sets of measured densities.
+with the gas constant $R$ in J/(mol K). The last term changes the unit of pressure from the 1 atm of the tables to bar.
 
-**Limits.**
+### Limits of sulfur vapour
 
-- The constants are fits to data between 473 and 1273 K. Above 1273 K they are extrapolated.
+- The constants are fits to data between 473 and 1273 K. Above 1273 K they are extrapolated, with no warning.
 - The gas is ideal. Near the critical point of sulfur (1313 K) the measured vapour is denser than the ideal one: the densities differ by up to 13 % below 30 atm and by up to 40 % at 144 atm.
-- CALLIOPE does not check whether the sulfur condenses. A surface that is colder than the dew point of the vapour needs an atmosphere model that rains out sulfur.
+- CALLIOPE does not check whether the sulfur condenses, and gives no warning. A surface that is colder than the dew point of the vapour needs an atmosphere model that rains out sulfur.
 - The melt dissolves S$_2$ by its own pressure. No solubility law for the larger molecules exists in the code.
 
 ## Speciation tree
@@ -158,7 +166,7 @@ After the walk, every `p_d[s]` is clipped to be non-negative. The function retur
 
 ## Why this is the right level of detail
 
-The choice to expand only six redox couples is a deliberate trade-off between completeness and well-posedness. Adding more species (e.g. HCN, HCl, CS$_2$) requires either (i) more elemental constraints (Cl, additional H atoms in HCN), or (ii) extra equilibrium reactions whose constants are calibrated outside the relevant $T$-range. In the present species set, every secondary species has a clean reduction back to one of the four primaries via a [JANAF](https://janaf.nist.gov/) or IVTHANTHERMO fit. The underlying fits are valid over a wider window ($\sim$500-4000 K for the Schaefer & Fegley (2017)[^cite-schaeferfegley2017] IVTHANTHERMO sources). `janaf_H2` and `janaf_CO` have a use range of $1500 \le T \le 3000$ K, named in their `chemistry.py` docstrings; `janaf_H2S` and `janaf_NH3` are fitted over $700 \le T \le 5000$ K, and 700 K is the default outgassing temperature floor in PROTEUS (`outgas.T_floor`). `janaf_SO2`, from the source cited in `chemistry.py`, has no stated fit window here. CALLIOPE evaluates each closed form at the temperature it is given and does not clip $T$, so outside these ranges a constant is an extrapolation; below 700 K `janaf_H2S` and `janaf_NH3` each log one warning per process. H$_2$S and NH$_3$ also inherit the use range of `janaf_H2`, since both form from the H$_2$ that `janaf_H2` sets; the warning does not cover that range. The solubility laws have their own calibration windows (see [Solubility laws](solubility.md)).
+The choice to expand only six redox couples is a deliberate trade-off between completeness and well-posedness. Adding more species (e.g. HCN, HCl, CS$_2$) requires either (i) more elemental constraints (Cl, additional H atoms in HCN), or (ii) extra equilibrium reactions whose constants are calibrated outside the relevant $T$-range. In the present species set, every secondary species of a redox couple has a clean reduction back to one of the four primaries via a [JANAF](https://janaf.nist.gov/) or IVTHANTHERMO fit. S$_3$ to S$_8$ follow from S$_2$ with the constants of [Sulfur vapour](#sulfur-vapour). The underlying fits are valid over a wider window ($\sim$500-4000 K for the Schaefer & Fegley (2017)[^cite-schaeferfegley2017] IVTHANTHERMO sources). `janaf_H2` and `janaf_CO` have a use range of $1500 \le T \le 3000$ K, named in their `chemistry.py` docstrings; `janaf_H2S` and `janaf_NH3` are fitted over $700 \le T \le 5000$ K, and 700 K is the default outgassing temperature floor in PROTEUS (`outgas.T_floor`). `janaf_SO2`, from the source cited in `chemistry.py`, has no stated fit window here. CALLIOPE evaluates each closed form at the temperature it is given and does not clip $T$, so outside these ranges a constant is an extrapolation; below 700 K `janaf_H2S` and `janaf_NH3` each log one warning per process. H$_2$S and NH$_3$ also inherit the use range of `janaf_H2`, since both form from the H$_2$ that `janaf_H2` sets; the warning does not cover that range. The solubility laws have their own calibration windows (see [Solubility laws](solubility.md)).
 
 For application contexts that require Cl-bearing species, sub-ideal real-gas effects, or condensation, the [atmodeller](https://atmodeller.readthedocs.io/) JAX-based solver (Bower et al. (2025)[^cite-bower2025]) is the supported alternative within the PROTEUS framework.
 

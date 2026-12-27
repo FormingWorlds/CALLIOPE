@@ -42,10 +42,10 @@ molar_mass = {
     'NH3': 0.017031,
 }
 
-# Larger molecules of sulfur vapour, part of the gas with the option `sulfur_vapour`. Their
-# molar masses are multiples of that of S2, so that the mass of sulfur is conserved exactly.
-sulfur_allotropes = ['S3', 'S4', 'S5', 'S6', 'S7', 'S8']
-molar_mass.update({s: int(s[1]) / 2 * molar_mass['S2'] for s in sulfur_allotropes})
+# Larger molecules of sulfur vapour and their atoms, part of the gas with the option
+# `sulfur_vapour`. Their molar masses are multiples of that of S2, so a split moves no mass.
+sulfur_allotropes = {'S3': 3, 'S4': 4, 'S5': 5, 'S6': 6, 'S7': 7, 'S8': 8}
+molar_mass.update({s: k / 2 * molar_mass['S2'] for s, k in sulfur_allotropes.items()})
 
 # Molar masses of the rock-forming elements [kg mol-1], for the metal and silicate bases
 molar_mass_rock = {
