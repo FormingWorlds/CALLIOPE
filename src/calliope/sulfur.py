@@ -34,7 +34,6 @@ _RAU = calorie * np.array(
 )
 
 
-@lru_cache(maxsize=64)
 def ln_constants(temp):
     """Logarithms of the equilibrium constants of ``k/2 S2 = S_k`` for pressures in bar.
 
@@ -46,9 +45,19 @@ def ln_constants(temp):
     Returns
     -------
     numpy.ndarray
-        ``ln(p_k / p_S2^(k/2))`` of S3 to S8, pressures in bar. Read-only, as it is cached.
+        ``ln(p_k / p_S2^(k/2))`` of S3 to S8, pressures in bar.
+
+    Raises
+    ------
+    ValueError
+        If the temperature is not positive and finite.
     """
-    temp = float(temp)  # numbers that are equal share 1 entry of the cache
+    return np.array(_ln_constants(float(temp)))
+
+
+@lru_cache(maxsize=64)
+def _ln_constants(temp):
+    """Values of ``ln_constants`` as a tuple; the solve asks for 1 temperature many times."""
     if not 0.0 < temp < np.inf:
         raise ValueError(f'Temperature must be positive and finite, got {temp!r}')
     a, b, c, h0, s0 = _RAU.T
@@ -57,8 +66,7 @@ def ln_constants(temp):
     s -= c / 2 * (1 / temp**2 - 1 / T_REF**2)
     g = h - temp * s
     ln_k = (HALF_ATOMS * g[0] - g[1:]) / (R_gas * temp) + (1 - HALF_ATOMS) * np.log(ATM_BAR)
-    ln_k.flags.writeable = False
-    return ln_k
+    return tuple(ln_k)
 
 
 def allotrope_pressures(p_s2, temp):
@@ -77,7 +85,7 @@ def allotrope_pressures(p_s2, temp):
     dict of str to float
         Partial pressures [bar] of the gases ``sulfur_allotropes``.
     """
-    ln_k = ln_constants(float(temp))
+    ln_k, p_s2 = ln_constants(temp), float(p_s2)
     if not p_s2 > 0.0:
         return dict.fromkeys(sulfur_allotropes, 0.0)
     with np.errstate(over='ignore'):

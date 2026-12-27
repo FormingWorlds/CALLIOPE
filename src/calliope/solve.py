@@ -1205,8 +1205,8 @@ def _log_pressure_start(
         if so2 > 0.0:  # p_SO2 = so2 * p_S2^0.5; 0 without SO2
             top[3] = min(top[3], 2.0 * (top[3] - np.log(so2)))
         if _has_sulfur_vapour(ddict):  # ln(p_k) = ln(K_k) + k/2 ln(p_S2)
-            tops = (np.log(p_guess_max) - ln_constants(ddict['T_magma'])) / HALF_ATOMS
-            top[3] = min(top[3], tops.min())
+            ln_p_s2_max = (np.log(p_guess_max) - ln_constants(ddict['T_magma'])) / HALF_ATOMS
+            top[3] = min(top[3], ln_p_s2_max.min())
         bottom = top - (np.log(p_guess_max) - np.log(P_GUESS_MIN_BAR))
         starts = ('held', 'none', None)
         for _ in range(LOG_START_DRAWS):
@@ -1252,7 +1252,18 @@ def get_target_from_params(ddict):
 
 
 def get_target_from_pressures(ddict):
+    """Elemental masses [kg] of the gas and the melt at the pressures ``<gas>_initial_bar`` [bar].
 
+    With ``sulfur_vapour``, ``S2_initial_bar`` is the pressure of the S2 molecule and the masses
+    also count S3 to S8 in equilibrium with it.
+
+    Raises
+    ------
+    Exception
+        If the total pressure is below 1e-3 bar.
+    ValueError
+        If a gas of S3 to S8 is above ``P_CEILING_BAR``, which no solve can return.
+    """
     target_d = {}
 
     pin_dict = {}
@@ -1263,15 +1274,16 @@ def get_target_from_pressures(ddict):
         pin_dict[gas] = ddict[gas + '_initial_bar']
 
     p_tot = np.sum(list(pin_dict.values()))
-    if p_tot < 1.0e-3:
-        raise Exception('Initial surface pressure too low! (%.2e bar)' % p_tot)
     if _has_sulfur_vapour(ddict):
-        p_large = max(allotrope_pressures(pin_dict['S2'], ddict['T_magma']).values())
-        if not p_large <= P_CEILING_BAR:
+        large = allotrope_pressures(pin_dict['S2'], ddict['T_magma']).values()
+        if not max(large) <= P_CEILING_BAR:
             raise ValueError(
                 f'S2_initial_bar = {pin_dict["S2"]:g} bar at {ddict["T_magma"]:g} K has '
-                f'{p_large:.1e} bar of S3 to S8, above the limit of {P_CEILING_BAR:.0e} bar'
+                f'{max(large):.1e} bar of one gas of S3 to S8, above {P_CEILING_BAR:.0e} bar'
             )
+        p_tot += sum(large)
+    if p_tot < 1.0e-3:
+        raise Exception('Initial surface pressure too low! (%.2e bar)' % p_tot)
 
     mass_atm_d = atmosphere_mass(pin_dict, ddict)
     mass_int_d = dissolved_mass(pin_dict, ddict)
