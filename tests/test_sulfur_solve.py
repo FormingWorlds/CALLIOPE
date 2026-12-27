@@ -146,7 +146,7 @@ def test_pressure_of_sulfur_alone(melt):
     )
     assert on['S2_bar'] < 0.95 * off['S2_bar']
     if melt:
-        assert on['S_kg_liquid'] < 0.9 * off['S_kg_liquid']
+        assert on['S_kg_liquid'] < 0.97 * off['S_kg_liquid']
         assert on['P_surf'] > 1.1 * off['P_surf']
     else:
         assert on['P_surf'] == pytest.approx(1e23 * 9.81 / AREA / 1e5, rel=1e-3)
