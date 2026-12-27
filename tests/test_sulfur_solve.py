@@ -3,8 +3,8 @@
 - Without the setting each number and each key of a solve is the same as with ``False``.
 - A count of the S atoms from the pressures gives the S budget, in both entry points.
 - Pressures chosen before the budgets come back from a cold start (manufactured solution).
-- A gas of sulfur alone keeps its surface pressure without a melt, because the mass above the
-  ground is the same; above a melt the pressure rises, as the melt holds less sulfur.
+- The surface pressure is the weight of the gas. For sulfur alone at IW+0 it stays the same
+  without a melt and rises above a melt; at IW+4 it falls, as less SO2 holds less oxygen.
 
 Commands: docs/How-to/build_tests.md.
 """
@@ -26,6 +26,7 @@ AREA = 4 * np.pi * 6.371e6**2
 TIGHT = dict(rtol=1e-9, xtol=1e-11, print_result=False, opt_solver=False)
 BUDGET = dict(H=1e20, C=1e20, N=1e19, S=2e22)  # kg; S is 0.5 % of the mantle
 ATOMS = {'S2': 2, 'SO2': 1, 'H2S': 1} | {f'S{k}': k for k in range(3, 9)}
+GASES = [*volatile_species, *sulfur_allotropes]
 
 
 def _options(temp=1500.0, melt=0.0, iw=0.0, **more):
@@ -37,9 +38,8 @@ def _options(temp=1500.0, melt=0.0, iw=0.0, **more):
 
 def _gas_sulfur(out):
     """Mass of S in the gas [kg], from the pressures and the column of the whole gas."""
-    names = [*volatile_species, *sulfur_allotropes]
-    p = {s: out[f'{s}_bar'] for s in names}
-    mean = sum(p[s] * molar_mass[s] for s in names) / sum(p.values())
+    p = {s: out[f'{s}_bar'] for s in GASES}
+    mean = sum(p[s] * molar_mass[s] for s in GASES) / sum(p.values())
     moles = sum(n * p[s] for s, n in ATOMS.items()) * 1e5 * AREA / 9.81 / mean
     return moles * molar_mass['S']
 
@@ -75,16 +75,17 @@ def test_atoms_of_the_gas_and_melt_give_the_sulfur_budget(melt):
     # the gas is in equilibrium and its pressures add up
     gas = allotrope_pressures(out['S2_bar'], 1700.0)
     assert [out[f'{s}_bar'] for s in sulfur_allotropes] == pytest.approx(list(gas.values()))
-    names = [*volatile_species, *sulfur_allotropes]
-    total = sum(out[f'{s}_bar'] for s in names)
+    total = sum(out[f'{s}_bar'] for s in GASES)
     assert out['P_surf'] == pytest.approx(total, rel=1e-12)
     # the melt reads the pressure of S2, and not that of all sulfur vapour
     law = SolubilityS2()
-    melt_kg = [1e-6 * 4e24 * melt * law(p, 1700.0, 1.0) for p in (out['S2_bar'], total)]
-    assert out['S_kg_liquid'] == pytest.approx(melt_kg[0], rel=1e-9)
-    assert melt == 0.0 or melt_kg[1] > 1.1 * melt_kg[0]
+    from_s2, from_all = (
+        1e-6 * 4e24 * melt * law(p, 1700.0, 1.0) for p in (out['S2_bar'], total)
+    )
+    assert out['S_kg_liquid'] == pytest.approx(from_s2, rel=1e-9)
+    assert melt == 0.0 or from_all > 1.1 * from_s2
     # the mass of each gas is its share of the column
-    assert out['M_atm'] == pytest.approx(sum(out[f'{s}_kg_atm'] for s in names), rel=1e-9)
+    assert out['M_atm'] == pytest.approx(sum(out[f'{s}_kg_atm'] for s in GASES), rel=1e-9)
     s8_kg = out['S8_bar'] * molar_mass['S8'] / out['atm_kg_per_mol'] * 1e5 * AREA / 9.81
     assert out['S8_kg_atm'] == pytest.approx(s8_kg, rel=1e-9)
     # the O budget of this state returns the same state
@@ -104,9 +105,8 @@ def test_sulfur_vapour_needs_no_other_sulfur_gas():
     out = equilibrium_atmosphere(BUDGET | {'He': 1e18}, options, **TIGHT)
     assert not out['fallback']
     assert out['S8_bar'] == pytest.approx(allotrope_pressures(out['S2_bar'], 1300.0)['S8'])
-    p = {'S2': out['S2_bar']} | {s: out[f'{s}_bar'] for s in sulfur_allotropes}
-    vapour = sum(ATOMS[s] * molar_mass['S'] * bar for s, bar in p.items())
-    s_kg = vapour / out['atm_kg_per_mol'] * 1e5 * AREA / 9.81
+    atoms_bar = sum(ATOMS[s] * out[f'{s}_bar'] for s in ('S2', *sulfur_allotropes))
+    s_kg = atoms_bar * molar_mass['S'] / out['atm_kg_per_mol'] * 1e5 * AREA / 9.81
     assert s_kg == pytest.approx(BUDGET['S'], rel=1e-7)
 
 
@@ -126,39 +126,65 @@ def test_start_pressure_of_s2_is_that_of_the_molecule():
 
 
 def test_start_pressure_that_no_solve_can_return_raises():
-    """100 bar of the S2 molecule at 900 K need 1e8 bar of S8, above the limit of the solve."""
+    """The pressure of each gas has the limit of the solve, 1e7 bar.
+
+    At 900 K S8 passes it between 55 and 60 bar of S2, at 2300 K S7 passes it before S8.
+    """
     options = _options(900.0) | {f'{s}_initial_bar': 0.0 for s in volatile_species}
-    options |= {'H2O_initial_bar': 1.0, 'S2_initial_bar': 100.0}
-    assert calsolve.get_target_from_pressures(options)['S'] > 0.0
-    with pytest.raises(ValueError, match='S2_initial_bar'):
-        calsolve.get_target_from_pressures(options | {'sulfur_vapour': True})
+    options |= {'H2O_initial_bar': 1.0, 'sulfur_vapour': True}
+    for temp, low, high in ((900.0, 55.0, 60.0), (2300.0, 1.30e5, 1.40e5)):
+        gas = allotrope_pressures(high, temp)
+        assert max(allotrope_pressures(low, temp).values()) < 1e7 < max(gas.values())
+        state = options | {'T_magma': temp}
+        assert calsolve.get_target_from_pressures(state | {'S2_initial_bar': low})['S'] > 0
+        with pytest.raises(ValueError, match='S2_initial_bar'):
+            calsolve.get_target_from_pressures(state | {'S2_initial_bar': high})
+        assert (gas['S8'] > 1e7) == (temp == 900.0)
+
+
+def test_thin_start_gas_counts_its_large_molecules():
+    """At 600 K, 9e-4 bar of S2 has 0.66 bar of S3 to S8, so the start gas is thick enough."""
+    options = _options(600.0) | {f'{s}_initial_bar': 0.0 for s in volatile_species}
+    options |= {'S2_initial_bar': 9e-4}
+    with pytest.raises(Exception, match='too low'):
+        calsolve.get_target_from_pressures(options)
+    masses = calsolve.get_target_from_pressures(options | {'sulfur_vapour': True})
+    assert masses['S'] == pytest.approx(0.657 * 1e5 * AREA / 9.81, rel=2e-3)
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('melt', [0.0, 0.02], ids=['no_melt', 'little_melt'])
-def test_pressure_of_sulfur_alone(melt):
-    """Without a melt the pressure is the weight of the sulfur, with a melt it rises."""
+@pytest.mark.parametrize('melt, iw', [(0.0, 0.0), (0.02, 0.0), (0.0, 4.0)])
+def test_pressure_of_sulfur_alone(melt, iw):
+    """The pressure is the weight of the sulfur and of the oxygen that SO2 takes from the buffer."""
     off, on = (
         equilibrium_atmosphere(
-            dict(H=0.0, C=0.0, N=0.0, S=1e23), _options(1700.0, melt, sulfur_vapour=f), **TIGHT
+            dict(H=0.0, C=0.0, N=0.0, S=1e23),
+            _options(1700.0, melt, iw, sulfur_vapour=f),
+            **TIGHT,
         )
         for f in (False, True)
     )
     assert on['S2_bar'] < 0.95 * off['S2_bar']
-    if melt:
+    for out in (off, on):
+        weight = (1e23 - out['S_kg_liquid'] + out['O_kg_atm']) * 9.81 / AREA / 1e5
+        assert out['P_surf'] == pytest.approx(weight, rel=1e-3)
+    if iw:
+        assert on['O_kg_atm'] < 0.5 * off['O_kg_atm']
+        assert on['P_surf'] < 0.9 * off['P_surf']
+    elif melt:
         assert on['S_kg_liquid'] < 0.97 * off['S_kg_liquid']
         assert on['P_surf'] > 1.1 * off['P_surf']
     else:
-        assert on['P_surf'] == pytest.approx(1e23 * 9.81 / AREA / 1e5, rel=1e-3)
         assert on['P_surf'] == pytest.approx(off['P_surf'], rel=1e-3)
 
 
 @pytest.mark.physics_invariant
-def test_warm_start_returns_the_state_of_the_cold_start():
+def test_warm_start_returns_the_state_of_the_cold_start(monkeypatch):
     """A solve from the pressures of a state near by gives the same state."""
     options = _options(1500.0, 0.05, sulfur_vapour=True)
     cold = equilibrium_atmosphere(BUDGET, options, **TIGHT)
     near = {s: 1.2 * cold[f'{s}_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
+    monkeypatch.delattr(calsolve, '_log_pressure_start')  # a cold start is an error here
     warm = equilibrium_atmosphere(BUDGET, options, p_guess=near, **TIGHT)
     for key in ('P_surf', 'S2_bar', 'S8_bar', 'S_kg_liquid'):
         assert warm[key] == pytest.approx(cold[key], rel=1e-7)
@@ -173,7 +199,7 @@ def test_dense_sulfur_rich_gas_has_less_s2():
     )
     in_large = sum(ATOMS[s] * on[f'{s}_bar'] for s in sulfur_allotropes)
     assert in_large > 2 * on['S2_bar']
-    # the column of gas weighs the same apart from the O of a little SO2, which depends on p_S2
+    # the column of gas weighs the same apart from its O, which the buffer gives and takes
     assert on['P_surf'] == pytest.approx(off['P_surf'], rel=2e-3)
     assert on['S2_bar'] < 0.5 * off['S2_bar']
     assert on['atm_kg_per_mol'] > 1.2 * off['atm_kg_per_mol']

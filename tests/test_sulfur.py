@@ -196,19 +196,21 @@ def test_constants_at_900_kelvin():
         (k / 2 * gibbs(2) - gibbs(k)) / (R * 900.0) + (1 - k / 2) * np.log(ATM)
         for k in range(3, 9)
     ]
-    np.testing.assert_allclose(ln_constants(900.0), ln_k, atol=1e-7)
-    assert ln_k[-1] - ln_k[0] > 1.0
+    found = ln_constants(900.0)
+    np.testing.assert_allclose(found, ln_k, atol=1e-7)
+    in_atm = ln_k - (1 - np.arange(3, 9) / 2) * np.log(ATM)  # no change of the unit to bar
+    assert np.min(np.abs(found - in_atm)) > 0.006
 
 
-@pytest.mark.parametrize('kind', [np.int16, np.float16, np.float32, int])
-def test_constants_depend_only_on_the_value_of_the_temperature(kind):
-    """Each number type gives the bits of a double, also in the cache, which nobody can change."""
-    ln_constants.cache_clear()
-    first = ln_constants(kind(1500))
-    ln_constants.cache_clear()
+@pytest.mark.parametrize('kind', [np.int16, np.float16, np.float32, int, np.array])
+def test_inputs_of_any_number_type_give_the_values_of_a_double(kind):
+    """A narrow type does not round the constants or the pressures, also not for later calls."""
+    first, gas = ln_constants(kind(1500)), allotrope_pressures(kind(3), 1000.0)
     assert np.array_equal(first, ln_constants(1500.0))
-    with pytest.raises(ValueError, match='read-only'):
-        first[0] = 0.0
+    assert gas == allotrope_pressures(3.0, 1000.0)
+    # a caller that changes its result does not change the next one
+    first[:] = 0.0
+    assert ln_constants(1500.0)[0] < -1.0
 
 
 @pytest.mark.physics_invariant
