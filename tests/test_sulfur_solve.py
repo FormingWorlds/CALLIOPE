@@ -3,8 +3,8 @@
 - Without the setting each number and each key of a solve is the same as with ``False``.
 - A count of the S atoms from the pressures gives the S budget, in both entry points.
 - Pressures chosen before the budgets come back from a cold start (manufactured solution).
-- A gas of sulfur alone keeps its surface pressure, because the mass above the ground is the
-  same; its molar mass rises.
+- A gas of sulfur alone keeps its surface pressure without a melt, because the mass above the
+  ground is the same; above a melt the pressure rises, as the melt holds less sulfur.
 
 Commands: docs/How-to/build_tests.md.
 """
@@ -125,6 +125,45 @@ def test_start_pressure_of_s2_is_that_of_the_molecule():
     assert large['S'] > 1.3 * small['S']
 
 
+def test_start_pressure_that_no_solve_can_return_raises():
+    """100 bar of the S2 molecule at 900 K need 1e8 bar of S8, above the limit of the solve."""
+    options = _options(900.0) | {f'{s}_initial_bar': 0.0 for s in volatile_species}
+    options |= {'H2O_initial_bar': 1.0, 'S2_initial_bar': 100.0}
+    assert calsolve.get_target_from_pressures(options)['S'] > 0.0
+    with pytest.raises(ValueError, match='S2_initial_bar'):
+        calsolve.get_target_from_pressures(options | {'sulfur_vapour': True})
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('melt', [0.0, 0.02], ids=['no_melt', 'little_melt'])
+def test_pressure_of_sulfur_alone(melt):
+    """Without a melt the pressure is the weight of the sulfur, with a melt it rises."""
+    off, on = (
+        equilibrium_atmosphere(
+            dict(H=0.0, C=0.0, N=0.0, S=1e23), _options(1700.0, melt, sulfur_vapour=f), **TIGHT
+        )
+        for f in (False, True)
+    )
+    assert on['S2_bar'] < 0.95 * off['S2_bar']
+    if melt:
+        assert on['S_kg_liquid'] < 0.9 * off['S_kg_liquid']
+        assert on['P_surf'] > 1.1 * off['P_surf']
+    else:
+        assert on['P_surf'] == pytest.approx(1e23 * 9.81 / AREA / 1e5, rel=1e-3)
+        assert on['P_surf'] == pytest.approx(off['P_surf'], rel=1e-3)
+
+
+@pytest.mark.physics_invariant
+def test_warm_start_returns_the_state_of_the_cold_start():
+    """A solve from the pressures of a state near by gives the same state."""
+    options = _options(1500.0, 0.05, sulfur_vapour=True)
+    cold = equilibrium_atmosphere(BUDGET, options, **TIGHT)
+    near = {s: 1.2 * cold[f'{s}_bar'] for s in ('H2O', 'CO2', 'N2', 'S2')}
+    warm = equilibrium_atmosphere(BUDGET, options, p_guess=near, **TIGHT)
+    for key in ('P_surf', 'S2_bar', 'S8_bar', 'S_kg_liquid'):
+        assert warm[key] == pytest.approx(cold[key], rel=1e-7)
+
+
 @pytest.mark.physics_invariant
 def test_dense_sulfur_rich_gas_has_less_s2():
     """At 1300 K most S is in S3 to S8, and the total pressure stays that of the same mass."""
@@ -136,6 +175,7 @@ def test_dense_sulfur_rich_gas_has_less_s2():
     assert in_large > 2 * on['S2_bar']
     # the column of gas weighs the same apart from the O of a little SO2, which depends on p_S2
     assert on['P_surf'] == pytest.approx(off['P_surf'], rel=2e-3)
+    assert on['S2_bar'] < 0.5 * off['S2_bar']
     assert on['atm_kg_per_mol'] > 1.2 * off['atm_kg_per_mol']
 
 
@@ -173,5 +213,5 @@ def test_draws_of_the_cold_start_keep_the_large_molecules_below_the_limit(monkey
     p_s2 = np.exp([draw[3] for draw in seen])
     assert np.unique(p_s2).size == calsolve.LOG_START_DRAWS
     largest = [max(allotrope_pressures(p, temp).values()) for p in p_s2]
-    assert max(largest) < 1.001 * top
+    assert 0.01 * top < max(largest) < 1.001 * top
     assert allotrope_pressures(top, temp)['S8'] > 1e6 * top
