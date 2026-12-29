@@ -76,7 +76,7 @@ for iT, T in enumerate(T_grid):
 A 15 × 12 grid runs in about a second on a modern laptop. The grid resolution is a tradeoff: fewer points runs faster but smears the redox boundary; more points sharpens the boundary but adds linearly to the wall time.
 
 !!! tip "If a cell fails to converge"
-    At extreme conditions no state may hold the budgets. The `except` clause above drops the guess, so the next call does a cold start. Failed cells show up as masked (white) in the figure rather than corrupting the colour map.
+    At extreme conditions no state may hold the budgets. The `except` clause above drops the guess, so the next call does a cold start. Cells whose call raises an exception are white in the figure. A call can also return a state that misses the tolerance; it then sets `res['fallback']` to `True`, and the loop plots this cell. Test that key if you need converged cells only.
 
 ## Step 3: subdivide each cell into a top-4 quartet
 

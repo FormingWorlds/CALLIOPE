@@ -150,7 +150,7 @@ $$
 \delta_{\Delta\mathrm{IW}} = \frac{r_\mathrm{tol}}{|S|} \left( 1 + \sum_{e \ne \mathrm{O}} \left| \frac{1}{M_\mathrm{O}} \frac{\partial m_\mathrm{O}}{\partial \ln M_e} \right| \right)
 $$
 
-The sum runs over H, C, N, S and each included noble gas. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, the sum is close to 1, so the bound is twice the part from O alone; at a root near $\Delta\mathrm{IW} = -4$ it is 1.6 times that part (grid test below).
+The sum runs over H, C, N, S and each included noble gas. Where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$, the sum is close to 1, so the bound is twice the part from O alone; at a root near $\Delta\mathrm{IW} = -4$ it is 1.8 times that part (grid test below).
 
 Limits of the bound:
 

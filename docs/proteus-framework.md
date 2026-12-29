@@ -22,7 +22,7 @@ CALLIOPE is the **equilibrium outgassing module** of [PROTEUS](https://proteus-f
 
 ## Where CALLIOPE sits in a coupled run
 
-In a PROTEUS coupled run, three submodules deliver the atmosphere-interior physics in a fixed per-iteration order:
+In a PROTEUS coupled run, three submodules deliver the atmosphere-interior physics. In one iteration the thermal evolution runs first, then the structure update, then the volatile partitioning:
 
 | Submodule | Role | State variables |
 |---|---|---|
@@ -30,9 +30,9 @@ In a PROTEUS coupled run, three submodules deliver the atmosphere-interior physi
 | **CALLIOPE** (or atmodeller) | Volatile partitioning: surface partial pressures, dissolved masses, atmospheric mass | $p_i$, $X_i^\mathrm{melt}$, $X_i^\mathrm{atm}$ |
 | **Aragog** or **SPIDER** | Thermal evolution: entropy ODE, $T(r)$ trajectory, surface heat flux | $S(r)$, $T(r)$ |
 
-CALLIOPE is the cheapest of the three (a few tens of milliseconds per call), so PROTEUS calls it on every coupling iteration. Its outputs feed the atmosphere radiative transfer module (AGNI or JANUS), which in turn sets the surface temperature boundary condition for the interior thermal evolution.
+CALLIOPE is the cheapest of the three (a few milliseconds per call), so PROTEUS calls it on every coupling iteration. Its outputs feed the atmosphere radiative transfer module (AGNI or JANUS), which in turn sets the surface temperature boundary condition for the interior thermal evolution.
 
-The atmosphere is closed by AGNI, JANUS, or a dummy radiative-balance module, depending on the configuration; the surface temperature couples back into the entropy ODE through the next CALLIOPE call.
+The atmosphere is closed by AGNI, JANUS, or a dummy radiative-balance module, depending on the configuration. It sets the surface heat flux of the next interior step, and the interior gives $T_\mathrm{magma}$ and the melt fraction to the next CALLIOPE call.
 
 ---
 

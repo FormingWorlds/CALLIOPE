@@ -156,7 +156,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **How we know the right answer.** Table 3 of Komabayashi (2014) lists these volumes, and the paper gives 11.11 g/cm$^3$ for solid FeO at 330 GPa and 5000 K.
 
-**Why it matters.** The term is $2\,(V_\mathrm{FeO} - V_\mathrm{Fe}) / (R\,T \ln 10)$ per GPa, so an error in $V_\mathrm{FeO}$ moves $\log_{10} f\mathrm{O_2}$ by an amount that grows with depth.
+**Why it matters.** The slope of $\log_{10} f\mathrm{O_2}$ in pressure is $2\,(V_\mathrm{FeO} - V_\mathrm{Fe}) / (R\,T \ln 10)$, so an error in $V_\mathrm{FeO}$ moves $\log_{10} f\mathrm{O_2}$ by an amount that grows with depth.
 
 ![FeO volumes against pressure at 4000 and 5000 K with the 3 values of Komabayashi (2014)](../assets/validation/iw_pressure_feo_volumes_k14.svg#only-light){ width="80%" }
 ![FeO volumes against pressure at 4000 and 5000 K with the 3 values of Komabayashi (2014)](../assets/validation/iw_pressure_feo_volumes_k14_dark.svg#only-dark){ width="80%" }
@@ -192,7 +192,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 ## Iron melting curve
 
-**Why this check exists.** `sastre27` uses solid volumes below the iron melting curve and liquid volumes above it. A wrong curve puts the switch at the wrong pressure.
+**Why this check exists.** `sastre27` uses solid volumes below the iron melting curve and liquid volumes above it, with a blend over 200 K centred on the curve. A wrong curve puts the switch at the wrong pressure.
 
 **What it tests.** The melting temperature $T_\mathrm{melt}$ at 330 GPa against the paper, and the whole curve against the curve of PALEOS (Attia et al. (2026)[^cite-attia2026]) stored with the iron table. Guard: the low-pressure branch of the curve misses the 330 GPa value by more than 100 K.
 
@@ -205,7 +205,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **How to read the plot.** The line is the curve in CALLIOPE, the circles are the PALEOS curve and the cross is 6230 K at 330 GPa. The shaded band is the pressure range of the experiments; above it the curve is an extrapolation. A pass means the circles and the cross lie on the line.
 
-**Known limit.** Komabayashi (2014) gives an iron melting curve too (6380 K at 330 GPa). `sastre27` does not use it, because its iron volumes and melting curve come from PALEOS, so no case checks that curve. FeO changes to liquid at this iron curve too, as the code has no FeO melting curve; where the 2 curves differ, solid FeO with liquid iron would give a lower slope, by 7.5 % at 100 GPa, 6.8 % at 136 GPa and 4.9 % at 330 GPa at the iron melting temperature.
+**Known limit.** Komabayashi (2014) gives an iron melting curve too (6380 K at 330 GPa). `sastre27` does not use it, because it takes the iron volumes from PALEOS and the melting curve of Anzellini et al. (2013), which PALEOS uses too, so no case checks that curve. FeO changes to liquid at this iron curve too, as the code has no FeO melting curve; where the 2 curves differ, solid FeO with liquid iron would give a lower slope, by 7.5 % at 100 GPa, 6.8 % at 136 GPa and 4.9 % at 330 GPa at the iron melting temperature.
 
 ??? info "Test details"
     - Reference: Anzellini et al. (2013) Eq. 2 and 3 and their 6230 K at 330 GPa; PALEOS `T_melt_Fe`.
@@ -254,13 +254,13 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
     - Reference: Coppari et al. (2021) Supplementary Table 3 (Supplementary Information p. 16), from the Dryad file `Coppari_Paper_ProcessedData.xlsx`[^cite-coppari2021data], stored in `tests/validation/data/coppari2021_b2_feo.csv`; temperature bounds p. 3; molar mass p. 4.
     - Tolerance: -8 % to +2 % in volume at each point; at 664 GPa the gap must exceed twice the stated density error.
     - Test ids: `tests/test_iw_pressure.py::test_komabayashi_b1_feo_against_coppari_b2_data_above_300_gpa`, `::test_the_b1_feo_bias_and_the_rise_that_the_docs_quote`
-    - Command: `pytest tests/test_iw_pressure.py -k coppari`
+    - Command: `pytest tests/test_iw_pressure.py -k "coppari or b1_feo_bias"`
 
 ## The step of the Hirschmann fit at 75 GPa above 4300 K
 
 **Why this check exists.** Above 4300 K the Hirschmann fit changes from its fcc/bcc branch to its hcp branch at 75 GPa, and the value has a step down there. With an anchor above 75 GPa, `sastre27` would have that step too. If a change of the fit, or of its held boundary, makes the step small, this check fails. The hot anchor then needs a new reason.
 
-**What it tests.** At the step at 75 GPa `hirschmann` goes down by more than 0.1 dex at 5000 K and by more than 2 dex at 8000 K, and it grows from 5000 to 6500 to 8000 K. The test evaluates `hirschmann` only, not `sastre27`.
+**What it tests.** At the step at 75 GPa `hirschmann` goes down by more than 0.1 dex at 5000 K and by more than 2 dex at 8000 K, and it grows from 5000 to 6500 to 8000 K. The steps are those of `hirschmann`; the same test also checks that the blends change `sastre27` by less than 0.3 dex.
 
 **How we know the right answer.** There is no outside reference: the step is a property of the coded fit. The bounds only show that the step is too large to keep, so the hot anchor at 66.509 GPa lies below it.
 
@@ -271,7 +271,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **How to read the plot.** Each line is `hirschmann` at one temperature from 50 to 150 GPa; the y-axis is $\log_{10} f\mathrm{O_2}$ in bar. The dotted vertical line is the hot anchor (66.509 GPa) and the dashed line the cold anchor (100 GPa). Above 4300 K each line has a step down at 75 GPa, right of the hot anchor. The test asserts the steps at 5000, 6500 and 8000 K; the 3000 and 4500 K lines are context.
 
-**Known limit.** The Hirschmann fit is calibrated from 1000 to 3000 K. Above 3000 K its value at the hot anchor (66.509 GPa) is an extrapolation in temperature: $\log_{10} f\mathrm{O_2}$ = 8.18 at 3200 K, 7.92 at 4000 K and 8.22 at 6000 K (in bar). From 3200 K up every value of `sastre27` above the anchor starts from this value. From 3000 to 3200 K it is blended with the cold-anchor part, which is the Hirschmann fit itself up to 100 GPa. These values carry the flag `FLAG_T_EXTRAPOLATED`. A buffer that integrates the volume term of liquid Fe and FeO of Komabayashi (2014)[^cite-komabayashi2014] from 1 bar lies 1.0 dex below the anchor value at 6000 K, which is 63 % of its difference of 1.6 dex to `sastre27` at 300 GPa. This case tests the step, not the anchor value. The stored grid of the [continuity case](#continuity-and-monotonicity-of-sastre27) holds the `sastre27` values at the anchor at 3200 and 6000 K to a relative 1e-11; it detects a change, not a wrong value, and it has no 4000 K row.
+**Known limit.** The Hirschmann fit is calibrated from 1000 to 3000 K. Above 3000 K its value at the hot anchor (66.509 GPa) is an extrapolation in temperature: $\log_{10} f\mathrm{O_2}$ = 8.18 at 3200 K, 7.92 at 4000 K and 8.22 at 6000 K (in bar). From 3200 K up every value of `sastre27` above the anchor starts from this value. From 3000 to 3200 K it is blended with the cold-anchor part, which is the Hirschmann fit, with its fcc/hcp step smoothed, up to 100 GPa. These values carry the flag `FLAG_T_EXTRAPOLATED`. A buffer that integrates the volume term of liquid Fe and FeO of Komabayashi (2014)[^cite-komabayashi2014] from 1 bar lies 1.0 dex below the anchor value at 6000 K, which is 63 % of its difference of 1.6 dex to `sastre27` at 300 GPa. This case tests the step, not the anchor value. The stored grid of the [continuity case](#continuity-and-monotonicity-of-sastre27) holds the `sastre27` values at the anchor at 3200 and 6000 K to a relative 1e-11; it detects a change, not a wrong value, and it has no 4000 K row.
 
 ??? info "Test details"
     - Reference: construction (the coded Hirschmann (2021) Table 1 branches and Eq. 18 held at 4300 K).

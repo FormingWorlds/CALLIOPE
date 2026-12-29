@@ -59,8 +59,8 @@ src/calliope/
 
 ### Constants
 
-- [`calliope.constants`](calliope.constants.md) - Static reference values: planetary masses and radii, ocean-of-H scale, molar masses, the eleven-species `volatile_species` list, the five-element `element_list`, and the PROTEUS-shared plotting colour scheme `dict_colors`.
+- [`calliope.constants`](calliope.constants.md) - Static reference values: planetary masses and radii, ocean-of-H scale, molar masses, the eleven-species `volatile_species` list, the `element_list` (H, O, C, N, S and 5 noble gases), and the PROTEUS-shared plotting colour scheme `dict_colors`.
 
 ## What is not in the public API
 
-CALLIOPE intentionally has a flat module structure with no underscore-prefixed sub-packages or private submodules. Every function or class declared in the modules above is part of the public API. The exception is `solve.func` and `solve.obj` (the residual and objective functions passed to `scipy.optimize`); these are public for testing and inspection purposes but should not be called directly outside of an `equilibrium_atmosphere` flow because they assume the input dict is in a particular state (e.g. zero-clipped, IW-shifted, included-flagged).
+CALLIOPE intentionally has a flat module structure with no underscore-prefixed sub-packages or private submodules. Every function or class in the modules above whose name has no leading underscore is part of the public API. The exception is `solve.func` and `solve.obj` (the residual and objective functions passed to `scipy.optimize`); these are public for testing and inspection purposes but should not be called directly outside of an `equilibrium_atmosphere` flow because they assume the input dict is in a particular state (e.g. zero-clipped, IW-shifted, included-flagged).

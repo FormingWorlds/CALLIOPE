@@ -1,6 +1,6 @@
 # Configuration
 
-CALLIOPE is a library, not an application: there is no TOML or YAML configuration file at the CALLIOPE level. Instead, the public function `calliope.solve.equilibrium_atmosphere(target, ddict, ...)` takes two dictionaries that the caller assembles. This page documents what those dictionaries must contain.
+CALLIOPE is a library, not an application: there is no TOML or YAML configuration file at the CALLIOPE level. Instead, the public function `calliope.solve.equilibrium_atmosphere(target_d, ddict, ...)` takes two dictionaries that the caller assembles. This page documents what those dictionaries must contain.
 
 For the PROTEUS-side TOML schema (`[outgas]` and `[outgas.calliope]`), which is the form most users will encounter, see [Coupling to PROTEUS (how-to)](proteus_coupling.md).
 
@@ -31,10 +31,10 @@ For every species in `calliope.constants.volatile_species` (i.e. H$_2$O, CO$_2$,
 
 | Key | Type | Meaning |
 |---|---|---|
-| `<species>_included` | int (0 or 1) | If `1`, the species participates in the speciation. If `0`, its partial pressure is forced to zero. |
+| `<species>_included` | int (0 or 1) | If `1`, the species takes part in the speciation. If `0`, the pressure of H$_2$, CH$_4$, CO, NH$_3$, SO$_2$ or H$_2$S is zero. The solve does not read the flag of H$_2$O, CO$_2$, N$_2$, S$_2$ and O$_2$. |
 | `<species>_initial_bar` | float, bar | Optional. Used by `get_target_from_pressures()` when the elemental inventory is specified as initial partial pressures rather than masses. |
 
-The four primary species (H$_2$O, CO$_2$, N$_2$, S$_2$) **must** be included; CALLIOPE will raise if any of them is flagged `0`. The seven secondary species (H$_2$, CH$_4$, CO, NH$_3$, SO$_2$, H$_2$S, O$_2$) are optional, but excluding them removes their contribution to gas-phase equilibrium and to dissolved-mass mass balance.
+The solve always includes the four primary species (H$_2$O, CO$_2$, N$_2$, S$_2$) and O$_2$, whatever their flags say; `get_target_from_pressures` raises `KeyError` when the flag of a primary species is `0`. To leave out an element, set its budget to 0. The other six species (H$_2$, CH$_4$, CO, NH$_3$, SO$_2$, H$_2$S) are optional, but excluding them removes their contribution to gas-phase equilibrium and to dissolved-mass mass balance.
 
 ### Optional: elemental-budget inputs
 

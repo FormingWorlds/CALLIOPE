@@ -30,7 +30,7 @@ Named after the [Greek muse of eloquence and epic poetry](https://en.wikipedia.o
 - **PROTEUS-coupled or standalone**: the same equilibrium kernel powers both the in-loop call from PROTEUS and one-off scripts
 
 !!! info "PROTEUS framework"
-    When used within PROTEUS, CALLIOPE is called at every coupling timestep to update the surface partial pressures, atmosphere mass, and dissolved volatile masses, after the structure module (Zalmoxis or SPIDER) has updated the planetary radius and gravity, and before the interior energetics module (Aragog or SPIDER) advances the entropy. The PROTEUS-side documentation is at [proteus-framework.org/PROTEUS](https://proteus-framework.org/PROTEUS); the recipe for using CALLIOPE inside that pipeline is on the [Coupling to PROTEUS (how-to)](How-to/proteus_coupling.md) page; the per-iteration control flow and the `[outgas.calliope]` schema mapping is on the [Coupling to PROTEUS (theory)](Explanations/proteus_coupling.md) page.
+    When used within PROTEUS, CALLIOPE is called at every coupling timestep to update the surface partial pressures, atmosphere mass, and dissolved volatile masses, after the interior energetics module (Aragog or SPIDER), the structure update and the escape step, and before the atmosphere module. The PROTEUS-side documentation is at [proteus-framework.org/PROTEUS](https://proteus-framework.org/PROTEUS); the recipe for using CALLIOPE inside that pipeline is on the [Coupling to PROTEUS (how-to)](How-to/proteus_coupling.md) page; the per-iteration control flow and the `[outgas.calliope]` schema mapping is on the [Coupling to PROTEUS (theory)](Explanations/proteus_coupling.md) page.
 
 ## Quick links
 

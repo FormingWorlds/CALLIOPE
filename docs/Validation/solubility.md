@@ -156,7 +156,7 @@ Steps 1 to 3 with 63 L mol$^{-1}$ cm$^{-1}$ give the water contents printed in T
 
 **How to read the plot.** Both axes are logarithmic. Each mark is one gas: the atmodeller concentration at 1 bar on the x-axis and the CALLIOPE constant on the y-axis. The 2 axes agree in number only because the pressure is 1 bar. The He mark sits under the Xe mark. A pass means that every mark lies on the dotted 1:1 line, to a relative 1e-10.
 
-**Known limit.** The test is skipped when atmodeller is not installed, so it runs only where atmodeller is present, such as the nightly cross-code job.
+**Known limit.** The test is skipped when atmodeller is not installed, so it runs only where atmodeller is present. The nightly cross-code job runs 2 other test files, so it does not cover this case.
 
 ??? info "Test details"
     - Reference: cross-code check against atmodeller.

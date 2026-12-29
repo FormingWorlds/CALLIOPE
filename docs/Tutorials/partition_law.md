@@ -157,11 +157,11 @@ A mistake in a number is not a format error: a wrong sign of `d` loads without e
 from calliope.metal import log10_D
 
 value = log10_D(table['H'], 50.0, 3500.0, -1.0, x_metal={'C': 0.0})
-print(f'log10 D_H = {value:.4f}, D_H = {10**value:.2f} (mole basis on x\', metal without C)')
+print(f'log10 D_H = {value:.4f}, D_H = {10**value:.2f} (mole basis on x\', metal without H and C)')
 ```
 
 ```text
-log10 D_H = 1.5637, D_H = 36.62 (mole basis on x', metal without C)
+log10 D_H = 1.5637, D_H = 36.62 (mole basis on x', metal without H and C)
 ```
 
 This $D_\mathrm{H}$ is on the basis of the law (here `mole_xprime_noHC`). The solve converts it to the mass basis with `calliope.metal.mass_D`, so `H_D_metal` in step 6 differs from it.

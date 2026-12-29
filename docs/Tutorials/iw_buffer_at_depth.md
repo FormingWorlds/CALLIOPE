@@ -37,7 +37,7 @@ sastre27 IW buffer used outside its well-constrained range (flag bits [1, 2, 4, 
    1230 GPa   8428 K  sastre27    37.85  hirschmann  -14455.09
 ```
 
-At 50 GPa the two buffers are equal, because 50 GPa is below the anchor pressure. Above 3000 K the anchor is 66.509 GPa, not 100 GPa, so at 100 and 136 GPa `sastre27` already adds the volume term and differs from `hirschmann` by about 0.5 and 1.4 dex. At 330 and 1230 GPa the Hirschmann polynomial falls to unphysical values, while `sastre27` keeps rising with pressure.
+At 50 GPa the two buffers are equal, because 50 GPa is below the anchor pressure. Above 3200 K the anchor is 66.509 GPa, not 100 GPa (from 3000 to 3200 K the code blends the 2), so at 100 and 136 GPa `sastre27` already adds the volume term and differs from `hirschmann` by about 0.5 and 1.4 dex. At 330 and 1230 GPa the Hirschmann polynomial falls to unphysical values, while `sastre27` keeps rising with pressure.
 
 ## Step 2: the flags
 

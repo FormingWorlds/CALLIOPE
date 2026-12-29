@@ -153,13 +153,13 @@ fig.savefig('redox_sweep.pdf')
 plt.show()
 ```
 
-The expected qualitative behaviour, consistent with Bower et al. (2022)[^cite-bower2022] Section 3 and Nicholls et al. (2024)[^cite-nicholls2024] Figure 6:
+What the sweep shows (compare Bower et al. (2022)[^cite-bower2022], Section 3, and Nicholls et al. (2024)[^cite-nicholls2024], Figure 6):
 
-- At $\Delta\mathrm{IW} \le -1$ (reducing), H$_2$ and CO dominate; H$_2$O and CO$_2$ collapse;
-- Around $\Delta\mathrm{IW} \approx 0$, the H$_2$O/H$_2$ and CO$_2$/CO ratios are of order unity;
-- At $\Delta\mathrm{IW} \ge +2$ (oxidising), H$_2$O and CO$_2$ dominate; H$_2$ and CO are sub-percent.
+- At $\Delta\mathrm{IW} = -3$ and below (reducing), H$_2$ is the largest gas and CO the second, and CO$_2$ falls to $10^{-2}$ bar and less. H$_2$O changes little from IW$+5$ to IW$-2$ (about 0.27 bar) and falls to 0.07 bar at IW$-5$, because most of the H$_2$O is in the melt;
+- At $\Delta\mathrm{IW} = 0$, H$_2$O and H$_2$ have about the same pressure, and CO has 5 times the pressure of CO$_2$;
+- At $\Delta\mathrm{IW} = +2$ (oxidising), CO$_2$ (36 %), SO$_2$ (27 %) and CO (19 %) are the largest gases. From IW$+2.5$ up, SO$_2$ is the largest gas, with 96 % of the pressure at IW$+5$.
 
-S$_2$ stays roughly constant (inventory-controlled), while SO$_2$ rises and H$_2$S falls with increasing $\Delta\mathrm{IW}$.
+S$_2$ rises from $2 \times 10^{-9}$ bar at IW$-5$ to 0.1 bar at IW$+3$ and then falls, because the sulfur leaves the melt and goes into SO$_2$. SO$_2$ rises over the full sweep. H$_2$S stays near $7 \times 10^{-4}$ bar from IW$-3$ to IW$+2.5$ and falls above.
 
 ## Carbon in dissolved CO
 

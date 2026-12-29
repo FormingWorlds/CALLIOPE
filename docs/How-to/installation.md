@@ -23,13 +23,13 @@ pip install -e .
 To also install the optional development tooling (pytest, pytest-cov, pytest-timeout, ruff, pre-commit, coverage, pip-tools):
 
 ```console
-pip install -e .[develop]
+pip install -e ".[develop]"
 ```
 
 To install the documentation tooling on top of that:
 
 ```console
-pip install -e .[develop,docs]
+pip install -e ".[develop,docs]"
 ```
 
 The `docs` extra pulls in [Zensical](https://zensical.org/) (the static site generator from the Material for MkDocs team, used to build this site), `mkdocs`, `mkdocs-material`, `mkdocstrings[python]`, and `markdown-include`. With these installed you can run `zensical serve` from the repository root to serve a live-reloading copy of this documentation locally.
@@ -70,4 +70,4 @@ A successful run prints `Surface pressure: 0.24 bar` and logs no warning. Any ex
 
 ## Next step
 
-Once the import works, head to [Configuration](configuration.md) to learn what each input field means, then to [Usage](usage.md) for the end-to-end calling pattern.
+Once the import works, head to [Configuration](configuration.md) to learn what each input field means, then to [Usage](usage.md) for the complete calling pattern.

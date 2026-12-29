@@ -122,7 +122,7 @@ def test_fischer_buffer_value_at_2000K():
 For a solubility law, the guard names the alternative law:
 
 ```python
-# Discrimination guard against Dixon et al. 1995 (Hawaiian basalt):
+# Discrimination guard against Dixon et al. 1995 (mid-ocean ridge basalt):
 dixon = 965.0 * (p_bar ** 0.5)
 assert abs(sossi - dixon) > 1000.0   # ppmw at p = 100 bar
 ```
@@ -192,8 +192,7 @@ The optional dependencies recognised by the linter:
 - `hypothesis` (property-based fuzz tests),
 - `atmodeller` (cross-backend comparison runners).
 
-The PR Docker image installs with `pip install --no-deps`; without `importorskip`, a top-level `import hypothesis` makes the whole test module fail to collect even though the rest of the suite would run.
-This trap has recurred multiple times and is now linter-enforced.
+The `develop` extra does not install atmodeller. Without `importorskip`, a top-level import of a missing package makes the whole test module fail to collect, so the linter checks for it.
 
 ## Float comparisons
 
@@ -219,9 +218,9 @@ Mock at the narrowest scope: a specific function, not a whole module.
 ```python
 from unittest.mock import patch
 
-@patch('calliope.solve.atmodeller_solve_external')
-def test_authoritative_O_round_trip(mock_external):
-    mock_external.return_value = _physically_plausible_fixture()
+@patch('calliope.solve.equilibrium_atmosphere')
+def test_warm_start_authoritative_O(mock_buffered):
+    mock_buffered.return_value = _physically_plausible_fixture()
     ...
 ```
 
@@ -272,7 +271,7 @@ python tools/check_test_quality.py --check      # CI mode: compare to baseline
 python tools/check_test_quality.py --baseline   # regenerate baseline
 ```
 
-The baseline (`tools/test_quality_baseline.json`) records the current per-rule violation counts and is the floor.
+The baseline (`tools/test_quality_baseline.json`) records the largest accepted number of violations for each rule. It is empty now, so any violation fails.
 `--check` exits non-zero if any rule's count exceeds the baseline; the CI workflow blocks the PR on that exit code.
 Regenerate the baseline only after a deliberate sweep that reduced violations.
 The script refuses to regenerate if the new total exceeds the old; override with `CALLIOPE_TEST_QUALITY_ALLOW_REGRESS=1` only when a new rule was added that surfaces pre-existing violations.
@@ -300,7 +299,8 @@ The nightly run passes `--cov-fail-under=90` over the full tier set; it does not
 Both thresholds ratchet upward, capped at 90 % (`tools/update_coverage_threshold.py` enforces `ECOSYSTEM_CEILING = 90.0`); neither may be manually decreased.
 
 ```console
-python tools/update_coverage_threshold.py     # one-way ratchet
+coverage json -o coverage.json
+python tools/update_coverage_threshold.py --target full     # or --target fast; one-way ratchet
 ```
 
 A pre-flight PR step rejects any change that drops `[tool.coverage.report].fail_under` below `min(base, 90.0)`.
@@ -336,7 +336,7 @@ ruff check --fix src/ tests/        # auto-fix
 ruff format src/ tests/             # auto-format
 ```
 
-Both run on every commit via the pre-commit hook (`pre-commit install -f` after `pip install -e ".[develop]"`) and again in the code-style CI workflow.
+`ruff check --fix` runs on every commit through the pre-commit hook (`pre-commit install -f` after `pip install -e ".[develop]"`) and again in the code-style CI workflow. Run `ruff format` yourself.
 
 ## See also
 

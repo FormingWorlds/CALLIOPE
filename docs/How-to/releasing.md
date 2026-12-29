@@ -34,7 +34,7 @@ git push origin 26.05.10
 ```
 
 !!! warning "Tag format"
-    Tags are bare CalVer dates with no leading `v` (`26.05.10`, not `v26.05.10`). setuptools-scm consumes the tag verbatim, so prefixed tags would produce a non-PEP-440 version string and fail the build.
+    Tags are bare CalVer dates with no leading `v` (`26.05.10`, not `v26.05.10`). All release tags have this form.
 
 ### 3. Create a GitHub Release
 
@@ -64,7 +64,7 @@ The package appears on [pypi.org/project/fwl-calliope](https://pypi.org/project/
 ```console
 pip install --upgrade fwl-calliope
 python -c "from calliope import __version__; print(__version__)"
-# Should print: 26.05.10
+# Should print: 26.5.10
 ```
 
 ## How versioning works
@@ -73,9 +73,9 @@ setuptools-scm reads the git history to determine the version:
 
 | Scenario | Example version |
 |----------|----------------|
-| Exactly on a tag (`26.05.10`) | `26.05.10` |
-| 5 commits after tag, dirty | `26.05.10.post1.dev5+gabc1234.d20260515` |
-| No tags in history | `0.0.0` (fallback) |
+| Exactly on a tag (`26.05.10`) | `26.5.10` |
+| 5 commits after tag, dirty | `26.5.10.post1.dev5+gabc1234.d20260515` |
+| No tags in history | `0.0.post1.dev5+gabc1234` |
 
 The version is written to `src/calliope/_version.py` at install time (this file is gitignored). At runtime, `__init__.py` imports it:
 

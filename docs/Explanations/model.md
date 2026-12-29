@@ -20,8 +20,8 @@ This page summarises the model assumptions, the variables it solves for, and how
     | $\tfrac{1}{2}\,\mathrm{N_2} + \tfrac{3}{2}\,\mathrm{H_2} \rightleftharpoons \mathrm{NH_3}$ | JANAF, doubled form (`janaf_NH3`) |
 
 - **One oxygen-fugacity buffer**: Hirschmann (2021)[^cite-hirschmann2021] iron-wüstite (default; matches atmodeller's buffer above 1000 K), Fischer et al. (2011)[^cite-fischer2011], or the legacy O'Neill & Eggins (2002)[^cite-oneilleggins2002] IW. `sastre27` extends the Hirschmann buffer above 100 GPa for profiles at depth and equals it in a solve, which evaluates the buffer at 1 bar ([sastre27](oxygen_fugacity.md#the-iw-buffer-above-100-gpa-sastre27)). The shift $\Delta\mathrm{IW}$ sets $\log_{10} f_{\mathrm{O}_2}$ relative to the buffer; under the buffered mode it is a user-prescribed input, under the authoritative-O mode it is a solver unknown.
-- **One solubility law per species** with multiple alternative compositions (peridotite, basalt, lunar glass, anorthite-diopside) selectable via constructor argument.
-- **An optional metal reservoir**: with `metal_mass` above zero, liquid metal in equilibrium with the melt takes part of the H, C, N and S, and O and Si from the silicate FeO. It is off by default. See [Metal reservoir](metal.md).
+- **One solubility law for each species that dissolves** (H$_2$O, CO$_2$, CO, CH$_4$, N$_2$, S$_2$, optionally H$_2$, and the noble gases). The classes in `solubility.py` hold other laws for a direct call. O$_2$, SO$_2$, H$_2$S and NH$_3$ stay in the gas.
+- **An optional metal reservoir**: with `metal_mass` above zero, liquid metal in equilibrium with the melt takes part of the H, C, N and S. It also takes O from the FeO and Si from the SiO$_2$ of the silicate. It is off by default. See [Metal reservoir](metal.md).
 
 ## What is *not* in the model
 
@@ -29,7 +29,7 @@ This page summarises the model assumptions, the variables it solves for, and how
 - **No interior thermal evolution**: $T_\mathrm{magma}$ and $\Phi_\mathrm{global}$ come in as scalars. Use [Aragog](https://proteus-framework.org/aragog) or SPIDER.
 - **No radiative transfer**: surface partial pressures come out, optical depths and surface temperature come from [AGNI](https://www.h-nicholls.space/AGNI/) or [JANUS](https://proteus-framework.org/JANUS/).
 - **No atmospheric escape**: per-iteration mass loss is computed by the PROTEUS escape module ([ZEPHYRUS](https://proteus-framework.org/ZEPHYRUS/)).
-- **No solid-phase partitioning**: dissolved-mass fields are written into `_kg_solid` slots that always read `0.0`; CALLIOPE only resolves melt and gas reservoirs. The PROTEUS atmosphere modules handle solid-phase trapping if any.
+- **No solid-phase partitioning**: the `_kg_solid` fields always read `0.0`. CALLIOPE resolves the melt, the gas and the optional metal reservoir. The PROTEUS atmosphere modules handle solid-phase trapping if any.
 - **No real-gas EOS**: all species are treated as ideal gases, so partial pressure $\equiv$ fugacity. For non-ideal real-gas effects use [atmodeller](https://atmodeller.readthedocs.io/) (Bower et al. (2025)[^cite-bower2025]).
 - **No condensation**: every species is in the gas phase. Condensation chemistry happens in AGNI / JANUS.
 
@@ -40,6 +40,8 @@ CALLIOPE assembles one mass-conservation equation per solved element. Each equat
 $$
 \underbrace{m_e^{\mathrm{atm}}(p_{\mathrm{H_2O}}, p_{\mathrm{CO_2}}, p_{\mathrm{N_2}}, p_{\mathrm{S_2}})}_{\text{Bower et al. (2019) Eq. 2 summed over all species}} + \underbrace{m_e^{\mathrm{melt}}(p_{\mathrm{H_2O}}, p_{\mathrm{CO_2}}, p_{\mathrm{N_2}}, p_{\mathrm{S_2}})}_{\text{Henry's law summed over all species}} = m_e^{\mathrm{target}}.
 $$
+
+For O, the left side also subtracts the [O that dissolved sulfur and nitrogen set free from the silicate](melt_oxygen.md).
 
 Under the buffered mode the equation set spans $e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}\}$, the four primary partial pressures are the unknowns, and the $4\times 4$ system is solved with `scipy.optimize.fsolve` (Powell hybrid). Under the authoritative-O mode the equation set spans $e \in \{\mathrm{H}, \mathrm{C}, \mathrm{N}, \mathrm{S}, \mathrm{O}\}$, the unknown vector is extended with $\Delta\mathrm{IW}$, and the $5\times 5$ system is solved with the same outer loop ([Authoritative-oxygen mode](authoritative_oxygen.md)).
 
@@ -62,11 +64,11 @@ The four pieces of physics decompose cleanly:
 
 - **Bower et al. (2019)[^cite-bower2019]** introduced the H$_2$O + CO$_2$ mass-balance + Henry's-law treatment that CALLIOPE inherits, including the molar-mass correction $\mu_v / \bar\mu$ in the column-mass relation that earlier studies (Elkins-Tanton (2008)[^cite-elkinstanton2008]; Lebrun et al. (2013)[^cite-lebrun2013]; Salvador et al. (2017)[^cite-salvador2017]; Nikolaou et al. (2019)[^cite-nikolaou2019]) had omitted.
 - **Bower et al. (2022)[^cite-bower2022]** added the H$_2$, CO, CH$_4$ extensions and the explicit Schaefer & Fegley (2017)[^cite-schaeferfegley2017] IVTHANTHERMO / Chase (1998)[^cite-chase1998] JANAF equilibrium constants for the H$_2$O/H$_2$, CO$_2$/CO, and CO$_2$+H$_2$/CH$_4$ couples; also adopted the O'Neill & Eggins (2002)[^cite-oneilleggins2002] IW buffer (their Eq. 7) as the parameterisation of mantle redox state.
-- **Nicholls et al. (2024)[^cite-nicholls2024]** introduced N$_2$ via the Libourel et al. (2003)[^cite-libourel2003] and Dasgupta et al. (2022)[^cite-dasgupta2022] solubility laws, which is the species set in `calliope.solve.equilibrium_atmosphere` today.
+- **Nicholls et al. (2024)[^cite-nicholls2024]** introduced N$_2$ via the Libourel et al. (2003)[^cite-libourel2003] and Dasgupta et al. (2022)[^cite-dasgupta2022] solubility laws. A solve of CALLIOPE uses the law of Dasgupta et al.
 - **Nicholls et al. (2026)[^cite-nicholls2026]** demonstrated the sulfur extension (S$_2$, SO$_2$, H$_2$S) on L 98-59 d, validating the equilibrium constants and the Gaillard et al. (2022)[^cite-gaillard2022] S$_2$ solubility law against in-situ photochemical inferences.
 
 !!! note "Why four primaries"
-    CALLIOPE's prognostic *species* are the four primary partial pressures, not the eleven species partial pressures: the gas-phase chemistry collapses the eleven species into four independent mass-balance constraints. N has only one solved degree of freedom even though it appears in both N$_2$ and NH$_3$. O is either not solved (buffered mode) or carried as an additional scalar unknown $\Delta\mathrm{IW}$ alongside the four pressures (authoritative-O mode); in neither case is a new primary partial pressure introduced. Adding a new oxygen-bearing species (e.g. NO) would not require a new constraint, only a new entry in `get_partial_pressures()` and the corresponding contribution to atmospheric and dissolved mass.
+    CALLIOPE's prognostic *species* are the four primary partial pressures, not the eleven species partial pressures: the gas-phase chemistry collapses the eleven species into four independent mass-balance constraints. N has only one solved degree of freedom even though it appears in both N$_2$ and NH$_3$. O is either not solved (buffered mode) or carried as an additional scalar unknown $\Delta\mathrm{IW}$ alongside the four pressures (authoritative-O mode); in neither case is a new primary partial pressure introduced. Adding a new oxygen-bearing species (e.g. NO) would not require a new constraint, only a new entry in `get_partial_pressures()`, in the lists `volatile_species` and `molar_mass`, and in the atmospheric and dissolved masses.
 
 ## Validity range
 

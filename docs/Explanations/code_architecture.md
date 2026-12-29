@@ -44,7 +44,7 @@ Exports the static data CALLIOPE needs:
 - `const_G`, `mol`, `R_gas`: physical constants.
 - `molar_mass`: dictionary mapping species names to kg/mol.
 - `volatile_species`: ordered list of the eleven species CALLIOPE handles.
-- `element_list`: ordered list of the five elements (H, O, C, N, S).
+- `element_list`: ordered list of the elements H, O, C, N, S, He, Ne, Ar, Kr and Xe. `element_list_chnos` holds the first five.
 - `dict_colors`: colour scheme used in PROTEUS plots (so figures across the ecosystem stay consistent).
 
 Pure data; no side effects, no logic.
@@ -75,7 +75,7 @@ The settings of `ddict['melt_oxygen']` with the oxygen that each S and each nitr
 
 The orchestration layer. Two solver entry points, the buffered mode and the authoritative-O mode, share the speciation tree and aggregation functions:
 
-- `equilibrium_atmosphere(target, ddict, ...)`: buffered-mode outer driver. Takes a four-key `target` and the IW-buffer offset in `ddict`, solves the $4\times 4$ H/C/N/S mass-balance system.
+- `equilibrium_atmosphere(target_d, ddict, ...)`: buffered-mode outer driver. Takes a four-key `target_d` and the IW-buffer offset in `ddict`, solves the $4\times 4$ H/C/N/S mass-balance system.
 - `equilibrium_atmosphere_authoritative_O(target_d, ddict, ...)`: authoritative-O outer driver. Takes a five-key `target_d` (H, C, N, S, O) and solves the $5\times 5$ system for the four pressures plus $\Delta\mathrm{IW}$. See [Authoritative-oxygen mode](authoritative_oxygen.md) for the augmented mass balance.
 
 Plus seven shared helpers:
@@ -90,13 +90,13 @@ Plus seven shared helpers:
 
 Plus the inner-loop residual functions `func` (four-vector for buffered) and `func_authoritative_O` (five-vector), the L2-norm objectives `obj` and `obj_authoritative_O`, and three private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) that take `fO2_shift` as a positional argument so both solver modes can share the physics path.
 
-`_log_pressure_start(...)` gives the cold start of the buffered mode: the root of the balances in $\ln p$, with a small generator of its own. `_checked_state(...)` holds the rules that a root must pass in both modes: finite values, closed balances, no negative pressure and no gas above $10^7$ bar. Three private helpers serve only the authoritative-O mode. `_fO2_shift_ceiling(...)` gives the largest accepted $\Delta\mathrm{IW}$ at a temperature. `_warm_start_authoritative_O(...)` builds the start of a cold start from a 1-D search on $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`. `_o_budget_conditioning(...)` gives, at the root, the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$, returned as `dlnO_dlog10fO2`, and the sum over the other budgets of $|\partial \ln M_\mathrm{O} / \partial \ln M_e|$; together with `rtol`, these 2 values give `fO2_shift_uncertainty` ([How well the O budget sets $\Delta\mathrm{IW}$](authoritative_oxygen.md#o-budget-conditioning)).
+`_log_pressure_start(...)` gives the cold start of the buffered mode: the root of the balances in $\ln p$, with a small generator of its own. `_checked_state(...)` holds the rules that a root must pass in both modes: finite values, closed balances, no negative pressure and no gas above $10^7$ bar. `_fO2_shift_ceiling(...)` gives the largest accepted $\Delta\mathrm{IW}$ at a temperature, in both modes. Two private helpers serve only the authoritative-O mode. `_warm_start_authoritative_O(...)` builds the start of a cold start from a 1-D search on $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`. `_o_budget_conditioning(...)` gives, at the root, the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$, returned as `dlnO_dlog10fO2`, and the sum over the other budgets of $|\partial \ln M_\mathrm{O} / \partial \ln M_e|$; together with `rtol`, these 2 values give `fO2_shift_uncertainty` ([How well the O budget sets $\Delta\mathrm{IW}$](authoritative_oxygen.md#o-budget-conditioning)).
 
 `get_partial_pressures` is *the* call that defines what species CALLIOPE knows about. To add a new species, you add an entry in `volatile_species` (constants.py), an entry in `molar_mass` (constants.py), a `ModifiedKeq` model method (chemistry.py) if it is a derived species, a `Solubility` subclass (solubility.py) if it has dissolved-melt physics, and the speciation step in `get_partial_pressures` plus the atomic-mass tally in `atmosphere_mass`. Tests need the analytical-vs-code consistency check in `tests/test_stoichiometry.py`.
 
 ### `metal.py`
 
-The optional metal reservoir ([Metal reservoir](metal.md)). `load_partition_table` reads and checks a partition file, `partition_table` builds one with registered laws in place, and `check_partition_table` checks a table before the solve uses it; `log10_D` evaluates one law and `mass_D` converts its $D$ to the mass basis; `exchange_metal` gives the O and Si of the metal from their exchange $K_D$; `metal_masses` gives the mass of each element in the metal; `out_of_range` sets the range flags. `solve.py` calls them in 2 places: `_core_masses` (through `metal_masses`) adds the core term to `func` and `func_authoritative_O`, and `_with_metal` runs the fixed point on the metal composition. `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` call `_with_metal` when `metal_mass` is above zero. The packaged partition file is `src/calliope/data/partition_coefficients_placeholder.toml`.
+The optional metal reservoir ([Metal reservoir](metal.md)). `load_partition_table` reads and checks a partition file, `partition_table` builds one with registered laws in place, and `check_partition_table` checks a table before the solve uses it; `log10_D` evaluates one law and `mass_D` converts its $D$ to the mass basis; `exchange_metal` gives the O and Si of the metal from their exchange $K_D$; `metal_masses` gives the mass of each element in the metal; `out_of_range` sets the range flags. `solve.py` calls them in 2 places: `_core_masses` (through `metal_masses`) adds the core term to `func` and `func_authoritative_O`, and `_with_metal` runs the fixed point on the metal composition. `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` call `_with_metal` when `metal_mass` is above zero. The folder `src/calliope/data/` holds 2 partition files: `partition_coefficients_placeholder.toml` is the default table, and `partition_laws_core.toml` holds named laws for S, O and Si.
 
 ### `core_split.py`
 
@@ -144,7 +144,7 @@ By design:
 
 - **No interior structure** (`structure.py` is a one-line fallback, not a real model).
 - **No time stepping** (CALLIOPE is a steady-state equilibrium solver).
-- **No I/O beyond the partition files** (no NetCDF writes; the only file reads are the packaged partition files and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
+- **No I/O beyond the partition files** (no NetCDF writes; the only file reads are the packaged partition files, the iron volume table `paleos_fe_volumes.npz` and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
 - **No threading** (deterministic single-threaded; PROTEUS provides parallelism by sweeping at the outer level).
 - **No JAX, no PyTorch** (pure NumPy + SciPy).
 - **Little state** (no class-level caches; 2 kinds of module-level record exist: the laws added with `register_law`, which last for one Python session, and the warnings already logged, each logged once per process).

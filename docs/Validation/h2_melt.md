@@ -118,7 +118,7 @@ Each case says why the check exists, what it tests, how we know the right answer
 **How to read the plot.** The height is the fugacity over the pressure, so 1 is an ideal gas. Lines are the fit of the code and dots the corrected table, for 4 of the 8 temperatures of the test. A pass means that the dots lie on the lines to 5 %, about the size of a dot.
 
 ??? info "Test details"
-    - Reference: Chabrier & Debras (2021) as `H2_chabrier21` in atmodeller, times the H$_2$ share from the NASA Glenn data (cross-code check).
+    - Reference: Chabrier & Debras (2021) as `H2_chabrier21` in atmodeller, times the H$_2$ share at 1 bar divided by the share at the test pressure, both from the NASA Glenn data (cross-code check).
     - Tolerance: 0.05 in ln(fugacity/pressure).
     - Test id: `tests/test_cross_code_h2_melt.py::test_fugacity_fit_matches_the_equation_of_state_without_dissociation`
     - Command: `pytest tests/test_cross_code_h2_melt.py -k fugacity` (needs atmodeller)
