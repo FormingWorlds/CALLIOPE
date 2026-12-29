@@ -73,6 +73,8 @@ from calliope.solve import (
     get_target_from_params,
 )
 
+# The budgets of the planet, added to the ddict of Recipe 1
+ddict.update(hydrogen_earth_oceans=1.0, CH_ratio=0.1, nitrogen_ppmw=2.0, sulfur_ppmw=200.0)
 target_HCNS = get_target_from_params(ddict)
 
 # Step 1: buffered mode at fO2_shift_IW = +4
@@ -144,7 +146,7 @@ The seed fixes the draws of the random restarts; the inner `fsolve` and `trust-c
 - **Failure with a metal reservoir at a tight `rtol`** - the metal settles to `tol_w_core` ($10^{-6}$), so the search can end without a state for `rtol` of about $10^{-10}$ or less. Give the $\Delta\mathrm{IW}$ that you expect as `fO2_hint` or in `p_guess`, or raise `rtol`.
 - **Slow call** - a cold start makes up to 40 buffered solves, which take a few tenths of a second when they all succeed. With a metal reservoir the solve repeats until the metal settles and can take some seconds. A buffered solve that fails can use up to 200 attempts, and the solve then goes on with up to `nguess` random draws. Check the budgets before you raise `nguess`.
 - **Large `fO2_shift_uncertainty`** - the solve converged, but the O budget sets $\Delta\mathrm{IW}$ only loosely, as in cool, oxidised states where nearly all O sits in H$_2$O, CO$_2$ and SO$_2$. The key bounds how far $\Delta\mathrm{IW}$ can move while the budgets stay inside `rtol`, not the error of the returned root. Lower `rtol`, or read the derived $\Delta\mathrm{IW}$ with this bound.
-- **Extrapolated solubility laws** - the entry point does not flag extrapolation. The Dasgupta N$_2$ and Gaillard S$_2$ laws carry $\ln f_{\mathrm{O}_2}$ terms with finite calibration footprints; outside those footprints the dissolved-N and dissolved-S branches of the O balance are uncertain. Consult the [validity envelope](../Explanations/solubility.md#validity-envelope) before interpreting results at unusual $T_\mathrm{magma}$ or $\Delta\mathrm{IW}$.
+- **Extrapolated solubility laws** - few solubility laws warn: CO$_2$ above the maximum of its law, an H$_2$ law outside its data or with H$_2$ and melt as 1 fluid, S or N above the limit of the melt, and with a metal reservoir any carbon law above its maximum. The Dasgupta N$_2$ law depends on $\Delta\mathrm{IW}$ and the Gaillard S$_2$ law on $\ln f_{\mathrm{O}_2}$, both calibrated over a finite range; outside it the dissolved-N and dissolved-S branches of the O balance are uncertain. Consult the [validity envelope](../Explanations/solubility.md#validity-envelope) before interpreting results at unusual $T_\mathrm{magma}$ or $\Delta\mathrm{IW}$.
 - **`p_guess` missing one of `'H2O'`, `'CO2'`, `'N2'`, `'S2'` or an included noble gas** - these keys are required. A missing `'fO2_shift_IW'` is fine and falls back to `fO2_hint`. Non-finite values in any key raise `ValueError`.
 
 ## Next step

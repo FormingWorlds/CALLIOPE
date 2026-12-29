@@ -1,6 +1,6 @@
 # Two-mode round-trip
 
-CALLIOPE has two equilibrium-chemistry entry points that share the same physics but differ in which quantity is the input and which is the unknown. This tutorial walks you through both and shows that they are dual formulations of the same closure: feed the output of one into the other and you recover the original input.
+CALLIOPE has two equilibrium-chemistry entry points that share the same physics but differ in which quantity is the input and which is the unknown. This tutorial walks you through both and shows that they are dual formulations of the same closure: feed the output of one into the other and you recover the original input. With a [metal reservoir](metal_reservoir.md), 2 values of $\Delta\mathrm{IW}$ can hold the same O budget; the inputs here have 1.
 
 By the end of it you will:
 
@@ -121,7 +121,7 @@ A warm-started sweep prints something like `worst-case residual: 1.1e-11`. Both 
 
 *Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. The largest absolute residual of this warm-started sweep is about $1 \times 10^{-11}$ dex.*
 
-If your version of this plot does not land on the diagonal, the most likely cause is a missing or mis-typed `'O'` key in the authoritative-O target dict, or reading `auth['fO2_shift_IW']` (which is the unused input slot) instead of `auth['fO2_shift_derived']`.
+If your version of this plot does not land on the diagonal, check that it shows `auth['fO2_shift_derived']` against the $\Delta\mathrm{IW}$ of the buffered solve. A target without the key `'O'`, or a read of `auth['fO2_shift_IW']`, is not the cause: both raise `KeyError`.
 
 ## When to pick which mode
 

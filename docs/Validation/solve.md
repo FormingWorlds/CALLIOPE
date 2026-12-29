@@ -16,7 +16,7 @@ The cases of the solve with a metal reservoir are on the [metal reservoir page](
 The **O budget** is `O_kg_total` \[kg\]: the O of the gas and the melt together, less the O that [dissolved S and N](melt_oxygen.md) set free from the silicate.
 The **buffered solve**, `equilibrium_atmosphere(target, ddict)`, takes the oxygen fugacity as input: you give the shift $\Delta\mathrm{IW}$ from the iron-wüstite (IW) buffer in log10 units in `ddict['fO2_shift_IW']`. It returns the partial pressures, the mass of each species and the O budget that goes with them.
 The **authoritative-O solve**, `equilibrium_atmosphere_authoritative_O(target, ddict)`, takes the O budget as input in `target['O']` and finds the $\Delta\mathrm{IW}$ that matches it.
-It treats the oxygen fugacity as a fifth unknown and solves the 5 by 5 mass balance of the 4 primary partial pressures (H$_2$O, CO$_2$, N$_2$, S$_2$) and the oxygen fugacity.
+It treats the oxygen fugacity as a fifth unknown and solves the 5 by 5 mass balance of the 4 primary partial pressures (H$_2$O, CO$_2$, N$_2$, S$_2$) and the oxygen fugacity. Each noble gas in use adds 1 pressure and 1 balance.
 The [metal reservoir page](metal.md) uses the same 2 names, and the [authoritative oxygen](../Explanations/authoritative_oxygen.md) page explains the second solve.
 
 **Terms used on this page.**

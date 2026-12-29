@@ -122,7 +122,7 @@ Above the melting curve the term combines 2 references. The anchor value is the 
 
 ### Anchor and blends
 
-The anchor is $P_a$ = 100 GPa at $T \le 3000$ K, and 66.509 GPa above 3000 K.
+The anchor is $P_a$ = 100 GPa at $T \le 3000$ K and 66.509 GPa from 3200 K; between them the code blends the 2.
 
 The reason for the lower anchor is the iron phase boundary in the fit. The fit has one branch for fcc/bcc iron (the low-pressure cubic phases) and one for hcp iron (the hexagonal phase). Above 4300 K CALLIOPE holds the boundary between them at 75 GPa. There the fit has a step down (0.4 dex at 5000 K, 2.6 dex at 8000 K), the [fcc/hcp step](#the-fcchcp-step-of-the-hirschmann-fit) at the held boundary. At 66.509 GPa the fit is still on its fcc/bcc branch, so this step stays out of `sastre27`.
 
@@ -240,7 +240,9 @@ The optional [metal reservoir](metal.md) has its own $\Delta\mathrm{IW}$, `dIW_e
 | Earth transition zone ($\sim$14-23 GPa) | just below IW | Frost & McCammon (2008)[^cite-frostmccammon2008] |
 | Earth lower mantle ($>$23 GPa) | metal-saturated ($\sim$1 wt% Fe$^0$); at or below IW | Frost & McCammon (2008)[^cite-frostmccammon2008] |
 
-CALLIOPE's PROTEUS-side default is `fO2_shift_IW = 4.0`, consistent with a near-surface terrestrial composition. Nicholls et al. (2024)[^cite-nicholls2024] Table 2 explored $\Delta\mathrm{IW} \in \{-5, -3, -1, 0, +1, +3, +5\}$ on a 7-point grid and demonstrated that the resulting atmospheric composition spans the full range from H$_2$-dominated reduced atmospheres (TRAPPIST-1 c-like) to H$_2$O/CO$_2$-dominated oxidised atmospheres (Earth-like).
+The PROTEUS default is `fO2_shift_IW = 2.0`. A direct call of CALLIOPE has no default for `fO2_shift_IW`. The start value `fO2_hint` of the authoritative-O solver defaults to 4.0.
+
+Nicholls et al. (2024)[^cite-nicholls2024] Table 2 explored $\Delta\mathrm{IW} \in \{-5, -3, -1, 0, +1, +3, +5\}$ on a 7-point grid and demonstrated that the resulting atmospheric composition spans the full range from H$_2$-dominated reduced atmospheres (TRAPPIST-1 c-like) to H$_2$O/CO$_2$-dominated oxidised atmospheres (Earth-like).
 
 ## Limitations
 

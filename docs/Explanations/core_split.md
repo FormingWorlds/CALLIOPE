@@ -41,7 +41,7 @@ The split takes 5 kinds of input besides the masses.
 
 ### The equilibration point
 
-The equilibration point $(P_\mathrm{eq}, T_\mathrm{eq})$ is the pressure and temperature at which the metal and the silicate equilibrate. The default is 60 GPa and 4000 K, the deep magma ocean column of Suer et al. (2023)[^cite-suer2023], Table 1. The S law is inside its pressure and temperature range there. The core-mantle boundary is not a good default. The Earth's core-mantle boundary is at about 136 GPa, above the data of every packaged law (at most 91 GPa), and larger planets have higher pressures there.
+The equilibration point $(P_\mathrm{eq}, T_\mathrm{eq})$ is the pressure and temperature at which the metal and the silicate equilibrate. The default is 60 GPa and 4000 K, the deep magma ocean column of Suer et al. (2023)[^cite-suer2023], Table 1. The S law is inside its pressure and temperature range there. The core-mantle boundary is not a good default. The Earth's core-mantle boundary is at about 136 GPa, above the data of every packaged law (at most 100 GPa), and larger planets have higher pressures there.
 
 ### The redox state
 
@@ -57,11 +57,11 @@ $X_\mathrm{FeO}$ cannot be larger than 1. Above $\Delta\mathrm{IW} = -2\log_{10}
 
 ### The fixed metal elements
 
-`w_fixed` holds the metal mass fractions of O and Si. The split does not change them (see [Limits](#limits)). With `exchange`, the metal takes each exchanged element from the silicate instead, and $\Delta\mathrm{IW}$ becomes a result ([O and Si exchange](core_split_exchange.md)). `w_fixed` can still hold an element that is not exchanged, such as Si when only O is exchanged. An exchanged element in `w_fixed` raises `ValueError`.
+`w_fixed` holds the metal mass fractions of those of H, C, N, S, O and Si that are not in `bulk_kg`, for example O and Si. The split does not change them (see [Limits](#limits)). With `exchange`, the metal takes each exchanged element from the silicate instead, and $\Delta\mathrm{IW}$ becomes a result ([O and Si exchange](core_split_exchange.md)). `w_fixed` can still hold an element that is not exchanged, such as Si when only O is exchanged. An exchanged element in `w_fixed` raises `ValueError`.
 
 ### The melt
 
-`oxides` and `nbo_t` describe the melt. A law on the [mole basis](metal.md#terms-used-on-this-page) gives $D$ as a ratio of mole fractions. To turn it into a mass-basis $D$, the split multiplies by the moles of metal per kg and divides by the moles of melt per kg. The moles of melt per kg are one mole for each mole of cations of the oxides (the single-cation basis), plus the dissolved H and C. The melt composition `oxides` sets this number. `oxides` is also the melt that a law written as a Python function gets; it has no other role in the split. `nbo_t` is the NBO/T of the melt, the number of non-bridging O atoms per tetrahedral cation, a measure of how polymerised the melt is: it enters the NBO/T term of a law (the C law has one), and a function law gets it too. A function law that needs the melt FeO computes it from $\Delta\mathrm{IW}$ and the metal.
+`oxides` and `nbo_t` describe the melt. A law on the [mole basis](metal.md#terms-used-on-this-page) gives $D$ as a ratio of mole fractions. To turn it into a mass-basis $D$, the split multiplies by the moles of metal per kg and divides by the moles of melt per kg. Some laws take their mole fractions over the metal without H and C, as the default H law does. For such a law the moles of metal leave out H and C too. The moles of melt per kg are one mole for each mole of cations of the oxides (the single-cation basis), plus the dissolved H and C. The melt composition `oxides` sets this number. `oxides` is also the melt that a law written as a Python function gets, and with `exchange` it is the start silicate of the [O and Si exchange](core_split_exchange.md). `nbo_t` is the NBO/T of the melt, the number of non-bridging O atoms per tetrahedral cation, a measure of how polymerised the melt is: it enters the NBO/T term of a law (the C law has one), and a function law gets it too. A function law that needs the melt FeO computes it from $\Delta\mathrm{IW}$ and the metal.
 
 ### The laws
 

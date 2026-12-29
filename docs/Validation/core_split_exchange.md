@@ -3,7 +3,7 @@
 ## What this page checks
 
 This page checks how the [core and mantle split](../Explanations/core_split.md) moves O and Si from the silicate into the metal.
-With `exchange` on, the metal takes O and Si from the FeO and the SiO2 of the silicate, and both reservoirs change until 2 exchange laws hold ([O and Si exchange](../Explanations/core_split_exchange.md)).
+With `exchange` on, the metal takes O, Si or both from the FeO and the SiO2 of the silicate, and both reservoirs change until the exchange law of each of these elements holds ([O and Si exchange](../Explanations/core_split_exchange.md)).
 Validation here means that we run the code on a case where another source gives the right answer, and check that the code gives that answer within a stated tolerance.
 The right answer comes from a polynomial that follows from mass balance, from the open form of the same law, or from a published table.
 If this part of the code is wrong, the core gets the wrong O and Si, and the mantle the wrong FeO and the wrong redox state $\Delta\mathrm{IW}$.
@@ -97,13 +97,13 @@ The test also checks that the end FeO is above the start FeO, and that a reactio
 
 ## The packaged O and Si laws
 
-**Why this check exists.** The split takes its default O and Si laws, `fischer2015_t2`, from a file. A wrong sign, a wrong coefficient or a wrong range in that file changes every exchange split, and no other case catches it.
+**Why this check exists.** The packaged O and Si laws, `fischer2015_t2`, come from a file. The split has no default law: you name the laws in `exchange`. A wrong sign, a wrong coefficient or a wrong range in that file changes every exchange split with these laws, and no other case catches it.
 
 **What it tests.** The coefficients $a$, $b$ and $c$ of $\log_{10} K_\mathrm{D} = a + b/T + cP/T$ (Fischer et al. (2015)[^cite-fischer2015], Eq. 2) against Table 2, p. 184. The pressure, temperature and $\Delta\mathrm{IW}$ ranges against the rows of supplement Table A3 that enter the fit (p. 186). The covariance of $a$, $b$ and $c$ against supplement Tables A7 (Si) and A8 (O). The test also checks that the law gives $a + b/T + cP/T$ at 60 GPa.
 
 **How we know the right answer.** The values are copied by hand from the paper and its supplement, and the test holds them as numbers.
 
-**Why it matters.** Every exchange split uses these numbers. Over 1 sigma of the O law at this point, the core O of an Earth-like split at 60 GPa and 4000 K goes from 4.1 to 5.8 wt% ([O and Si exchange](../Explanations/core_split_exchange.md#how-reliable-it-is)).
+**Why it matters.** Every exchange split with these laws uses these numbers. Over 1 sigma of the O law at this point, the core O of an Earth-like split at 60 GPa and 4000 K goes from 4.1 to 5.8 wt% ([O and Si exchange](../Explanations/core_split_exchange.md#how-reliable-it-is)).
 
 ![log10 K_D of O and Si at 60 GPa against temperature, with the 1-sigma band of each fit](../assets/validation/core_split_exchange_fischer2015.svg#only-light){ width="80%" }
 ![log10 K_D of O and Si at 60 GPa against temperature, with the 1-sigma band of each fit](../assets/validation/core_split_exchange_fischer2015_dark.svg#only-dark){ width="80%" }

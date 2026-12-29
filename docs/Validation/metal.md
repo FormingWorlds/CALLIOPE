@@ -152,7 +152,7 @@ Inputs, outputs and the placeholder laws are on the [metal reservoir page](../Re
 
 **How we know the right answer.** The papers print these values.
 
-**Why it matters.** These laws set $D$ for every element in the metal reservoir, so every other case on this page depends on them.
+**Why it matters.** These laws set $D$ for every element in the metal reservoir unless you give your own table, so an error here reaches each solve with metal.
 
 ??? info "Test details"
     - Reference: the published equations and tables (published values).

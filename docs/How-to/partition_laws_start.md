@@ -2,7 +2,7 @@
 
 This page is for you if you have fitted metal-silicate partition coefficients and want to use the fits in CALLIOPE. A partition coefficient $D$ is the ratio of the concentration of an element in the liquid metal to its concentration in the silicate melt. A partition law gives $D$ as a function of pressure, temperature, oxygen fugacity and, for some laws, the composition of the metal and the melt. In the example of this page, a law of your own with $D_\mathrm{S}$ = 61 instead of the 173 of the packaged S law of the metal reservoir lowers the share of S in the core of an Earth-like case from 0.9881 to 0.9671. This page lists the pages to read, says what a law must look like, shows how to add and check one, and states what CALLIOPE cannot do.
 
-**The short answer.** You can add a law for H, C, N or S as a partition file entry or as a Python function. You do not edit the CALLIOPE source code. The core split (`split_core_mantle`) uses a registered law by its name. The metal reservoir is part of the equilibrium solve (`equilibrium_atmosphere`, a call named "the solve" below). It uses the same law through its partition table, which `partition_table(laws=...)` builds. An O or Si fit goes into the metal reservoir only, as an exchange law of your own partition file: see [What works and what does not](#what-works-and-what-does-not).
+**The short answer.** You can add a law for H, C, N or S as a partition file entry or as a Python function. You do not edit the CALLIOPE source code. The core split (`split_core_mantle`) uses a registered law by its name. The metal reservoir is part of the equilibrium solve (`equilibrium_atmosphere`, a call named "the solve" below). It uses the same law through its partition table, which `partition_table(laws=...)` builds. An O or Si fit goes into the metal reservoir as a law in your own partition file, or into the core split as an entry in `exchange`: see [What works and what does not](#what-works-and-what-does-not).
 
 Run the code blocks on this page in order, in one Python session. Each block uses the names of the blocks before it.
 
@@ -21,10 +21,10 @@ Run the code blocks on this page in order, in one Python session. Each block use
 |---|---|---|
 | Function | `calliope.core_split.split_core_mantle` | `equilibrium_atmosphere` or `equilibrium_atmosphere_authoritative_O` with `metal_mass` above 0 |
 | What it computes | core and mantle masses of a bulk inventory | gas, melt and metal masses at chemical equilibrium |
-| O and Si | fixed metal mass fractions (`w_fixed`) | fixed (`w_O_core`, `w_Si_core`) or an exchange law (`O_mode_core`, `Si_mode_core` = `'partition'`) |
+| O and Si | fixed metal mass fractions (`w_fixed`) or exchange laws (`exchange`) | fixed (`w_O_core`, `w_Si_core`) or an exchange law (`O_mode_core`, `Si_mode_core` = `'partition'`) |
 | How it takes a law | `laws={'S': name}`, or a law entry | `ddict['partition_table'] = partition_table(laws={'S': name})` |
 | Default laws | `DEFAULT_LAWS` in `calliope/core_split.py` | the packaged file `partition_coefficients_placeholder.toml` |
-| Point of evaluation | `P_eq` and `T_eq` (default 60 GPa and 4000 K), and `dIW` (required, no default) | `P_eq` and `T_eq` of `ddict` (required), and `dIW_eq` (required unless `dIW_eq_mode = 'from_FeO'`, which takes the $\Delta\mathrm{IW}$ of the melt FeO and the metal) |
+| Point of evaluation | `P_eq` and `T_eq` (default 60 GPa and 4000 K), and `dIW` (required without `exchange`, refused with it) | `P_eq` and `T_eq` of `ddict` (required), and `dIW_eq` (required unless `dIW_eq_mode = 'from_FeO'`, which takes the $\Delta\mathrm{IW}$ of the melt FeO and the metal) |
 
 The default S law is not the same in the 2 places. The core split uses `suer2017_eq7` by default, which has a pressure and a temperature term. The metal reservoir uses `suer2023_line`, a linear function of $\Delta\mathrm{IW}$ at one pressure and one temperature. The [core split explanation](../Explanations/core_split.md#the-laws) gives the reason. The packaged laws are placeholders. Each is a published fit, or a line through published table values (the N and S laws of the metal reservoir). CALLIOPE uses them until better laws replace them. To print the defaults:
 
@@ -71,7 +71,7 @@ A law also declares the ranges of $P$, $T$ and $\Delta\mathrm{IW}$ of the data o
 
 ## The standard form, and what a function can add
 
-A partition file entry for H, C, N or S has the form `log10_linear` (an entry for O or Si has the form `exchange_KD`, see [What works and what does not](#what-works-and-what-does-not)):
+A partition file entry for H, C, N or S has the form `log10_linear` (an entry for O has the form `exchange_KD`, one for Si has that form or `log10_linear` on the mole basis, see [What works and what does not](#what-works-and-what-does-not)):
 
 $$
 \log_{10} D = a + \frac{b}{T} + c\,\frac{P}{T} + d \cdot \mathrm{dIW\_factor} \cdot \Delta\mathrm{IW} + e \cdot \mathrm{NBO/T} + \sum_j \varepsilon_j \log_{10}(1 - x'_j),
@@ -135,7 +135,7 @@ by hand 1.785714, by the law 1.785714
 
 A law on the `mole` or `mole_xprime_noHC` basis also needs `'silicate_basis': 'single_cation'`. A second run of this block raises `PartitionTableError`, because the name `example_s` is taken; pass `replace=True` to store the law over it.
 
-Use it in the core split, at the point of the check. `w_fixed` gives the metal mass fractions of O and Si, which the core split does not compute:
+Use it in the core split, at the point of the check. `w_fixed` gives the metal mass fractions of O and Si, which the core split computes only with `exchange`:
 
 ```python
 from calliope.core_split import split_core_mantle
@@ -216,8 +216,20 @@ A law with a mole basis or an $\varepsilon_j$ term, a partly molten mantle, or a
 ## What works and what does not
 
 - H, C, N and S take a law in the standard form or as a function, in the core split and in the metal reservoir.
-- O and Si: CALLIOPE has no $D$ law for O or Si, and `register_law` and the core split do not take one. An O or Si fit goes into the metal reservoir as an `exchange_KD` entry of your own partition file, read with `load_partition_table(path)`: $\log_{10} K_D = a + b/T + c\,P/T$ of the exchange with FeO or SiO$_2$, on the mole basis, with activity coefficients of 1. Set `O_mode_core` or `Si_mode_core` to `'partition'` to use it; the [partition file reference](../Reference/partition_file.md#file-schema) gives the reactions, and [Add a new partition law](../Tutorials/partition_law.md) shows how to write your own file. The exchange law gives the metal mole fraction itself: $x'_\mathrm{O} = K_D\,10^{\Delta\mathrm{IW}/2}$ and $x'_\mathrm{Si} = K_D\,x_\mathrm{SiO_2}\,10^{-\Delta\mathrm{IW}}$, with $x'$ over the metal without H and C and $x_\mathrm{SiO_2}$ on the single-cation basis of the melt. So a fit of $D$ for O or Si, for example on the mass basis with its own fO$_2$ term, does not go in as it is. You must rewrite it as $\log_{10} K_D = a + b/T + c\,P/T$ of this reaction on these mole fractions, and that holds only when the $\Delta\mathrm{IW}$ dependence of the fit is the one of the reaction ($+1/2$ in $\log_{10} x'_\mathrm{O}$, $-1$ in $\log_{10} x'_\mathrm{Si}$). This page has no worked conversion and no worked example for O or Si. The exchange does not change the melt FeO or `dIW_eq` of the solve; when it takes more than 10 % of the melt FeO, the solve warns and sets `FeO_exchange_out_of_range` to 1 ([Limits of the metal reservoir](../Explanations/metal.md#the-solve)). Otherwise, give their metal mass fractions as fixed numbers (`w_fixed` in the core split, `w_O_core` and `w_Si_core` in the metal reservoir).
-- The core split does not divide O and Si between core and mantle. Their bulk is the O and Si of the rock, and CALLIOPE has no silicate FeO and SiO$_2$ inventory of the mantle. The core split receives their metal mass fractions as `w_fixed`, and an O or Si in the bulk raises `ValueError`.
+- O and Si: `register_law` takes no law of O or Si. The core split takes one as an entry in `exchange` ([O and Si exchange](../Explanations/core_split_exchange.md)). O and Si are not bulk elements of the core split: an O or Si in the bulk raises `ValueError`. Without `exchange`, give their metal mass fractions in `w_fixed`.
+
+**O and Si in the metal reservoir.** Without an exchange law, give the fixed numbers `w_O_core` and `w_Si_core`. To use a fit, put it into your own partition file, read it with `load_partition_table(path)`, and set `O_mode_core` or `Si_mode_core` to `'partition'`. The [partition file reference](../Reference/partition_file.md#file-schema) gives the reactions, and [Add a new partition law](../Tutorials/partition_law.md) shows how to write your own file.
+
+An `exchange_KD` entry holds $\log_{10} K_D = a + b/T + c\,P/T$ of the exchange with FeO or SiO$_2$, on the mole basis, with activity coefficients of 1. It gives the metal mole fraction itself:
+
+- $x'_\mathrm{O} = K_D\,10^{\Delta\mathrm{IW}/2}$;
+- $x'_\mathrm{Si} = K_D\,x_\mathrm{SiO_2}\,10^{-\Delta\mathrm{IW}}$.
+
+Here $x'$ is over the metal without H and C, and $x_\mathrm{SiO_2}$ is on the single-cation basis of the melt.
+
+A fit of $D$ for O, for example on the mass basis with its own fO$_2$ term, does not go in as it is. Rewrite it as $\log_{10} K_D$ of this reaction on these mole fractions. That holds only when the fit has the $\Delta\mathrm{IW}$ dependence of the reaction ($+1/2$ in $\log_{10} x'_\mathrm{O}$, $-1$ in $\log_{10} x'_\mathrm{Si}$). Si also takes a `log10_linear` $D$ law on the mole basis; the [reference](../Reference/partition_file.md#file-schema) gives its fields. This page has no worked conversion and no worked example for O or Si.
+
+In the metal reservoir the exchange does not change the melt FeO or `dIW_eq` of the solve. When it takes more than 10 % of the melt FeO, the solve warns and sets `FeO_exchange_out_of_range` to 1 ([Limits of the metal reservoir](../Explanations/metal.md#the-solve)).
 
 A law that comes with CALLIOPE as a default needs changes to the code: [Make a law a default of CALLIOPE](../Tutorials/partition_law.md#make-a-law-a-default-of-calliope) lists them.
 

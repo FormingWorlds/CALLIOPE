@@ -4,41 +4,44 @@ This page is the **theory** of how CALLIOPE plugs into a PROTEUS coupled run: th
 
 ## Where CALLIOPE sits in the iteration
 
-PROTEUS runs an iterative loop in which structure, outgassing, atmosphere radiative transfer, interior thermal evolution, and atmospheric escape each take turns updating their portion of the planet's state, encoded in the `hf_row` dictionary. CALLIOPE occupies the **outgassing** slot. A typical iteration:
+PROTEUS runs an iterative loop in which interior thermal evolution, structure, atmospheric escape, outgassing and atmosphere radiative transfer each take turns updating their portion of the planet's state, encoded in the `hf_row` dictionary. CALLIOPE occupies the **outgassing** slot. A typical iteration:
 
 ```
    ┌──────────────────────────────────────────────────────────────────────────┐
    │  while not done:                                                         │
    │                                                                          │
-   │      # 1. Static structure (Zalmoxis or SPIDER)                          │
-   │      run_structure(config, hf_row)            # writes R_int, M_core,    │
-   │                                               # gravity, R_cmb, P_cmb    │
+   │      # 1. Interior thermal evolution (Aragog or SPIDER)                  │
+   │      run_interior(...)                        # writes T_magma, T_pot,   │
+   │                                               # Phi_global, T_cmb,       │
+   │                                               # F_int, M_mantle          │
    │                                                                          │
-   │      # 2. Outgassing (this is CALLIOPE)                                  │
-   │      run_outgassing(dirs, config, hf_row)     # writes <s>_bar,          │
+   │      # 2. Time advance                                                   │
+   │      hf_row['Time'] += dt                                                │
+   │                                                                          │
+   │      # 3. Structure update (Zalmoxis, when a trigger fires)              │
+   │      update_structure_from_interior(...)      # writes R_int, M_core,    │
+   │                                               # gravity, R_core, P_cmb   │
+   │                                                                          │
+   │      # 4. Orbit, tides and star                                          │
+   │      run_orbit(...)                                                      │
+   │                                                                          │
+   │      # 5. Atmospheric escape (ZEPHYRUS)                                  │
+   │      run_escape(...)                          # writes esc_kg_*,         │
+   │                                               # adjusts <e>_kg_total     │
+   │                                                                          │
+   │      # 6. Outgassing (this is CALLIOPE)                                  │
+   │      run_outgassing_and_vapourisation(...)    # writes <s>_bar,          │
    │                                               # <s>_kg_atm/liquid/total, │
    │                                               # P_surf, M_atm,           │
    │                                               # atm_kg_per_mol           │
    │                                                                          │
-   │      # 3. Atmosphere radiative transfer (AGNI or JANUS)                  │
-   │      run_atmosphere(config, hf_row)           # writes T_surf, F_atm,    │
+   │      # 7. Atmosphere radiative transfer (AGNI or JANUS)                  │
+   │      run_atmosphere(...)                      # writes T_surf, F_atm,    │
    │                                               # outgoing fluxes          │
-   │                                                                          │
-   │      # 4. Interior thermal evolution (Aragog or SPIDER)                  │
-   │      run_interior(config, hf_row)             # writes T_magma, S_mantle,│
-   │                                               # Phi_global, T_core,      │
-   │                                               # F_int, M_mantle          │
-   │                                                                          │
-   │      # 5. Atmospheric escape (ZEPHYRUS)                                  │
-   │      run_escape(dirs, config, hf_row)         # writes esc_kg_*,         │
-   │                                               # adjusts <s>_kg_total     │
-   │                                                                          │
-   │      # 6. Time advance                                                   │
-   │      hf_row['Time'] += dt                                                │
    └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-CALLIOPE is the cheapest of the five (a few tens of milliseconds per call vs. seconds-to-minutes for atmosphere and interior), so no update interval limits it. PROTEUS calls it in every iteration and skips the call in 2 cases. The first is a [crystallised or desiccated state](#crystallised-vs-desiccated-states). The second is a closed [lid seal](https://proteus-framework.org/PROTEUS/Explanations/lid_seal.html), when `outgas.lid_seal.enabled` is set.
+CALLIOPE is cheap (a few milliseconds per call, up to 0.1 s for a cold start of `from_O_budget`, against seconds to minutes for the atmosphere and the interior), so no update interval limits it. PROTEUS calls it in every iteration and skips the call in 2 cases. The first is a [crystallised or desiccated state](#crystallised-vs-desiccated-states); a crystallised planet skips it only with `params.stop.solid.freeze_volatiles`. The second is a closed [lid seal](https://proteus-framework.org/PROTEUS/Explanations/lid_seal.html), when `outgas.lid_seal.enabled` is set.
 
 ## What the wrapper does
 
@@ -55,7 +58,8 @@ CALLIOPE is the cheapest of the five (a few tens of milliseconds per call vs. se
 | `radius` | `hf_row['R_int']` |
 | `Phi_global` | `hf_row['Phi_global']` if `config.outgas.calliope.solubility` else `0.0` |
 | `T_magma` | `hf_row['T_magma']`, clipped to `config.outgas.T_floor` |
-| `fO2_shift_IW` | `config.outgas.fO2_shift_IW` |
+| `fO2_shift_IW` | `config.outgas.fO2_shift_IW`, or `hf_row['fO2_shift_IW_mantle']` with `fO2_source = "from_mantle_redox"` |
+| `melt_oxygen` | always `'none'` |
 | `<s>_initial_bar` | `config.planet.gas_prs.get_pressure(s)` (only used when `volatile_mode == 'gas_prs'`) |
 | `<s>_included` | `config.outgas.calliope.is_included(s)` (per-species TOML flag) |
 
@@ -65,8 +69,8 @@ For `volatile_mode == 'elements'`, the wrapper additionally translates the eleme
 |---|---|---|
 | `hydrogen_earth_oceans` | $H_\text{kg} / (N_\text{ocean} \cdot \mu_\mathrm{H_2})$ | `[planet.elements] H_mode = "oceans"\|"ppmw"\|"kg"`, `H_budget = …` |
 | `CH_ratio` | $C_\text{kg} / H_\text{kg}$ | `C_mode = "C/H"\|"ppmw"\|"kg"`, `C_budget = …` |
-| `nitrogen_ppmw` | $10^6 \cdot N_\text{kg} / M_\text{mantle}$ | `N_mode = "ppmw"\|"kg"`, `N_budget = …` |
-| `sulfur_ppmw` | $10^6 \cdot S_\text{kg} / M_\text{mantle}$ | `S_mode = "ppmw"\|"kg"`, `S_budget = …` |
+| `nitrogen_ppmw` | $10^6 \cdot N_\text{kg} / M_\text{mantle}$ | `N_mode = "N/H"\|"ppmw"\|"kg"`, `N_budget = …` |
+| `sulfur_ppmw` | $10^6 \cdot S_\text{kg} / M_\text{mantle}$ | `S_mode = "S/H"\|"ppmw"\|"kg"`, `S_budget = …` |
 
 If `[planet.elements].use_metallicity = true`, C, N, S are scaled to H using the solar abundances `C_solar`, `N_solar`, `S_solar` from `proteus.utils.constants`, with `metallicity` as the multiplier.
 
@@ -86,24 +90,19 @@ The result is stored in `hf_row['<element>_kg_total']` for downstream code to re
 `construct_guess(hf_row, target, mass_thresh)`:
 
 ```
-if hf_row['Time'] < 1 yr:
+if hf_row['Time'] < 1 yr or any noble gas has a target above 0:
     return None                # cold start
 else:
-    p_guess = {
-        'H2O': hf_row['H2O_bar'],   # previous-iteration partial pressures
-        'CO2': hf_row['CO2_bar'],
-        'N2':  hf_row['N2_bar'],
-        'S2':  hf_row['S2_bar'],
-    }
+    # previous-iteration partial pressures of the 11 gases
+    p_guess = {s: hf_row[f'{s}_bar'] for s in vol_list}
     # zero out species whose elemental inventory dropped below mass_thresh
-    for s in ('H2O', 'CO2', 'N2', 'S2'):
-        if any(target[e] < mass_thresh
-               for e in 'HCNS' if e in s and e != 'O'):
+    for s in vol_list:
+        if any(target[e] < mass_thresh for e in 'HCNS' if e in s):
             p_guess[s] = 0.0
     return p_guess
 ```
 
-The previous-iteration partial pressures are an excellent warm start because the planet evolves slowly compared to the equilibrium-chemistry timescale: typically the new partial pressures differ from the old by less than 1%, well within `fsolve`'s basin of attraction.
+The previous-iteration partial pressures are an excellent warm start because the planet evolves slowly compared to the equilibrium-chemistry timescale: typically the new partial pressures differ from the old by less than 1%, well within `fsolve`'s basin of attraction. Under `from_O_budget` the guess also carries the $\Delta\mathrm{IW}$ of the previous call.
 
 ### Step 4 - flag included volatiles
 
@@ -111,23 +110,26 @@ The previous-iteration partial pressures are an excellent warm start because the
 
 ### Step 5 - call the solver
 
-The wrapper dispatches between the two CALLIOPE entry points based on `config.planet.fO2_source`:
+The wrapper selects one of the two CALLIOPE entry points from `config.planet.fO2_source`. The call that sets the O budget of `O_mode = "ic_chemistry"` is the exception: it uses the buffered solver.
 
 ```python
-if config.planet.fO2_source == 'user_constant':
+fO2_source = call_fO2_source(config, hf_row)   # planet.fO2_source, except for that call
+if fO2_source in ('user_constant', 'from_mantle_redox'):
     solvevol_result = equilibrium_atmosphere(
         target,                            # H, C, N, S
         opts,
         xtol=config.outgas.solver_atol,    # fsolve step tolerance (despite the TOML name)
         rtol=config.outgas.solver_rtol,    # relative mass-balance tolerance
-        atol=config.outgas.mass_thresh,    # absolute mass-balance tolerance
+        atol=config.outgas.mass_thresh,    # absolute part of the fallback tolerance
         nguess=config.outgas.calliope.nguess,
         nsolve=config.outgas.calliope.nsolve,
         p_guess=p_guess,
+        p_guess_max=config.outgas.calliope.p_guess_max,
         print_result=False,
         opt_solver=False,
+        fO2_model=IW_BUFFER,               # 'sastre27'
     )
-elif config.planet.fO2_source == 'from_O_budget':
+elif fO2_source == 'from_O_budget':
     target['O'] = hf_row['O_kg_total']     # add the fifth element budget
     solvevol_result = equilibrium_atmosphere_authoritative_O(
         target,                            # H, C, N, S, O
@@ -139,20 +141,29 @@ elif config.planet.fO2_source == 'from_O_budget':
         nguess=config.outgas.calliope.nguess,
         nsolve=config.outgas.calliope.nsolve,
         p_guess=p_guess,
+        p_guess_max=config.outgas.calliope.p_guess_max,
+        random_seed=RANDOM_SEED,
         print_result=False,
         opt_solver=False,
+        fO2_model=IW_BUFFER,
     )
 ```
 
 `config.outgas.calliope.nguess` and `nsolve` default to $10^3$ and $3\times 10^3$ respectively in the PROTEUS schema; override them in `[outgas.calliope]` if a particular run needs more attempts.
 
-Under `user_constant` (the default) CALLIOPE uses the configured `outgas.fO2_shift_IW` as the buffer offset and solves for the four H/C/N/S pressures. Under `from_O_budget` the wrapper passes `hf_row['O_kg_total']` (the whole-planet oxygen total maintained by the PROTEUS element-budget bookkeeping) as the fifth target, uses `outgas.fO2_shift_IW` only as an initial-guess hint, and solves for the four pressures plus $\Delta\mathrm{IW}$. In both calls the wrapper passes `fO2_model='hirschmann'`; no PROTEUS setting selects the buffer. The two dispatches return result dicts with the same key schema; the authoritative-O dict additionally carries `fO2_shift_derived` and `O_res`, which the wrapper writes to `hf_row['fO2_shift_IW_derived']` and `hf_row['O_res']`. After the writeback the wrapper restores `hf_row['O_kg_total']` to the user-supplied target (the value carried by the PROTEUS element-budget bookkeeping), overriding the solver-derived total. The two values agree to within `O_res` by construction, so restoring the authoritative input prevents accumulated solver-tolerance drift from leaking into the running budget across iterations.
+Under `user_constant` CALLIOPE holds the buffer offset at `outgas.fO2_shift_IW` and solves for the four H/C/N/S pressures. Under `from_mantle_redox` the wrapper calls the same solver with `hf_row['fO2_shift_IW_mantle']`.
 
-If either call raises `RuntimeError` (all attempts failed), the wrapper writes status code 27 to the run's status file and re-raises; the PROTEUS main loop then handles cleanup.
+Under `from_O_budget`, the default, the wrapper passes `hf_row['O_kg_total']` (the whole-planet oxygen total maintained by the PROTEUS element-budget bookkeeping) as the fifth target and solves for the four pressures plus $\Delta\mathrm{IW}$. A cold start begins its search at `outgas.fO2_shift_IW`; a later call starts from the $\Delta\mathrm{IW}$ of the call before. With `O_mode = "ic_chemistry"`, the default, `outgas.fO2_shift_IW` also sets the O budget at the start of the run.
+
+In each call the wrapper passes `fO2_model='sastre27'`, which equals the Hirschmann (2021)[^cite-hirschmann2021] buffer at the 1 bar of a solve; no PROTEUS setting selects the buffer.
+
+The two result dicts share most keys. The buffered one also has `fallback`. The authoritative-O one also has `O_res`, `fO2_shift_derived`, `dlnO_dlog10fO2` and `fO2_shift_uncertainty`. The wrapper writes `fO2_shift_derived` to `hf_row['fO2_shift_IW_derived']`, and `O_res` and `fO2_shift_uncertainty` to the columns of the same name. In the buffered modes `fO2_shift_IW_derived` is the offset of the buffer and `O_res` is 0. Under `from_O_budget`, after the writeback, the wrapper restores `hf_row['O_kg_total']` to the user-supplied target (the value carried by the PROTEUS element-budget bookkeeping), overriding the solver-derived total. The two values agree to within `O_res` by construction, so restoring the authoritative input prevents accumulated solver-tolerance drift from leaking into the running budget across iterations.
+
+If all attempts of a call fail, the wrapper repeats the solve once with 10 times `nguess`. If that fails too, it writes status code 27 to the run's status file and raises the error. A buffered solve can also return its best approximate root; the wrapper keeps it and sets `outgas_converged` to $-1$.
 
 ### Step 6 - write back to `hf_row`
 
-For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrapper copies the matching field from the CALLIOPE result dict into `hf_row`. The full set of CALLIOPE-owned `hf_row` keys:
+For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrapper copies the matching field from the CALLIOPE result dict into `hf_row`. The `hf_row` keys that CALLIOPE sets:
 
 | Key pattern | Meaning |
 |---|---|
@@ -161,13 +172,16 @@ For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrap
 | `<s>_kg_atm` | Atmospheric column mass of `s`, kg |
 | `<s>_kg_liquid` | Mass of `s` dissolved in melt, kg |
 | `<s>_kg_solid` | Always 0.0 (CALLIOPE does not partition into solid) |
-| `<s>_kg_total` | `_kg_atm + _kg_liquid + _kg_solid` |
+| `<s>_kg_total` | `_kg_atm + _kg_liquid + _kg_solid`; not for a noble gas, whose total belongs to the escape step |
 | `<s>_mol_atm/liquid/solid/total` | Same in mol |
 | `P_surf` | Total surface pressure, bar |
 | `M_atm` | Total atmospheric mass, kg |
 | `atm_kg_per_mol` | Mean molecular mass, kg/mol |
+| `<e>_kg_atm/liquid/solid` | Mass of element `e` in each reservoir, kg |
+| `O_kg_total` | Total O mass, kg; the wrapper sets it back to the budget under `from_O_budget` |
 | `<e>/<e'>_atm` | Atmospheric elemental mass ratios |
-| `<e>_res` | Mass-balance residual for element `e`, kg |
+| `fO2_shift_IW_derived`, `fO2_shift_uncertainty` | $\Delta\mathrm{IW}$ of the solve and its uncertainty, dex |
+| `O_res` | Mass-balance residual of O, kg |
 
 ### No metal reservoir in PROTEUS
 
@@ -177,17 +191,17 @@ After the writeback, `wrapper.run_outgassing` recomputes `M_atm` from the per-sp
 
 ### What the O budget counts { #what-the-o-budget-counts }
 
-`O_kg_total` is the O of gas and melt less the [O from the silicate](melt_oxygen.md), as the setting `melt_oxygen` counts it. Its value means something else with each setting. All calls for 1 planet therefore need the same setting: the first one, each later one and those after a restart. An O budget from a CALLIOPE without this count is that of `melt_oxygen = 'none'`.
+`O_kg_total` is the O of gas and melt less the [O from the silicate](melt_oxygen.md), as the setting `melt_oxygen` counts it. Its value means something else with each setting. All calls for 1 planet therefore need the same setting: the first one, each later one and those after a restart. PROTEUS always uses `melt_oxygen = 'none'`. An O budget from a CALLIOPE without this count is that of `melt_oxygen = 'none'`.
 
 ## Where the binodal lives
 
-If `config.outgas.h2_binodal = true`, `wrapper.run_outgassing` calls `apply_binodal_h2` *after* CALLIOPE returns. This applies the Rogers et al. (2025)[^cite-rogers2025] H$_2$-MgSiO$_3$ miscibility correction as a post-processing step on top of the CALLIOPE equilibrium. CALLIOPE itself does not know about miscibility; it produces the ideal-mixing baseline that the binodal then perturbs.
+PROTEUS refuses `outgas.h2_binodal = true` when it reads the config, so a run does not use the step of this section. The step is `apply_binodal_h2`, which `wrapper.run_outgassing` calls *after* CALLIOPE returns: it applies the Rogers et al. (2025)[^cite-rogers2025] H$_2$-MgSiO$_3$ miscibility correction on top of the CALLIOPE equilibrium. In CALLIOPE itself only the optional [H$_2$ law](h2_melt.md) `basalt_gilmore26` knows about miscibility.
 
-When `config.interior_struct.zalmoxis.global_miscibility = true` (Zalmoxis radial binodal), the bulk binodal step is skipped because Zalmoxis has already done a per-radial-shell partition during the structure update. See the [Zalmoxis binodal page](https://proteus-framework.org/Zalmoxis/Explanations/binodal.html) for that mechanism.
+PROTEUS also refuses `interior_struct.zalmoxis.global_miscibility = true`, the radial binodal of Zalmoxis. With it, the step above is skipped, because Zalmoxis divides the H$_2$ in each radial shell during the structure update. See the [Zalmoxis binodal page](https://proteus-framework.org/Zalmoxis/Explanations/binodal.html) for that mechanism.
 
 ## Crystallised vs. desiccated states
 
-`wrapper.run_crystallized` and `wrapper.run_desiccated` substitute for `run_outgassing` when the planet has either solidified ($\Phi_\mathrm{global} < \phi_\text{crit}$) or lost all volatiles. Neither calls CALLIOPE: the former preserves the existing reservoirs, the latter zeros them. The desiccation check is inactive while any element is still above `mass_thresh`, and is additionally guarded by an escape-balance check that refuses to claim desiccation if the implied mass loss exceeds `1.5 * esc_kg_cumulative + 1000 kg`. This guard prevents an upstream module failure from silently zeroing the atmosphere via CALLIOPE: a real desiccation event must be backed by accounted-for atmospheric escape.
+`wrapper.run_crystallized` and `wrapper.run_desiccated` substitute for `run_outgassing` when the planet has either solidified ($\Phi_\mathrm{global} \le \phi_\text{crit}$) or lost all volatiles. Neither calls CALLIOPE. A crystallised planet exchanges no volatiles between mantle and atmosphere, and escape takes its mass from the atmosphere alone. A desiccated planet has an empty atmosphere and an empty melt; the solid mantle keeps its share (and with solid-phase trapping the melt does too). The desiccation check is inactive while any element is still above `mass_thresh`, and is additionally guarded by an escape-balance check that refuses to claim desiccation if the implied mass loss exceeds `1.5 * esc_kg_cumulative + 1000 kg`. This guard prevents an upstream module failure from silently zeroing the atmosphere via CALLIOPE: a real desiccation event must be backed by accounted-for atmospheric escape.
 
 ## See also
 
@@ -196,4 +210,5 @@ When `config.interior_struct.zalmoxis.global_miscibility = true` (Zalmoxis radia
 - [Authoritative-oxygen mode](authoritative_oxygen.md) for the augmented mass balance that `from_O_budget` dispatches to.
 - The PROTEUS-side wrapper code: [`src/proteus/outgas/calliope.py`](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/outgas/calliope.py), [`src/proteus/outgas/wrapper.py`](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/outgas/wrapper.py), [`src/proteus/config/_outgas.py`](https://github.com/FormingWorlds/PROTEUS/blob/main/src/proteus/config/_outgas.py).
 
+[^cite-hirschmann2021]: M. M. Hirschmann, *[Iron-wüstite revisited: a revised calibration accounting for variable stoichiometry and the effects of pressure](https://doi.org/10.1016/j.gca.2021.08.039)*, Geochimica et Cosmochimica Acta, 313, 74-84, 2021. [SciX](https://scixplorer.org/abs/2021GeCoA.313...74H/abstract).
 [^cite-rogers2025]: J. G. Rogers, E. D. Young, H. E. Schlichting, *[Redefining interiors and envelopes: hydrogen-silicate miscibility and its consequences for the structure and evolution of sub-Neptunes](https://doi.org/10.1093/mnras/staf1940)*, Monthly Notices of the Royal Astronomical Society, 544, 3496-3511, 2025. [SciX](https://scixplorer.org/abs/2025MNRAS.544.3496R/abstract).

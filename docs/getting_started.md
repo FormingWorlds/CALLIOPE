@@ -10,7 +10,7 @@
    See [Installation guide](How-to/installation.md).
 
 2. **Configure your problem**
-   Build the input dictionary that CALLIOPE expects: planet mass, gravity, radius, $T_\mathrm{magma}$, $\Phi_\mathrm{global}$, $\Delta\mathrm{IW}$, plus the included-volatile flags. <br>
+   Build the input dictionary that CALLIOPE expects: mantle mass, gravity, radius, $T_\mathrm{magma}$, $\Phi_\mathrm{global}$, $\Delta\mathrm{IW}$, plus the included-volatile flags. <br>
    See [Configuration](How-to/configuration.md).
 
 3. **Run the equilibrium solver**

@@ -10,7 +10,7 @@ src/calliope/
 ├── constants.py         # molar masses, element list, plotting colours
 ├── oxygen_fugacity.py   # OxygenFugacity (IW buffer parameterisations)
 ├── iw_pressure.py       # sastre27 IW buffer above 100 GPa, sastre27_flags
-├── data/                # paleos_fe_volumes.npz (iron volume table of sastre27)
+├── data/                # iron volume table of sastre27, 2 partition files
 ├── chemistry.py         # ModifiedKeq (six redox couples)
 ├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2,H2,NobleGas}
 ├── h2_melt.py           # H2 in silicate melt: h2_ppmw, h2_mole_fraction, critical_temperature, is_miscible
@@ -25,7 +25,7 @@ src/calliope/
 
 ### Solver
 
-- [`calliope.solve`](calliope.solve.md) - two public entry points:
+- [`calliope.solve`](calliope.solve.md) - two public entry points (in both, each noble gas in use adds 1 budget and 1 pressure):
     - `equilibrium_atmosphere()` (buffered mode): takes $\Delta\mathrm{IW}$ as input and solves the four-residual H/C/N/S mass-balance system.
     - `equilibrium_atmosphere_authoritative_O()` (authoritative-O mode): takes a five-element target including O and solves a five-residual system with $\Delta\mathrm{IW}$ as the additional unknown. See [Authoritative-oxygen mode](../../Explanations/authoritative_oxygen.md) for the augmented mass balance.
 
@@ -33,7 +33,7 @@ src/calliope/
 
 ### Chemistry
 
-- [`calliope.chemistry`](calliope.chemistry.md) - `ModifiedKeq` class with eight model methods (`schaefer_C`, `schaefer_H`, `schaefer_CH4`, `janaf_CO`, `janaf_H2`, `janaf_SO2`, `janaf_H2S`, `janaf_NH3`) returning the modified equilibrium constant $G_\mathrm{eq}(T, f_{\mathrm{O}_2})$.
+- [`calliope.chemistry`](calliope.chemistry.md) - `ModifiedKeq` class with eight model methods (`schaefer_C`, `schaefer_H`, `schaefer_CH4`, `janaf_CO`, `janaf_H2`, `janaf_SO2`, `janaf_H2S`, `janaf_NH3`) that each return $\log_{10} K_\mathrm{eq}$ and the exponent of the O$_2$ fugacity. A call of the instance returns the modified equilibrium constant $G_\mathrm{eq}(T, f_{\mathrm{O}_2})$.
 
 ### Solubility
 
@@ -59,8 +59,8 @@ src/calliope/
 
 ### Constants
 
-- [`calliope.constants`](calliope.constants.md) - Static reference values: planetary masses and radii, ocean-of-H scale, molar masses, the eleven-species `volatile_species` list, the five-element `element_list`, and the PROTEUS-shared plotting colour scheme `dict_colors`.
+- [`calliope.constants`](calliope.constants.md) - Static reference values: planetary masses and radii, ocean-of-H scale, molar masses, the eleven-species `volatile_species` list, the `element_list` (H, O, C, N, S and 5 noble gases), and the PROTEUS-shared plotting colour scheme `dict_colors`.
 
 ## What is not in the public API
 
-CALLIOPE intentionally has a flat module structure with no underscore-prefixed sub-packages or private submodules. Every function or class declared in the modules above is part of the public API. The exception is `solve.func` and `solve.obj` (the residual and objective functions passed to `scipy.optimize`); these are public for testing and inspection purposes but should not be called directly outside of an `equilibrium_atmosphere` flow because they assume the input dict is in a particular state (e.g. zero-clipped, IW-shifted, included-flagged).
+CALLIOPE intentionally has a flat module structure with no underscore-prefixed sub-packages or private submodules. Every function or class in the modules above whose name has no leading underscore is part of the public API. The exception is `solve.func` and `solve.obj` (the residual and objective functions passed to `scipy.optimize`); these are public for testing and inspection purposes but should not be called directly outside of an `equilibrium_atmosphere` flow because they assume the input dict is in a particular state (e.g. zero-clipped, IW-shifted, included-flagged).

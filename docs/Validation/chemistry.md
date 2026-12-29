@@ -45,7 +45,7 @@ A box "Test details" ends each case.
     - Companion test: `test_modified_keq_fO2_model_choice_changes_result` checks that a switch from the O'Neill to the Fischer buffer changes $G_\mathrm{eq}$ by more than a relative 1e-6.
 
 ??? note "Worked numbers"
-    `ModifiedKeq` returns `Geq = 10^(Keq(T) - fO2_stoich * log10_fO2(T, dIW))`.
+    `ModifiedKeq` returns `Geq = 10^(log10 Keq(T) - fO2_stoich * log10_fO2(T, dIW))`.
     For `janaf_H2` the coefficients are `(a = -13152.48, b = 3.038586, stoich = 0.5)`.
 
     At T = 2000 K, `fO2_model='oneill'`, `fO2_shift = 0`:

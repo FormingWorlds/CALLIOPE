@@ -6,8 +6,8 @@ CALLIOPE uses [setuptools-scm](https://setuptools-scm.readthedocs.io/) for autom
 
 CALLIOPE follows [Calendar Versioning](https://calver.org/) (CalVer) with the format `YY.MM.DD`:
 
-- **Release versions** (from tags): `26.05.10`, `26.06.01`
-- **Development versions** (between tags): `26.05.10.post1.dev5+gabc1234` (5 commits after the `26.05.10` tag, at commit `abc1234`)
+- **Release versions** (from the tags `26.05.10`, `26.06.01`): `26.5.10`, `26.6.1`
+- **Development versions** (between tags): `26.5.10.post1.dev5+gabc1234` (5 commits after the `26.05.10` tag, at commit `abc1234`)
 
 Dev builds carry the `.post1.devN` suffix, not `.devN` of a guessed next version. This is deliberate: the default `setuptools-scm` `guess-next-dev` scheme would label an untagged commit as `26.5.11.devN+...`, claiming a future date that would collide with the actual next daily release. The `version_scheme = "no-guess-dev"` setting in `pyproject.toml` keeps dev builds anchored on the most recent real tag.
 
@@ -34,7 +34,7 @@ git push origin 26.05.10
 ```
 
 !!! warning "Tag format"
-    Tags are bare CalVer dates with no leading `v` (`26.05.10`, not `v26.05.10`). setuptools-scm consumes the tag verbatim, so prefixed tags would produce a non-PEP-440 version string and fail the build.
+    Tags are bare CalVer dates with no leading `v` (`26.05.10`, not `v26.05.10`). All release tags have this form.
 
 ### 3. Create a GitHub Release
 
@@ -64,7 +64,7 @@ The package appears on [pypi.org/project/fwl-calliope](https://pypi.org/project/
 ```console
 pip install --upgrade fwl-calliope
 python -c "from calliope import __version__; print(__version__)"
-# Should print: 26.05.10
+# Should print: 26.5.10
 ```
 
 ## How versioning works
@@ -73,9 +73,9 @@ setuptools-scm reads the git history to determine the version:
 
 | Scenario | Example version |
 |----------|----------------|
-| Exactly on a tag (`26.05.10`) | `26.05.10` |
-| 5 commits after tag, dirty | `26.05.10.post1.dev5+gabc1234.d20260515` |
-| No tags in history | `0.0.0` (fallback) |
+| Exactly on a tag (`26.05.10`) | `26.5.10` |
+| 5 commits after tag, dirty | `26.5.10.post1.dev5+gabc1234.d20260515` |
+| No tags in history | `0.0.post1.dev5+gabc1234` |
 
 The version is written to `src/calliope/_version.py` at install time (this file is gitignored). At runtime, `__init__.py` imports it:
 
@@ -91,7 +91,7 @@ If you need a second release on the same day, append a patch number:
 git tag 26.05.10.1
 ```
 
-This produces version `26.05.10.1`.
+This produces version `26.5.10.1`.
 
 ## CITATION.cff
 
@@ -99,9 +99,9 @@ This produces version `26.05.10.1`.
 
 ## Troubleshooting
 
-### Version shows `0.0.0`
+### Version shows `0.0`
 
-setuptools-scm cannot find any tags. Check:
+`0.0.post1.dev…` means that setuptools-scm finds no tags. `0.0.0.dev0` means that `_version.py` is missing: install the package. To check the tags:
 
 ```console
 git tag --list

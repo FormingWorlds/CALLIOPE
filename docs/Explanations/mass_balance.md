@@ -10,7 +10,7 @@ $$
 m_e^\mathrm{atm}(\mathbf{p}) + m_e^\mathrm{melt}(\mathbf{p}) - m_e^\mathrm{target} = 0,
 $$
 
-where $\mathbf{p} = (p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2})$ is the four-vector of primary partial pressures in bar. The seven secondary partial pressures (and $p_\mathrm{O_2}$) are not independent variables: they are algebraic functions of $\mathbf{p}$ via the [equilibrium chemistry](equilibrium_chemistry.md) speciation tree. Oxygen is *not* conserved; it is set by the $f_{\mathrm{O}_2}$ buffer and is allowed to leak in or out of the system as the speciation requires.
+where $\mathbf{p} = (p_\mathrm{H_2O}, p_\mathrm{CO_2}, p_\mathrm{N_2}, p_\mathrm{S_2})$ is the four-vector of primary partial pressures in bar. The other seven partial pressures are not independent variables: the buffer sets $p_\mathrm{O_2}$, and the six others are algebraic functions of $\mathbf{p}$ and $p_\mathrm{O_2}$ via the [equilibrium chemistry](equilibrium_chemistry.md) speciation tree. Oxygen is *not* conserved; it is set by the $f_{\mathrm{O}_2}$ buffer and is allowed to leak in or out of the system as the speciation requires.
 
 With a metal reservoir (`metal_mass` above zero), each of the 4 equations gains the mass of the element in the metal, $D_e M_\mathrm{metal} w_e^\mathrm{melt}$, with $D_e$ the partition coefficient on the mass basis and $w_e^\mathrm{melt}$ the mass fraction in the melt. `func` adds this term through `_core_masses`, and `_with_metal` repeats the solve until $D_e$ and the metal composition agree. See [Metal reservoir](metal.md).
 
@@ -135,7 +135,7 @@ The rules above have 5 limits:
 `equilibrium_atmosphere()` then runs this loop:
 
 1. **Start**: the `p_guess` of the caller, or else the start in $\ln p$.
-2. **Inner solve**: `scipy.optimize.fsolve`, the MINPACK Powell hybrid method in bar and kg. With `opt_solver=True` the attempts alternate with `scipy.optimize.minimize` (`method='trust-constr'`, bounds $[0, 10^7]$ bar), which is slower. PROTEUS sets `opt_solver=False`.
+2. **Inner solve**: `scipy.optimize.fsolve`, the MINPACK Powell hybrid method in bar and kg. With `opt_solver=True` the attempts alternate with `scipy.optimize.minimize` (`method='trust-constr'`, bounds $[0, 10^7]$ bar), which is slower. In `minimize`, a pressure with a `p_guess` of at most $10^{-10}$ bar has the bounds $[0, 1]$ bar instead. PROTEUS sets `opt_solver=False`.
 3. **Acceptance test**: CALLIOPE computes the residual of the solver's root again and accepts it only if every element closes to its own tolerance, $|r_e| \le \max(r_\text{tol} \cdot m_e^\mathrm{target}, 10\,\mathrm{kg})$, and no gas lies above $10^7$ bar (with a margin of $10^{-6}$ of this value for round-off). This refuses a point where `fsolve` reports success without a zero. The start in $\ln p$ takes the same test, and CALLIOPE returns the one of the 2 that closes better.
 4. **Sign check**: `fsolve` has no bounds, so a root can carry a negative pressure. A negative $p_\mathrm{H_2O}$ gives a negative $p_\mathrm{H_2}$ that still forms CH$_4$ and H$_2$S (both use $p_\mathrm{H_2}^2$). CALLIOPE sets the negative pressures, and the pressure of an element without a budget, to zero, computes the residual again and judges that state by step 3. A negative pressure that holds no mass changes nothing; one that carries mass makes the state fail.
 5. **Next attempt**: after a failed `p_guess`, the second attempt uses the start in $\ln p$. Every later attempt starts from random pressures, log-uniform over $[10^{-12}, 10^5]$ bar, up to `nguess` attempts.

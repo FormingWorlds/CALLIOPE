@@ -58,7 +58,7 @@ law_file = '''schema_version = 1
 
 [meta]
 name = "my-laws"           # any name for your file
-placeholder = false        # true makes each solve with this file log a warning
+placeholder = false        # true: the metal reservoir logs 1 warning per process
 
 [H]                        # the element of the law
 form = "log10_linear"      # the standard form above

@@ -8,7 +8,7 @@ $$
 
 with $X_i^\mathrm{melt}$ in ppmw (parts per million by weight), $p_i$ in bar, and species-specific empirical constants $\alpha_i, \beta_i$. These laws decide how much of each volatile stays in the magma ocean and how much forms the atmosphere. Bower et al. (2022)[^cite-bower2022] Equation (1) writes the same relation in terms of fugacity; CALLIOPE assumes ideal-gas behaviour so $f \equiv p$. The one exception is the [H$_2$ activity model](h2_melt.md#gas-activity), which uses the fugacity of molecular H$_2$.
 
-This page lists the implemented laws, the experimental sources behind each, and the alternative compositions a user can select. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
+This page lists the implemented laws, the experimental sources behind each, and the other compositions that the classes offer. A solve uses one law per species: the default of each class, with 2 exceptions. For N$_2$ it uses `dasgupta` (the class default is `libourel`), and for H$_2$ the key `solubility_H2` selects the law. The corresponding code lives in `solubility.py`; the speciation-time call paths are in `solve.dissolved_mass`.
 
 ## Per-species inventory
 
@@ -77,7 +77,7 @@ $$
 X_\mathrm{CH_4}^\mathrm{melt}\,[\text{ppmw}] = p_\mathrm{CH_4} \cdot \exp\left(4.93 - 1.93\,p_\mathrm{tot}^{[\mathrm{GPa}]}\right)
 $$
 
-with both pressures converted from bar to GPa internally before evaluation. The exponential term encodes the Poynting correction: at high total pressures, the molar volume of dissolved CH$_4$ in the melt becomes significantly smaller than that of gas-phase CH$_4$, so solubility *decreases* with increasing $p_\mathrm{tot}$. The factor of $\exp(1.93) \approx 6.9$ between $p_\mathrm{tot} = 1$ bar and $p_\mathrm{tot} = 1$ GPa is verified in `tests/test_stoichiometry.py::TestCH4Solubility`.
+with both pressures converted from bar to GPa internally before evaluation. The exponential term is the Poynting correction: dissolved CH$_4$ takes up a volume of 26.85 cm$^3$ mol$^{-1}$ in the melt, so at a fixed CH$_4$ fugacity the solubility *decreases* with increasing $p_\mathrm{tot}$. The factor of $\exp(1.93) \approx 6.9$ between $p_\mathrm{tot} = 1$ bar and $p_\mathrm{tot} = 1$ GPa is verified in `tests/test_stoichiometry.py::TestCH4Solubility`.
 
 ### N$_2$ - `SolubilityN2(composition='dasgupta')` (in `dissolved_mass`)
 
@@ -86,7 +86,7 @@ CALLIOPE provides two N$_2$ solubility laws but `dissolved_mass` hard-codes `das
 | Composition | Law | Source |
 |---|---|---|
 | `libourel` | $0.0611\, p_\mathrm{N_2}$ (linear Henry's law) | Libourel et al. (2003)[^cite-libourel2003] |
-| `dasgupta` (default) | physical-state-dependent (see below) | Dasgupta et al. (2022)[^cite-dasgupta2022] |
+| `dasgupta` (used by each solve; `SolubilityN2()` alone takes `libourel`) | physical-state-dependent (see below) | Dasgupta et al. (2022)[^cite-dasgupta2022] |
 
 The Dasgupta et al. (2022)[^cite-dasgupta2022] law adds an $f_{\mathrm{O}_2}$-dependent reduced-N contribution on top of the molecular dissolution:
 
@@ -94,7 +94,7 @@ $$
 X_\mathrm{N_2}^\mathrm{melt}\,[\text{ppmw}] = \sqrt{p_\mathrm{N_2}^{[\mathrm{GPa}]}} \cdot \exp\left(\frac{5908\sqrt{p_\mathrm{tot}^{[\mathrm{GPa}]}}}{T_\mathrm{magma}} - 1.6\,\Delta\mathrm{IW}\right) + p_\mathrm{N_2}^{[\mathrm{GPa}]} \cdot c_\mathrm{melt}
 $$
 
-where the prefactor $c_\mathrm{melt}$ depends on the silicate composition. $\Delta\mathrm{IW}$ here is the solve's shift, taken as given on whichever buffer the solve uses. Dasgupta et al. (2022)[^cite-dasgupta2022] define $\Delta\mathrm{IW}$ by the Fe-FeO activity ratio of the melt (their Eq. 2, with $\gamma_\mathrm{FeO} = 1.55$) rather than by an IW buffer curve, and their Eq. 10 is fitted to 137 points compiled from several studies without naming a common buffer. CALLIOPE therefore does not convert the shift: at a fixed absolute $f_{\mathrm{O}_2}$, `fO2_model='oneill'` or `'fischer'` gives a different shift and so a different dissolved N. The mole fractions $x_\mathrm{SiO_2}$, $x_\mathrm{Al_2O_3}$, $x_\mathrm{TiO_2}$ are exposed as constructor kwargs `SolubilityN2(x_SiO2=..., x_Al2O3=..., x_TiO2=...)` and default to the Earth-mantle estimates $x_\mathrm{SiO_2} = 0.56$, $x_\mathrm{Al_2O_3} = 0.11$, $x_\mathrm{TiO_2} = 0.01$, giving $c_\mathrm{melt} = \exp(4.67 + 7.11 \cdot 0.56 - 13.06 \cdot 0.11 - 120.67 \cdot 0.01) \approx 407$. The two terms compete: at low $p_\mathrm{N_2}$ and reducing conditions, the first term (reduced N dissolved as nitride / amide complexes) dominates; at high $p_\mathrm{N_2}$ and oxidising conditions, the second term (molecular N$_2$ Henry's law) dominates. The breakpoint occurs roughly at $p_\mathrm{N_2}^{[\mathrm{GPa}]} \approx 10^{-5}$ for $\Delta\mathrm{IW} = 0$.
+where the prefactor $c_\mathrm{melt}$ depends on the silicate composition. $\Delta\mathrm{IW}$ here is the solve's shift, taken as given on whichever buffer the solve uses. Dasgupta et al. (2022)[^cite-dasgupta2022] define $\Delta\mathrm{IW}$ by the Fe-FeO activity ratio of the melt (their Eq. 2, with $\gamma_\mathrm{FeO} = 1.55$) rather than by an IW buffer curve, and their Eq. 10 is fitted to 137 points compiled from several studies without naming a common buffer. CALLIOPE therefore does not convert the shift: at a fixed absolute $f_{\mathrm{O}_2}$, `fO2_model='oneill'` or `'fischer'` gives a different shift and so a different dissolved N. The mole fractions $x_\mathrm{SiO_2}$, $x_\mathrm{Al_2O_3}$, $x_\mathrm{TiO_2}$ are exposed as constructor kwargs `SolubilityN2('dasgupta', x_SiO2=..., x_Al2O3=..., x_TiO2=...)` and default to the Earth-mantle estimates $x_\mathrm{SiO_2} = 0.56$, $x_\mathrm{Al_2O_3} = 0.11$, $x_\mathrm{TiO_2} = 0.01$, giving $c_\mathrm{melt} = \exp(4.67 + 7.11 \cdot 0.56 - 13.06 \cdot 0.11 - 120.67 \cdot 0.01) \approx 407$. The two terms compete: at low $p_\mathrm{N_2}$ and reducing conditions, the first term (reduced N dissolved as nitride / amide complexes) dominates; at high $p_\mathrm{N_2}$ and oxidising conditions, the second term (molecular N$_2$ Henry's law) dominates. The breakpoint occurs roughly at $p_\mathrm{N_2}^{[\mathrm{GPa}]} \approx 10^{-5}$ for $\Delta\mathrm{IW} = 0$.
 
 ### S$_2$ - `SolubilityS2(composition='gaillard')`
 
@@ -148,7 +148,14 @@ The $f_{\mathrm{O}_2}$ column reports the *calibration footprint* (the range of 
 
 The Dasgupta N$_2$ and Gaillard S$_2$ rows quote the ranges that Dasgupta et al. (2022)[^cite-dasgupta2022] Equation 10 (n=137 compiled data) and Gaillard et al. (2022)[^cite-gaillard2022] Equation 10 (refit of O'Neill & Mavrogenes (2002)[^cite-oneillmavrogenes2002] plus 8 other experimental sources, n=369) report directly. The Gaillard refit data are all at 1 atm; the formula is applied at magma-ocean pressures in CALLIOPE without an explicit pressure correction. The Libourel linear regime stops at IW-1.3, below which the same paper documents a sharp transition to chemical (network-bound N$^{3-}$) dissolution with $\sim$5 orders of magnitude higher solubility; the `libourel` law in CALLIOPE captures only the oxidising-end linear regime and underestimates dissolved N below IW-1.3. The CO, CH$_4$ and Dasgupta-N$_2$ rows give the *total*-pressure range, since the Poynting and reduced-N branches depend on $p_\mathrm{tot}$ as well as the species partial pressure.
 
-The laws are evaluated formally outside their calibration ranges to keep the solver well-posed. CALLIOPE warns about it in 2 cases only: a CO$_2$ pressure above the maximum of its law, and an [H$_2$ law](h2_melt.md#limits) outside its data. Outside these ranges the dissolved masses are uncertain and can be too low or too high. Check the sensitivity by switching the law with the constructor argument.
+The laws are evaluated outside their calibration ranges to keep the solver well-posed. For solubility, CALLIOPE warns only in these cases:
+
+- the CO$_2$ pressure is above the maximum of its law;
+- an [H$_2$ law](h2_melt.md#limits) is outside its data, or H$_2$ and melt are 1 fluid;
+- the melt holds more S or N than its limit (`melt_overfull = 1`);
+- with a [metal reservoir](metal.md), the CO$_2$, CO or CH$_4$ law is above its maximum.
+
+Outside the calibration ranges the dissolved masses are uncertain and can be too low or too high. To check the sensitivity, call a law class directly with another `composition`. Only the H$_2$O, N$_2$ and H$_2$ classes offer more than one.
 
 ## See also
 

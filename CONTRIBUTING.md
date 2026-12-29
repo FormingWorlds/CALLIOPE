@@ -9,7 +9,7 @@ The documentation is written in [Markdown](https://www.markdownguide.org/basic-s
 To build and serve the documentation for yourself:
 
 ```console
-pip install -e .[docs]
+pip install -e ".[docs]"
 zensical serve
 ```
 
@@ -47,13 +47,6 @@ For details on the marker scheme, badge system, and coverage gate, see the [test
 ### Making a release
 
 The versioning scheme is [CalVer](https://calver.org/).
-
-0. Update requirements files:
-
-   ```console
-   python tools/generate_requirements_txt.py
-   pip-compile -o requirements_full.txt pyproject.toml
-   ```
 
 1. Tag the release on `main` (CalVer `YY.MM.DD`, bare tag with no leading `v`):
 
