@@ -30,7 +30,7 @@ In a PROTEUS coupled run, three submodules deliver the atmosphere-interior physi
 | **CALLIOPE** (or atmodeller) | Volatile partitioning: surface partial pressures, dissolved masses, atmospheric mass | $p_i$, $X_i^\mathrm{melt}$, $X_i^\mathrm{atm}$ |
 | **Aragog** or **SPIDER** | Thermal evolution: entropy ODE, $T(r)$ trajectory, surface heat flux | $S(r)$, $T(r)$ |
 
-CALLIOPE is the cheapest of the three (a few milliseconds per call), so PROTEUS calls it in every coupling iteration as long as gas and melt exchange volatiles. Its outputs feed the atmosphere module (AGNI, JANUS, or a dummy radiative-balance module, depending on the configuration). With the default flux boundary condition, the atmosphere sets the surface heat flux of the next interior step. The interior gives $T_\mathrm{magma}$ and the melt fraction to the next CALLIOPE call.
+CALLIOPE is the cheapest of the three (a few milliseconds per call, up to 0.1 s for a cold start), so PROTEUS calls it in every coupling iteration, [with 2 exceptions](Explanations/proteus_coupling.md#where-calliope-sits-in-the-iteration). Its outputs feed the atmosphere module (AGNI, JANUS, or a dummy radiative-balance module, depending on the configuration). With the default flux boundary condition, the atmosphere sets the surface heat flux of the next interior step. The interior gives $T_\mathrm{magma}$ and the melt fraction to the next CALLIOPE call.
 
 ---
 

@@ -59,6 +59,7 @@ CALLIOPE is cheap (a few milliseconds per call, up to 0.1 s for a cold start of 
 | `Phi_global` | `hf_row['Phi_global']` if `config.outgas.calliope.solubility` else `0.0` |
 | `T_magma` | `hf_row['T_magma']`, clipped to `config.outgas.T_floor` |
 | `fO2_shift_IW` | `config.outgas.fO2_shift_IW`, or `hf_row['fO2_shift_IW_mantle']` with `fO2_source = "from_mantle_redox"` |
+| `melt_oxygen` | always `'none'` |
 | `<s>_initial_bar` | `config.planet.gas_prs.get_pressure(s)` (only used when `volatile_mode == 'gas_prs'`) |
 | `<s>_included` | `config.outgas.calliope.is_included(s)` (per-species TOML flag) |
 
@@ -112,7 +113,7 @@ The previous-iteration partial pressures are an excellent warm start because the
 The wrapper selects one of the two CALLIOPE entry points from `config.planet.fO2_source`. The call that sets the O budget of `O_mode = "ic_chemistry"` is the exception: it uses the buffered solver.
 
 ```python
-fO2_source = config.planet.fO2_source
+fO2_source = call_fO2_source(config, hf_row)   # planet.fO2_source, except for that call
 if fO2_source in ('user_constant', 'from_mantle_redox'):
     solvevol_result = equilibrium_atmosphere(
         target,                            # H, C, N, S
@@ -123,8 +124,10 @@ if fO2_source in ('user_constant', 'from_mantle_redox'):
         nguess=config.outgas.calliope.nguess,
         nsolve=config.outgas.calliope.nsolve,
         p_guess=p_guess,
+        p_guess_max=config.outgas.calliope.p_guess_max,
         print_result=False,
         opt_solver=False,
+        fO2_model=IW_BUFFER,               # 'sastre27'
     )
 elif fO2_source == 'from_O_budget':
     target['O'] = hf_row['O_kg_total']     # add the fifth element budget
@@ -138,8 +141,11 @@ elif fO2_source == 'from_O_budget':
         nguess=config.outgas.calliope.nguess,
         nsolve=config.outgas.calliope.nsolve,
         p_guess=p_guess,
+        p_guess_max=config.outgas.calliope.p_guess_max,
+        random_seed=RANDOM_SEED,
         print_result=False,
         opt_solver=False,
+        fO2_model=IW_BUFFER,
     )
 ```
 
@@ -151,13 +157,13 @@ Under `from_O_budget`, the default, the wrapper passes `hf_row['O_kg_total']` (t
 
 In each call the wrapper passes `fO2_model='sastre27'`, which equals the Hirschmann (2021)[^cite-hirschmann2021] buffer at the 1 bar of a solve; no PROTEUS setting selects the buffer.
 
-The two result dicts share most keys. The buffered one also has `fallback`. The authoritative-O one also has `O_res`, `fO2_shift_derived`, `dlnO_dlog10fO2` and `fO2_shift_uncertainty`; the wrapper writes `fO2_shift_derived` to `hf_row['fO2_shift_IW_derived']` and `O_res` to `hf_row['O_res']`. After the writeback the wrapper restores `hf_row['O_kg_total']` to the user-supplied target (the value carried by the PROTEUS element-budget bookkeeping), overriding the solver-derived total. The two values agree to within `O_res` by construction, so restoring the authoritative input prevents accumulated solver-tolerance drift from leaking into the running budget across iterations.
+The two result dicts share most keys. The buffered one also has `fallback`. The authoritative-O one also has `O_res`, `fO2_shift_derived`, `dlnO_dlog10fO2` and `fO2_shift_uncertainty`. The wrapper writes `fO2_shift_derived` to `hf_row['fO2_shift_IW_derived']`, and `O_res` and `fO2_shift_uncertainty` to the columns of the same name. In the buffered modes `fO2_shift_IW_derived` is the offset of the buffer and `O_res` is 0. Under `from_O_budget`, after the writeback, the wrapper restores `hf_row['O_kg_total']` to the user-supplied target (the value carried by the PROTEUS element-budget bookkeeping), overriding the solver-derived total. The two values agree to within `O_res` by construction, so restoring the authoritative input prevents accumulated solver-tolerance drift from leaking into the running budget across iterations.
 
 If all attempts of a call fail, the wrapper repeats the solve once with 10 times `nguess`. If that fails too, it writes status code 27 to the run's status file and raises the error. A buffered solve can also return its best approximate root; the wrapper keeps it and sets `outgas_converged` to $-1$.
 
 ### Step 6 - write back to `hf_row`
 
-For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrapper copies the matching field from the CALLIOPE result dict into `hf_row`. The full set of CALLIOPE-owned `hf_row` keys:
+For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrapper copies the matching field from the CALLIOPE result dict into `hf_row`. The `hf_row` keys that CALLIOPE sets:
 
 | Key pattern | Meaning |
 |---|---|
@@ -166,12 +172,15 @@ For each key in `expected_keys()` (defined in `proteus.outgas.common`), the wrap
 | `<s>_kg_atm` | Atmospheric column mass of `s`, kg |
 | `<s>_kg_liquid` | Mass of `s` dissolved in melt, kg |
 | `<s>_kg_solid` | Always 0.0 (CALLIOPE does not partition into solid) |
-| `<s>_kg_total` | `_kg_atm + _kg_liquid + _kg_solid` |
+| `<s>_kg_total` | `_kg_atm + _kg_liquid + _kg_solid`; not for a noble gas, whose total belongs to the escape step |
 | `<s>_mol_atm/liquid/solid/total` | Same in mol |
 | `P_surf` | Total surface pressure, bar |
 | `M_atm` | Total atmospheric mass, kg |
 | `atm_kg_per_mol` | Mean molecular mass, kg/mol |
+| `<e>_kg_atm/liquid/solid` | Mass of element `e` in each reservoir, kg |
+| `O_kg_total` | Total O mass, kg; the wrapper sets it back to the budget under `from_O_budget` |
 | `<e>/<e'>_atm` | Atmospheric elemental mass ratios |
+| `fO2_shift_IW_derived`, `fO2_shift_uncertainty` | $\Delta\mathrm{IW}$ of the solve and its uncertainty, dex |
 | `O_res` | Mass-balance residual of O, kg |
 
 ### No metal reservoir in PROTEUS
@@ -182,7 +191,7 @@ After the writeback, `wrapper.run_outgassing` recomputes `M_atm` from the per-sp
 
 ### What the O budget counts { #what-the-o-budget-counts }
 
-`O_kg_total` is the O of gas and melt less the [O from the silicate](melt_oxygen.md), as the setting `melt_oxygen` counts it. Its value means something else with each setting. All calls for 1 planet therefore need the same setting: the first one, each later one and those after a restart. An O budget from a CALLIOPE without this count is that of `melt_oxygen = 'none'`.
+`O_kg_total` is the O of gas and melt less the [O from the silicate](melt_oxygen.md), as the setting `melt_oxygen` counts it. Its value means something else with each setting. All calls for 1 planet therefore need the same setting: the first one, each later one and those after a restart. PROTEUS always uses `melt_oxygen = 'none'`. An O budget from a CALLIOPE without this count is that of `melt_oxygen = 'none'`.
 
 ## Where the binodal lives
 
@@ -192,7 +201,7 @@ PROTEUS also refuses `interior_struct.zalmoxis.global_miscibility = true`, the r
 
 ## Crystallised vs. desiccated states
 
-`wrapper.run_crystallized` and `wrapper.run_desiccated` substitute for `run_outgassing` when the planet has either solidified ($\Phi_\mathrm{global} \le \phi_\text{crit}$) or lost all volatiles. Neither calls CALLIOPE: the former preserves the existing reservoirs, the latter zeros them. The desiccation check is inactive while any element is still above `mass_thresh`, and is additionally guarded by an escape-balance check that refuses to claim desiccation if the implied mass loss exceeds `1.5 * esc_kg_cumulative + 1000 kg`. This guard prevents an upstream module failure from silently zeroing the atmosphere via CALLIOPE: a real desiccation event must be backed by accounted-for atmospheric escape.
+`wrapper.run_crystallized` and `wrapper.run_desiccated` substitute for `run_outgassing` when the planet has either solidified ($\Phi_\mathrm{global} \le \phi_\text{crit}$) or lost all volatiles. Neither calls CALLIOPE. A crystallised planet exchanges no volatiles between mantle and atmosphere, and escape takes its mass from the atmosphere alone. A desiccated planet has an empty atmosphere and an empty melt; the solid mantle keeps its share (and with solid-phase trapping the melt does too). The desiccation check is inactive while any element is still above `mass_thresh`, and is additionally guarded by an escape-balance check that refuses to claim desiccation if the implied mass loss exceeds `1.5 * esc_kg_cumulative + 1000 kg`. This guard prevents an upstream module failure from silently zeroing the atmosphere via CALLIOPE: a real desiccation event must be backed by accounted-for atmospheric escape.
 
 ## See also
 

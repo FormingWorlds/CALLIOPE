@@ -45,7 +45,7 @@ Under the buffered mode the equation set spans $e \in \{\mathrm{H}, \mathrm{C}, 
 
 With a metal reservoir, each of the H, C, N and S equations gains a third term on the left, the mass of the element in the metal, $D_e M_\mathrm{metal} w_e^\mathrm{melt}$ ([Metal reservoir](metal.md#the-element-balance-with-a-metal-term)).
 
-The seven secondary partial pressures are *not* independent in either mode: they are algebraic functions of the primaries via the six equilibrium constants, evaluated at $T = T_\mathrm{magma}$ and $\log_{10} f_{\mathrm{O}_2} = \log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) + \Delta\mathrm{IW}$.
+The seven secondary partial pressures are *not* independent in either mode: $p_{\mathrm{O}_2}$ comes from the buffer, $\log_{10} f_{\mathrm{O}_2} = \log_{10} f_{\mathrm{O}_2}^\mathrm{IW}(T) + \Delta\mathrm{IW}$ at $T = T_\mathrm{magma}$, and the other six are algebraic functions of the primaries and $p_{\mathrm{O}_2}$ via the six equilibrium constants.
 
 The physics splits into these pieces:
 
@@ -66,7 +66,7 @@ The physics splits into these pieces:
 - **Nicholls et al. (2026)[^cite-nicholls2026]** demonstrated the sulfur extension (S$_2$, SO$_2$, H$_2$S) on L 98-59 d, validating the equilibrium constants and the Gaillard et al. (2022)[^cite-gaillard2022] S$_2$ solubility law against in-situ photochemical inferences.
 
 !!! note "Why four primaries"
-    CALLIOPE's prognostic *species* are the four primary partial pressures, not the eleven species partial pressures: the gas-phase chemistry collapses the eleven species into four independent mass-balance constraints. N has only one solved degree of freedom even though it appears in both N$_2$ and NH$_3$. O is either not solved (buffered mode) or carried as an additional scalar unknown $\Delta\mathrm{IW}$ alongside the four pressures (authoritative-O mode); in neither case is a new primary partial pressure introduced. Adding a new oxygen-bearing species (e.g. NO) would not require a new constraint, only a new entry in `get_partial_pressures()`, in the list `volatile_species`, in the dictionary `molar_mass`, and in the atmospheric and dissolved masses.
+    CALLIOPE's prognostic *species* are the four primary partial pressures, not the eleven species partial pressures: the gas-phase chemistry collapses the eleven species into four independent mass-balance constraints. N has only one solved degree of freedom even though it appears in both N$_2$ and NH$_3$. O is either not solved (buffered mode) or carried as an additional scalar unknown $\Delta\mathrm{IW}$ alongside the four pressures (authoritative-O mode); in neither case is a new primary partial pressure introduced. Adding a new oxygen-bearing species (e.g. NO) would not require a new constraint, only a new equilibrium constant in `ModifiedKeq` and a new entry in `_get_partial_pressures()`, in the list `volatile_species`, in the dictionary `molar_mass`, and in the atmospheric and dissolved masses.
 
 ## Validity range
 

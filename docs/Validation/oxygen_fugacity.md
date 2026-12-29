@@ -156,7 +156,7 @@ These cases have no plot, because a bit-for-bit identity has nothing to draw.
 
 **How we know the right answer.** Table 3 of Komabayashi (2014) lists these volumes, and the paper gives 11.11 g/cm$^3$ for solid FeO at 330 GPa and 5000 K.
 
-**Why it matters.** Above the anchor pressure, the slope of $\log_{10} f\mathrm{O_2}$ in pressure is $2\,(V_\mathrm{FeO} - V_\mathrm{Fe}) / (R\,T \ln 10)$ in SI units, so an error in $V_\mathrm{FeO}$ moves $\log_{10} f\mathrm{O_2}$ by an amount that grows with depth.
+**Why it matters.** From 10 GPa above the anchor pressure (the width of the blend), the slope of $\log_{10} f\mathrm{O_2}$ in pressure is $2\,(V_\mathrm{FeO} - V_\mathrm{Fe}) / (R\,T \ln 10)$ in SI units, so an error in $V_\mathrm{FeO}$ moves $\log_{10} f\mathrm{O_2}$ by an amount that grows with depth.
 
 ![FeO volumes against pressure at 4000 and 5000 K with the 3 values of Komabayashi (2014)](../assets/validation/iw_pressure_feo_volumes_k14.svg#only-light){ width="80%" }
 ![FeO volumes against pressure at 4000 and 5000 K with the 3 values of Komabayashi (2014)](../assets/validation/iw_pressure_feo_volumes_k14_dark.svg#only-dark){ width="80%" }

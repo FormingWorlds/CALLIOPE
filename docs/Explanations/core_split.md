@@ -57,7 +57,7 @@ $X_\mathrm{FeO}$ cannot be larger than 1. Above $\Delta\mathrm{IW} = -2\log_{10}
 
 ### The fixed metal elements
 
-`w_fixed` holds the metal mass fractions of elements that are not in `bulk_kg`, for example O and Si. The split does not change them (see [Limits](#limits)). With `exchange`, the metal takes each exchanged element from the silicate instead, and $\Delta\mathrm{IW}$ becomes a result ([O and Si exchange](core_split_exchange.md)). `w_fixed` can still hold an element that is not exchanged, such as Si when only O is exchanged. An exchanged element in `w_fixed` raises `ValueError`.
+`w_fixed` holds the metal mass fractions of those of H, C, N, S, O and Si that are not in `bulk_kg`, for example O and Si. The split does not change them (see [Limits](#limits)). With `exchange`, the metal takes each exchanged element from the silicate instead, and $\Delta\mathrm{IW}$ becomes a result ([O and Si exchange](core_split_exchange.md)). `w_fixed` can still hold an element that is not exchanged, such as Si when only O is exchanged. An exchanged element in `w_fixed` raises `ValueError`.
 
 ### The melt
 

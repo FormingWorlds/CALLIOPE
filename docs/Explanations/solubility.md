@@ -152,7 +152,8 @@ The laws are evaluated outside their calibration ranges to keep the solver well-
 
 - the CO$_2$ pressure is above the maximum of its law;
 - an [H$_2$ law](h2_melt.md#limits) is outside its data, or H$_2$ and melt are 1 fluid;
-- the melt holds more S or N than its limit (`melt_overfull = 1`).
+- the melt holds more S or N than its limit (`melt_overfull = 1`);
+- with a [metal reservoir](metal.md), the CO$_2$, CO or CH$_4$ law is above its maximum.
 
 Outside the calibration ranges the dissolved masses are uncertain and can be too low or too high. To check the sensitivity, call a law class directly with another `composition`. Only the H$_2$O, N$_2$ and H$_2$ classes offer more than one.
 
