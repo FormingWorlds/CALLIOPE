@@ -26,14 +26,14 @@ src/calliope/
 ### Solver
 
 - [`calliope.solve`](calliope.solve.md) - two public entry points:
-    - `equilibrium_atmosphere()` (buffered mode): takes $\Delta\mathrm{IW}$ as input and solves the four-residual H/C/N/S mass-balance system.
+    - `equilibrium_atmosphere()` (buffered mode): takes $\Delta\mathrm{IW}$ as input and solves the four-residual H/C/N/S mass-balance system. In both modes each noble gas in use adds 1 budget and 1 pressure.
     - `equilibrium_atmosphere_authoritative_O()` (authoritative-O mode): takes a five-element target including O and solves a five-residual system with $\Delta\mathrm{IW}$ as the additional unknown. See [Authoritative-oxygen mode](../../Explanations/authoritative_oxygen.md) for the augmented mass balance.
 
     Plus supporting functions: the residual functions `func` / `func_authoritative_O`, the L2-norm objectives `obj` / `obj_authoritative_O`, the speciation tree `get_partial_pressures`, the column-mass aggregation `atmosphere_mass`, the dissolved-mass aggregation `dissolved_mass`, the cold-start guess generators `get_initial_pressures` / `get_initial_pressures_with_fO2`, and the elemental-target builders `get_target_from_params` / `get_target_from_pressures`.
 
 ### Chemistry
 
-- [`calliope.chemistry`](calliope.chemistry.md) - `ModifiedKeq` class with eight model methods (`schaefer_C`, `schaefer_H`, `schaefer_CH4`, `janaf_CO`, `janaf_H2`, `janaf_SO2`, `janaf_H2S`, `janaf_NH3`) returning the modified equilibrium constant $G_\mathrm{eq}(T, f_{\mathrm{O}_2})$.
+- [`calliope.chemistry`](calliope.chemistry.md) - `ModifiedKeq` class with eight model methods (`schaefer_C`, `schaefer_H`, `schaefer_CH4`, `janaf_CO`, `janaf_H2`, `janaf_SO2`, `janaf_H2S`, `janaf_NH3`) that each return $\log_{10} K_\mathrm{eq}$ and the exponent of the O$_2$ fugacity. A call of the instance returns the modified equilibrium constant $G_\mathrm{eq}(T, f_{\mathrm{O}_2})$.
 
 ### Solubility
 
