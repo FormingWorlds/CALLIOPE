@@ -171,7 +171,7 @@ Rules of the registry:
 | `dIW` | log10 units | required without `exchange` and refused with it (`ValueError`); finite; with a law that has an FeO term (the default S law) at most $-2\log_{10} x'_\mathrm{Fe}$ of the start metal (`w_fixed`; +0.06 for 2 wt% O, +0.11 for 2 wt% O and 3 wt% Si), else `ValueError`; below about -600 `ValueError` (X_FeO underflows) |
 | `P_eq`, `T_eq` | GPa, K | finite and > 0 |
 | `laws` | | law per element of `bulk_kg`, a name or a D-law entry of that element; elements not given take `tagawa2021_eq2`, `fischer2020_eq1`, `suer2023_line`, `suer2017_eq7`; `laws` itself must be a dict, and a key outside `bulk_kg` raises `ValueError`; a value that is not a law name or an entry that passes `check_law` raises `PartitionTableError` |
-| `w_fixed` | kg per kg | metal mass fractions of elements outside `bulk_kg` (for example O and Si), each from 0 to below 1, sum below 1; an element of `exchange` raises `ValueError` |
+| `w_fixed` | kg per kg | metal mass fractions of those of H, C, N, S, O and Si that are not in `bulk_kg`, each from 0 to below 1, sum below 1; an element of `exchange` raises `ValueError` |
 | `oxides`, `nbo_t` | wt%, none | a dict (another type raises `ValueError`) of the melt composition in wt% of SiO2, TiO2, Al2O3, FeO, MgO, CaO and Na2O (silicate units of the mole bases) and NBO/T; each value finite and at least 0, and another oxide raises `ValueError`; with `exchange`, `oxides` is the start silicate, used as given (not scaled to 100 wt%) and at least 95 and at most 100 wt% in sum, while without it the sum is not checked (the metal reservoir takes up to 101 wt%); the FeO of a law with `f` comes from `dIW`, $X_\mathrm{FeO} = x'_\mathrm{Fe}\,10^{\mathrm{dIW}/2}$ |
 
 | Output | Unit | Meaning |

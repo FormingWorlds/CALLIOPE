@@ -6,8 +6,8 @@ CALLIOPE uses [setuptools-scm](https://setuptools-scm.readthedocs.io/) for autom
 
 CALLIOPE follows [Calendar Versioning](https://calver.org/) (CalVer) with the format `YY.MM.DD`:
 
-- **Release versions** (from tags): `26.05.10`, `26.06.01`
-- **Development versions** (between tags): `26.05.10.post1.dev5+gabc1234` (5 commits after the `26.05.10` tag, at commit `abc1234`)
+- **Release versions** (from the tags `26.05.10`, `26.06.01`): `26.5.10`, `26.6.1`
+- **Development versions** (between tags): `26.5.10.post1.dev5+gabc1234` (5 commits after the `26.05.10` tag, at commit `abc1234`)
 
 Dev builds carry the `.post1.devN` suffix, not `.devN` of a guessed next version. This is deliberate: the default `setuptools-scm` `guess-next-dev` scheme would label an untagged commit as `26.5.11.devN+...`, claiming a future date that would collide with the actual next daily release. The `version_scheme = "no-guess-dev"` setting in `pyproject.toml` keeps dev builds anchored on the most recent real tag.
 
@@ -91,7 +91,7 @@ If you need a second release on the same day, append a patch number:
 git tag 26.05.10.1
 ```
 
-This produces version `26.05.10.1`.
+This produces version `26.5.10.1`.
 
 ## CITATION.cff
 
@@ -99,9 +99,9 @@ This produces version `26.05.10.1`.
 
 ## Troubleshooting
 
-### Version shows `0.0.0`
+### Version shows `0.0`
 
-setuptools-scm cannot find any tags. Check:
+`0.0.post1.dev…` means that setuptools-scm finds no tags. `0.0.0.dev0` means that `_version.py` is missing: install the package. To check the tags:
 
 ```console
 git tag --list

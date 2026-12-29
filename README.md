@@ -10,7 +10,7 @@
 
 Given an elemental inventory, a magma ocean temperature, a melt fraction, and an oxygen fugacity (specified as a log<sub>10</sub> shift from the iron-wüstite buffer, defaulting to the Hirschmann 2021 parameterisation), CALLIOPE returns the surface partial pressures of eleven volatile species, the dissolved volatile masses, and the atmospheric mass.
 
-Two solver modes are available: `equilibrium_atmosphere` takes fO<sub>2</sub> as a control variable and derives O from the buffered chemistry, while `equilibrium_atmosphere_authoritative_O` takes the O budget as input and inverts to recover fO<sub>2</sub>. The O budget is the O of gas and melt less the O that dissolved sulfur and nitrogen set free from the silicate. The buffered mode remains the default for standalone use; the authoritative-O mode is the chemistry side of whole-planet oxygen accounting on the PROTEUS side.
+Two solver modes are available: `equilibrium_atmosphere` takes fO<sub>2</sub> as a control variable and derives O from the buffered chemistry, while `equilibrium_atmosphere_authoritative_O` takes the O budget as input and inverts to recover fO<sub>2</sub>. The O budget is the O of gas and melt less the O that dissolved sulfur and nitrogen set free from the silicate, as the setting `melt_oxygen` counts it. The buffered mode remains the default for standalone use; the authoritative-O mode is the chemistry side of whole-planet oxygen accounting on the PROTEUS side.
 
 Named after the [Greek muse of eloquence and epic poetry](https://en.wikipedia.org/wiki/Calliope). Pronounced *kal-IGH-uh-pee*.
 

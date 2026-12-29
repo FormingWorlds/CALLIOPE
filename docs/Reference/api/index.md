@@ -10,7 +10,7 @@ src/calliope/
 ├── constants.py         # molar masses, element list, plotting colours
 ├── oxygen_fugacity.py   # OxygenFugacity (IW buffer parameterisations)
 ├── iw_pressure.py       # sastre27 IW buffer above 100 GPa, sastre27_flags
-├── data/                # paleos_fe_volumes.npz (iron volume table of sastre27)
+├── data/                # iron volume table of sastre27, 2 partition files
 ├── chemistry.py         # ModifiedKeq (six redox couples)
 ├── solubility.py        # Solubility{H2O,CO2,CO,CH4,N2,S2,H2,NobleGas}
 ├── h2_melt.py           # H2 in silicate melt: h2_ppmw, h2_mole_fraction, critical_temperature, is_miscible
@@ -25,8 +25,8 @@ src/calliope/
 
 ### Solver
 
-- [`calliope.solve`](calliope.solve.md) - two public entry points:
-    - `equilibrium_atmosphere()` (buffered mode): takes $\Delta\mathrm{IW}$ as input and solves the four-residual H/C/N/S mass-balance system. In both modes each noble gas in use adds 1 budget and 1 pressure.
+- [`calliope.solve`](calliope.solve.md) - two public entry points (in both, each noble gas in use adds 1 budget and 1 pressure):
+    - `equilibrium_atmosphere()` (buffered mode): takes $\Delta\mathrm{IW}$ as input and solves the four-residual H/C/N/S mass-balance system.
     - `equilibrium_atmosphere_authoritative_O()` (authoritative-O mode): takes a five-element target including O and solves a five-residual system with $\Delta\mathrm{IW}$ as the additional unknown. See [Authoritative-oxygen mode](../../Explanations/authoritative_oxygen.md) for the augmented mass balance.
 
     Plus supporting functions: the residual functions `func` / `func_authoritative_O`, the L2-norm objectives `obj` / `obj_authoritative_O`, the speciation tree `get_partial_pressures`, the column-mass aggregation `atmosphere_mass`, the dissolved-mass aggregation `dissolved_mass`, the cold-start guess generators `get_initial_pressures` / `get_initial_pressures_with_fO2`, and the elemental-target builders `get_target_from_params` / `get_target_from_pressures`.

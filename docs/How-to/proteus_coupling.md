@@ -78,7 +78,7 @@ C, N, S follow the same pattern, without the mode `"oceans"`. The modes `C/H`, `
 ```toml
 [planet]
 volatile_mode = "gas_prs"
-fO2_source    = "user_constant"   # needed with gas_prs
+fO2_source    = "user_constant"   # gas_prs refuses the default from_O_budget
 
 [planet.gas_prs]
 H2O = 220.0     # bar
@@ -99,7 +99,7 @@ The PROTEUS schema field `[planet].fO2_source` selects which CALLIOPE entry poin
 | `user_constant`  | $\Delta\mathrm{IW}$ | atmospheric + dissolved O | `equilibrium_atmosphere`                   |
 | `from_O_budget`  | total O mass      | $\Delta\mathrm{IW}$        | `equilibrium_atmosphere_authoritative_O`   |
 
-The wrapper passes `fO2_model='hirschmann'` in both modes; no PROTEUS setting selects the buffer. Under `user_constant` CALLIOPE buffers the redox state to the configured `outgas.fO2_shift_IW` and solves the four-equation H/C/N/S mass balance. The resulting O mass is whatever the equilibrium chemistry requires at that buffer, and is written into `hf_row['O_kg_total']` so the rest of PROTEUS can read it. Under `from_O_budget`, the default, the wrapper passes the running whole-planet O total (maintained by the PROTEUS element-budget bookkeeping) as a fifth elemental target, starts the search at `outgas.fO2_shift_IW`, and solves a five-equation system that returns the derived $\Delta\mathrm{IW}$ in `hf_row['fO2_shift_IW_derived']`. With `O_mode = "ic_chemistry"`, the default, `outgas.fO2_shift_IW` also sets the O budget at the start of the run.
+The wrapper passes `fO2_model='sastre27'`, which equals the Hirschmann (2021) buffer at the 1 bar of a solve; no PROTEUS setting selects the buffer. Under `user_constant` CALLIOPE buffers the redox state to the configured `outgas.fO2_shift_IW` and solves the four-equation H/C/N/S mass balance. The resulting O mass is whatever the equilibrium chemistry requires at that buffer, and is written into `hf_row['O_kg_total']` so the rest of PROTEUS can read it. Under `from_O_budget`, the default, the wrapper passes the running whole-planet O total (maintained by the PROTEUS element-budget bookkeeping) as a fifth elemental target. A cold start begins its search at `outgas.fO2_shift_IW`. The five-equation solve returns the derived $\Delta\mathrm{IW}$ in `hf_row['fO2_shift_IW_derived']`. With `O_mode = "ic_chemistry"`, the default, `outgas.fO2_shift_IW` also sets the O budget at the start of the run.
 
 See [Coupling to PROTEUS (theory)](../Explanations/proteus_coupling.md#step-5-call-the-solver) for the per-iteration control flow and [Authoritative-oxygen mode](../Explanations/authoritative_oxygen.md) for the augmented five-residual mass balance.
 
@@ -152,7 +152,12 @@ What the wrapper does on the first call: builds the four-element target $(m_\mat
 
 ### Worked example: authoritative-O mode (`from_O_budget`)
 
-In this mode the user fixes the total O mass and the chemistry returns the derived $\Delta\mathrm{IW}$. The `O_mode` is `"ppmw"`, `"kg"`, `"FeO_mantle_wt_pct"` or `"ic_chemistry"`. With `"ic_chemistry"`, the default, the run solves once at `outgas.fO2_shift_IW` and then keeps the O mass of that state. With the other 3 modes, `O_budget` gives the O mass, and `outgas.fO2_shift_IW` is only the start value of the search, not the buffered redox state; a cold start begins its fO2 search there, and after the first call the first attempt starts there, so a value near the expected derived $\Delta\mathrm{IW}$ saves buffered solves.
+In this mode the run holds the total O mass and the chemistry returns the derived $\Delta\mathrm{IW}$. `O_mode` sets where the O mass comes from:
+
+- `"ic_chemistry"` (default): the run makes 1 solve at `outgas.fO2_shift_IW` and takes its O mass as the budget. That solve uses a fully molten planet at `planet.elements.O_seed_T` (2173 K), or the start state with `O_seed_at = "start"`. Escape then lowers the budget.
+- `"ppmw"`, `"kg"` or `"FeO_mantle_wt_pct"`: `O_budget` gives the O mass.
+
+With the last 3 modes, `outgas.fO2_shift_IW` is only the start value of the search, not the buffered redox state. A cold start begins its search there, so a value near the expected $\Delta\mathrm{IW}$ saves buffered solves. A later call starts from the $\Delta\mathrm{IW}$ of the call before.
 
 ```toml
 config_version = "3.4"
@@ -209,7 +214,7 @@ The two modes agree within the solver tolerance: for any $\Delta\mathrm{IW}$ acc
 
 ## Redox state
 
-`fO2_shift_IW` is in $\log_{10}$ units relative to the CALLIOPE default IW buffer, Hirschmann (2021)[^cite-hirschmann2021]. Under `fO2_source = "user_constant"` this value is the buffer offset; under `fO2_source = "from_O_budget"` it is the start value of the search, and with `O_mode = "ic_chemistry"` it also sets the O budget. Common reference values:
+`fO2_shift_IW` is in $\log_{10}$ units relative to the IW buffer of Hirschmann (2021)[^cite-hirschmann2021] at 1 bar. Under `fO2_source = "user_constant"` this value is the buffer offset; under `fO2_source = "from_O_budget"` it is the start value of the search, and with `O_mode = "ic_chemistry"` it also sets the O budget. Common reference values:
 
 | $\Delta\mathrm{IW}$ | Description |
 |---|---|
@@ -217,11 +222,9 @@ The two modes agree within the solver tolerance: for any $\Delta\mathrm{IW}$ acc
 | $-3$ | Reduced (e.g. enstatite-chondrite-like; Mercury Fe-based estimate IW-2.8 to IW-4.5, Cartier & Wood (2019)[^cite-cartierwood2019]) |
 | $-1$ | Moderately reduced; near the Mars-mantle source range (Wadhwa (2001)[^cite-wadhwa2001] places the shergottite-source mantle at $\approx$ IW) |
 | $0$  | At iron-wüstite buffer (core formation equilibrium at depth) |
-| $+3.5$ | Sossi et al. (2020)[^cite-sossi2020] preferred Earth's mantle $f_{\mathrm{O}_2}$ |
 | $+2$ | PROTEUS default |
-| $+4$ | Near-modern Earth upper mantle (within FMQ$\,\pm\,2$ per Frost & McCammon (2008)[^cite-frostmccammon2008]) |
-
-Sossi et al. (2020)[^cite-sossi2020] place Earth's modern upper mantle at $\Delta\mathrm{IW} \approx +3.5$; Frost & McCammon (2008)[^cite-frostmccammon2008] report a broader FMQ$\,\pm\,2$ range across mantle settings (approximately IW+1.5 to IW+5.5). The PROTEUS default is $\Delta\mathrm{IW} = 2.0$.
+| $+3.5$ | Earth's modern upper mantle, Sossi et al. (2020)[^cite-sossi2020] |
+| $+4$ | Near-modern Earth upper mantle; within the broader FMQ$\,\pm\,2$ range across mantle settings (approximately IW+1.5 to IW+5.5), Frost & McCammon (2008)[^cite-frostmccammon2008] |
 
 ## Solver tolerances
 

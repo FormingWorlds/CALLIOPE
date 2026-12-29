@@ -1,6 +1,6 @@
 # Code architecture
 
-CALLIOPE is a small package of 10 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`). The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
+CALLIOPE is a small package of 11 pure Python modules, plus `__init__.py` and a `data/` folder with 2 partition files (`partition_coefficients_placeholder.toml` and `partition_laws_core.toml`) and the iron volume table `paleos_fe_volumes.npz`. The build writes `_version.py`. The package has no compiled extensions and no thread or process pools. This page maps each module to its responsibility and shows how they call each other.
 
 ## Package layout
 
@@ -19,7 +19,7 @@ src/calliope/
 ├── core_split.py            # core and mantle split of a bulk inventory
 ├── iw_pressure.py           # pressure dependence of the IW buffer up to core pressures
 ├── structure.py             # simple core/mantle mass split
-└── data/                    # partition_coefficients_placeholder.toml, partition_laws_core.toml
+└── data/                    # partition_coefficients_placeholder.toml, partition_laws_core.toml, paleos_fe_volumes.npz
 ```
 
 Plus the test suite:
@@ -75,7 +75,7 @@ The settings of `ddict['melt_oxygen']` with the oxygen that each S and each nitr
 
 The orchestration layer. Two solver entry points, the buffered mode and the authoritative-O mode, share the speciation tree and aggregation functions:
 
-- `equilibrium_atmosphere(target_d, ddict, ...)`: buffered-mode outer driver. Takes a four-key `target_d` and the IW-buffer offset in `ddict`, solves the $4\times 4$ H/C/N/S mass-balance system.
+- `equilibrium_atmosphere(target_d, ddict, ...)`: buffered-mode outer driver. Takes a four-key `target_d` and the IW-buffer offset in `ddict`, solves the $4\times 4$ H/C/N/S mass-balance system. In both modes, each noble gas in use adds 1 key and 1 pressure.
 - `equilibrium_atmosphere_authoritative_O(target_d, ddict, ...)`: authoritative-O outer driver. Takes a five-key `target_d` (H, C, N, S, O) and solves the $5\times 5$ system for the four pressures plus $\Delta\mathrm{IW}$. See [Authoritative-oxygen mode](authoritative_oxygen.md) for the augmented mass balance.
 
 Plus seven shared helpers:
@@ -90,13 +90,13 @@ Plus seven shared helpers:
 
 Plus the inner-loop residual functions `func` (four-vector for buffered) and `func_authoritative_O` (five-vector), the L2-norm objectives `obj` and `obj_authoritative_O`, and three private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) that take `fO2_shift` as a positional argument so both solver modes can share the physics path.
 
-`_log_pressure_start(...)` gives the cold start of the buffered mode: the root of the balances in $\ln p$, with a small generator of its own. `_checked_state(...)` holds the rules that a root must pass in both modes: finite values, closed balances, no negative pressure and no gas above $10^7$ bar. `_fO2_shift_ceiling(...)` gives the largest accepted $\Delta\mathrm{IW}$ at a temperature, in both modes. Two private helpers serve only the authoritative-O mode. `_warm_start_authoritative_O(...)` builds the start of a cold start from a 1-D search on $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`. `_o_budget_conditioning(...)` gives, at the root, the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$, returned as `dlnO_dlog10fO2`, and the sum over the other budgets of $|\partial \ln M_\mathrm{O} / \partial \ln M_e|$; together with `rtol`, these 2 values give `fO2_shift_uncertainty` ([How well the O budget sets $\Delta\mathrm{IW}$](authoritative_oxygen.md#o-budget-conditioning)).
+`_log_pressure_start(...)` gives the cold start of the buffered mode: the root of the balances in $\ln p$, with a small generator of its own. `_checked_state(...)` holds the rules that a root must pass in both modes: finite values, closed balances, no negative pressure and no gas above $10^7$ bar. `_fO2_shift_ceiling(...)` gives the largest accepted $\Delta\mathrm{IW}$ at a temperature, in both modes. These private helpers serve only the authoritative-O mode. `_warm_start_authoritative_O(...)` builds the start of a cold start from a 1-D search on $\Delta\mathrm{IW}$ with `equilibrium_atmosphere`. `_o_budget_conditioning(...)` gives, at the root, the sensitivity $\mathrm{d}\ln M_\mathrm{O} / \mathrm{d}\log_{10} f_{\mathrm{O}_2}$, returned as `dlnO_dlog10fO2`, and the sum over the other budgets of $|\partial \ln M_\mathrm{O} / \partial \ln M_e|$. Both divide the change of the O budget by the budget plus the O from the silicate (`_o_scale`), because the budget itself can be near 0; together with `rtol`, these 2 values give `fO2_shift_uncertainty` ([How well the O budget sets $\Delta\mathrm{IW}$](authoritative_oxygen.md#o-budget-conditioning)).
 
 `get_partial_pressures` is *the* call that defines what species CALLIOPE knows about. To add a new species, you add an entry in `volatile_species` (constants.py), an entry in `molar_mass` (constants.py), a `ModifiedKeq` model method (chemistry.py) if it is a derived species, a `Solubility` subclass (solubility.py) if it has dissolved-melt physics, and the speciation step in `get_partial_pressures` plus the atomic-mass tally in `atmosphere_mass`. Tests need the analytical-vs-code consistency check in `tests/test_stoichiometry.py`.
 
 ### `metal.py`
 
-The optional metal reservoir ([Metal reservoir](metal.md)). `load_partition_table` reads and checks a partition file, `partition_table` builds one with registered laws in place, and `check_partition_table` checks a table before the solve uses it; `log10_D` evaluates one law and `mass_D` converts its $D$ to the mass basis; `exchange_metal` gives the O and Si of the metal from their exchange $K_D$; `metal_masses` gives the mass of each element in the metal; `out_of_range` sets the range flags. `solve.py` calls them in 2 places: `_core_masses` (through `metal_masses`) adds the core term to `func` and `func_authoritative_O`, and `_with_metal` runs the fixed point on the metal composition. `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` call `_with_metal` when `metal_mass` is above zero. The folder `src/calliope/data/` holds 2 partition files: `partition_coefficients_placeholder.toml` is the default table, and `partition_laws_core.toml` holds named laws for S, O and Si.
+The optional metal reservoir ([Metal reservoir](metal.md)). `load_partition_table` reads and checks a partition file, `partition_table` builds one with registered laws in place, and `check_partition_table` checks a table before the solve uses it; `log10_D` evaluates one law and `mass_D` converts its $D$ to the mass basis; `exchange_metal` gives the O and Si of the metal from their exchange $K_D$; `metal_masses` gives the mass of each element in the metal; `out_of_range` sets the range flags. `solve.py` calls them in 2 places: `_core_masses` (through `metal_masses`) adds the core term to `func` and `func_authoritative_O`, and `_with_metal` runs the fixed point on the metal composition. `equilibrium_atmosphere` and `equilibrium_atmosphere_authoritative_O` call `_with_metal` when `metal_mass` is above zero. The folder `src/calliope/data/` holds the iron volume table and 2 partition files: `partition_coefficients_placeholder.toml` is the default table, and `partition_laws_core.toml` holds named laws for S, O and Si.
 
 ### `core_split.py`
 
@@ -136,7 +136,7 @@ Single function `calculate_mantle_mass(radius, mass, core_frac)` that returns `M
                                        OxygenFugacity.__call__
 ```
 
-The graph is a DAG with a single feedback loop (the outer solver → residual → speciation → modified-equilibrium-constant cycle) and two entry points that start from different guess generators and meet at the residual function. On a cold start, `equilibrium_atmosphere_authoritative_O` also calls `equilibrium_atmosphere` through `_warm_start_authoritative_O`. The private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) take `fO2_shift` as a positional argument so both modes share the physics path; the public versions read it from `ddict` for backward compatibility. No module imports any other module's private state; all couplings are through the `pin`/`ddict` dictionaries.
+The graph is a DAG with a single feedback loop (the outer solver → residual → speciation → modified-equilibrium-constant cycle) and two entry points that start from different guess generators and meet at the residual function. On a cold start, `equilibrium_atmosphere_authoritative_O` also calls `equilibrium_atmosphere` through `_warm_start_authoritative_O`. The private versions (`_get_partial_pressures`, `_atmosphere_mass`, `_dissolved_mass`) take `fO2_shift` as a positional argument so both modes share the physics path; the public versions read it from `ddict` for backward compatibility. The solver hands its state on through the `pin` and `ddict` dictionaries; some modules also share private helpers and constants (`iw_pressure.py` and `oxygen_fugacity.py`, `metal.py` and the 2 solvers).
 
 ## What is *not* in CALLIOPE
 
@@ -144,10 +144,10 @@ By design:
 
 - **No interior structure** (`structure.py` is a one-line fallback, not a real model).
 - **No time stepping** (CALLIOPE is a steady-state equilibrium solver).
-- **No I/O beyond the partition files** (no NetCDF writes; the only file reads are the packaged partition files, the iron volume table `paleos_fe_volumes.npz` and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
+- **No I/O beyond small data files** (no NetCDF writes; the only file reads are the packaged partition files, the iron volume table `paleos_fe_volumes.npz` and the file you pass to `load_partition_table`; no logging beyond the module-level `log` handle).
 - **No threading** (deterministic single-threaded; PROTEUS provides parallelism by sweeping at the outer level).
 - **No JAX, no PyTorch** (pure NumPy + SciPy).
-- **Little state** (no class-level caches; 2 kinds of module-level record exist: the laws added with `register_law`, which last for one Python session, and the warnings already logged, each logged once per process).
+- **Little state** (the laws added with `register_law`, which last for one Python session; the warnings already logged, each logged once per process; and 2 cached tables, the iron volumes and the H$_2$ coexistence line).
 
 These omissions are deliberate: CALLIOPE is a calculation kernel, not a framework. Anything that needs framework-level features (logging, status files, retries, parallel sweeps, plotting orchestration) lives in the PROTEUS wrapper.
 

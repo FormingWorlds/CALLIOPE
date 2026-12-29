@@ -78,7 +78,7 @@ A law can have 2 more terms, $f \log_{10} X_\mathrm{FeO} - \log_{10} C_\mathrm{S
 
 $D$ depends on the metal (through the composition terms, the mole basis and, in `'from_FeO'` mode, through $\Delta\mathrm{IW}$), and the metal depends on $D$. `solve._with_metal` solves this in passes:
 
-1. Compute $\Delta\mathrm{IW}$ from the metal of the previous pass (pure Fe at the start, plus the start O and Si). Move O and Si if their mode is `'partition'`. Then compute $D$ of H, C, N and S with this metal and the melt of the previous pass.
+1. In `'from_FeO'` mode, compute $\Delta\mathrm{IW}$ from the metal of the previous pass (pure Fe at the start, plus the start O and Si); else take the given `dIW_eq`. Move O and Si if their mode is `'partition'`. Then compute $D$ of H, C, N and S with this metal and the melt of the previous pass.
 2. Solve the gas, melt and metal balance at these fixed $D$.
 3. Take the new metal H, C, N and S from the metal masses of that solve.
 4. Stop when every metal mass fraction changes by at most `tol_w_core` of its value (plus $10^{-15}$, an absolute floor for fractions near 0); else go to step 1.

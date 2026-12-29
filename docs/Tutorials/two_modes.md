@@ -121,7 +121,7 @@ A warm-started sweep prints something like `worst-case residual: 1.1e-11`. Both 
 
 *Recovered $\Delta\mathrm{IW}$ from authoritative-O mode against the input $\Delta\mathrm{IW}$ to buffered mode. Each circle is one input on the grid; the diagonal is perfect closure. The largest absolute residual of this warm-started sweep is about $1 \times 10^{-11}$ dex.*
 
-If your version of this plot does not land on the diagonal, check that it shows `auth['fO2_shift_derived']` against the $\Delta\mathrm{IW}$ of the buffered solve. A target without the key `'O'`, or reading `auth['fO2_shift_IW']`, raises `KeyError`.
+If your version of this plot does not land on the diagonal, check that it shows `auth['fO2_shift_derived']` against the $\Delta\mathrm{IW}$ of the buffered solve. A target without the key `'O'`, or a read of `auth['fO2_shift_IW']`, is not the cause: both raise `KeyError`.
 
 ## When to pick which mode
 
